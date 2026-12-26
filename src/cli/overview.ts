@@ -1,5 +1,5 @@
-// `foedrum barkeeper`: what waits on the engineer, what the Barkeeper decided, what is brewing, the
-// open pull requests and the rights, read from the event log alone
+// `foedrum barkeeper --json`: what waits on the engineer, what the Barkeeper decided, what is
+// brewing, the open pull requests and the rights, read from the event log alone
 // (docs/design/humans/commands.md).
 
 import { rightOf } from '../engine/barkeeper.ts';
@@ -56,28 +56,3 @@ export const overviewOf = (events: readonly StoredEvent[], state: State) => {
 };
 
 export type Overview = ReturnType<typeof overviewOf>;
-
-const HEADS = {
-  waits: 'Waits on you',
-  decided: 'Decided by the Barkeeper',
-  brewing: 'Brewing',
-  pullRequests: 'Open pull requests',
-  rights: 'Rights handed over',
-} as const;
-
-/** The overview as lines: each list's count, then one line for each of its entries. */
-export const overviewText = (overview: Overview): string =>
-  Object.entries(HEADS)
-    .flatMap(([list, head]) => {
-      const entries = overview[list as keyof typeof HEADS];
-      const more = list === 'decided' ? overview.moreDecided : 0;
-      return [
-        `${head}: ${entries.length + more}`,
-        ...entries.map(
-          (entry) => `  ${Object.values(entry).flat().join('  ').replace(/\s+/g, ' ').trim()}`,
-        ),
-        ...(more > 0 ? [`  and ${more} more: foedrum decisions`] : []),
-      ];
-    })
-    .map((line) => `${line}\n`)
-    .join('');
