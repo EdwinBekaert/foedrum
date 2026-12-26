@@ -10,7 +10,7 @@ A round that added a test with the name of one the merge brought into another fi
 
 ## Decision
 
-- **With `testFiles`, what a merge added or removed counts only in the test files the run names** (`readAtStart` in `src/checks/mapped-proof.ts`).
+- **With `testFiles`, what a merge added or removed counts only in the test files the run names and in those the round changed**, whose tests it may have moved into a named one (`readAtStart` in `src/checks/mapped-proof.ts`).
 - **Without `testFiles`, it counts in every test file**, since the test check runs the whole suite.
 
 ## Consequences
