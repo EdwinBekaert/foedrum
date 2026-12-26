@@ -172,7 +172,7 @@ Commands:
   label <issue> <labels>...                               Add labels to an issue
   close <issue>                                           Close an issue
   send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
-  barkeeper [--json]                                      Give what waits on you, what was decided, what brews and the rights
+  barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
 
 init takes:
   [--create <y|n>]

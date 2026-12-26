@@ -148,10 +148,5 @@ describe('the decisions of the overview', () => {
     assert.equal(decided.length, 20);
     assert.equal(moreDecided, 2);
     assert.equal(decided.at(-1)?.at, at(2));
-
-    const lines = await runCli(['barkeeper'], context());
-    succeeds(lines);
-    assert.match(lines.stdout, /\nDecided by the Barkeeper: 22\n/);
-    assert.match(lines.stdout, /\n {2}and 2 more: foedrum decisions\nBrewing: 0\n/);
   });
 });

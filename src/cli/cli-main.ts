@@ -33,6 +33,7 @@ import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
+import type { BarkeeperShell } from './barkeeper-main.ts';
 import { brewerSource } from './brewer-report.ts';
 import { leasedBatches } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
@@ -76,6 +77,8 @@ export const cliFromCheckout = async (
     checkout?: () => string | undefined;
     /** The environment the command runs in; default the process's. */
     env?: Readonly<Record<string, string | undefined>>;
+    /** What the Barkeeper's session opens on; default this process's terminal and runners. */
+    barkeeper?: Partial<BarkeeperShell>;
   },
 ): Promise<CliResult> => {
   const env = options?.env ?? process.env;
