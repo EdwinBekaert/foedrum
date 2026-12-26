@@ -4,25 +4,38 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
+import type { CommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { mergeWaits, type Unready } from '../../src/engine/merge-wait.ts';
 import {
   draftHeld,
   readyForReviewEffects,
   recordDraftHolds,
 } from '../../src/engine/ready-for-review.ts';
+import { statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { judgedLog, judgedNow, recorded } from '../helpers/judged-checks-log.ts';
 import {
+  baseChecked,
+  baseTip,
+  briefMarked,
   checksFinished,
+  checksPending,
   failedCheck,
   firstHead,
   fixPullRequest,
   fixRound,
   heldDraft,
+  openedDraftlessOnTap,
+  openedOnTap,
+  passedCheck,
   pushed,
   readyOnTap,
   secondHead,
+  theirHead,
 } from '../helpers/open-pull-request.ts';
 
 describe("lifting a person's hold of a pull request", () => {
@@ -35,13 +48,14 @@ describe("lifting a person's hold of a pull request", () => {
     store = opened.store;
     const { log } = opened;
     const asked: string[] = [];
-    const look = (draft: boolean): Promise<void> =>
+    const look = (draft: boolean, meanwhile: () => void = () => {}): Promise<void> =>
       recordDraftHolds(
         {
           log,
           drafts: {
             isDraft: async (url) => {
               asked.push(url);
+              meanwhile();
               return draft;
             },
           },
@@ -133,5 +147,145 @@ describe("lifting a person's hold of a pull request", () => {
     await look(false);
     assert.deepStrictEqual(asked, []);
     assert.equal(held(), true);
+  });
+
+  describe('beside it, a draft of Foedrum’s own after a push that pushed nothing', () => {
+    /** `readyOnTap`, which Foedrum turned back while its checks ran again, and then they passed. */
+    const turnedBack = (result: Record<string, true> = { draft: true }): Event[] => [
+      ...readyOnTap(),
+      checksPending('b1', firstHead),
+      briefMarked('draft', result),
+      checksFinished('b1', firstHead, [passedCheck]),
+    ];
+    const empty = pushed('b1', secondHead, 2, { empty: true });
+
+    /** What `mergeWaits` says the pull request of `b1` waits for. */
+    const waitOf = (log: CommandLog): Unready | undefined => {
+      const state = log.state();
+      const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
+      return mergeWaits(state, batch).get(fixPullRequest);
+    };
+
+    /** A look that finds the draft ready records that, and no surface calls it a draft after. */
+    const recordsReady = async (events: readonly Event[]) => {
+      const opened = logOf(events);
+      const { log, asked, look, held } = opened;
+      assert.equal(waitOf(log), 'draft');
+      const before = store.lastEventId();
+      await look(false);
+      assert.deepStrictEqual(asked, [fixPullRequest]);
+      assert.deepStrictEqual(
+        store
+          .eventsAfter(before)
+          .map(({ event }) => (event.type === 'effect.applied' ? event.result : event.type)),
+        [{ ready: true }],
+      );
+      assert.equal(waitOf(log), undefined);
+      assert.equal(held(), false);
+      return opened;
+    };
+
+    for (const [word, more] of [
+      ['empty', { empty: true }],
+      ['refused', { refused: found }],
+    ] as const) {
+      it(`records the ready mark of one Foedrum turned back once it is ready, the push ${word}`, async () => {
+        await recordsReady([...turnedBack(), pushed('b1', secondHead, 2, more)]);
+      });
+    }
+
+    it('records the ready mark of one opened as a draft that never had a merge brief, whose Next line then says not to mark it ready', async () => {
+      const { log } = await recordsReady([...openedOnTap(), empty]);
+      let body = '';
+      const effects = statusEffects({
+        brewery: 'acme/brewery',
+        comments: {
+          find: async () => undefined,
+          read: async () => undefined,
+          create: async (_repo, _issue, text) => {
+            body = text;
+            return 1;
+          },
+          edit: async () => 'edited',
+        },
+        recipes: fakeRecipes({ ale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) }),
+        clock: () => judgedNow,
+      });
+      const [key] = effects.due(log.state(), 'b1');
+      assert.ok(key);
+      await effects.target.apply(effectKey.encode(key));
+      const next = body.split('\n').find((line) => line.startsWith('Next:')) ?? '';
+      assert.match(next, /review and merge it without a merge brief/);
+      assert.doesNotMatch(next, /mark .*ready/);
+    });
+
+    it('records nothing while it is still a draft', async () => {
+      const { asked, look, held } = logOf([...turnedBack(), empty]);
+      const before = store.lastEventId();
+      await look(true);
+      assert.deepStrictEqual(asked, [fixPullRequest]);
+      assert.equal(store.lastEventId(), before);
+      assert.equal(held(), false);
+    });
+
+    /** Records a later round's push, which moves the head of the pull request. */
+    const moveHead = (log: CommandLog): void => {
+      const later = pushed('b1', 'f'.repeat(40), 3);
+      assert.ok(later.type === 'effect.applied');
+      assert.equal(log.issue({ kind: 'record', event: later }, judgedNow).kind, 'accepted');
+    };
+
+    it('turns it back into a draft once a later push moves its head after that ready mark', async () => {
+      const { log, look, due } = logOf([...turnedBack(), empty]);
+      await look(false);
+      moveHead(log);
+      assert.deepStrictEqual(due(), [{ batchId: 'b1', effect: 'brief.1.draft.2' }]);
+    });
+
+    it('records no ready mark when a push moves the head while the code host answers', async () => {
+      const { log, asked, look } = logOf([...turnedBack(), empty]);
+      let meanwhile = 0;
+      await look(false, () => {
+        moveHead(log);
+        meanwhile = store.lastEventId();
+      });
+      assert.deepStrictEqual(asked, [fixPullRequest]);
+      assert.equal(store.lastEventId(), meanwhile);
+    });
+
+    const unread: readonly (readonly [string, Event[]])[] = [
+      ['the latest push pushed something', [...turnedBack(), pushed('b1', secondHead, 2)]],
+      [
+        'the pull request ended',
+        [
+          ...turnedBack(),
+          empty,
+          eventBuilders['pull_request.ended']({
+            batchId: 'b1',
+            pullRequest: fixPullRequest,
+            state: 'merged',
+          }),
+        ],
+      ],
+      [
+        'someone else pushed to its branch',
+        [...turnedBack(), empty, baseChecked('b1', firstHead, baseTip, { branchMoved: theirHead })],
+      ],
+      ['Foedrum marked it ready and no draft since', [...readyOnTap(), empty]],
+      ['its repository has no drafts, so it opened ready', [...openedDraftlessOnTap(), empty]],
+      [
+        'its repository had no drafts to turn it back into',
+        [...turnedBack({ draftless: true }), empty],
+      ],
+    ];
+    for (const [when, events] of unread) {
+      it(`reads nothing of it when ${when}`, async () => {
+        const { asked, look } = logOf(events);
+        const before = store.lastEventId();
+        await look(false);
+        assert.deepStrictEqual(asked, []);
+        assert.equal(store.lastEventId(), before);
+      });
+    }
   });
 });

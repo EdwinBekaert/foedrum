@@ -21,6 +21,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question, StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { append, BARKEEPER, grantsOf, REASON } from '../helpers/barkeeper.ts';
 import {
   BREWERY,
   githubWith,
@@ -37,6 +38,7 @@ import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
 import { openedOnTap } from '../helpers/open-pull-request.ts';
+import { config as foedrumJsonc } from '../helpers/serve-brewery.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 import { windDownStarted } from '../helpers/wind-down.ts';
 
@@ -311,6 +313,8 @@ describe('foedrum: commands that change state', () => {
       // 22-1 brews again after the retry above; cancel ended 23-1.
       stop: ['stop', '22'],
       'wind-down': ['wind-down'],
+      // The Barkeeper's alone records its change; a person's opens no store.
+      concurrency: ['concurrency', '3', '--reason', REASON],
       order: ['order', '#99'],
       pr: ['pr', 'web#7'],
       rank: ['rank', '#98', 'first'],
@@ -433,6 +437,12 @@ describe('foedrum: commands that change state', () => {
       );
       for (const event of openedOnTap('93-1')) tx.append(event);
     });
+    // concurrency is the Barkeeper's here, with the right it needs and a foedrum.jsonc in memory.
+    append(store, grantsOf(['settings']));
+    const barkeeper: Partial<CliContext> = {
+      surface: BARKEEPER,
+      configFile: { read: () => foedrumJsonc(), write: () => {} },
+    };
     // brew is a driver: it opens the store through serve's wiring, as serve does, and so is mash,
     // which brews to its question, and lauter, which brews its session; so is resume on a running
     // batch, and on a finished attempt it appends nothing.
@@ -445,9 +455,21 @@ describe('foedrum: commands that change state', () => {
     assert.deepStrictEqual(names, Object.keys(lines));
     for (const name of names) {
       opened = { readOnly: [], writable: [] };
-      assert.equal((await run(lines[name] ?? [], overridesOf[name])).exitCode, 0, name);
+      const overrides = name === 'concurrency' ? barkeeper : overridesOf[name];
+      assert.equal((await run(lines[name] ?? [], overrides)).exitCode, 0, name);
       assert.deepStrictEqual(opened, { readOnly: [], writable: [storePath] }, name);
     }
+  });
+
+  it('opens no event store for a person’s concurrency', async () => {
+    const writes: string[] = [];
+    const configFile = {
+      read: () => foedrumJsonc(),
+      write: (text: string) => void writes.push(text),
+    };
+    assert.equal((await run(['concurrency', '3'], { configFile })).exitCode, 0);
+    assert.equal(writes.length, 1);
+    assert.deepStrictEqual(opened, { readOnly: [], writable: [] });
   });
 
   it('fails without creating a store where there is none', async () => {

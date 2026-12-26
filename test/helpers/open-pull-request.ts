@@ -160,6 +160,19 @@ export const openedOnTap = (
   eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] }),
 ];
 
+/** `openedOnTap`, whose repository has no drafts, so the pull request opened ready. */
+export const openedDraftlessOnTap = (): Event[] => {
+  const key = JSON.stringify(['b1', 'pull_request']);
+  return openedOnTap().map((event) =>
+    event.type === 'effect.applied' && event.key === key
+      ? eventBuilders['effect.applied']({
+          key,
+          result: { url: fixPullRequest, draftless: true },
+        })
+      : event,
+  );
+};
+
 /** The record that every check on `head` finished, with `checks`. */
 export const checksFinished = (
   batchId: string,

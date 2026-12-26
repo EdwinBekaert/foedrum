@@ -1204,7 +1204,6 @@ const orderNip = async (
   const why = nipRefusal(name, found, {
     users: config.users ?? [],
     everyComment: claim !== undefined,
-    archived,
   });
   if (why !== undefined) return { refused: why };
   const ordered = await orderIssue(log.state, order, claim, {
@@ -2073,7 +2072,7 @@ export const commands: readonly RegisteredCommand[] = [
   define({
     name: 'concurrency',
     summary: 'Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc',
-    changesState: false,
+    changesState: true,
     positionals: ['count'],
     options: { checks: 'count' },
     schema: ConcurrencyCommand,

@@ -178,15 +178,17 @@ The right `nipper` covers `foedrum recipe <issue> nip <reason>`, of the Brewery 
 Before anything is claimed or ordered it reads the issue from GitHub, and refuses it when any of this holds:
 
 - it, or what says who wrote it, cannot be read;
-- it is a pull request, another Brewery holds it, or rack archived a batch of it;
+- it is a pull request, it is closed, another Brewery holds it, or rack archived a batch of it;
 - `foedrum file` or `foedrum group` opened it, since its text is then not a person's;
+- a line of its body is a Foedrum marker and nothing else, as of an issue Foedrum filed, whoever opened it ([ADR 2301a](../../adr/2301a-nip-refuses-a-closed-or-marked-issue-and-a-draft-marked-ready-after-an-empty-push-is-recorded.md));
 - `foedrum order` would refuse it, as it does a sub-order's issue;
 - a `recipe:<name>` label names another recipe, or the labels cannot be read;
 - a login that is not in `users`, or a deleted account, opened it, renamed it, edited its body, or wrote a comment its brewers would read: every comment of a target issue, the maintainers' of a Brewery issue, never one of Foedrum's own;
 - GitHub lists only some of its body's edits.
 
 An archived batch is known only by the name of its folder on the state branch.
-Once rack has deleted that folder, by default when it is more than 180 days old ([ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), its issue counts as one that never had a batch, and `nip` orders it after the other checks.
+Once rack has deleted that folder, by default when it is more than 180 days old ([ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), its issue counts as one that never had a batch.
+The order issue Foedrum opens for a claimed batch carries a marker, so it stays refused.
 A target repository whose alias changed since its batch was archived is not found there either.
 
 A pause of all or of the issue, a wind-down and a rank that a person made refuse it too ([what stands](#what-stands)).
@@ -262,7 +264,7 @@ For that one command:
 - a command that would undo what a person decided runs.
 
 Everything else stays refused and changes nothing: each command the table refuses, `allow` at a refused push, `continue` and `keep` at a sanitize stop, `grant` and `revoke`, `recipe` on an ended or cancelled issue, or with any recipe but `nip` on one with no batch, and a rewind to a commit that is not the batch's own.
-`recipe <issue> nip` on an issue with no batch and `concurrency` run without the right too, and every other limit of [`nipper`](#what-settings-and-nipper-cover) holds: an archived batch, the labels and who wrote the issue's text.
+`recipe <issue> nip` on an issue with no batch and `concurrency` run without the right too, and every other limit of [`nipper`](#what-settings-and-nipper-cover) holds: a closed issue, one with a Foedrum marker on a line of its own, an archived batch, the labels and who wrote the issue's text.
 
 What it did stands as a person's decision ([what stands](#what-stands)).
 The events of what it did record `via: once`, its `barkeeper.decided` records `via: barkeeper` and `engineerAsked`, and `foedrum decisions` marks its line with `(once)`.

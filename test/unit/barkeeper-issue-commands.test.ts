@@ -269,6 +269,7 @@ describe('the Nipper and what the Barkeeper filed', () => {
   /** What GitHub says of an issue that a login in `users` alone wrote. */
   const clean: NipIssue = {
     author: LOGIN,
+    state: 'open',
     pullRequest: false,
     labels: [],
     body: 'The footer of each page names last year.',

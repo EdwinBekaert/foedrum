@@ -948,6 +948,7 @@ const nextLines = (
   brief: BriefLine | undefined,
   open: OpenPullRequest | undefined,
   waits: ReadonlyMap<string, Unready>,
+  opened: string | undefined,
 ): string[] => {
   const { lane } = batch;
   if (lane.kind === 'stuck') {
@@ -1033,7 +1034,9 @@ const nextLines = (
   }
   if (lane.kind !== 'on_tap') return [];
   const unended = lane.pullRequests.filter((url) => batch.pullRequestEnds?.[url] === undefined);
-  if (unended.length > 0) return [`Next: ${pullRequestsNext(unended, brief, open, waits)}.`];
+  if (unended.length > 0) {
+    return [`Next: ${pullRequestsNext(unended, brief, open, waits, opened)}.`];
+  }
   // A split order hands its work to its sub-orders.
   if (lane.pullRequests.length > 0 || (planApproval(batch) === undefined && rows.length === 0)) {
     return [];
@@ -1060,13 +1063,15 @@ const nextLines = (
  * and merge those whose merge brief is current, which are ready for review; wait for the brief of
  * the one Foedrum follows
  * (`openOf`); and, of one it follows no more (someone else pushed to it, or its own latest push
- * pushed nothing), what it waits for, else merge it without a brief or mark it ready.
+ * pushed nothing), what it waits for, else merge it without a brief, and mark it ready unless the
+ * ledger `opened` it: of that one `waits` would say it is a draft.
  */
 const pullRequestsNext = (
   urls: readonly string[],
   brief: BriefLine | undefined,
   open: OpenPullRequest | undefined,
   waits: ReadonlyMap<string, Unready>,
+  opened: string | undefined,
 ): string => {
   const drafted = (url: string): boolean => waits.get(url) === 'draft';
   const briefed = urls.filter(
@@ -1081,10 +1086,13 @@ const pullRequestsNext = (
       ];
     }
     const wait = waits.get(url);
+    const merging = 'review and merge it without a merge brief';
     const todo =
-      wait === undefined
-        ? 'review and merge it without a merge brief, or mark it ready yourself'
-        : unreadyWords[wait];
+      wait !== undefined
+        ? unreadyWords[wait]
+        : url === opened
+          ? merging
+          : `${merging}, or mark it ready yourself`;
     return [`Foedrum follows ${link(url)} no more: ${todo}`];
   });
   const merge = briefed.length === 0 ? [] : [`review and merge ${briefed.map(link).join(', ')}`];
@@ -1794,6 +1802,8 @@ interface StatusOptions {
   leftovers?: readonly FiledLeftovers[] | undefined;
   /** Each open pull request that is not ready to merge (`mergeWaits`). */
   waits?: ReadonlyMap<string, Unready> | undefined;
+  /** The pull request the ledger opened, whose draft state its marks tell. */
+  opened?: string | undefined;
 }
 
 /**
@@ -1827,6 +1837,7 @@ export const renderStatus = (
     proofUrl,
     leftovers = [],
     waits = new Map(),
+    opened,
   }: StatusOptions = {},
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
@@ -1866,7 +1877,7 @@ export const renderStatus = (
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
-      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open, waits),
+      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open, waits, opened),
     ],
     ...(stuck.length === 0 ? [] : [stuck]),
     [
@@ -2029,6 +2040,7 @@ const statusDue = (
     proofUrl,
     leftovers: filedLeftovers(state, batch, recipes),
     waits: mergeWaits(state, batch, recipes),
+    opened: openedPullRequest(state, batch.id),
   });
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
