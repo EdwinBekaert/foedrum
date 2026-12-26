@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { AttemptSettings, alwaysDenied } from '../../src/schemas/attempt-settings.ts';
+import { beforeEach, describe, it } from 'node:test';
+import { AttemptSettings, alwaysDenied } from '../../src/brewers/claude/permissions.ts';
 import { denied } from '../helpers/deny-rule.ts';
 
 // The cluster denies of `git commit -F` and `-t` stop at the option: a message that holds a
@@ -8,7 +8,10 @@ import { denied } from '../helpers/deny-rule.ts';
 
 describe('the cluster denies of git commit -F and -t', () => {
   for (const shell of ['Bash', 'PowerShell']) {
-    const deny = alwaysDenied([`${shell}(git commit *)`]);
+    let deny: string[] = [];
+    beforeEach(() => {
+      deny = alwaysDenied([`${shell}(git commit *)`]);
+    });
 
     for (const message of [
       'Read the sourceFile once',
@@ -45,7 +48,10 @@ describe('the cluster denies of git commit -F and -t', () => {
 
 describe('the denies of git commit --fil and --te stop at the option', () => {
   for (const shell of ['Bash', 'PowerShell']) {
-    const deny = alwaysDenied([`${shell}(git commit *)`]);
+    let deny: string[] = [];
+    beforeEach(() => {
+      deny = alwaysDenied([`${shell}(git commit *)`]);
+    });
 
     for (const message of [
       'Pass --test-reporter to node',
