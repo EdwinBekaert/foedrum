@@ -1,6 +1,6 @@
 # 1211a. `foedrum barkeeper` opens a session that runs only Foedrum's commands
 
-Date: 2026-12-26 · Status: Accepted · Amends [0841b](0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md) (the Barkeeper's session reaches the web too, asking a person each time) and [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (the bare `foedrum barkeeper` opens the session and is refused to the Barkeeper; `--json` stays the overview it reads)
+Date: 2026-12-26 · Status: Accepted · Amends [0841b](0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md) (the Barkeeper's session reaches the web too, asking a person each time), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (`foedrum barkeeper` opens a session that sets the variable and holds its shell) and [2228](2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md) (only `barkeeper --json` is a reading command; the bare one is refused to the Barkeeper)
 
 ## Context
 
@@ -17,7 +17,9 @@ Claude Code's permission rules alone do not hold a shell: an allow rule only app
 - The rules allow `foedrum`, ask before `foedrum once`, ask before every web search and fetch, deny the files that hold logins and secrets, and refuse a read outside the Brewery and the checkouts.
 - The session loads no setting file, skill, agent, plugin, MCP server, `CLAUDE.md` or auto memory, and has no tool that edits a file.
 - It reads each target repository in a checkout of its base made for that session and removed with it, or at the next start after a kill.
-- The engineer's environment reaches it, without GitHub tokens and `ANTHROPIC_*`, since its commands use the engineer's `gh` login.
+- The engineer's environment reaches it, since its commands use the engineer's `gh` login, without the GitHub tokens, `ANTHROPIC_*` and the two variables of claude's modes that leave hooks out.
+- It takes a terminal of its own, so the plugin's `/foedrum:barkeeper` opens it in a new window.
+- A `barkeeper` key of foedrum.jsonc names its agent, model level and effort; without them it is the Brewery's agent, `strong` and `moderate`.
 
 ## Consequences
 
@@ -31,5 +33,6 @@ Claude Code's permission rules alone do not hold a shell: an allow rule only app
 
 - **Permission rules alone:** read-only shell commands run without a rule, and a prompt can be answered yes.
 - **`--safe-mode` with rules:** no hook runs, so nothing refuses another command.
+- **`--disable-slash-commands`, as a brewer has it:** it also makes `/mcp` and `/compact` unknown commands, so the bundled skills are switched off in the settings and no Skill tool is given.
 - **A list of what a command may not hold:** a form left out of it passes.
 - **Read the engineer's clones directly:** their work in progress and untracked files, secrets among them, would be in reach, and the base could be stale.

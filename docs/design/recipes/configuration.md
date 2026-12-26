@@ -9,7 +9,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   "$schema": "./.foedrum/schemas/foedrum.json",                  // for editors; `foedrum init` writes none yet
   "permissionCeiling": ["Bash(npm *)", "Bash(dotnet *)"],       // the most a repository may add
   "schedules": [{ "recipe": "repitch", "every": "28d" }],        // the Brewery issues serve opens when due (ADR 1893)
-  "webAccess": true,                                             // false: no Hop scout looks anything up on the web (ADR 0841)
+  "webAccess": true,                                             // false: no Hop scout or Barkeeper's session reaches the web (ADR 0841, ADR 1211a)
   "repositories": {
     "acme/billing": {
       "checks": {                                                // all five, a command or null
@@ -193,6 +193,7 @@ An agent names its `kind`, `claude` the only one for now, and holds its own full
 A headless run is held to that model: a main-thread message from another one stops the step for the engineer ([how a brewer runs](how-a-brewer-runs.md), which says what an alias and a full id match, [ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
 An agent may also name `settings`, which the runner adds to every attempt's own settings as written: an `apiKeyHelper` (the command line of the engineer's script) and an `env`, of variables the brewer's runner neither forces nor sets (no `PATH`, no `TEMP`, no `DISABLE_AUTOUPDATER`, no GitHub token, no `ANTHROPIC_MODEL`, [how a brewer runs](how-a-brewer-runs.md)).
 Foedrum stores no key, reads none and checks nothing about billing.
+[The Barkeeper's session](../humans/barkeeper.md) takes the `settings` of its agent into its own settings file too.
 An agent with no `settings` runs on claude's own login, and `settings` are how a Brewery gives its brewers another login or a gateway: the `ANTHROPIC_*` variables of the machine are ignored, and `foedrum doctor` names them ([ADR 0688a](../../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).
 An `apiKeyHelper` is the recommended login, since its key is no variable of claude's environment and stands in no file Foedrum writes.
 A login in an agent's `env` stays readable by its brewers' commands where no sandbox hides it, and is committed with models.jsonc, so `foedrum doctor` warns of it and points to an `apiKeyHelper`.
