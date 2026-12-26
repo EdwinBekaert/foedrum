@@ -313,7 +313,10 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
   };
 }
 
-/** The headless runner of a fresh attempt on the real machine, its setup run through `setup`. */
+/**
+ * claude's headless runner on the real machine, its setup run through `setup`: serve's, and here a
+ * fresh attempt's.
+ */
 export const headlessRunner =
   (claude: string, setup: ExecProcess, checks?: ExecProcess) =>
   (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner =>

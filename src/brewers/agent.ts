@@ -111,7 +111,7 @@ export interface AgentRun {
   stdin: BrewerPrompt;
   /** The run's settings, in the program's own shape. */
   settings: { file: string; content: object };
-  systemPrompt?: { file: string; text: string } | undefined;
+  systemPrompt?: AttemptSystemPrompt | undefined;
 }
 
 export interface AgentProgram {

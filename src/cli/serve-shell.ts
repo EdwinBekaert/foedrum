@@ -5,8 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { claudeAgent } from '../brewers/claude/agent.ts';
-import { brewerRunner } from '../brewers/runner.ts';
+import { headlessRunner } from '../brewers/interactive-runner.ts';
 import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -267,14 +266,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
     // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
     // its end in the checks'.
-    runner: (claude, plan) =>
-      brewerRunner({
-        agent: claudeAgent,
-        program: claude,
-        plan,
-        setup: setupExec,
-        checks: checksExec,
-      }),
+    runner: (claude, plan) => headlessRunner(claude, setupExec, checksExec)(plan),
     exec: checksExec,
     setup: setupExec,
     gh: execProcess,
