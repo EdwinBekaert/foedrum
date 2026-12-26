@@ -78,6 +78,8 @@ export type TastingMode = { runs: number; dryRun: boolean } & (
       text?: { texts: string; folder: string };
       /** The tasting room the cases are read from; the checkout's own when absent. */
       room?: string;
+      /** The model and effort of every Taster; `pint`'s as they ship when absent. */
+      taster?: SeededTaster;
     }
   | { kind: 'plan' }
   | { kind: 'seeded'; taster?: SeededTaster }
@@ -151,16 +153,12 @@ const modeOf = (values: TastingValues): TastingMode => {
   }
   const common = { runs, dryRun: values['dry-run'] === true };
   if (values.escaped === true) {
-    if (taster !== undefined) {
-      throw new Error(
-        '--escaped tastes the escaped-defect set with the Tasters as they ship: not with --model or --effort',
-      );
-    }
     return {
       kind: 'escaped',
       ...(cases === undefined ? {} : { cases }),
       ...(texts === undefined || folder === undefined ? {} : { text: { texts, folder } }),
       ...(values.room === undefined ? {} : { room: values.room }),
+      ...(taster === undefined ? {} : { taster }),
       ...common,
     };
   }

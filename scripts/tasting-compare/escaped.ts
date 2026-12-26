@@ -5,13 +5,24 @@
 
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { foundIn, type Key, ofRun, readKey } from '../../src/checks/escaped-defects.ts';
+import { foundIn, type Key, ofRun, onDefect, readKey } from '../../src/checks/escaped-defects.ts';
 import { errorCode } from '../../src/platform/errors.ts';
+import { Effort } from '../../src/schemas/models.ts';
 import { z } from '../../src/schemas/zod.ts';
-import { type RunRecord, tokensOf } from './core.ts';
+import {
+  escapeCell,
+  mean,
+  modelsFileOf,
+  type RunRecord,
+  recordsIn,
+  scoreAttempts,
+  settingNameOf,
+  tokensOf,
+} from './core.ts';
 import type { RunGit } from './harness.ts';
 import type { TastingMode } from './options.ts';
 import {
+  comparisonStop,
   escapedTextRecipe,
   hasTaster,
   headBetween,
@@ -23,7 +34,7 @@ import {
 export { foundIn };
 
 /** `pint`'s tasting as it ships, which the set tastes with; its setup of the real mode stands for it. */
-export const SHIPPED_SETUP = `${REAL_ORDERS[0].order}-nip` as const;
+const SHIPPED_SETUP = `${REAL_ORDERS[0].order}-nip` as const;
 
 /**
  * The recipe a run of `mode` brews, by its name and text. `keys` are the keys of the cases it runs.
@@ -33,9 +44,10 @@ export const escapedTastingOf = (
   keys: Readonly<Record<string, Key>>,
 ): { name: string; text: string } =>
   mode.text === undefined
-    ? { name: realRecipeOf(SHIPPED_SETUP), text: realRecipeText(SHIPPED_SETUP) }
+    ? { name: realRecipeOf(SHIPPED_SETUP), text: realRecipeText(SHIPPED_SETUP, mode.taster) }
     : escapedTextRecipe(
         new Set(Object.values(keys).flatMap(({ defects }) => defects.map(({ lens }) => lens))),
+        mode.taster,
       );
 
 /**
@@ -99,10 +111,14 @@ export const sampleCommitsOf = async (
   return { root, ...(await sampleRangeIn(root, patches.length, git)) };
 };
 
-/** A run of the escaped mode as the script brews it, each case's name the setup of its records. */
+/** A run of the escaped mode as the script brews it, each name the setup of its records. */
 interface EscapedRun {
+  /**
+   * One name per tasting: by hand the cases of one change are one, named by the first of them. A
+   * changed text's run keeps one per case, since its measure reads the records by case.
+   */
   names: readonly string[];
-  /** The key of each case, by its name. */
+  /** The defects each tasting is scored against, those of all its cases, by its name. */
   keys: Readonly<Record<string, Key>>;
   /** The commits of the escaped cases, which the checkout must hold. */
   commits: readonly string[];
@@ -116,6 +132,15 @@ interface EscapedRun {
   target: (name: string, scratch: string, git: RunGit) => Promise<void>;
   /** The case's head as brewed. */
   head: (name: string, scratch: string, git: RunGit) => ReturnType<typeof headBetween>;
+  /**
+   * The folders of the run's records: at the commit of the lenses and the Taster's prompt, or a
+   * changed text's own, and apart for each model and effort, so settings can run side by side.
+   */
+  folders: (commit: string) => string[];
+  /** Why a run's record shows that the comparison cannot go on, or undefined. */
+  stop: (record: Pick<RunRecord<string>, 'setup' | 'attempts'>) => string | undefined;
+  /** What the history lines of the run are made of, but for its records. */
+  historyInput: (date: string, commit: string) => Omit<HistoryInput, 'records'>;
 }
 
 /** The escaped cases of the tasting room at `room`, one folder each. */
@@ -155,14 +180,25 @@ export const escapedRunOf = (
   checkout: string,
 ): EscapedRun => {
   const room = mode.room ?? join(checkout, 'tasting-room');
-  const names = mode.cases ?? caseNamesIn(room);
-  const sources = new Map(names.map((name) => [name, escapedCaseIn(room, name)]));
+  const cases = mode.cases ?? caseNamesIn(room);
+  const sources = new Map(cases.map((name) => [name, escapedCaseIn(room, name)]));
   const sourceOf = (name: string): EscapedSource => {
     const source = sources.get(name);
     if (source === undefined) throw noCase(name, room);
     return source;
   };
-  const keys = Object.fromEntries([...sources].map(([name, { key }]) => [name, key]));
+  const byChange = Map.groupBy(sources, ([name, source]) =>
+    mode.text === undefined && !('patches' in source) ? `${source.start} ${source.head}` : name,
+  );
+  const keys: Record<string, Key> = Object.fromEntries(
+    [...byChange.values()].map((group) => {
+      const [[name, { key }]] = group as [(typeof group)[number]];
+      return [name, { ...key, defects: group.flatMap(([, source]) => source.key.defects) }];
+    }),
+  );
+  const names = Object.keys(keys);
+  const { taster } = mode;
+  const setting = taster === undefined ? [] : [settingNameOf(taster)];
   const lensFiles = mode.text === undefined ? {} : lensFilesIn(mode.text.texts);
   // A lens that neither a setup nor the text holds has no file a Taster could read, as at the base
   // of a change that adds a lens: a recipe that named it would not load.
@@ -183,7 +219,11 @@ export const escapedRunOf = (
     ),
     order: (name) => sourceOf(name).order,
     recipe,
-    breweryFiles: () => ({ [`recipes/${recipe}.jsonc`]: text, ...lensFiles }),
+    breweryFiles: () => ({
+      [`recipes/${recipe}.jsonc`]: text,
+      ...lensFiles,
+      ...(taster && modelsFileOf(taster.model)),
+    }),
     target: async (name, scratch, git) => {
       const source = sourceOf(name);
       if ('patches' in source) {
@@ -201,6 +241,18 @@ export const escapedRunOf = (
       const root = sampleRootOf(scratch);
       return escapedHeadOf(root, await sampleRangeIn(root, source.patches.length, git), git);
     },
+    folders: (commit) =>
+      mode.text === undefined
+        ? ['escaped', ...setting, commit.slice(0, 12)]
+        : ['escaped-text', mode.text.folder, ...setting],
+    stop: (record) => comparisonStop({ ...record, setup: SHIPPED_SETUP, taster }),
+    historyInput: (date, commit) => ({
+      date,
+      commit,
+      setup: 'nip',
+      keys,
+      effort: taster?.effort ?? 'shipped',
+    }),
   };
 };
 
@@ -239,7 +291,7 @@ export const lensFilesIn = (folder: string): Record<string, string> =>
     ),
   );
 
-/** What a history line is made of: the runs of every case, each scored against its case's key. */
+/** What a history line is made of: the runs of every tasting, each scored against its key. */
 export interface HistoryInput {
   /** The day of the run, as the history writes it. */
   date: string;
@@ -247,36 +299,114 @@ export interface HistoryInput {
   commit: string;
   /** The Taster setup that tasted. */
   setup: string;
-  /** The key of each case, by the case's name, which is its records' setup. */
+  /** The key of each tasting, by its name, which is its records' setup. */
   keys: Readonly<Record<string, Key>>;
+  /** The effort every Taster was given, or `shipped` when each ran at its own. */
+  effort: string;
   records: readonly RunRecord<string>[];
 }
 
-/** One JSON line per run number of `input.records`, each scored over all its cases. */
-export const historyLinesOf = ({ date, commit, setup, keys, records }: HistoryInput): string[] => {
+const named = (values: readonly string[]): string => [...new Set(values)].join(', ');
+
+/**
+ * One JSON line per run number of the tastings `input.keys` names, each scored and costed over those
+ * alone: the folder of their records also holds the tastings of other choices of cases.
+ */
+export const historyLinesOf = ({
+  date,
+  commit,
+  setup,
+  keys,
+  effort,
+  records,
+}: HistoryInput): string[] => {
   const defects = Object.values(keys).reduce((sum, key) => sum + key.defects.length, 0);
+  const own = records.filter((record) => Object.hasOwn(keys, record.setup));
   const numbers = [...new Set(records.map(({ run }) => run))].sort((a, b) => a - b);
-  return numbers.map((run) => {
-    const inRun = ofRun(records, run);
+  return numbers.flatMap((run) => {
+    const inRun = ofRun(own, run);
+    // A run that tasted none of the defects has no score.
+    if (inRun.size === 0 && defects > 0) return [];
     const attempts = [...inRun.values()].flatMap((record) => record.attempts);
-    const found = Object.entries(keys).reduce(
-      (sum, [name, key]) => sum + foundIn(inRun.get(name)?.attempts ?? [], key).length,
-      0,
-    );
-    const model = [...new Set(attempts.flatMap(({ models = [] }) => models))].join(', ');
+    const tastings = Object.entries(keys).map(([name, key]) => ({
+      key,
+      tasted: inRun.get(name)?.attempts ?? [],
+    }));
+    const foundIds = tastings.flatMap(({ key, tasted }) => foundIn(tasted, key));
+    const others = tastings.flatMap(
+      ({ key, tasted }) => scoreAttempts(tasted, key.defects, onDefect).others,
+    ).length;
     const wallMs = [...inRun.values()].reduce((sum, record) => sum + record.wallMs, 0);
     return JSON.stringify({
       date,
       commit,
-      model,
+      model: named(attempts.flatMap(({ models = [] }) => models)),
+      effort,
+      claudeVersion: named(attempts.flatMap(({ claudeVersion }) => claudeVersion ?? [])),
       setup,
       run,
-      found,
+      found: foundIds.length,
       defects,
+      foundIds,
+      others,
       tokens: tokensOf(attempts).total,
       wallMs,
     });
   });
+};
+
+const Scored = {
+  date: z.string(),
+  model: z.string(),
+  effort: z.union([Effort, z.literal('shipped')]),
+  claudeVersion: z.string(),
+  setup: z.string(),
+  run: z.int(),
+  found: z.int(),
+  defects: z.int(),
+};
+const HistoryLine = z.union([
+  z.strictObject({
+    ...Scored,
+    commit: z.string(),
+    foundIds: z.array(z.string()),
+    others: z.int(),
+    tokens: z.int(),
+    wallMs: z.int(),
+  }),
+  // A run of the changed script (docs/design/claude-5-6.md) kept its score only.
+  z.strictObject({ ...Scored, script: z.literal('changed') }),
+]);
+
+/**
+ * The table that compares the settings of the history's text: a row per model and effort, and per
+ * size of the set, since scores of different sets do not compare.
+ */
+export const historyTableOf = (history: string): string => {
+  const lines = recordsIn<unknown>(history).map((line) => HistoryLine.parse(line));
+  const settings = Map.groupBy(lines, ({ model, effort, defects }) =>
+    JSON.stringify([model, effort, defects]),
+  );
+  const rows = [...settings.values()].map((runs) => {
+    const [{ model, effort, defects }] = runs as [(typeof runs)[number]];
+    const kept = runs.filter((line) => 'others' in line);
+    /** The mean of what the runs kept of `value`, or `-` when none did. */
+    const meanOf = (value: (line: (typeof kept)[number]) => number, digits: number, unit = '') =>
+      kept.length === 0
+        ? '-'
+        : `${mean(kept.map(value)).toLocaleString('en-US', { maximumFractionDigits: digits })}${unit}`;
+    const cells = [
+      escapeCell(model),
+      effort,
+      `${runs.map(({ found }) => found).join(', ')} of ${defects}`,
+      meanOf(({ others }) => others, 1),
+      meanOf(({ tokens }) => tokens, 0),
+      meanOf(({ wallMs }) => wallMs / 1000, 0, ' s'),
+    ];
+    return `| ${cells.join(' | ')} |`;
+  });
+  const head = '| Model | Effort | Found per run | Other findings | Tokens | Time |';
+  return `${[head, '|---|---|---|---|---|---|', ...rows].join('\n')}\n`;
 };
 
 /** The file a run's history lines are appended to: the repository's own, or a scratch one for a dry run. */
@@ -288,3 +418,13 @@ export const historyPathOf = (root: string, dryRun: boolean): string =>
 /** Appends `lines` to the run's history file; a dry run's lines never reach the repository's own. */
 export const appendHistory = (root: string, dryRun: boolean, lines: readonly string[]): void =>
   appendFileSync(historyPathOf(root, dryRun), lines.map((line) => `${line}\n`).join(''));
+
+/** Appends `lines` as `appendHistory` does, and returns the table of the file they went to. */
+export const tableWithHistory = (
+  root: string,
+  dryRun: boolean,
+  lines: readonly string[],
+): string => {
+  appendHistory(root, dryRun, lines);
+  return historyTableOf(readFileSync(historyPathOf(root, dryRun), 'utf8'));
+};

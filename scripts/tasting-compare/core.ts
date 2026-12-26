@@ -77,14 +77,14 @@ export const tasterModelOf = (model: string, effort: string): { model: string; e
 /** A run's scratch folder name: a setup's name with what Windows refuses in a folder's name replaced. */
 export const scratchNameOf = (name: string): string => name.replace(/[^A-Za-z0-9._-]/g, '_');
 
-/** The Tasters' model, a level or a model id, and effort, which a seeded run is given. */
+/** The Tasters' model, a level or a model id, and effort, which a seeded or escaped run is given. */
 export interface SeededTaster {
   model: string;
   effort: Effort;
 }
 
 /**
- * The seeded mode's `--model` and `--effort`, or undefined without them, and with `--real` or
+ * The seeded and escaped modes' `--model` and `--effort`, or undefined without them, and with `--real` or
  * `--brewer`, whose runs read them; throws on a wrong combination.
  */
 export const seededTasterOf = (given: {
@@ -105,9 +105,13 @@ export const seededTasterOf = (given: {
   return tasterModelOf(model, effort);
 };
 
+/** The folder name of a Taster's setting, `<model>-<effort>`, which keeps its records apart. */
+export const settingNameOf = ({ model, effort }: SeededTaster): string =>
+  scratchNameOf(`${model}-${effort}`);
+
 /** The folders of a seeded run's records: none by default, `seeded/<model>-<effort>` given a Taster. */
 export const seededFolders = (taster?: SeededTaster): string[] =>
-  taster === undefined ? [] : ['seeded', scratchNameOf(`${taster.model}-${taster.effort}`)];
+  taster === undefined ? [] : ['seeded', settingNameOf(taster)];
 
 /** The line that heads the table of a run given a Taster: what it asked for, and what the receipts named. */
 export const tasterLine = (
@@ -321,6 +325,8 @@ export interface TasterAttempt {
   riskLeft?: readonly string[];
   /** The models it ran on, by claude's receipt. */
   models?: readonly string[];
+  /** The Claude Code version its session reported, when one did. */
+  claudeVersion?: string;
   /** The real mode's reading of its transcript: the files it read, by path in its worktree. */
   opened?: readonly string[];
   /** What it reached outside its worktree, which fails its run. */
@@ -646,7 +652,7 @@ export interface SetupSummary<Setup extends string = Shown> {
   failed: { run: number; why: string }[];
 }
 
-const mean = (values: readonly number[]): number =>
+export const mean = (values: readonly number[]): number =>
   values.length === 0 ? Number.NaN : values.reduce((sum, value) => sum + value, 0) / values.length;
 
 export const tokensOf = (attempts: readonly TasterAttempt[]): Tokens => {

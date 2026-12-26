@@ -15,6 +15,10 @@ It has a folder per kind of material, and [its README](../../tasting-room/README
 - `escaped/`: one folder per defect that shipped past the brewers and the Tasters and was fixed by hand, with the order, the commits and a key, and the history of the score;
 - `lenses/`: planted-defect samples, each a change whose expected findings its README lists.
 
+Which set says which of two Taster levels is better ([Claude 5.6](claude-5-6.md) has the measurement):
+- `seeded/` shows that a level is worse, when it misses a planted defect, and says nothing between levels that find them all;
+- `escaped/` tells good levels apart.
+
 How the parts fit:
 
 ```mermaid
@@ -119,18 +123,23 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 
   `--model <level or id> --effort <effort> --lenses apart|together --rules reads|bare` make the setup ([ADR 0402](../adr/0402-tasting-compare-real-tastes-with-a-taster-setup-built-from-settings.md)).
   Its records and lists go beside the fixed setups', under `.foedrum/tmp/tasting-compare/real/`.
-- **Escaped defects:** do the Tasters, as they ship, find the defects that shipped past them?
+- **Escaped defects:** do the Tasters, as they ship or on a given model and effort, find the defects that shipped past them?
 
   ```
   node scripts/tasting-compare.ts --escaped
+  node scripts/tasting-compare.ts --escaped --model claude-sonnet-5-6 --effort moderate
   node scripts/tasting-compare.ts --escaped --dry-run
   ```
 
   It tastes the head of each case in `escaped/`, as it was brewed before its fix, with `pint`'s Tasters as they ship, from the commit its change started from ([ADR 0672](../adr/0672-tasting-compare-escaped-tastes-the-defects-that-escaped-review-and-keeps-the-score-in-a-history.md)).
   A finding is on a defect when its file is the defect's, its line is in one of the defect's ranges and its severity is the defect's or higher, whatever lens it names: the Tasters are scored by what they found of all the defects, not lens by lens.
-  A run adds one line per run of the set to `tasting-room/escaped/history.jsonl`: the date, the last commit that changed a lens or the Taster's prompt, the model, the setup, the defects found of all, tokens and wall time.
+  `--model <level or id> --effort <effort>` runs every Taster step on that model and effort instead ([ADR 2284](../adr/2284-the-escaped-set-is-tasted-on-any-model-and-effort-and-tells-good-levels-apart.md)).
+  A Taster on another model than the one asked stops the run; without `--model` the one asked is the family `pint` ships.
+  By hand, the cases of one change (the same `start` and `head`) are tasted once per run, scored against the defects of all of them; a changed text's run, below, tastes each case by itself ([ADR 2284b](../adr/2284b-cases-of-the-escaped-set-that-share-a-change-are-tasted-once-per-run.md)).
+  A run adds one line per run of the set to `tasting-room/escaped/history.jsonl`: the date, the last commit that changed a lens or the Taster's prompt, the model, the effort or `shipped`, the Claude Code version, the setup, the defects found of all with their ids, the findings on no known defect, tokens and wall time.
+  It then prints a table that compares the settings of the history ([ADR 2284c](../adr/2284c-a-history-line-of-the-escaped-set-names-its-setting-and-what-it-found-and-a-table-compares-the-settings.md)).
   A dry run adds its lines to a file under `.foedrum/tmp/tasting-compare/` instead, so the history holds only runs that spent tokens.
-  Its records are kept per commit of the lenses and the Taster's prompt, under `.foedrum/tmp/tasting-compare/escaped/<commit>/`, so a changed lens is tasted again; it refuses to run while a lens or the prompt has a change not committed.
+  Its records are kept per commit of the lenses and the Taster's prompt, under `.foedrum/tmp/tasting-compare/escaped/<commit>/`, or `escaped/<model>-<effort>/<commit>/` with `--model` and `--effort`, so a changed lens is tasted again; it refuses to run while a lens or the prompt has a change not committed.
   A case is added as `escaped/README.md` says.
   A person or a session that changes a lens or the Taster's prompt runs it, and its pull request shows the score before and after, with the reason when it drops; no CI job or package script starts it, and the one recipe step that measures on these cases is `split-batch`'s, below, which writes no line of the history ([ADR 0057](../adr/0057-real-claude-tests-are-opt-in-and-claude-proofs-leave-the-suite.md), [ADR 1770](../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 - **A change to text a model reads:** does the new text of a lens do better than the old on the cases it steers?

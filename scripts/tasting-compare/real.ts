@@ -36,6 +36,7 @@ import {
   recordOf,
   runFailure,
   runsOfSetup,
+  type SeededTaster,
   type SetupName,
   stepIdOf,
   TASTE,
@@ -282,12 +283,12 @@ const RECIPES: Record<string, { description: string; taste: Record<string, unkno
  * next turn ends the run after that first round, and the pull request a recipe that commits must
  * open. No check runs, and testFirst off skips the Gauger.
  */
-export const realRecipeText = (setup: RealSetup): string => {
+export const realRecipeText = (setup: RealSetup, taster?: SeededTaster): string => {
   const name = realRecipeOf(setup);
   const { description, taste } = RECIPES[name] ?? { description: '', taste: {} };
   const profile = profileOf(setup);
   return tastingRecipeText(
-    { name, description, taste: withLevels(taste, levelsOf(profile)) },
+    { name, description, taste: withLevels(taste, levelsOf(profile), taster) },
     "node scripts/tasting-compare.ts --real's recipe (ADR 0332)",
   );
 };
@@ -305,7 +306,10 @@ export const hasTaster = (lens: string): boolean => ONE_LENS.some((each) => each
  * The recipe of a changed text's escaped runs: `pint`'s Tasters as they ship, and a Taster of its own
  * for each other diff lens in `lenses`, so a changed lens is read in every run.
  */
-export const escapedTextRecipe = (lenses: ReadonlySet<string>): { name: string; text: string } => {
+export const escapedTextRecipe = (
+  lenses: ReadonlySet<string>,
+  taster?: SeededTaster,
+): { name: string; text: string } => {
   const others = UNSHIPPED_TASTERS.filter(({ lens }) => lenses.has(lens));
   const own = [...lenses]
     .filter((lens) => lens.startsWith('diff/') && !hasTaster(lens))
@@ -319,7 +323,7 @@ export const escapedTextRecipe = (lenses: ReadonlySet<string>): { name: string; 
         name: ESCAPED_TEXT_RECIPE,
         description:
           'A head as it was brewed, tasted as nip ships its Tasters and by each other lens its cases name, one round tasted',
-        taste: withLevels(taste, levelsOf('nip')),
+        taste: withLevels(taste, levelsOf('nip'), taster),
       },
       "node scripts/tasting-compare.ts --escaped's recipe of a changed text",
     ),
@@ -374,12 +378,17 @@ const levelsOf = (profile: Profile | 'comments'): { model: string; effort: Effor
   effort: ON_HIGH.has(profile) ? 'larger' : 'moderate',
 });
 
-/** `taste` with every Taster step's level and effort: those given, and a step's own where it names one. */
+/**
+ * `taste` with every Taster step's level and effort: those given, and a step's own where it names
+ * one. A `taster` is on every step, over what the step names.
+ */
 const withLevels = (
   taste: Record<string, unknown>,
   { model, effort }: { model: string; effort: Effort },
+  taster?: SeededTaster,
 ): Record<string, unknown> => {
-  const levels = (step: Record<string, unknown>) => ({ model, effort, ...step });
+  const given = taster && { model: levelOf(taster.model), effort: taster.effort };
+  const levels = (step: Record<string, unknown>) => ({ model, effort, ...step, ...given });
   const { parallel } = taste;
   return Array.isArray(parallel) ? { ...taste, parallel: parallel.map(levels) } : levels(taste);
 };
@@ -830,7 +839,7 @@ export const realRecordOf = (
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
   const steps = new Map(STEPS);
-  const finished: { stepId: string; attempt: number }[] = [];
+  const finished: Extract<Event, { type: 'step.finished' }>[] = [];
   for (const { event } of events) {
     if (event.type !== 'step.finished') continue;
     if (event.stepId.startsWith(OWN_LENS_STEP)) {
@@ -859,8 +868,10 @@ export const realRecordOf = (
       const { opened, outside, refused, models, problem, body } = reads;
       const reached =
         outside.length === 0 ? undefined : `it read outside its worktree: ${outside.join(', ')}`;
+      const version = ran?.program?.version;
       return {
         ...attempt,
+        ...(version === undefined ? {} : { claudeVersion: version }),
         failure: attempt.failure ?? reached ?? problem,
         opened,
         outside,
@@ -882,6 +893,12 @@ export const FAMILIES: Readonly<Record<ModelLevel, string>> = {
   extreme: 'fable',
 };
 
+/** What says which model a run asked for, and which its attempts ran on. */
+type ModelAsked = Pick<TastedRecord, 'setup' | 'attempts'> & {
+  /** The model given to the run; without one its setup's profile names the family. */
+  taster?: Pick<SeededTaster, 'model'> | undefined;
+};
+
 /**
  * Why a run on a model its setup did not ask for must stop the comparison, or undefined: it is the
  * harness's fault, and every later run would be on it too. A fixed profile asks for its
@@ -889,11 +906,7 @@ export const FAMILIES: Readonly<Record<ModelLevel, string>> = {
  * that finished with no model named cannot say. An attempt that failed by itself may have called
  * no model, and is a failed run.
  */
-export const modelStop = ({
-  setup,
-  attempts,
-  taster,
-}: Pick<TastedRecord, 'setup' | 'attempts' | 'taster'>): string | undefined => {
+export const modelStop = ({ setup, attempts, taster }: ModelAsked): string | undefined => {
   const level = ModelLevel.safeParse(taster?.model);
   const asked =
     taster === undefined
@@ -920,9 +933,7 @@ export const modelStop = ({
  * harness's, not the Taster's, so running on would spend sessions on nothing. A read outside fails
  * only its run.
  */
-export const comparisonStop = (
-  record: Pick<TastedRecord, 'setup' | 'attempts' | 'taster'>,
-): string | undefined => {
+export const comparisonStop = (record: ModelAsked): string | undefined => {
   const lost = record.attempts.find(({ unreadable }) => unreadable !== undefined);
   return lost === undefined ? modelStop(record) : escapeCell(`${lost.stepId}: ${lost.unreadable}`);
 };

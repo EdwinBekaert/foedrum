@@ -5,7 +5,7 @@ The files are data: `test/unit/tasting-compare-escaped.test.ts` reads each case'
 
 ## One case's files
 
-A folder per case, named for the defect or the change (it is the case's setup name in the records):
+A folder per case, named for the defect or the change. The name is the case's setup name in the records, but by hand the cases of one change (the same `start` and `head`) are tasted once, recorded under the name of the first of those chosen:
 
 - `order.md`: the order's issue text, its title on the first line, as the brewer had it.
 - `case.json`: `start`, the commit the change started from, and `head`, the head brewed before the fix. Both are commits of this repository, whole ids or prefixes, and both must be in the checkout (`git fetch origin`).
@@ -23,7 +23,7 @@ Score a lens, Taster prompt or model change on this set with `--runs 3 or more` 
 
 ## The history
 
-`history.jsonl` takes one JSON line per run of the set: `date`, `commit` (the last commit that changed a lens or the Taster's prompt), `model`, `setup`, `run`, `found` (the defects found of all), `defects`, `tokens` and `wallMs`. A pull request that changes a lens or the Taster's prompt shows the score before and after, and says why when it drops.
+`history.jsonl` takes one JSON line per run of the set: `date`, `commit` (the last commit that changed a lens or the Taster's prompt), `model`, `effort` (`shipped` when each Taster ran at its own), `claudeVersion`, `setup`, `run`, `found` (the defects found of all), `defects`, `foundIds` (their ids), `others` (the findings on no known defect), `tokens` and `wallMs`. The first lines, the runs of 25 December made with a changed copy of the script ([the measurement](../../docs/design/claude-5-6.md)), are marked `"script": "changed"` and have no `commit`, `foundIds`, `others`, `tokens` or `wallMs`. A pull request that changes a lens or the Taster's prompt shows the score before and after, and says why when it drops.
 
 ## The eight cases of the #1748 measurement
 
