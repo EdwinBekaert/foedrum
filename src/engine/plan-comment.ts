@@ -24,8 +24,15 @@ import {
 } from './comment-revisions.ts';
 import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
-import type { Approval, Batch, State } from './fold.ts';
-import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
+import {
+  type Approval,
+  type Batch,
+  placeOnPath,
+  roundRouteOf,
+  roundStartOf,
+  type State,
+} from './fold.ts';
+import { changesPlan, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWhole } from './plain-within.ts';
 import {
@@ -223,15 +230,35 @@ export interface ReviewNote {
   why?: string;
 }
 
+const openFirst = (notes: readonly ReviewNote[]): ReviewNote[] =>
+  notes.toSorted((a, b) => Number(b.left === 'open') - Number(a.left === 'open'));
+
 /** How many notes of one plan lens step the Review shows, as the status comment shows findings. */
 const mostReviewNotes = 10;
 
 /**
- * The notes the plan lens steps left on the plan `stepId#attempt` of `batch`: of each
- * step whose latest round reviewed after that plan, in the order the steps ran, each finding the
- * plan dismissed or left as there before in an earlier round, with its why, then the latest
- * round's findings, advisory when it succeeded, still open when it ended blocked; undefined while
- * no step reviewed it. A fixed finding is in the plan, so it leaves no note.
+ * Where on the batch's path the review that the plan `stepId#attempt` is in began: at the plan its
+ * lenses' findings sent back, or at the plan itself when none did, as after a person's retry.
+ */
+const reviewStart = (batch: Batch, stepId: string, attempt: number): number => {
+  const step = batch.steps.get(stepId);
+  if (step === undefined) return -1;
+  let at = attempt;
+  while (roundRouteOf(step, at)?.why === 'findings') at = roundStartOf(step, at) - 1;
+  // An attempt that never started is not on the path.
+  const places = [...step.attempts.keys()]
+    .filter((n) => n >= roundStartOf(step, at) && n <= attempt)
+    .map((n) => placeOnPath(batch, stepId, n));
+  return Math.min(...places.filter((place) => place >= 0));
+};
+
+/**
+ * The notes the plan lens steps left on the plan `stepId#attempt` of `batch`, over its whole review,
+ * so also those of a step the plan's correction did not run again: of each step, in the order the
+ * steps ran, the major findings the plan dismissed or left as there before, with its why, those
+ * still open after the latest round, and every other finding, as advisory. A fixed finding is in the
+ * plan, so it leaves no note. The plan a person corrected in a session keeps the advisory notes of
+ * the plan before it, since no lens reads it. Undefined while no step reviewed it.
  */
 export const reviewNotes = (
   batch: Batch,
@@ -239,41 +266,48 @@ export const reviewNotes = (
   attempt: number,
 ): ReviewNote[] | undefined => {
   const path = batch.path ?? [];
-  const placeOf = (step: string, n: number) =>
-    path.findIndex((ref) => ref.stepId === step && ref.attempt === n);
-  const planned = placeOf(stepId, attempt);
+  const planned = placeOnPath(batch, stepId, attempt);
+  if (batch.steps.get(stepId)?.attempts.get(attempt)?.chosen !== undefined) {
+    const before = latestPlan({ ...batch, path: path.slice(0, Math.max(planned, 0)) });
+    const kept = before && reviewNotes(batch, before.stepId, before.attempt);
+    const advisory = kept?.filter(({ left }) => left === 'advisory') ?? [];
+    return advisory.length === 0 ? undefined : advisory;
+  }
+  const start = reviewStart(batch, stepId, attempt);
   let reviewed = false;
   const notes: ReviewNote[] = [];
-  for (const step of new Set(path.slice(planned + 1).map((ref) => ref.stepId))) {
-    const rounds = lensRounds(batch, step);
-    const latest = rounds.at(-1);
-    if (latest === undefined || placeOf(step, latest.attempt) < planned) continue;
-    reviewed = true;
-    for (const round of rounds.slice(0, -1)) {
-      for (const { finding, disposition } of withDispositions(
-        roundFindings(round.ran),
-        round.dispositions,
-      )) {
-        if (disposition === undefined || disposition.disposition === 'fixed') continue;
-        notes.push({
-          stepId: step,
-          attempt: round.attempt,
-          finding,
-          left: disposition.disposition,
-          why: disposition.why,
-        });
+  for (const step of new Set(path.slice(start + 1).map((ref) => ref.stepId))) {
+    const rounds = lensRounds(batch, step).filter(
+      (round) => placeOnPath(batch, step, round.attempt) > start,
+    );
+    for (const round of rounds) {
+      const { attempt: n, ran, dispositions } = round;
+      const last = round === rounds.at(-1);
+      const read = placeOnPath(batch, step, n) > planned;
+      if (last && (read || ran.outcome.kind === 'succeeded')) reviewed = true;
+      const findings = roundFindings(ran);
+      const majors = findings.filter(changesPlan);
+      for (const { finding, disposition } of withDispositions(majors, dispositions)) {
+        const note = { stepId: step, attempt: n, finding };
+        if (disposition === undefined) {
+          if (last) notes.push({ ...note, left: 'open' });
+        } else if (disposition.disposition !== 'fixed') {
+          notes.push({ ...note, left: disposition.disposition, why: disposition.why });
+        }
       }
-    }
-    const left = latest.ran.outcome.kind === 'succeeded' ? 'advisory' : 'open';
-    for (const finding of roundFindings(latest.ran)) {
-      notes.push({ stepId: step, attempt: latest.attempt, finding, left });
+      for (const finding of findings) {
+        if (!changesPlan(finding)) {
+          notes.push({ stepId: step, attempt: n, finding, left: 'advisory' });
+        }
+      }
     }
   }
   return reviewed ? notes : undefined;
 };
 
 /**
- * The Review section's lines: `mostReviewNotes` notes of each step, then how many more,
+ * The Review section's lines: `mostReviewNotes` notes of each step, the open ones first when it has
+ * more, then how many more,
  * a finding as its step's Taster wrote it, a why as the plan's step `planStep` wrote it, each left
  * out when it looks like a secret.
  */
@@ -284,7 +318,7 @@ const reviewLines = (
 ): string[] =>
   [...Map.groupBy(notes, (note) => note.stepId)].flatMap(([stepId, ofStep]) => {
     const told = (text: string, by: string) => plain(withoutSecrets(text, by, isCommit));
-    const shown = ofStep
+    const shown = (ofStep.length > mostReviewNotes ? openFirst(ofStep) : ofStep)
       .slice(0, mostReviewNotes)
       .flatMap(({ attempt, finding, left, why }) => [
         `- ${code(stepId)} #${attempt}: ${told(findingText(finding), stepId)}, ${left}: ${told(finding.why, stepId)}`,

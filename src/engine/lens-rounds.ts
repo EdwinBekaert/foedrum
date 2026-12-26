@@ -186,6 +186,13 @@ export const roundFindings = (ran: LensRound['ran']): readonly KeptFinding[] =>
     ? (tastingOf(ran.outcome.output)?.findings ?? [])
     : (ran.findings?.kept ?? []);
 
+/**
+ * Whether a plan lens's finding asks for a change of the plan itself, so that it goes back to its
+ * planner; every other one is a note.
+ */
+export const changesPlan = ({ severity, introduced }: KeptFinding): boolean =>
+  introduced && severity !== 'minor';
+
 /** Whether finding `number` of a round names a file of the docs part, as the end recorded it. */
 const namesDoc = (ran: LensRound['ran'], number: number): boolean =>
   ran.findings?.ofDocs?.includes(number) === true;

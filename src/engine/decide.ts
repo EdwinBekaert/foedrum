@@ -3754,15 +3754,16 @@ function blockedChild(
  * after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
  * succeeded with no finding; one that approved with minor findings runs again, as the round
- * answered them; none on any other entry. A plan's review keeps none either once a person had it
- * planned again.
+ * answered them; none on any other entry. A plan's correction answers no minor finding, so a plan
+ * lens that approved is kept with its notes, but none is once a person had the plan made again.
  */
 function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
-  if (
-    children.some((child) => reviewsPlan(recipe, child)) &&
-    plannedAfresh(batch, recipe, children)
-  )
-    return new Set();
+  if (children.some((child) => reviewsPlan(recipe, child))) {
+    if (plannedAfresh(batch, recipe, children)) return new Set();
+    return new Set(
+      children.filter((child) => !recipe.everyRound(child) && succeeded(batch, child)),
+    );
+  }
   const path = batch.path ?? [];
   const from = batch.runFrom ?? 0;
   const sentBack = children.some((child) => {
