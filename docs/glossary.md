@@ -102,7 +102,7 @@ Choose a recipe by what the work is and what breaks if it is wrong, not by its s
 | Pint | A change in one repository whose worst mistake a next change puts right, test-first |
 | Nip | A change in one repository whose effect stays inside the code it changes or that only alters what is printed, built and reviewed by one brewer in one step ([ADR 1877](adr/1877-nip-builds-a-change-that-stays-inside-its-code-in-one-step-and-lists-the-findings-its-review-left.md)) |
 | Mash | A plan of sub-orders for an order, reviewed through three plan lenses, shown on its issue, corrected in a lauter session if the engineer chooses; nothing built |
-| Deep-mash | A careful plan of an order whose cut carries a risk: the Hop scout first looks up its outside questions, when it has any and web access is on, then Mash through all seven plan lenses |
+| Deep-mash | A careful plan of an order whose cut carries a risk: the Hop scout first looks up its outside questions, when it has any and web access is on, then Mash through all five plan lenses |
 | Deep-brew | A change that can reach a lot, since a mistake in it does real harm, whatever its size: every diff lens and Brett's mutants |
 | Dry-hop | An order that keeps what the code does: moving, rewriting or sharing tests, cleaning up comments and docs; not test-first |
 | Rack | The Brewery's cleanup: archive finished batches, delete old archive folders and old temporary files |
