@@ -7,7 +7,7 @@ import { NIP } from './nipper.ts';
 import { PULL_REQUEST_RECIPE } from './pull-request-claims.ts';
 
 export const EVALUATION_RECIPE = 'split-batch';
-export const SANITIZER = 'sanitizer';
+const SANITIZER = 'sanitizer';
 
 export type RoleSettings = Pick<
   BreweryConfig,

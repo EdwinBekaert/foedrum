@@ -71,11 +71,12 @@ import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
-import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-request-claims.ts';
+import type { PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
+import { rolesOf } from '../engine/roles.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -1190,7 +1191,7 @@ const orderNip = async (
     return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
   }
   const config = claim?.config ?? context.config();
-  const nip = config.barkeeperRecipe ?? NIP;
+  const nip = rolesOf(config).barkeeperRecipe;
   if (recipe !== nip) return { refused: onlyNip(nip, name) };
   const { brewery } = config;
   if (brewery === undefined) return { refused: NAME_THE_BREWERY };
@@ -1756,7 +1757,7 @@ export const commands: readonly RegisteredCommand[] = [
               // Before the claim. The default name on an issue with no batch reads no
               // foedrum.jsonc here, so a dry run of it needs none: orderNip holds it to the setting.
               if (latest !== undefined || recipe !== NIP) {
-                const nip = (claim?.config ?? context.config()).barkeeperRecipe ?? NIP;
+                const nip = rolesOf(claim?.config ?? context.config()).barkeeperRecipe;
                 if (latest !== undefined || recipe !== nip) {
                   return failed('recipe', onlyNip(nip, name));
                 }
@@ -2176,7 +2177,7 @@ export const commands: readonly RegisteredCommand[] = [
       if (unready !== undefined) return unready;
       const { repo } = claim;
       const named = `${repo}#${issue}`;
-      const guest = context.config().pullRequestRecipe ?? PULL_REQUEST_RECIPE;
+      const guest = rolesOf(context.config()).pullRequestRecipe;
       if (context.recipes().find(guest) === undefined) {
         return failed(
           'pr',

@@ -94,14 +94,14 @@ const dueClose = (state: State, batch: Batch, recipes?: Recipes): DueClose | und
   }
   // A cleanup ran to its end, with no pull request: its issue is closed, so the next opens.
   const { lane } = batch;
-  const recipe = recipes?.find(batch.recipe?.name ?? '');
+  const name = batch.recipe?.name ?? '';
+  const recipe = recipes?.find(name);
   if (
     recipe !== undefined &&
     cleansUp(recipe) &&
     lane.kind === 'on_tap' &&
     lane.pullRequests.length === 0
   ) {
-    const name = String(batch.recipe?.name);
     const titled = name.charAt(0).toUpperCase() + name.slice(1);
     return { issue, body: `${titled} ran; Foedrum closes this cleanup.` };
   }
