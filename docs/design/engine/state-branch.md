@@ -28,6 +28,8 @@ sequenceDiagram
   What `foedrum group`, `file`, `label` and `close` did, the ledger's entries under the id `issues`, goes to `batches/issues/events.jsonl`, a folder of no batch.
   When rack archives (below), it also moves the folder of any batch its store does not know, but never `batches/issues/`: a rebuild reads only `batches/`, so those entries stay there ([ADR 2228](../../adr/2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md)).
   Every line carries the store's event id, so a rebuild merges the files by id and gets the same ids and state ([ADR 0024](../../adr/0024-state-branch-layout-outbox-and-divergence.md)).
+  A line whose `step.finished` holds the agent program's report under `claude` is read as `program` ([the event store](event-store.md), [ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
+  A flush leaves such a line as it is up to the pushed-through marker; one a crashed flush left past the marker counts as the same event as the store's, which replaces it.
   Batch and step ids are path segments: lower case, a letter or digit at both ends, at most 64 characters, no Windows device names (`src/schemas/ids.ts`).
   A remote branch with a symbolic link or submodule is refused before checkout.
 - **Out docs** go through the store ([ADR 0103](../../adr/0103-out-docs-reach-the-state-branch-through-the-store.md)): the runner ends an attempt with the text it read, `keepOutDocs` keeps it in the store before the driver records `step.finished`, and the flush writes it at `batches/<batch>/<step>-<attempt>.md` in the commit of that event, then forgets it with the marker.
