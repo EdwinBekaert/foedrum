@@ -10,7 +10,6 @@ import {
   type Answer,
   type AttemptReads,
   type BaselineRecord,
-  type ClaudeReport,
   type Cleaning,
   type CoverageListing,
   type Event,
@@ -24,7 +23,9 @@ import {
   type MutantRecord,
   type OrderRef,
   type OrderSecret,
+  type OutOfTokens,
   type PlanOrigin,
+  type ProgramReport,
   type PullRequestOrigin,
   type RankPlace,
   type Receipt,
@@ -70,7 +71,6 @@ import {
   standsAgainst,
 } from './barkeeper.ts';
 import { comparisons } from './barkeeper-picks.ts';
-import type { OutOfTokens, UsageLimit } from './brewer-runner.ts';
 import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
 import { claimOfOrder } from './claim-order-of.ts';
@@ -263,8 +263,6 @@ export type Ending =
       ofDocs?: readonly number[];
       /** The brewer asked for the base: the round its findings go to merges it at its start. */
       needsBase?: true;
-      /** The usage window claude said ran out, on an end blocked on the environment. */
-      usageLimit?: UsageLimit;
       /** The limit that refused the run, which `step.finished` records. */
       outOfTokens?: OutOfTokens;
       /** The provider refused the agent's key, which `step.finished` records. */
@@ -351,7 +349,7 @@ export type EngineCommand =
       /** A Brett attempt's unmutated runs, in the order they ran. */
       baselines?: readonly BaselineRecord[];
       /** What claude reported in its init event, when it came. */
-      claude?: ClaudeReport;
+      claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
       /** The house-yeast rules the attempt's plan gave it. */
@@ -1564,7 +1562,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(survivorsLeft === undefined ? {} : { survivorsLeft: [...survivorsLeft] }),
     ...(survivorAnswers === undefined ? {} : { survivorAnswers: [...survivorAnswers] }),
     ...(baselines === undefined ? {} : { baselines: [...baselines] }),
-    ...(claude === undefined ? {} : { claude }),
+    ...(claude === undefined ? {} : { program: claude }),
+    ...(ending.kind !== 'blocked' || ending.outOfTokens === undefined
+      ? {}
+      : { outOfTokens: ending.outOfTokens }),
+    ...(ending.kind !== 'blocked' || ending.refusedKey === undefined
+      ? {}
+      : { refusedKey: ending.refusedKey }),
     ...(receipt === undefined ? {} : { receipt }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),

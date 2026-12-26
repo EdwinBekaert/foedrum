@@ -10,7 +10,6 @@ import type {
   BaselineRecord,
   CheckedPart,
   CheckoutRef,
-  ClaudeReport,
   CoverageListing,
   Dependency,
   Event,
@@ -23,6 +22,7 @@ import type {
   OpenFinding,
   OrderRef,
   PlanOrigin,
+  ProgramReport,
   PullRequestOrigin,
   RankPlace,
   Receipt,
@@ -240,8 +240,8 @@ export type Attempt =
       readings?: readonly GravityReading[];
       /** What a check step's uncovered-line check did not measure. */
       coverage?: CoverageListing;
-      /** What claude reported in its init event, when it came. */
-      claude?: ClaudeReport;
+      /** What the agent's program reported as its session started, when it did. */
+      claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
       /** The house-yeast rules it was given and those a budget cut, which a learning list reads. */
@@ -1717,7 +1717,7 @@ function apply(state: State, event: Event): State {
           ...(event.usage === undefined ? {} : { usage: event.usage }),
           ...(event.readings === undefined ? {} : { readings: event.readings }),
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),
-          ...(event.claude === undefined ? {} : { claude: event.claude }),
+          ...(event.program === undefined ? {} : { claude: event.program }),
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
           ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),

@@ -39,7 +39,12 @@ export const ClaudeToolResult = z.looseObject({
 /** `assistant`: a message of the model, or, with `error`, one claude made up for a failed call. */
 export const ClaudeAssistant = z.looseObject({
   type: z.literal('assistant'),
-  message: z.looseObject({ id: z.string(), content: z.array(Block) }),
+  message: z.looseObject({
+    id: z.string(),
+    content: z.array(Block),
+    /** The model that wrote it; one that cannot be read is left out, the message still counted. */
+    model: z.string().optional().catch(undefined),
+  }),
   /** Set for a subagent's messages. */
   parent_tool_use_id: z.string().nullable().optional(),
   error: z.string().optional(),

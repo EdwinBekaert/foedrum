@@ -56,8 +56,10 @@ export const StepOutcome = z.discriminatedUnion('kind', [
     kind: z.literal('failed'),
     retryable: z.boolean(),
     reason: NonEmpty,
-    // Claude stopped the run at its --max-turns, and its retry resumes its session.
+    // The agent stopped the run at its turn limit, and its retry resumes its session.
     overran: z.literal('turns').optional(),
+    // The session the run was to resume is gone: the next attempt starts a fresh one.
+    lostSession: z.boolean().optional(),
     // The scan of the run's commits refused them, for what looks like a secret or for a tool's
     // attribution line: its retry is told why.
     secrets: z.literal(true).optional(),

@@ -3,13 +3,7 @@
 // line with the time it came. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import {
-  type AttemptFacts,
-  type Denials,
-  noteDenial,
-  type SpendLimit,
-  type UsageLimit,
-} from '../engine/brewer-runner.ts';
+import { type AttemptFacts, agentText, type Denials, noteDenial } from '../engine/brewer-runner.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { addUsage, minusUsage, NO_USAGE } from '../engine/usage.ts';
 import { findSecrets } from '../formats/secrets.ts';
@@ -23,7 +17,8 @@ import {
   ClaudeToolUse,
   ClaudeUser,
 } from '../schemas/claude-stream.ts';
-import { MOST_REFUSED, type Receipt, type Usage } from '../schemas/events.ts';
+import { MOST_REFUSED, type OutOfTokens, type Receipt, type Usage } from '../schemas/events.ts';
+import { isAskedModel } from './claude/model.ts';
 import { type AskedSession, checkInit, type SessionFacts } from './claude-init.ts';
 
 /** What the runner asked for, and when it stops the attempt itself. */
@@ -39,6 +34,10 @@ export interface StreamAsk extends AskedSession {
   earlier?: Usage | undefined;
   /** The attempt's worktree, which a file path shown for display is made relative to. */
   worktree?: string | undefined;
+  /** The model the run asked for, which each main-thread message's is held to. */
+  model?: string | undefined;
+  /** The run's variables, which can name what a model alias stands for. */
+  env?: Readonly<Record<string, string | undefined>> | undefined;
 }
 
 /** What the stream showed, for settleAttempt. Its turns are the main thread's messages. */
@@ -47,8 +46,6 @@ export type StreamFacts = Pick<
   | 'environment'
   | 'unresumed'
   | 'streamError'
-  | 'usageLimit'
-  | 'spendLimit'
   | 'outOfTokens'
   | 'refusedKey'
   | 'refusedModel'
@@ -190,13 +187,21 @@ const TOO_LONG = /^prompt is too long/i;
  */
 const USAGE_LIMIT = /^You've hit your (weekly|Opus|Sonnet) limit · resets (\S.*)$/;
 
-const usageLimitIn = (text: string): UsageLimit | undefined => {
+const usageLimitIn = (text: string): OutOfTokens | undefined => {
   const found = USAGE_LIMIT.exec(text.trim());
   if (found === null) return undefined;
   // The pattern only matches one of the three limits and a reset.
-  const [, limit, resets = ''] = found;
-  return { limit: limit as UsageLimit['limit'], resets: cut(resets) };
+  const [, limit = '', resets = ''] = found;
+  // An Opus or a Sonnet limit holds for that model family only.
+  const holds = limit === 'weekly' ? {} : { models: limit.toLowerCase() };
+  return { kind: 'window', limit, resets: agentText(resets), ...holds };
 };
+
+/**
+ * A login key the provider refused, as an error result starts with it. What follows may quote a
+ * part of the key, so the reader keeps none of the text.
+ */
+const REFUSED_KEY = /^invalid api key\b/i;
 
 /** What `read` finds first in an error result's `result` or one of its `errors`. */
 const foundIn = <T>(result: ClaudeResult, read: (text: string) => T | undefined): T | undefined =>
@@ -211,13 +216,14 @@ const SPEND_LIMIT =
   /^You've hit your (monthly spend limit|individual spend limit|org's monthly spend limit|channel's monthly spend limit|team's shared budget|individual usage limit)(?: · (\S.*))?$/;
 const CREDIT = 'Credit balance is too low';
 
-const spendLimitIn = (text: string): SpendLimit | undefined => {
+const spendLimitIn = (text: string): OutOfTokens | undefined => {
   const trimmed = text.trim();
   if (trimmed === CREDIT) return { kind: 'credit' };
   const found = SPEND_LIMIT.exec(trimmed);
   if (found === null || found[2]?.includes('resets')) return undefined;
   // The pattern only matches one of the documented limits.
-  return { kind: 'spend', limit: found[1] as Extract<SpendLimit, { kind: 'spend' }>['limit'] };
+  const [, limit = ''] = found;
+  return { kind: 'spend', limit };
 };
 
 /** Why a result reported an error: its terminal reason, then what it said. */
@@ -240,8 +246,11 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let environment: string | undefined;
   let unresumed: string | undefined;
   let streamError: string | undefined;
-  let usageLimit: UsageLimit | undefined;
-  let spendLimit: SpendLimit | undefined;
+  let outOfTokens: OutOfTokens | undefined;
+  let refusedKey = false;
+  let refusedModel = false;
+  let switchedModel: { ran: string } | undefined;
+  let outOfTurns = false;
   let promptRefusedAsTooLong = false;
   let garbage: string | undefined;
   let usage: Usage | undefined;
@@ -298,8 +307,14 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     }
     if (!result.is_error) return;
     streamError = errorOf(result);
-    usageLimit = foundIn(result, usageLimitIn);
-    spendLimit = foundIn(result, spendLimitIn);
+    // claude's stop at its --max-turns, by its terminal reason, or its subtype when it has none.
+    const why = result.terminal_reason ?? result.subtype;
+    outOfTurns = why === 'max_turns' || why === 'error_max_turns';
+    // A window before a spend limit: a result that names both waits for the window.
+    outOfTokens = foundIn(result, usageLimitIn) ?? foundIn(result, spendLimitIn);
+    if (foundIn(result, (text) => REFUSED_KEY.test(text.trimStart()) || undefined)) {
+      refusedKey = true;
+    }
   };
 
   const beforeInit = (event: unknown, type: string, subtype: unknown): 'go' | 'stop' => {
@@ -309,6 +324,8 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     const result = ClaudeResult.safeParse(event);
     if (result.success) {
       readResult(result.data);
+      // What it said of the key is not kept, as an environment or as a lost session.
+      if (refusedKey) return 'go';
       const said = result.data.errors?.[0] ?? result.data.result ?? errorOf(result.data);
       // A session it resumes may be gone, which a fresh attempt gets past.
       if (asked.resumes === true) unresumed = cut(said);
@@ -325,21 +342,52 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     return 'go';
   };
 
-  const readAssistant = (event: ClaudeAssistant): void => {
-    if (event.error !== undefined) {
-      if (!LASTING.has(event.error)) return;
-      const text = textOf(event.message.content);
-      // The same prompt is refused again: settleAttempt names its size instead of an environment.
-      if (!replied && event.error === 'invalid_request' && TOO_LONG.test(text)) {
-        promptRefusedAsTooLong = true;
-        return;
-      }
-      failBeforeReply(text === '' ? event.error : `${event.error}: ${text}`);
+  /** Reads the message claude made up for a call that failed for `error`. */
+  const readFailedCall = (event: ClaudeAssistant, error: string, mainThread: boolean): void => {
+    if (!LASTING.has(error)) return;
+    // Facts of their own: what claude says of a refused key quotes a part of it.
+    if (error === 'authentication_failed') {
+      refusedKey = true;
       return;
     }
-    replied = true;
+    // A helper agent's model is not the one the run asked for.
+    if (error === 'model_not_found' && mainThread) {
+      refusedModel = true;
+      return;
+    }
+    const text = textOf(event.message.content);
+    // The same prompt is refused again: settleAttempt names its size instead of an environment.
+    if (!replied && error === 'invalid_request' && TOO_LONG.test(text)) {
+      promptRefusedAsTooLong = true;
+      return;
+    }
+    failBeforeReply(text === '' ? error : `${error}: ${text}`);
+  };
+
+  /** Whether `model`, which wrote a main-thread message, is another than the one asked for. */
+  const switched = (model: string | undefined): boolean =>
+    // claude writes messages of its own as `<synthetic>`.
+    model !== undefined &&
+    model !== '<synthetic>' &&
+    asked.model !== undefined &&
+    !isAskedModel(asked.model, asked.env ?? {}, model);
+
+  const readAssistant = (event: ClaudeAssistant): 'go' | 'stop' => {
     const mainThread = event.parent_tool_use_id === null || event.parent_tool_use_id === undefined;
-    if (mainThread) messages.add(event.message.id);
+    if (event.error !== undefined) {
+      readFailedCall(event, event.error, mainThread);
+      return 'go';
+    }
+    replied = true;
+    if (mainThread) {
+      messages.add(event.message.id);
+      const { model } = event.message;
+      if (model !== undefined && switched(model)) {
+        switchedModel = { ran: model };
+        stopped = true;
+        return 'stop';
+      }
+    }
     for (const block of event.message.content) {
       const use = ClaudeToolUse.safeParse(block);
       if (!use.success) continue;
@@ -352,6 +400,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
         denied = false;
       }
     }
+    return 'go';
   };
 
   const readUser = (event: ClaudeUser): void => {
@@ -407,8 +456,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     switch (type) {
       case 'assistant': {
         const assistant = ClaudeAssistant.safeParse(parsed);
-        if (assistant.success) readAssistant(assistant.data);
-        return 'go';
+        return assistant.success ? readAssistant(assistant.data) : 'go';
       }
       case 'user': {
         const user = ClaudeUser.safeParse(parsed);
@@ -466,8 +514,11 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(environment === undefined ? {} : { environment }),
       ...(unresumed === undefined ? {} : { unresumed }),
       ...(streamError === undefined ? {} : { streamError }),
-      ...(usageLimit === undefined ? {} : { usageLimit }),
-      ...(spendLimit === undefined ? {} : { spendLimit }),
+      ...(outOfTokens === undefined ? {} : { outOfTokens }),
+      ...(refusedKey ? { refusedKey } : {}),
+      ...(refusedModel ? { refusedModel } : {}),
+      ...(switchedModel === undefined ? {} : { switchedModel }),
+      ...(outOfTurns ? { outOfTurns } : {}),
       ...(promptRefusedAsTooLong ? { promptRefusedAsTooLong } : {}),
       ...(garbage === undefined ? {} : { garbage }),
       ...denials,

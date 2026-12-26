@@ -127,6 +127,11 @@ export interface AgentProgram {
   readonly login: { names: readonly string[]; prefixes: readonly string[] };
   /** Whether what the program said on stderr is a refusal its next start would meet again. */
   lastingRefusal(stderr: string): boolean;
+  /**
+   * Whether what the program said on stderr as it refused to start is that its login key was
+   * refused; left out by one that says so in its output only.
+   */
+  refusedKey?(stderr: string): boolean;
   /** A run that starts the plan's session. */
   runTask(plan: AttemptPlan): AgentRun;
   /** A run that resumes the plan's session with `message`. */

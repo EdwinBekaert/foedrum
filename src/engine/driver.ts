@@ -9,7 +9,7 @@ import type { IsCommit } from '../formats/secrets.ts';
 import { cannotReachGitHub, whyUnreachable } from '../github/unreachable.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
-import { ClaudeReport, type FailingPass, Receipt } from '../schemas/events.ts';
+import { type FailingPass, ProgramReport, Receipt } from '../schemas/events.ts';
 import { DEFAULT_AGENT } from '../schemas/models.ts';
 import type { AttemptWorktrees, CleanReport } from '../workspace/attempt-worktrees-git.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -413,9 +413,9 @@ const failingSummary = (error: unknown, isCommit: IsCommit): string =>
   summaryOf(error, 'the batch failed without a message', isCommit);
 
 /**
- * The command that records how `ref` ended. The session id stays on its step.started; what claude
- * reported in its init goes on its step.finished, when the event can hold it: a blank version or
- * model is left out rather than refusing the ending with it.
+ * The command that records how `ref` ended. The session id stays on its step.started; what the
+ * agent's program reported as its session started goes on its step.finished, when the event can
+ * hold it: a blank version or model is left out rather than refusing the ending with it.
  */
 const finishOf = (
   ref: AttemptRef,
@@ -424,7 +424,7 @@ const finishOf = (
   tip: string | undefined,
 ): EngineCommand => {
   const { session, receipt, ...rest } = end;
-  const report = ClaudeReport.safeParse({
+  const report = ProgramReport.safeParse({
     version: session?.claudeVersion,
     model: session?.model,
   });

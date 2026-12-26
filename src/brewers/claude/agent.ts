@@ -8,6 +8,9 @@ import { readClaudeStream } from '../claude-stream.ts';
 import type { BrewerPrompt } from '../prompt.ts';
 import { CLAUDE_LOGIN } from './login.ts';
 
+/** A login key the provider refused, as claude says it on stderr. */
+const INVALID_KEY = /\binvalid api key\b/i;
+
 /**
  * What claude says on stderr when it refuses for a cause the next start meets again: its
  * arguments, its session id, its login.
@@ -21,7 +24,7 @@ const LASTING_REFUSALS = [
   // A session id a start that wrote its stream has taken (claude 2.1.301).
   /\bsession id\b.*\balready in use\b/i,
   /\bnot logged in\b/i,
-  /\binvalid api key\b/i,
+  INVALID_KEY,
   /\/login\b/,
 ];
 
@@ -45,6 +48,7 @@ export const claudeAgent: AgentProgram = {
   name: 'claude',
   login: CLAUDE_LOGIN,
   lastingRefusal: (stderr) => LASTING_REFUSALS.some((refusal) => refusal.test(stderr)),
+  refusedKey: (stderr) => INVALID_KEY.test(stderr),
   runTask: (plan) => runOf(plan, plan.call.session, plan.prompt),
   continueTask: (plan, message) =>
     runOf(plan, { kind: 'resume', id: plan.call.session.id }, message),
