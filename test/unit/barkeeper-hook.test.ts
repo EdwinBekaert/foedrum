@@ -132,6 +132,16 @@ describe('which shell commands the hook lets pass', () => {
     ]);
   });
 
+  it('refuses a joined command behind an escaped quote or an escaped backslash', async () => {
+    await refused([
+      // Outside quotes a backslash makes the quote a plain character, so it opens no quoted text.
+      "foedrum retry 12 \\' ; ls \\'",
+      'foedrum retry 12 \\" ; ls \\"',
+      // The first backslash escapes the second, so the semicolon still joins.
+      'foedrum status \\\\; ls',
+    ]);
+  });
+
   it('refuses a variable set before foedrum', async () => {
     await refused([
       'FOEDRUM_SURFACE= foedrum retry 12',
@@ -168,6 +178,8 @@ describe('which shell commands the hook lets pass', () => {
       'foedrum {once,retry,1211}',
       'foedrum ${X:-once} retry 1211',
       'foedrum retry $ISSUE',
+      // The first backslash escapes the second, so the variable still expands.
+      'foedrum retry \\\\$HOME',
       "foedrum retry 12 --reason $'a'",
       'foedrum retry {12,13}',
       'foedrum retry {1..9}',
@@ -185,6 +197,9 @@ describe('which shell commands the hook lets pass', () => {
       'foedrum retry 12 --reason "in ${PATH}"',
       'foedrum retry 12 --reason "$(id)"',
       'foedrum retry 12 --reason "`id`"',
+      // Two backslashes: the second is escaped, what follows them is not.
+      'foedrum retry 12 --reason "a\\\\$HOME"',
+      'foedrum retry 12 --reason "a\\\\`id`"',
     ]);
   });
 });
@@ -209,11 +224,21 @@ const words = (line: string): string[] => {
   return found;
 };
 
-/** Runs the script the hook's command names with `input` on its stdin, in a thread of its own. */
+/** How long a thread may run before it is stopped: only a guard against a hang. */
+const HANG_MS = 30_000;
+
+/** Makes the script's own time limit pass at once. */
+const DUE = new URL('../helpers/barkeeper-hook-due.ts', import.meta.url).href;
+
+/**
+ * Runs the script the hook's command names with `input` on its stdin, in a thread of its own.
+ * With `open`, the stdin is never ended.
+ */
 const runCommand = (
   { command, args }: HookEntry,
   input: string,
   env: NodeJS.ProcessEnv,
+  { open = false, execArgv = [] as string[] } = {},
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> => {
   const [program = '', ...rest] = args === undefined ? words(command) : [command, ...args];
   assert.match(basename(program), /^node(\.exe)?$/i, `the hook runs ${command}`);
@@ -222,7 +247,7 @@ const runCommand = (
   return new Promise((resolve, reject) => {
     const worker = new Worker(rest[at] as string, {
       argv: rest.slice(at + 1),
-      execArgv: [],
+      execArgv,
       env: env as Record<string, string>,
       stdin: true,
       stdout: true,
@@ -237,8 +262,13 @@ const runCommand = (
       stderr += chunk;
     });
     worker.on('error', reject);
-    worker.on('exit', (exitCode) => setImmediate(() => resolve({ exitCode, stdout, stderr })));
-    worker.stdin?.end(input);
+    const guard = setTimeout(() => void worker.terminate(), HANG_MS);
+    worker.on('exit', (exitCode) => {
+      clearTimeout(guard);
+      setImmediate(() => resolve({ exitCode, stdout, stderr }));
+    });
+    if (open) worker.stdin?.write(input);
+    else worker.stdin?.end(input);
   });
 };
 
@@ -297,6 +327,18 @@ describe("the hook in the Barkeeper session's settings", () => {
     assert.equal(limits.length, 1);
     assert.ok((limits[0] ?? 0) > 0, `limit ${limits[0]} ms`);
     assert.ok((limits[0] ?? 0) < timeout * 1000, `limit ${limits[0]} ms, timeout ${timeout} s`);
+  });
+
+  it('has a command that refuses the call when its time limit passes with its input still open', async () => {
+    const { timeout = 0 } = hook();
+    // Only a limit shorter than claude's passes at once.
+    const env = { ...(started as ClaudeStart).env, HOOK_DUE_BELOW_MS: String(timeout * 1000) };
+    const { exitCode, stderr } = await runCommand(hook(), '{"tool_name": "Bash", ', env, {
+      open: true,
+      execArgv: ['--import', DUE],
+    });
+    assert.equal(exitCode, 2, stderr);
+    assert.notEqual(stderr.trim(), '');
   });
 });
 

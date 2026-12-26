@@ -3,7 +3,7 @@
 // with, and fake signals. No process starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
@@ -229,6 +229,17 @@ export const barkeeperSession = (
         }
         if (action === 'remove') {
           const folder = resolve(cwd, places.at(-1) ?? '');
+          // As git does: a worktree that holds a file of its own goes only by force.
+          const forced = given.includes('--force') || given.includes('-f');
+          if (
+            !forced &&
+            existsSync(folder) &&
+            readdirSync(folder).some((name) => name !== '.git')
+          ) {
+            return fail(
+              `fatal: '${folder}' contains modified or untracked files, use --force to delete it`,
+            );
+          }
           rmSync(folder, { recursive: true, force: true });
           checkouts.delete(folder);
           return ok();

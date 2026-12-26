@@ -50,7 +50,12 @@ describe("the checkouts of the Barkeeper's session", () => {
 
   it('are removed when the session ends', async () => {
     const barkeeper = session();
-    const start = await barkeeper.open();
+    // A file that turned up in a checkout does not keep it.
+    const start = await barkeeper.open({
+      during: ({ checkouts }) => {
+        for (const { path } of checkouts) writeFileSync(join(path, 'stray.txt'), 'stray');
+      },
+    });
     assert.equal(start.checkouts.length, 2);
     assert.deepEqual(left(barkeeper), []);
   });
@@ -175,12 +180,10 @@ describe("the checkouts of the Barkeeper's session", () => {
         ...(start.settings.permissions?.additionalDirectories ?? []),
         ...valuesOf(start.args, '--add-dir'),
       ];
-      // No folder is named that holds no checkout.
-      const made = start.checkouts.map(({ path }) => path);
+      // Beside the Brewery, no folder is named that holds no checkout.
+      const may = [resolve(barkeeper.brewery), ...start.checkouts.map(({ path }) => path)];
       assert.deepEqual(
-        added
-          .map((folder) => resolve(start.cwd, folder))
-          .filter((folder) => !made.includes(folder)),
+        added.map((folder) => resolve(start.cwd, folder)).filter((folder) => !may.includes(folder)),
         [],
       );
     });
