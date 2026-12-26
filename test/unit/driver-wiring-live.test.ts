@@ -25,6 +25,7 @@ import {
 } from '../helpers/proof-store.ts';
 import { local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { assertAllAsked, type Lookup, recordedBrewers, recordedRecipes } from '../helpers/shelf.ts';
 import { ACCEPTANCE, CORRECTNESS, fake, IMPROVED, KEYS } from '../helpers/text-comparison.ts';
 
 describe('wireDriver: settings taken over while the driver runs', () => {
@@ -191,6 +192,38 @@ describe('wireDriver: settings taken over while the driver runs', () => {
     takeOver();
     await driver.tick();
     assert.deepStrictEqual(mark()?.result, { draft: true });
+  });
+
+  it("asks every lookup of an order's recipe and brewer with the one repository of its Brewery", async () => {
+    const lookups: Lookup[] = [];
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
+    // porter has a check step too, so the check's lookups are among them.
+    log.issue(
+      { kind: 'route', batchId: '13-1', recipe: 'porter', reason: 'label', source: 'label' },
+      t0,
+    );
+    const passing = { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
+    const { driver } = await wired(
+      {
+        ...f.setup,
+        recipes: recordedRecipes(f.setup.recipes, lookups),
+        brewers: recordedBrewers(f.setup.brewers, lookups),
+      },
+      { exec: async () => passing },
+    );
+    const onTap = () =>
+      f.store
+        .eventsAfter(0)
+        .some(({ event }) => event.type === 'batch.on_tap' && event.batchId === '13-1');
+    for (let i = 0; i < 12 && !onTap(); i++) {
+      await driver.tick();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.ok(onTap(), f.lines.join('\n'));
+    assert.ok(lookups.some(({ of }) => of === 'recipe'));
+    assert.ok(lookups.some(({ of, name }) => of === 'brewer' && name === 'porter green'));
+    assertAllAsked(lookups, { repo: 'acme/web' });
   });
 
   it('marks a learning list by the lessonRepeats taken over', async () => {

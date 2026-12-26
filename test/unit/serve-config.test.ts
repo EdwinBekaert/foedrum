@@ -1088,6 +1088,14 @@ describe('serveSetup: keeping the machine awake (ADR 0195)', () => {
   });
 });
 
+describe("serveSetup: the lenses the setup's brewers give", () => {
+  it('gives a lens of the files by its name, one that nothing reads yet too', () => {
+    const malt = { path: 'lenses/diff/malt.md', text: 'Mind the malt.\n' };
+    const { brewers } = ready(defaultInputs({}, { lenses: [malt] }));
+    assert.equal(brewers.lens?.('diff/malt')?.text, 'Mind the malt.\n');
+  });
+});
+
 describe('serveSetup: what foedrum.jsonc turns off', () => {
   const lens = (name: string) => ({
     path: `lenses/diff/${name}.md`,

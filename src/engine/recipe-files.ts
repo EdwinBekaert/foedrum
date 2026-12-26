@@ -59,6 +59,7 @@ import {
 } from './fold.ts';
 import { MASH_IN } from './mash-in.ts';
 import {
+  type Asked,
   ONLY_WHEN_SENT,
   type Recipe,
   type RecipeAction,
@@ -218,9 +219,11 @@ export interface StepLevels {
 /** The brewers of the loaded recipes' steps. */
 export interface StepBrewers {
   /** The brewer of step `stepId` of recipe `recipe`, or `undefined` when there is no such step. */
-  find(recipe: string, stepId: string): StepBrewer | undefined;
+  find(recipe: string, stepId: string, asked?: Asked): StepBrewer | undefined;
   /** Whether recipe `recipe` has a step of id `stepId`, of a brewer or not. */
-  has(recipe: string, stepId: string): boolean;
+  has(recipe: string, stepId: string, asked?: Asked): boolean;
+  /** The lens called `name`, `diff/<name>` or `plan/<name>`, or `undefined` when there is none. */
+  lens?(name: string, asked?: Asked): Lens | undefined;
 }
 
 /** The checks of the loaded recipes' check steps. */

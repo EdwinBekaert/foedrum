@@ -179,14 +179,24 @@ export interface Recipe {
   maxRounds(stepId: string, why: RouteWhy): number | undefined;
 }
 
+/**
+ * What a recipe, brewer or lens is asked with: the repository of the batch that asks and the commit
+ * its change starts at. Without a single repository neither is given; without a recorded start,
+ * no commit.
+ */
+export interface Asked {
+  readonly repo?: string;
+  readonly commit?: string;
+}
+
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
-  find(name: string): Recipe | undefined;
+  find(name: string, asked?: Asked): Recipe | undefined;
   /**
    * Why no batch is started on the recipe `name`, when the Brewery turned it off; `find` still
    * gives it, for the batches already on it.
    */
-  turnedOff?(name: string): string | undefined;
+  turnedOff?(name: string, asked?: Asked): string | undefined;
 }
 
 /** Whether the Taster at `stepId` reviews a plan, not a diff: its lenses are plan lenses. */
