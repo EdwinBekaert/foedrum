@@ -12,7 +12,7 @@ import {
   leavesCode,
 } from '../engine/brewer-runner.ts';
 import { confirmedDocs, type DocsPart } from '../engine/docs-step.ts';
-import type { State } from '../engine/fold.ts';
+import { brewerRefOf, type State } from '../engine/fold.ts';
 import { matchesWithDots } from '../engine/path-globs.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { gitWhy } from '../engine/system-map.ts';
@@ -69,6 +69,9 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
     // Without a worktree the attempt committed nothing.
     if (batch === undefined || ran === undefined) return end;
     const { repo, commit } = ran.worktree;
+    // The batch whose change the attempt documents: a prove attempt's is its source's, since it is
+    // no start of its own batch.
+    const documented = state().batches.get(brewerRefOf(state(), ref).batchId) ?? batch;
     const unreadable = (why: string): AttemptEnd => ({
       ...end,
       ending: {
@@ -86,7 +89,7 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
     let docs: DocsPart | undefined;
     try {
       listed = await rereadingGit(git)(cwd, args, options);
-      docs = await confirmedDocs(batch, repo, mapAt, signal);
+      docs = await confirmedDocs(documented, repo, mapAt, signal);
     } catch (error) {
       return unreadable(messageOf(error));
     }
@@ -103,10 +106,10 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
       let added: Awaited<ReturnType<Git>>;
       try {
         const base =
-          (await mergedBaseOnLine(state(), batch.id, {
+          (await mergedBaseOnLine(state(), documented.id, {
             head: tip,
             isAncestor: isAncestorIn(git, cwd, signal, LIST_MS),
-          })) ?? changeStart(batch, repo);
+          })) ?? changeStart(documented, repo);
         // The docs part was read where the batch started, so there is a start.
         added = await rereadingGit(git)(
           cwd,
