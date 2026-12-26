@@ -15,6 +15,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import type { State } from '../../src/engine/fold.ts';
 import type { MissingCapability } from '../../src/engine/handover.ts';
 import { filedLeftovers, mutantsCapEffects } from '../../src/engine/mutants-cap.ts';
+import { nipRefusal } from '../../src/engine/nipper.ts';
 import { preExistingIssueEffects } from '../../src/engine/pre-existing-issues.ts';
 import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -38,6 +39,7 @@ import {
 import { breweryInMemory, filedOf, itemsOf } from '../helpers/leftovers.ts';
 import { asksForChange, lived } from '../helpers/mutants-cap-endings.ts';
 import { LEFTOVERS_ISSUE, type Lost, MUTANTS_ISSUE, mutantsHost } from '../helpers/mutants-host.ts';
+import { written } from '../helpers/nip-issue.ts';
 import { mutantRecord } from '../helpers/readings.ts';
 
 const brewery = 'alice/brewery';
@@ -840,6 +842,26 @@ describe('the leftovers issue', () => {
     assert.match(body, /planted words/);
     assert.ok(!body.includes(planted), body);
     assert.equal(occurrences(body, LEFTOVERS_ISSUE), 1, body);
+  });
+
+  it('has the Barkeeper’s nip refuse the leftovers issue, markers in its middle and at its end, and the pre-existing issue', async () => {
+    shipped('12-1', { findings: [leak, old] });
+    const { github, inBrewery, effects } = hosts();
+    await pass(effects(), '12-1');
+    shipped('13-1', { unmet: [absent] });
+    await pass(effects(), '13-1');
+    const leftovers = bodyOf(github.issues()[0]);
+    const [preExisting] = inBrewery.issues;
+    assert.equal(occurrences(leftovers, '<!-- foedrum:["'), 2, leftovers);
+    assert.ok(preExisting);
+    for (const body of [leftovers, preExisting.body]) {
+      const refusal = nipRefusal('#7', written({ body }), {
+        users: ['ann'],
+        everyComment: false,
+        archived: new Set(),
+      });
+      assert.match(refusal ?? '', /Foedrum/, body);
+    }
   });
 
   it('keeps a finding of the security lens out of the leftovers issue and opens a Brewery issue for it', async () => {

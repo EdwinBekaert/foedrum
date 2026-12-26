@@ -5,8 +5,9 @@
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
 // the code host before it is applied. A draft found where Foedrum had not started to turn the pull
 // request into one is a person's: recorded as held, and no later brief marks it ready until the
-// code host says it is ready again. No mark is due for either change, so the intake's pass looks for
-// them (`recordDraftHolds`).
+// code host says it is ready again. After a push that pushed nothing no brief comes, so a draft is
+// recorded ready once the code host says so. No mark is due for any of these changes, so the
+// intake's pass looks for them (`recordDraftHolds`).
 
 import { MergeBriefDraft, type MergeBriefReady } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -55,11 +56,12 @@ const marks = (state: State, batchId: string, n: number, to: 'ready' | 'draft'):
 };
 
 /**
- * The last mark of briefs 1 to `n` of `batchId`: `ready`, or the reading of what its draft mark
- * recorded; `undefined` with no mark.
+ * The last mark of briefs 0 to `n` of `batchId`: `ready`, or the reading of what its draft mark
+ * recorded; `undefined` with no mark. Brief 0 is none: its ready mark is of a draft a person marked
+ * ready before any brief.
  */
 const lastMark = (state: State, batchId: string, n: number) => {
-  for (let brief = n; brief >= 1; brief--) {
+  for (let brief = n; brief >= 0; brief--) {
     const drafted = marks(state, batchId, brief, 'draft');
     if (marks(state, batchId, brief, 'ready') > drafted) return 'ready';
     if (drafted > 0) {
@@ -71,7 +73,7 @@ const lastMark = (state: State, batchId: string, n: number) => {
 };
 
 /**
- * Whether the last mark of briefs 1 to `n` of `batchId` found the pull request a draft already: a
+ * Whether the last mark of `batchId` up to brief `n` found the pull request a draft already: a
  * ready mark after it lifted the hold.
  */
 const heldByPerson = (state: State, batchId: string, n: number): boolean => {
@@ -126,15 +128,17 @@ interface AwaitedMark {
 }
 
 /**
- * The mark the draft state of the pull request of `batchId` can bring: a ready one that lifts a
- * person's hold while it is open, else a person's hold of one Foedrum marked ready. The latter only
+ * The mark the draft state of the pull request of `batchId` can bring: a ready one while it is open
+ * and either a person holds it or it is still a draft after a push that pushed nothing, which no
+ * brief follows to mark it ready; else a person's hold of one Foedrum marked ready. The latter only
  * while the brief is current: else the driver turns it into a draft itself, under that key.
  */
 const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedMark | undefined => {
   const batch = state.batches.get(batchId);
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
-  if (draftHeld(state, batchId)) {
+  const unbriefed = pushedNothing(latestPush(state, batchId)) && stillDraft(state, batchId);
+  if (draftHeld(state, batchId) || unbriefed) {
     // Not `openOf`: a push that pushed nothing leaves the pull request there to be marked ready.
     const url = batch && ownPullRequestOf(state, batch);
     return url === undefined ? undefined : { url, key: next('ready'), draft: false };
@@ -146,8 +150,8 @@ const awaitedMark = (state: State, batchId: string, recipes?: Recipes): AwaitedM
 
 /**
  * Records a person's hold of each pull request Foedrum marked ready that is a draft again, and the
- * end of a hold once the pull request is ready: nothing else of its batch need change for either, so
- * no mark of the driver's would come to find it.
+ * ready mark of each draft `awaitedMark` waits on once it is ready: nothing else of its batch need
+ * change for either, so no mark of the driver's would come to find it.
  */
 export const recordDraftHolds = async (
   options: DraftHoldOptions,

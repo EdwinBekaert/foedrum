@@ -182,6 +182,7 @@ export const githubNipIssue =
       ...activity,
       comments,
       author: found.user?.login,
+      state: found.state,
       pullRequest: found.pull_request !== undefined,
       labels: labelNames(found.labels),
       body: found.body ?? '',

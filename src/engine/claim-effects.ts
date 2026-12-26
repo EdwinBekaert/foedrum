@@ -104,12 +104,18 @@ export type MarkedComment = string & { readonly [marked]: true };
 export const markedComment = (text: string, key: string, gap = '\n\n'): MarkedComment =>
   `${text}${gap}${effectMarker(key)}` as MarkedComment;
 
+const isMarkerLine = (line: string): boolean =>
+  line.startsWith(MARKER_OPENS) && line.endsWith(MARKER_CLOSES);
+
 /** Whether `body` ends as `markedComment` ends a comment, whoever wrote it. */
 export const isMarkedComment = (body: string): boolean => {
   const text = body.trimEnd();
-  const last = text.slice(text.lastIndexOf('\n') + 1);
-  return last.startsWith(MARKER_OPENS) && last.endsWith(MARKER_CLOSES);
+  return isMarkerLine(text.slice(text.lastIndexOf('\n') + 1));
 };
+
+/** Whether any line of `body` is a Foedrum marker and nothing else, whoever wrote it. */
+export const hasMarkerLine = (body: string): boolean =>
+  body.split('\n').some((line) => isMarkerLine(line.trim()));
 
 export interface ClaimEffectsOptions {
   claimant: Claimant;

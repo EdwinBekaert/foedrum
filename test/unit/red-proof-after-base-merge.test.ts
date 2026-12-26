@@ -261,6 +261,52 @@ const proveMergedMidway = async () => {
   return end.ending;
 };
 
+/** A test file the first round edited, which is not there where the second round starts. */
+const goneTest = 'test/gone.test.mjs';
+
+describe('the red proof of a sent-back round over a test file its start lacks', () => {
+  it('blocks on a listed test file the round did not change, rather than read it as empty', async () => {
+    const events = [
+      ...orderedBatch,
+      ...attemptStartedAt('gauge', 1, baseCommit, {
+        output: { tests: ['adds two numbers'], regressionTests: [] },
+      }),
+      ...attemptStartedAt('implement', 2, tipOf(1)),
+      ...attemptStartedAt('gauge', 2, codeAt, { route: { from: 'implement', why: 'findings' } }),
+      ...attemptStartedAt('red', 1, 'b'.repeat(40)).slice(0, 2),
+    ];
+    const reading: Git = (_cwd, args) => {
+      if (args[0] === 'ls-tree') return Promise.resolve(gitAnswer('test/old.test.mjs\0'));
+      if (args.includes(`${codeAt}:test/old.test.mjs`)) {
+        return Promise.resolve(gitAnswer("it('adds two numbers', () => {});\n"));
+      }
+      if (args.includes(`${codeAt}:${goneTest}`)) {
+        return Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: path does not exist\n' });
+      }
+      if (args.includes('--diff-filter=D')) return Promise.resolve(gitAnswer(''));
+      const own = args.at(-3) === codeAt;
+      return Promise.resolve(
+        gitAnswer(own ? ownDiff : firstDiff.replaceAll('test/old.test.mjs', goneTest)),
+      );
+    };
+    const { git } = gitOnHistory(
+      lineOf(baseCommit, tipOf(1), codeAt, tipOf(2), 'refs/heads/foedrum/12-1/red/1'),
+      reading,
+    );
+    const end = await proveRedStep({
+      events,
+      git,
+      tap: 'TAP version 13\nok 1 - adds two numbers\n1..1\n',
+      cellarman: (_recipe, stepId) => stepId === 'implement',
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `${goneTest} at ${codeAt} cannot be read: fatal: path does not exist`,
+    });
+  });
+});
+
 describe('the red proof of a round that merged main midway', () => {
   it('a test file a merge brought in and the round edited does not block the step', async () => {
     assert.deepEqual(await proveMergedMidway(), proven);

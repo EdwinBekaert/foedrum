@@ -37,6 +37,7 @@ The batch stays Waiting for you, and its words change only while none of its ope
 It then has no lane label, and the notify message tells of no pull request of it.
 A draft state is read from the log: the pull request opens as a draft, unless [the open](../recipes/open-pull-request.md) recorded it `draftless`, and its draft marks change that ([GitHub](github.md), [ADR 2277d](../../adr/2277d-the-ledger-records-a-pull-request-that-opened-draftless.md)).
 A pull request Foedrum marked ready that a person makes a draft while its brief stays current is seen as one once an intake pass of `foedrum serve` records their hold, which ends once a pass finds it ready again while it is still [the batch's own](github.md) ([ADR 2277c](../../adr/2277c-the-intake-records-a-person-s-draft-of-a-pull-request-whose-brief-is-current.md), [ADR 2292c](../../adr/2292c-a-person-s-hold-ends-whatever-the-latest-push-of-its-pull-request-did.md)).
+While the latest push pushed nothing and the pull request is still [the batch's own](github.md), a pass also reads a draft Foedrum made itself and records it ready once it is ([ADR 2301a](../../adr/2301a-nip-refuses-a-closed-or-marked-issue-and-a-draft-marked-ready-after-an-empty-push-is-recorded.md)).
 
 **Code, merge wait:** `mergeWaits`, `unreadyOnTap` and `unreadyWords` in `src/engine/merge-wait.ts`
 
