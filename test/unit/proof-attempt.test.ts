@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -228,6 +229,26 @@ describe('a prove attempt starts in a worktree of the commit its source started 
       const { runner, started } = handRunner();
       await (await open(runner)).tick();
       assert.deepStrictEqual(provesStarted(started), [1]);
+    });
+
+    it("goes Stuck at a person's stop while an earlier one runs, after the latest ended", () => {
+      const at = t0.toISOString();
+      seed([
+        ...secondProof(),
+        eventBuilders['step.started']({ ...proveRef(1), at }),
+        eventBuilders['step.started']({ ...proveRef(2), at }),
+        eventBuilders['step.finished']({ ...proveRef(2), at }),
+      ]);
+      const log = createCommandLog({ store, recipes });
+      const stopped = log.issue(
+        { kind: 'stop', order: { issue: 100 }, by: 'ada', via: 'terminal', why: 'enough' },
+        t0,
+      );
+      assert.equal(stopped.kind, 'accepted', JSON.stringify(stopped));
+      const batch = log.state().batches.get('b1');
+      assert.equal(batch?.lane.kind, 'stuck');
+      const first = batch?.steps.get('prove')?.attempts.get(1);
+      assert.ok(first !== undefined && first.phase !== 'finished' && first.abandoned === true);
     });
 
     it('holds a prove attempt while an attempt of the same rule still has its lease (I2)', async () => {
