@@ -35,7 +35,7 @@ import { columns } from './columns.ts';
 import type { DoctorHouseYeast } from './doctor-house-yeast.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
 import { oneLine, printable } from './printable.ts';
-import { breweryFileProblems, githubHostname, mergedModels } from './serve-config.ts';
+import { breweryFileProblems, githubHostname, joinedLines, mergedModels } from './serve-config.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 
 /** The tools doctor looks for on PATH. */
@@ -594,12 +594,7 @@ const configProblems = ({ config, configUnreadable }: DoctorFacts): Problem[] =>
   if (config === undefined) return [];
   const read = readJsonc(config, BreweryConfig);
   if (read.valid) return [];
-  const fix = read.reason
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-    .join(' ');
-  return [{ required: true, what: 'foedrum.jsonc is not valid', fix }];
+  return [{ required: true, what: 'foedrum.jsonc is not valid', fix: joinedLines(read.reason) }];
 };
 
 /** Above this many tokens (estimated), a brewer's prompt gets a notice. */
