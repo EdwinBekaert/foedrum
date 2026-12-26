@@ -256,7 +256,6 @@ class Component extends DCLogic {
       127: { recipe: 'deep-brew', doing: 'app#88 is ready; main moved, so its merged-tree check waits for a check slot', mergedWait: true,
         steps: DEEP({ survey: ['done', '1 m 58 s', '9k'], 'survey-check': ['done', '50 s', '0'], gauge: ['done', '6 m 10 s', '38k'], red: ['done', '1 m 02 s', '0'], implement: ['done', '14 m 40 s', '72k', '2 rounds'], fine: ['done', '3 m 50 s', '19k', '2 rounds'], green: ['done', '2 m 30 s', '0', '2 rounds'], mutants: ['done', '6 m 10 s', '31k', '2 not judged'], taste: ['done', '3 m 18 s', '33k', '2 rounds'] }),
         lenses: DEEPL.map((n) => ({ n, s: n === 'diff/acceptance' ? 'approved' : 'kept' })) },
-      150: { doing: 'rank 1 · waits for a free order slot (20 of 20 open); mash-in runs first' },
       149: { doing: 'rank 2 · paused by ada at 18:20: “wait for zod 4.2.1” · holds no order slot' }
     };
     const DONE = { survey: ['done', '2 m 02 s', '9.3k'], 'survey-check': ['done', '47 s', '0'], gauge: ['done', '7 m 10 s', '40k'], red: ['done', '1 m 00 s', '0'], implement: ['done', '10 m 20 s', '58k'], fine: ['done', '3 m 15 s', '15k'], green: ['done', '2 m 40 s', '0'], docs: ['done', '1 m 05 s', '7k'], taste: ['done', '3 m 40 s', '26k'] };
@@ -515,7 +514,7 @@ class Component extends DCLogic {
       const W = S[b.id];
       const run = (kind, cmd, eff, done, why) => has[kind] ? this.barRun({ id: b.id, kind, cmd, eff, done }, 'right') : say('I have no right of ' + kind + ', but you asked, so I can do this one once.', { b: b.id, card: { id: b.id, kind, cmd, label: 'Do it', why, eff, done, may: false, status: 'open' }, src: [] });
       if (verb === 'pause') return b.state === 'done' ? say('#' + b.id + ' is done, so there is nothing to pause.') : run('pause', 'pause ' + b.id, { paused: 'ada', pausedWhy: 'you asked the Barkeeper', doing: 'paused: you asked the Barkeeper' }, '#' + b.id + ' is paused. A step that already runs finishes first.', '');
-      if (verb === 'continue' && b.paused) return run('pause', 'continue ' + b.id, { paused: null, pausedWhy: '', doing: 'rank ' + (b.rank || 1) + ' · waits for a free order slot' }, '#' + b.id + ' goes on.', '');
+      if (verb === 'continue' && b.paused) return run('pause', 'continue ' + b.id, { paused: null, pausedWhy: '', doing: 'rank ' + (b.rank || 1) }, '#' + b.id + ' goes on.', '');
       if (verb === 'cancel') return b.state === 'done' ? say('#' + b.id + ' is done, so there is nothing to cancel.') : run('cancel', 'cancel ' + b.id, { state: 'done', cancelled: true, wait: null, doing: 'cancelled by you' }, '#' + b.id + ' is cancelled. Its branch is kept in your clone.', 'it ends the batch and closes its order. The branch stays in your clone.');
       if (['stop', 'rank', 'order', 'brew', 'resume'].indexOf(verb) >= 0) return say(['foedrum ' + verb + ' is one I never run, also when you ask. Here it is, to run in your terminal.'], { term: 'foedrum ' + verb + ' ' + b.id, b: b.id });
       if (verb === 'merge') return say('A merge is always yours: no command of Foedrum merges.' + (b.pr ? ' ' + b.pr + ' is on GitHub.' : ' #' + b.id + ' has no open pull request yet.'), { b: b.id });
@@ -534,7 +533,7 @@ class Component extends DCLogic {
     const cfgQ = /restart|setting|config/.test(q) && KB.find(([r]) => r.source.indexOf('restart') === 0);
     if (cfgQ) return say(cfgQ[1], { src: ['docs/design/recipes/configuration.md'] });
     if (/wait|need|first|urgent|attention|stuck|my turn|todo|to do/.test(q)) { const T = [147, 136, 127, 131].map((i) => wait.find((x) => x.id === i)).filter(Boolean); const N = { 147: 'a refused push: is it a secret?', 136: 'stuck: no attempt left', 127: 'a pull request to merge', 131: 'a plan; 3 sub-orders follow it' }; return say([wait.length + ' orders wait for you. I would take these first: one may hold a secret, one cannot go on alone, and two hold up other work.'], { rows: T.map((x) => row(x, N[x.id])), src: ['foedrum stuck'] }); }
-    if (/running|brewing|status|state|going on|happening|how (are|is) (things|it)|today|now/.test(q)) { const R = B.filter((x) => x.state === 'running'), Q = B.filter((x) => x.state === 'queued'); return say([R.length + ' batches run, ' + Q.length + ' are queued and ' + wait.length + ' wait for you. ' + (R.length + wait.length >= 20 ? 'Every order slot is taken, so nothing new starts until you settle one.' : 'An order slot is free, so the next queued order can start.')], { rows: R.map((x) => row(x, x.doing)), src: ['foedrum status'] }); }
+    if (/running|brewing|status|state|going on|happening|how (are|is) (things|it)|today|now/.test(q)) { const R = B.filter((x) => x.state === 'running'), Q = B.filter((x) => x.state === 'queued'); return say([R.length + ' batches run, ' + Q.length + ' are queued and ' + wait.length + ' wait for you. ' + (R.length >= 20 ? 'Every order slot is taken, so nothing new starts until fewer orders are being planned or built.' : 'An order slot is free, so the next queued order can start.')], { rows: R.map((x) => row(x, x.doing)), src: ['foedrum status'] }); }
     const k = KB.find(([r]) => r.test(q));
     if (k) return say(k[1], { src: ['docs/glossary.md'] });
     return say(['In Foedrum I would look this up in the log, the issues and the docs. This design only knows a few sample answers: ask about an order by its number, what waits, what runs, tokens, recipes, or what I may do.']);
@@ -621,7 +620,7 @@ class Component extends DCLogic {
     const hits = q ? B.filter((b) => String(b.id).indexOf(q) === 0 || (b.from || '').toLowerCase().indexOf(q) >= 0 || b.title.toLowerCase().indexOf(q) >= 0).slice(0, 6) : [];
     const D = this.data();
     const now = D.B.map((b) => this.cur(b));
-    const holds = now.filter((b) => (b.state === 'running' || b.state === 'waiting') && !b.paused).length;
+    const holds = now.filter((b) => b.state === 'running' && !b.paused).length;
     const checks = now.filter((b) => b.state === 'running' && /check slot/.test(b.doing || '')).length;
     const brewing = now.filter((b) => b.state === 'running').length;
     const mode = st.serve || ({ 'winding down': 'winding', stopped: 'stopped', 'not running': 'gone' }[this.props.serve] || 'on');
