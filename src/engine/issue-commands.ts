@@ -5,8 +5,9 @@
 
 import type { OrderRef, Surface } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
+import type { z } from '../schemas/zod.ts';
 import { effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
-import { latestBatch } from './claim-orders.ts';
+import { batchReached } from './claim-orders.ts';
 import type { FoldingCommandLog } from './command-log.ts';
 import type { IssueCommand } from './decide.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
@@ -95,9 +96,25 @@ const kept = (
   return decision.kind === 'refused' ? { refused: decision.reason } : { said };
 };
 
-/** The issue a run of the command `key` names opened, as the ledger keeps it. */
-const openedBefore = ({ log }: IssueContext, key: BatchEffectKey) =>
-  OpenedTicket.safeParse(log.state().effects.get(effectKey.encode(key))).data;
+/**
+ * The key of the next run of the command `base` names, after those the ledger holds, and what the
+ * latest of them did: a run again must not repeat it while that still stands.
+ */
+const nextKey = <T>(
+  { log }: IssueContext,
+  base: BatchEffectKey,
+  did: z.ZodType<T>,
+): { key: BatchEffectKey; last: T | undefined } => {
+  const keyOf = (n: number) => ({ ...base, effect: `${base.effect}.${n}` });
+  const before = numberedEffects(log.state(), keyOf, did, 'a command on an issue');
+  return { key: keyOf(before.length + 1), last: before.at(-1) };
+};
+
+const isOpen = async (desk: Desk, place: Place, { issue }: OrderRef): Promise<boolean> =>
+  (await desk.issueState(place.host, issue)) === 'open';
+
+const isGrouped = async (desk: Desk, place: Place, issue: number): Promise<boolean> =>
+  (await desk.labels(place.host, issue)).some((label) => same(label, groupedLabel));
 
 const markerOf = (key: BatchEffectKey): string => effectMarker(effectKey.encode(key));
 
@@ -148,11 +165,10 @@ const originalPart = async (
   if ('refused' in found) return found;
   const name = named(place, issue);
   if (found.state === 'closed') return { refused: `${name} is closed` };
-  const labels = await desk.labels(place.host, issue);
-  if (labels.some((label) => same(label, groupedLabel))) {
+  if (await isGrouped(desk, place, issue)) {
     return { refused: `${name} is labelled ${groupedLabel}: another ticket holds it` };
   }
-  const batch = latestBatch(context.log.state().batches.values(), issue, place.repo);
+  const batch = batchReached(context.log.state(), orderIn(place, issue));
   if (batch !== undefined && !batchEnded(batch)) {
     return { refused: `${name} has the batch ${batch.id}, which has not ended: cancel it first` };
   }
@@ -173,13 +189,17 @@ export const groupIssues = async (
   const command = { kind: 'group', orders, by, via } as const;
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
-  const key = issueKey('group', place.host, originals, title);
-  const before = openedBefore(context, key);
+  const base = issueKey('group', place.host, originals, title);
+  const { key, last } = nextKey(context, base, OpenedTicket);
   const all = list(originals.map((issue) => named(place, issue)));
-  if (before !== undefined) {
-    return { said: `${all} are in ${named(place, before.ticket.issue)} already` };
-  }
   const desk = await context.desk();
+  // A person frees an original by taking its label off, and it may be grouped again.
+  if (last !== undefined && (await isOpen(desk, place, last.ticket))) {
+    const held = await Promise.all(originals.map((issue) => isGrouped(desk, place, issue)));
+    if (held.every(Boolean)) {
+      return { said: `${all} are in ${named(place, last.ticket.issue)} already` };
+    }
+  }
   const number = await openOnce(desk, place, key, title, async () => {
     const parts: string[] = [];
     for (const issue of originals) {
@@ -209,31 +229,18 @@ export const fileIssue = async (
   const command = { kind: 'file', by, via } as const;
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
-  const key = issueKey('file', place.host, title, text);
-  const before = openedBefore(context, key);
-  if (before !== undefined) {
-    return { said: `filed already as ${named(place, before.ticket.issue)}` };
+  const { key, last } = nextKey(context, issueKey('file', place.host, title, text), OpenedTicket);
+  const desk = await context.desk();
+  if (last !== undefined && (await isOpen(desk, place, last.ticket))) {
+    return { said: `filed already as ${named(place, last.ticket.issue)}` };
   }
-  const number = await openOnce(await context.desk(), place, key, title, async () =>
+  const number = await openOnce(desk, place, key, title, async () =>
     [posted(text), ...because(context, 'Filed')].join('\n\n'),
   );
   if (typeof number !== 'number') return number;
   const order = orderIn(place, number);
   const effect = { key, result: { ticket: order, originals: [] } };
   return kept(context, { ...command, order }, effect, `filed ${named(place, number)}`);
-};
-
-/**
- * The key of the next `kind` command on the issue, after those the ledger holds, which a run
- * again must not repeat while what they did still stands.
- */
-const nextKey = (
-  { log }: IssueContext,
-  base: BatchEffectKey,
-): { key: BatchEffectKey; done: boolean } => {
-  const keyOf = (n: number) => ({ ...base, effect: `${base.effect}.${n}` });
-  const before = numberedEffects(log.state(), keyOf, OnIssue, 'a command on an issue');
-  return { key: keyOf(before.length + 1), done: before.length > 0 };
 };
 
 /** Posts why once, under `key`'s marker; a person gives no reason to post. */
@@ -278,8 +285,9 @@ export const labelIssue = async (
   const found = await issueThere(context, desk, place, issue);
   if ('refused' in found) return found;
   const name = named(place, issue);
-  const { key, done } = nextKey(context, issueKey('label', place.host, issue, labels.toSorted()));
-  if (done) {
+  const base = issueKey('label', place.host, issue, labels.toSorted());
+  const { key, last } = nextKey(context, base, OnIssue);
+  if (last !== undefined) {
     const on = await desk.labels(place.host, issue);
     if (labels.every((label) => on.some((each) => same(each, label)))) {
       return { said: `${name} carries ${list(labels)} already` };
@@ -306,7 +314,7 @@ export const closeIssue = async (
   const found = await issueThere(context, desk, place, issue);
   if ('refused' in found) return found;
   const name = named(place, issue);
-  const { key } = nextKey(context, issueKey('close', place.host, issue));
+  const { key } = nextKey(context, issueKey('close', place.host, issue), OnIssue);
   // Closed with this command's reason on it is a run of it that stopped before its record.
   if (
     found.state === 'closed' &&

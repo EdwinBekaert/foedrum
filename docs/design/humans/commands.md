@@ -223,19 +223,23 @@ A line that looks like a secret is left out of what they post, and of the note `
   It labels each original `foedrum:grouped`, which neither intake takes, and leaves it open; a command that orders an issue does not read the label.
   It refuses a pull request, a closed or deleted issue, one with that label and one whose batch has not ended, and a ticket whose text would pass what GitHub takes, since no reporter's text is cut.
   Once every pull request of the ticket's work merged, serve comments on each original, naming them, and closes it.
+  Run again with the same title and issues, it does nothing while that ticket is open and every original is still labelled, and groups them anew otherwise.
+  The number of a claimed order's Brewery issue reaches that order's batch and what a person decided on it, for `group` and for `close`.
 - `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
+  Run again with the same title and text, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
 - `foedrum close <issue>` closes an open issue.
 - `foedrum send-back <pull-request> <note>` sends a pull request the Brewery opened back to its brewers: the note is recorded as one more review that asks for changes, so a round runs as after a review on GitHub ([ADR 0382](../../adr/0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md)).
   It takes a batch on tap, or one brewing a round for that pull request, which takes the note on as it does a review submitted while it brews ([open pull requests](../intake/open-pull-requests.md)).
   It is refused for a pull request that ended or whose branch someone else pushed to or deleted, a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits, a sixth waiting note, and a note longer than 4,000 characters or with nothing left once its secret lines are out.
   It writes nothing on GitHub, and the Barkeeper's `--reason` is recorded with its decision and not posted.
+  The reply on the pull request and the status comment name the GitHub login gh uses for who typed a note, never the terminal's user name ([ADR 0497](../../adr/0497-public-text-names-the-github-login-of-who-answered-never-the-terminal-user-name.md)).
 
 **Code, issues:** `src/engine/issue-commands.ts`; **the originals' closes:** `originalCloses` (`src/engine/brewery-closes.ts`); **send-back:** `sendBack` (`src/engine/decide.ts`)
 
 ### The overview
 
-`foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions), `decided` (the Barkeeper's decisions, the newest first), `brewing`, `pullRequests` (the open ones) and `rights` (who handed each over and since when).
+`foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions), `decided` (the Barkeeper's twenty newest decisions, the newest first), `moreDecided` (how many older ones `foedrum decisions` lists besides), `brewing`, `pullRequests` (the open ones) and `rights` (who handed each over and since when).
 It reads the event log alone, nothing of GitHub, and a Brewery with no event store has empty lists.
 Without `--json` it prints the same as lines.
 

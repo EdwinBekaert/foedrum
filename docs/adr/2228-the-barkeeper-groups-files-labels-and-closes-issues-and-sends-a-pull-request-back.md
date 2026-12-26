@@ -16,8 +16,8 @@ Without it the engineer gathers reports into a ticket, files what is missing and
 - A ticket that would pass what GitHub takes is refused: a reporter's text is never cut.
 - `label` adds no label that orders an issue.
 - What `file` or `group` opened carries the engineer's login, though a model wrote or gathered its text, so `nipper` refuses it.
-- A note of `send-back` is recorded as one more review in `pull_request.reviews_read`, ahead of GitHub's, with an id no GitHub review's reaches. The route, the prompt and the replies are the review's own. The Barkeeper's note is no decision of a person.
-- `foedrum barkeeper --json` gives the overview from the event log alone.
+- A note of `send-back` is recorded as one more review in `pull_request.reviews_read`, ahead of GitHub's, with an id no GitHub review's reaches. The route, the prompt and the replies are the review's own. The Barkeeper's note is no decision of a person. A public text names the GitHub login gh uses for who typed a note, since the recorded name is the terminal's.
+- `foedrum barkeeper --json` gives the overview from the event log alone, with the twenty newest decisions and how many more there are.
 - A person's decision that refuses `cancel` on an issue refuses `group` and `close` of it; a stop or a takeover refuses `send-back`.
 
 ## Consequences

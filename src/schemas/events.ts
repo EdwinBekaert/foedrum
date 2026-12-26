@@ -882,7 +882,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
         z.strictObject({
           kind: z.literal('review'),
           reviews: z
-            .array(z.strictObject({ id: ReviewId, by: NonEmpty }))
+            .array(z.strictObject({ id: ReviewId, by: NonEmpty, via: Surface.optional() }))
             .min(1)
             .max(MOST_REVIEWS),
           more: Count,

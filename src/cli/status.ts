@@ -44,7 +44,7 @@ import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/
 import { oneLine, verdictAt } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-import { barkeeperTail } from '../engine/typed-by.ts';
+import { barkeeperTail, decider } from '../engine/typed-by.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 import { windDownLine } from '../engine/wind-down.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -136,7 +136,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       }
       if (reason.cause.kind === 'review') {
         const { reviews, more } = reason.cause;
-        const asked = reviews.map(({ id, by }) => `${reviewName(id)} by ${by}`);
+        const asked = reviews.map(({ id, by, via }) => `${reviewName(id)} by ${decider(by, via)}`);
         const rest = more > 0 ? [`and ${more} more`] : [];
         return `${reason.pullRequest} got changes asked for on ${reason.head} ${after}: ${[...asked, ...rest].join(', ')}`;
       }

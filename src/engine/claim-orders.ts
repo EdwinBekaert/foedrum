@@ -121,6 +121,14 @@ export const latestBatch = (
     .at(-1);
 
 /**
+ * The batch a command on the issue of `order` reaches: its latest, or, for the number of a claimed
+ * order's Brewery issue, the latest claimed batch of that order.
+ */
+export const batchReached = (state: State, { issue, repo }: OrderRef): Batch | undefined =>
+  latestBatch(state.batches.values(), issue, repo) ??
+  (repo === undefined ? claimOfOrder(state, issue) : undefined);
+
+/**
  * The Brewery issue that is the order of the target issue `order` while it is alive: known to the
  * latest batch of the issue, not found deleted and not closed by a cancel, read from the fold with
  * no call to GitHub.

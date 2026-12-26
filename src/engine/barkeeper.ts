@@ -5,7 +5,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
-import { latestBatch } from './claim-orders.ts';
+import { batchReached } from './claim-orders.ts';
 import {
   actedOn,
   actedOnAt,
@@ -642,7 +642,7 @@ export const standsAgainst = (
     const orders = command.kind === 'group' ? command.orders : [command.order];
     return orders
       .flatMap(({ issue, repo }) => {
-        const batch = latestBatch(state.batches.values(), issue, repo);
+        const batch = batchReached(state, { issue, repo });
         const stands = batch ? standsOn(state, batch) : standsOnOrder(state, { issue, repo });
         const held = stands.findLast(({ row }) => refuses(row, command.kind));
         return held ? [told(held)] : [];

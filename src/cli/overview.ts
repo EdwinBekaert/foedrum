@@ -21,9 +21,13 @@ export const newestDecisions = (events: readonly StoredEvent[]) =>
     .flatMap(({ event }) => (event.type === 'barkeeper.decided' ? [event] : []))
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
+// The log only grows, and the side view reads the overview at each refresh.
+const MOST_DECIDED = 20;
+
 export const overviewOf = (events: readonly StoredEvent[], state: State) => {
   const batches = [...state.batches.values()];
   const of = (batch: Batch) => ({ batch: batch.id, order: orderName(state, batch) });
+  const decided = newestDecisions(events);
   return {
     waits: batches.flatMap((batch) => {
       if (batch.lane.kind !== 'stuck') return [];
@@ -31,7 +35,7 @@ export const overviewOf = (events: readonly StoredEvent[], state: State) => {
       const questions = reason.kind === 'needs_input' ? reason.questions.map(({ q }) => q) : [];
       return [{ ...of(batch), stop: reason.kind, options, questions }];
     }),
-    decided: newestDecisions(events).map(({ order, command, answer, reason, by, at }) => ({
+    decided: decided.slice(0, MOST_DECIDED).map(({ order, command, answer, reason, by, at }) => ({
       order: order === 'all' ? order : orderSaid(state, order),
       command,
       answer,
@@ -39,6 +43,7 @@ export const overviewOf = (events: readonly StoredEvent[], state: State) => {
       by,
       at,
     })),
+    moreDecided: Math.max(0, decided.length - MOST_DECIDED),
     brewing: batches.filter(({ lane }) => lane.kind === 'brewing').map(of),
     pullRequests: batches.flatMap((batch) =>
       openPullRequests(state, batch).map((url) => ({ ...of(batch), url })),
@@ -64,12 +69,14 @@ const HEADS = {
 export const overviewText = (overview: Overview): string =>
   Object.entries(HEADS)
     .flatMap(([list, head]) => {
-      const entries = overview[list as keyof Overview];
+      const entries = overview[list as keyof typeof HEADS];
+      const more = list === 'decided' ? overview.moreDecided : 0;
       return [
-        `${head}: ${entries.length}`,
+        `${head}: ${entries.length + more}`,
         ...entries.map(
           (entry) => `  ${Object.values(entry).flat().join('  ').replace(/\s+/g, ' ').trim()}`,
         ),
+        ...(more > 0 ? [`  and ${more} more: foedrum decisions`] : []),
       ];
     })
     .map((line) => `${line}\n`)
