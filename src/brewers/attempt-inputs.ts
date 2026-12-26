@@ -402,7 +402,6 @@ export function inputsOf({
       .filter((child) => !stepLeftOut(child))
       .flatMap((child) => outDocInput(name, child));
   };
-  /** The input `name` of the lenses `from` names: a step's lenses together are one that names each. */
   /** The input `name` of the texts of `each`, which has at least one lens. */
   const lensTexts = (name: string, each: readonly Lens[]): PlannedInput => {
     const [first] = each;
@@ -417,6 +416,7 @@ export function inputsOf({
     const texts = each.map(({ text }) => (text.endsWith('\n') ? text : `${text}\n`));
     return textInput(name, source, texts.join('\n'));
   };
+  /** The input `name` of the lenses `from` names: a step's lenses together are one that names each. */
   const lensInput = (name: string, from: string): PlannedInput => {
     const named = from.slice('lens:'.length).split(',');
     const each = named.flatMap((lens) => lenses.get(lens) ?? []);

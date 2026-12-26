@@ -350,9 +350,8 @@ export const reviewNotes = (
 
 /**
  * The Review section's lines: `mostReviewNotes` notes of each step, the open ones first when it has
- * more, then how many more,
- * a finding as its step's Taster wrote it, a why as the plan's step `planStep` wrote it, each left
- * out when it looks like a secret.
+ * more, then how many more, a finding as its step's Taster wrote it, a why as the plan's step
+ * `planStep` wrote it, each left out when it looks like a secret.
  */
 const reviewLines = (
   notes: readonly ReviewNote[],

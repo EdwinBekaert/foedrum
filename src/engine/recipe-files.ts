@@ -946,8 +946,9 @@ const passStart = (batch: Batch, line: readonly string[], id: string): number =>
  * from the steps `from`. An onFindings, onBlocked or onFail route counts only those of the batch's
  * latest run from a recipe choice or a rewind, numbered from the goto step's first attempt in that
  * run; an onPullRequestFail route counts over the batch's life, since its rounds are the one pull
- * request's; a plan lens step's counts only those since its goto step last started with no route,
- * retry or answer, so a plan a person has made again gets its own; so does a route marked `life`, a Brett step's; an onConflict route counts as the
+ * request's; so does a route marked `life`, a Brett step's; a plan lens step's counts only
+ * those since its goto step last started with no route, retry or answer, so a plan a person has made
+ * again gets its own; an onConflict route counts as the
  * route beside it does, over its own goto step's attempts. A route counted per pass counts only those of its current pass, since a
  * later step's route last brought the batch back through its step, so every pass has its own
  * rounds. A round is its routed attempt and the retries and answers of it, counted once and placed
