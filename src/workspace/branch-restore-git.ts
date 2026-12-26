@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isAttemptBranch } from './attempt-commits-git.ts';
-import { aborts, commonDirOf, fullSha, gitOutput, inClone } from './clone-git.ts';
+import { aborts, commonDirOf, FOEDRUM_IDENTITY, fullSha, gitOutput, inClone } from './clone-git.ts';
 import type { Git } from './git.ts';
 import { inWorktree } from './worktree-git.ts';
 import { parseWorktreeList } from './worktree-list.ts';
@@ -19,14 +19,6 @@ export interface BranchRestoreOptions {
   /** The name of each call's index file; default a random UUID. */
   id?: () => string;
 }
-
-/** Who makes the commit: Foedrum, so the user's configuration need not name one. */
-const FOEDRUM = {
-  GIT_AUTHOR_NAME: 'Foedrum',
-  GIT_AUTHOR_EMAIL: 'foedrum@localhost',
-  GIT_COMMITTER_NAME: 'Foedrum',
-  GIT_COMMITTER_EMAIL: 'foedrum@localhost',
-};
 
 /** An entry `update-index --index-info` reads as a removal. */
 const REMOVED = `0 ${'0'.repeat(40)}`;
@@ -84,7 +76,7 @@ export const openBranchRestore = ({ git, clone, id = randomUUID }: BranchRestore
       });
       const tree = (await read(['write-tree'], env)).trim();
       if (tree === (await read(['rev-parse', `${tip}^{tree}`])).trim()) return;
-      const made = await read(['commit-tree', tree, '-p', tip, '-m', message], FOEDRUM);
+      const made = await read(['commit-tree', tree, '-p', tip, '-m', message], FOEDRUM_IDENTITY);
       // Only from the tip the tree was made from: a branch moved meanwhile is no one's to lose.
       const commit = fullSha(made.trim());
       await read(['update-ref', revision, commit, tip]);

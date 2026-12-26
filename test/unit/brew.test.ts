@@ -14,7 +14,7 @@ import {
   brewRequestOf,
   brewShellOf,
   lauterTarget,
-  lauterTargetIn,
+  lauterTargetUnder,
   noSessionsOf,
   thisMachine,
 } from '../../src/cli/brew-main.ts';
@@ -214,11 +214,11 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
     });
   });
 
-  it("reads the batch foedrum lauter names from the Brewery's store, none yet being no batch: regression test (#589)", () => {
+  it("reads the batch foedrum lauter names from the Brewery's store, none yet being no batch: regression test (#589)", async () => {
     const dir = makeTempDir('lauter-store');
     try {
       const path = join(dir.path, 'index.db');
-      assert.deepStrictEqual(lauterTargetIn(path, { issue: 12 }, []), {
+      assert.deepStrictEqual(await lauterTargetUnder(undefined, path, { issue: 12 }, []), {
         refused: '#12 has no batch',
       });
       const store = openSqliteEventStore(path);
@@ -228,11 +228,11 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
         tx.append(eventBuilders['batch.ordered']({ batchId: '12-1', order, routeBy })),
       );
       store.close();
-      assert.deepStrictEqual(lauterTargetIn(path, { issue: 12 }, []), {
+      assert.deepStrictEqual(await lauterTargetUnder(undefined, path, { issue: 12 }, []), {
         batchId: '12-1',
         target: { issue: 12 },
       });
-      assert.deepStrictEqual(lauterTargetIn(path, { issue: 99 }, []), {
+      assert.deepStrictEqual(await lauterTargetUnder(undefined, path, { issue: 99 }, []), {
         refused: '#99 has no batch',
       });
     } finally {

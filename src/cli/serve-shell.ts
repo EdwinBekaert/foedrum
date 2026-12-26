@@ -162,7 +162,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     const ready = asked(async () => {
       if (source === 'managed') await managedClone(repository);
     });
-    const worktree = openLearningWorktrees({ git, workRoot, repo, clone, own, base });
+    const worktree = openLearningWorktrees({ git, workRoot, repo, clone, base });
     return {
       worktree: {
         ...worktree,

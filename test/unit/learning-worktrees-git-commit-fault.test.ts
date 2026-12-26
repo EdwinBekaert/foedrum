@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import { ownRemote } from '../../src/workspace/attempt-worktrees.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { openLearningWorktrees } from '../../src/workspace/learning-worktrees-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -31,7 +30,6 @@ describe('openLearningWorktrees commit when git cannot read the index', () => {
       workRoot,
       repo: 'acme/web',
       clone: join(workRoot, 'acme.web', 'clone.git'),
-      own: ownRemote(workRoot, 'acme/web'),
       base: 'origin/main',
     });
     const path = await worktrees.open(BRANCH);

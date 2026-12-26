@@ -59,10 +59,7 @@ export interface CliContext {
    * is none: a command never creates one.
    */
   openWritableStore: (path: string) => EventStore | undefined;
-  /**
-   * Loads the Brewery's recipes, which decide where a batch goes next. Only a command that
-   * changes state calls it.
-   */
+  /** Loads the Brewery's recipes, which decide where a batch goes next. */
   recipes: () => Recipes;
   /**
    * The brewers in use and each recipe's steps, from the Brewery's files, for `foedrum brewers`;
@@ -123,7 +120,7 @@ export interface CliContext {
   ) => Promise<number[]>;
   /**
    * The Brewery's `foedrum.jsonc`, checked against its schema; throws with one line when it is
-   * missing or does not pass. Only `order` of a target issue reads it.
+   * missing or does not pass.
    */
   config: () => BreweryConfig;
   /**
@@ -151,14 +148,11 @@ export interface CliContext {
   testRunsHeld?: () => number;
   /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
-  /**
-   * The claim refs on the GitHub host `config` names, through gh's own login. Only `order` of a
-   * target issue or `pr` of a pull request calls it.
-   */
+  /** The claim refs on the GitHub host `config` names, through gh's own login. */
   claims: (config: BreweryConfig) => ClaimHost;
   /**
    * The reads of the intake's queue on the GitHub host `config` names, through gh's own login: the
-   * open issues and the login. Only `rank` calls it.
+   * open issues and the login.
    */
   queue: (config: BreweryConfig) => QueueReads;
   /**

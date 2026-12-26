@@ -30,6 +30,14 @@ export interface OwnRemote {
  */
 const IN_CLONE = { 'core.hooksPath': devNull, 'core.fsmonitor': 'false' };
 
+/** Who makes a commit of Foedrum's: Foedrum, so the user's configuration need not name one. */
+export const FOEDRUM_IDENTITY = {
+  GIT_AUTHOR_NAME: 'Foedrum',
+  GIT_AUTHOR_EMAIL: 'foedrum@localhost',
+  GIT_COMMITTER_NAME: 'Foedrum',
+  GIT_COMMITTER_EMAIL: 'foedrum@localhost',
+};
+
 /** git in the clone, with no hook or fsmonitor of the clone's. */
 export const inClone =
   (git: Git): Git =>

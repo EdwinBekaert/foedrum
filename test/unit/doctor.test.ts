@@ -293,6 +293,16 @@ describe('diagnose: gh and its login (ADR 0073)', () => {
     }
   });
 
+  it('quotes the first line that is not blank of what git printed, trimmed: regression test', () => {
+    const facts = linux();
+    const output = '\n  \n  fatal: bad config line 3 \nfatal: more\n';
+    facts.github = { ...loggedIn(), credentials: ran('', output, 128) };
+    assert.deepEqual(
+      problems(facts).map(({ what }) => what),
+      ['git config did not list its credential helpers (fatal: bad config line 3)'],
+    );
+  });
+
   it('advises gh auth setup-git when git has no credential helper for the host', () => {
     const facts = linux();
     // git config --get-regexp exits 1 when nothing matches.
@@ -763,6 +773,14 @@ describe('diagnose: the Brewery config (ADR 0043)', () => {
     assert.match(problem?.fix ?? '', /The alias app is already the alias of acme\/web/);
     assert.match(problem?.fix ?? '', /repositories\["acme\/api"\]\.alias/);
     assert.doesNotMatch(problem?.fix ?? '', /\n/, 'one line in the report');
+  });
+
+  it('says why foedrum.jsonc is not valid on one line, joined by one space: regression test', () => {
+    const broken = JSON.stringify({ ...breweryConfig({ repositories: {} }), openOrders: 0 });
+    const problem = diagnose({ ...linux(), config: broken }).problems.find(({ what }) =>
+      what.startsWith('foedrum.jsonc'),
+    );
+    assert.equal(problem?.fix, '✖ Too small: expected number to be >=1 → at openOrders');
   });
 
   it('is not ok when foedrum.jsonc is no JSONC at all', () => {

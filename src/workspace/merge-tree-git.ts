@@ -15,6 +15,7 @@ import { isCommitSha } from '../schemas/store.ts';
 import { isAttemptBranch } from './attempt-commits-git.ts';
 import {
   aborts,
+  FOEDRUM_IDENTITY,
   fullSha,
   gitOutput,
   inClone,
@@ -38,14 +39,6 @@ const MERGE_TIMEOUT_MS = 120_000;
 
 /** The checkout of the merged tree, which in a blobless clone fetches its blobs. */
 const CHECKOUT_TIMEOUT_MS = 300_000;
-
-/** Who makes the merged tree's commit: Foedrum, so the user's configuration need not name one. */
-const FOEDRUM = {
-  GIT_AUTHOR_NAME: 'Foedrum',
-  GIT_AUTHOR_EMAIL: 'foedrum@localhost',
-  GIT_COMMITTER_NAME: 'Foedrum',
-  GIT_COMMITTER_EMAIL: 'foedrum@localhost',
-};
 
 /** A ref of the clone's that the merged tree's directory gets: a tag or a remote-tracking ref. */
 const COPIED_REF = /^refs\/(?:tags|remotes)\/\S+$/;
@@ -132,7 +125,7 @@ export const openMergedTree = ({ git, clone, own }: MergeTreeOptions): MergedTre
       const commit = fullSha(
         (
           await dir.run(['commit-tree', fullSha(tree), '-p', head, '-p', tip, '-m', message], {
-            env: FOEDRUM,
+            env: FOEDRUM_IDENTITY,
           })
         ).trim(),
       );
@@ -248,7 +241,7 @@ export const openBranchCommit = ({ git, clone, own }: MergeTreeOptions): BranchC
           if (changed === 0) return { value };
           const tree = (await dir.run(['write-tree'], index)).trim();
           const made = await dir.run(['commit-tree', tree, '-p', tip, '-m', message], {
-            env: FOEDRUM,
+            env: FOEDRUM_IDENTITY,
           });
           const commit = fullSha(made.trim());
           // Only from the tip the tree was made from: a branch moved meanwhile is no one's to lose.

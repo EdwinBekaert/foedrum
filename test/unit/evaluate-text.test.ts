@@ -314,6 +314,14 @@ describe('the evaluation issue', () => {
     assert.match(body, /`{4,}[^\n`]*\n+before\n```js/);
   });
 
+  it('fences a text with no backtick with three, and one with a run of four with five', () => {
+    const { body } = evaluationOf([{ path: CORRECTNESS, old: 'plain', new: 'a ` b ```` c' }], 12);
+    assert.ok(
+      body.includes('Old text:\n\n```\nplain\n```\n\nNew text:\n\n`````\na ` b ```` c\n`````'),
+      body,
+    );
+  });
+
   it('stays within the 65,536 characters an issue body may hold, naming every file, and says it cut the text', () => {
     const big = 'long line of text\n'.repeat(2_500);
     const changes = [CORRECTNESS, ACCEPTANCE, 'defaults/models.jsonc'].map((path) => ({
