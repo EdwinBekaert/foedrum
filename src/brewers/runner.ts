@@ -17,6 +17,7 @@ import {
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
+  cut,
   type ProcessExit,
   scannedEnding,
   settleAttempt,
@@ -55,7 +56,7 @@ import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
 import { outDocCopyOf } from './attempt-session.ts';
-import { cut, type StreamFacts } from './claude-stream.ts';
+import type { StreamFacts } from './claude-stream.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
 
 /** An out doc as the runner found it. */

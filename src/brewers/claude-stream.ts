@@ -3,7 +3,14 @@
 // line with the time it came. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { type AttemptFacts, agentText, type Denials, noteDenial } from '../engine/brewer-runner.ts';
+import {
+  AGENT_TEXT,
+  type AttemptFacts,
+  agentText,
+  cut,
+  type Denials,
+  noteDenial,
+} from '../engine/brewer-runner.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { addUsage, minusUsage, NO_USAGE } from '../engine/usage.ts';
 import { findSecrets } from '../formats/secrets.ts';
@@ -75,11 +82,6 @@ export interface StreamReader {
   /** For the stall watchdog: when the last line of the stream came, and the live line's fields. */
   progress(): AttemptProgress;
 }
-
-// The stream is untrusted and may be huge: what a reason quotes of it is cut short.
-const SHORT = 200;
-export const cut = (text: string): string =>
-  text.length > SHORT ? `${text.slice(0, SHORT)}…` : text;
 
 /** The tools that write a file. */
 const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -226,9 +228,12 @@ const spendLimitIn = (text: string): OutOfTokens | undefined => {
   return { kind: 'spend', limit };
 };
 
+/** A result's terminal reason, or its subtype when it has none. */
+const whyOf = (result: ClaudeResult): string => result.terminal_reason ?? result.subtype;
+
 /** Why a result reported an error: its terminal reason, then what it said. */
 const errorOf = (result: ClaudeResult): string => {
-  const why = result.terminal_reason ?? result.subtype;
+  const why = whyOf(result);
   const said = result.errors?.[0] ?? result.result;
   return cut(said === undefined || said === '' ? why : `${why}: ${said}`);
 };
@@ -307,8 +312,8 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     }
     if (!result.is_error) return;
     streamError = errorOf(result);
-    // claude's stop at its --max-turns, by its terminal reason, or its subtype when it has none.
-    const why = result.terminal_reason ?? result.subtype;
+    // claude's stop at its --max-turns.
+    const why = whyOf(result);
     outOfTurns = why === 'max_turns' || why === 'error_max_turns';
     // A window before a spend limit: a result that names both waits for the window.
     outOfTokens = foundIn(result, usageLimitIn) ?? foundIn(result, spendLimitIn);
@@ -365,9 +370,8 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   };
 
   /** Whether `model`, which wrote a main-thread message, is another than the one asked for. */
-  const switched = (model: string | undefined): boolean =>
+  const switched = (model: string): boolean =>
     // claude writes messages of its own as `<synthetic>`.
-    model !== undefined &&
     model !== '<synthetic>' &&
     asked.model !== undefined &&
     !isAskedModel(asked.model, asked.env ?? {}, model);
@@ -499,7 +503,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     }
     const event = ClaudeEvent.safeParse(parsed);
     if (!event.success) {
-      garbage ??= line.slice(0, SHORT);
+      garbage ??= line.slice(0, AGENT_TEXT);
       return 'go';
     }
     const { type, subtype } = event.data;

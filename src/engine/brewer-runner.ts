@@ -218,9 +218,13 @@ export type CommitsScanned =
   | { kind: 'unscanned'; reason: string };
 
 /** How much of an agent's text a reason or a record quotes. */
-const AGENT_TEXT = 200;
+export const AGENT_TEXT = 200;
 
 const LINE_BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
+
+/** What an agent wrote is untrusted and may be huge: what a reason quotes of it is cut short. */
+export const cut = (text: string): string =>
+  text.length > AGENT_TEXT ? `${text.slice(0, AGENT_TEXT)}…` : text;
 
 /**
  * What an agent wrote, as a reason or a record may quote it: on one line and short. It is read for
@@ -229,8 +233,7 @@ const LINE_BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
 export const agentText = (text: string): string => {
   // A secret that starts within the cut is known from far less than what is read here.
   const read = text.replace(LINE_BREAKS, ' ').slice(0, 4 * AGENT_TEXT);
-  const safe = withoutSecrets(read, '', () => false);
-  return safe.length > AGENT_TEXT ? `${safe.slice(0, AGENT_TEXT)}…` : safe;
+  return cut(withoutSecrets(read, '', () => false));
 };
 
 /** One input of a prompt and its size in characters. */
