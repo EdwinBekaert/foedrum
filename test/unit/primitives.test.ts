@@ -249,6 +249,8 @@ describe('withinCeiling', () => {
     ['a home path under a double star', 'edit(~/.config/evil.ts)', ['edit(**/*.ts)']],
     ['a root path under a double star', 'read(/etc/passwd)', ['read(**)']],
     ['a key under the home with a double star', 'read(~/.ssh/id_rsa)', ['read(**)']],
+    // A repository's tools and the ceiling may hold a write path rule, which a brewer file may not.
+    ['a home path of a write rule under a double star', 'write(~/.config/evil.ts)', ['write(**)']],
     ['a backslash under a single star', 'edit(docs/a\\b.md)', ['edit(docs/*)']],
   ];
   for (const [what, entry, ceiling] of outside) {
