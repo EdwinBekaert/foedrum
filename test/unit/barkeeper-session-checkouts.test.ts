@@ -148,7 +148,8 @@ describe("the checkouts of the Barkeeper's session", () => {
   it('stay while their session runs, when a second session starts and ends', async () => {
     const barkeeper = session();
     let still: boolean[] = [];
-    await barkeeper.open({
+    // Not `open`, which counts the starts of claude while it runs: the second session's is one more.
+    await barkeeper.run({
       during: async (first) => {
         for (const { path } of first.checkouts) writeFileSync(join(path, 'mine.txt'), 'mine');
         await barkeeper.open();

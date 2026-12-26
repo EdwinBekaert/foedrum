@@ -1,9 +1,9 @@
-// The Barkeeper's session beside its ordinary start: a second session, what it refuses to open
-// over, the login of its agent, and what stays out of its environment. git, claude and the signals
-// are fakes: no process starts.
+// The Barkeeper's session beside its ordinary start: what it refuses to open over, the login of
+// its agent, and what stays out of its environment. git, claude and the signals are fakes: no
+// process starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { barkeeperEnv, barkeeperSettings } from '../../src/brewers/barkeeper-session.ts';
@@ -30,23 +30,6 @@ afterEach(() => {
 
 const writeLocal = (barkeeper: BarkeeperSession, text: string): void =>
   writeFileSync(join(barkeeper.brewery, '.foedrum', 'local.jsonc'), text);
-
-describe('a second Barkeeper session while one runs', () => {
-  it("leaves the first one's checkouts as they are", async () => {
-    const barkeeper = session();
-    let still: boolean[] = [];
-    await barkeeper.run({
-      during: async (first) => {
-        if (barkeeper.starts.length > 1) return;
-        for (const { path } of first.checkouts) writeFileSync(join(path, 'mine.txt'), 'mine');
-        await barkeeper.run();
-        still = first.checkouts.map(({ path }) => existsSync(join(path, 'mine.txt')));
-      },
-    });
-    assert.equal(barkeeper.starts.length, 2);
-    assert.deepEqual(still, [true, true]);
-  });
-});
 
 describe("what the Barkeeper's session does not open over", () => {
   it('names a repository that .foedrum/local.jsonc names no clone of, and opens without it', async () => {
