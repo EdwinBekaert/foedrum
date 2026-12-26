@@ -12,6 +12,7 @@ import { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import {
   assistantLine,
   initLine,
+  modelLine,
   resultLine,
   streamSession,
 } from '../helpers/claude-stream-lines.ts';
@@ -113,6 +114,84 @@ describe('a failed login call that did not end the run', () => {
   it('is no refused key when the run’s result is a success after it', () => {
     const lines = [initLine(['Read']), reply, failedCall(null), reply, resultLine()];
     assert.equal(factsOf(lines).refusedKey, undefined);
+  });
+});
+
+describe('a failed call the run got past', () => {
+  const working = [{ type: 'text', text: 'working' }];
+  const reply = assistantLine('msg_2', working);
+  const failedCall = (error: string, text = 'API Error', more: Record<string, unknown> = {}) =>
+    assistantLine('msg_1', [{ type: 'text', text }], { error, ...more });
+  const credit = 'Credit balance is too low';
+  const failed = {
+    refusedKey: failedCall('authentication_failed'),
+    refusedModel: failedCall('model_not_found'),
+    outOfTokens: failedCall('billing_error', credit),
+  };
+  const facts = ['refusedKey', 'refusedModel', 'outOfTokens'] as const;
+  const maxTurns = resultLine({ is_error: true, terminal_reason: 'max_turns' });
+
+  it('decides nothing once the model replied again, whatever ends the run', () => {
+    const weekly = resultLine({
+      is_error: true,
+      result: "You've hit your weekly limit · resets Mon 12:00am",
+    });
+    for (const fact of facts) {
+      const seen = factsOf([initLine(['Read']), failed[fact], reply, maxTurns]);
+      assert.equal(seen[fact], undefined, fact);
+      assert.equal(seen.outOfTurns, true, fact);
+      const limited = factsOf([initLine(['Read']), failed[fact], reply, weekly]);
+      assert.equal(limited.outOfTokens?.kind, 'window', fact);
+    }
+  });
+
+  it('decides nothing once the run’s result is a success', () => {
+    for (const fact of facts) {
+      const seen = factsOf([initLine(['Read']), failed[fact], resultLine()]);
+      assert.equal(seen[fact], undefined, fact);
+    }
+  });
+
+  it('still decides after a helper agent’s reply or a message claude made up', () => {
+    const helper = assistantLine('msg_2', working, { parent_tool_use_id: 't1' });
+    const madeUp = modelLine('msg_2', '<synthetic>');
+    for (const fact of facts) {
+      for (const other of [helper, madeUp]) {
+        const seen = factsOf([initLine(['Read']), failed[fact], other]);
+        assert.notEqual(seen[fact], undefined, fact);
+      }
+    }
+  });
+
+  it('leaves a run on another model after a refused one to say which ran', () => {
+    const other = modelLine('msg_2', 'claude-sonnet-5-5');
+    const seen = factsOf([initLine(['Read']), failed.refusedModel, other], { model: 'opus' });
+    assert.equal(seen.refusedModel, undefined);
+    assert.deepEqual(seen.switchedModel, { ran: 'claude-sonnet-5-5' });
+  });
+});
+
+describe('a low credit balance claude reports before the model replied', () => {
+  const credit = 'Credit balance is too low';
+  const call = (more: Record<string, unknown> = {}) =>
+    assistantLine('msg_1', [{ type: 'text', text: credit }], { error: 'billing_error', ...more });
+
+  it('is out of tokens, recorded on the end, and no environment', () => {
+    for (const said of [credit, 'API Error']) {
+      const result = resultLine({ is_error: true, terminal_reason: 'api_error', result: said });
+      const facts = factsOf([initLine(['Read']), call(), result]);
+      assert.equal(facts.environment, undefined, said);
+      const ending = settled(facts);
+      assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+      assert.deepEqual(ending.outOfTokens, { kind: 'credit' }, said);
+      assert.match(ending.summary, /credit balance is too low/, said);
+    }
+  });
+
+  it('is not read from a helper agent’s failed call', () => {
+    const facts = factsOf([initLine(['Read']), call({ parent_tool_use_id: 't1' })]);
+    assert.equal(facts.outOfTokens, undefined);
+    assert.equal(facts.environment, undefined);
   });
 });
 

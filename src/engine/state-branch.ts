@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { parseJson } from '../formats/json.ts';
 import { findSecrets } from '../formats/secrets.ts';
-import { Event } from '../schemas/events.ts';
+import { Event, fromStored } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readOutDoc, StoredTastingOutDoc } from '../schemas/out-doc.ts';
 import {
@@ -243,7 +243,7 @@ export const mergeLogs = (files: readonly BranchFile[]): LoggedEvent[] => {
   for (const file of files) {
     for (const { id, event, line } of parseLines(file)) {
       const where = `${file.path}:${line}`;
-      const parsed = Event.safeParse(event);
+      const parsed = Event.safeParse(fromStored(event));
       if (!parsed.success) throw stop(`${where}: event ${id} is invalid: ${parsed.error.message}`);
       const belongs = logPathOf(parsed.data);
       if (belongs !== file.path) {
@@ -323,7 +323,7 @@ const outDocFile = (doc: KeptOutDoc): BranchFile => {
 
 /** Whether a logged `event` is `ours` as the store reads it: the schema drops an old receipt's cost. */
 const sameAsRead = (event: unknown, ours: Event): boolean => {
-  const read = Event.safeParse(event);
+  const read = Event.safeParse(fromStored(event));
   return read.success && isDeepStrictEqual(read.data, ours);
 };
 

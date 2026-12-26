@@ -286,6 +286,13 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     }
   };
 
+  /** A failed call the run got past does not decide how it ends. */
+  const recovered = (): void => {
+    refusedKey = false;
+    refusedModel = false;
+    outOfTokens = undefined;
+  };
+
   const readResult = (result: ClaudeResult): void => {
     took = ClaudeResultReceipt.parse(result);
     // `usage` is the main session alone; `modelUsage` holds every model the run used, subagents
@@ -311,8 +318,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       };
     }
     if (!result.is_error) {
-      // A run that ended well got through, whatever a call before it was refused.
-      refusedKey = false;
+      recovered();
       return;
     }
     streamError = errorOf(result);
@@ -320,7 +326,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     const why = whyOf(result);
     outOfTurns = why === 'max_turns' || why === 'error_max_turns';
     // A window before a spend limit: a result that names both waits for the window.
-    outOfTokens = foundIn(result, usageLimitIn) ?? foundIn(result, spendLimitIn);
+    outOfTokens = foundIn(result, usageLimitIn) ?? foundIn(result, spendLimitIn) ?? outOfTokens;
     if (foundIn(result, (text) => REFUSED_KEY.test(text.trimStart()) || undefined)) {
       refusedKey = true;
     }
@@ -366,6 +372,12 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       return;
     }
     const text = textOf(event.message.content);
+    // A balance or a limit is that fact: as an environment it would end the attempt unrecorded.
+    const spent = spendLimitIn(text);
+    if (spent !== undefined) {
+      if (mainThread) outOfTokens = spent;
+      return;
+    }
     // The same prompt is refused again: settleAttempt names its size instead of an environment.
     if (!replied && error === 'invalid_request' && TOO_LONG.test(text)) {
       promptRefusedAsTooLong = true;
@@ -391,6 +403,8 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     if (mainThread) {
       messages.add(event.message.id);
       const { model } = event.message;
+      // claude's own `<synthetic>` message is no reply of the model.
+      if (model !== '<synthetic>') recovered();
       if (model !== undefined && switched(model)) {
         switchedModel = { ran: model };
         stopped = true;

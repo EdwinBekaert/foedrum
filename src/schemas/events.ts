@@ -274,6 +274,19 @@ export const ProgramReport = z.strictObject({
 });
 export type ProgramReport = z.infer<typeof ProgramReport>;
 
+const ReportAsClaude = z.looseObject({ type: z.literal('step.finished'), claude: ProgramReport });
+
+/**
+ * A stored event as `Event` takes it. A log can hold a step.finished whose report is under `claude`,
+ * so every reading of a stored event goes through this; a new event is written as `program` alone.
+ */
+export const fromStored = (event: unknown): unknown => {
+  const old = ReportAsClaude.safeParse(event);
+  if (!old.success || 'program' in old.data) return event;
+  const { claude, ...rest } = old.data;
+  return { ...rest, program: claude };
+};
+
 /** The model family a limit holds for; left out, it holds for every model. */
 const limitHolds = { models: z.string().optional() };
 
