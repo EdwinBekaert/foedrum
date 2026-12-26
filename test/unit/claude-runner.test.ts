@@ -1114,6 +1114,17 @@ describe('brewerRunner', () => {
     });
   });
 
+  it('shortens what claude said as it refused to start as it does other agent text', async () => {
+    const said = `${'x'.repeat(190)}\v\v\v\v${'y'.repeat(50)}`;
+    const { runner } = setup({ lines: [], result: exited(1, `${said}\n`) }, { outDoc: undefined });
+    const end = await runner.start(attempt).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `claude did not set up the session the runner asked for: claude refused to start: ${'x'.repeat(190)} ${'y'.repeat(9)}…`,
+    });
+  });
+
   it('names the exit code when claude refused to start and said nothing', async () => {
     const { runner } = setup({ lines: [], result: exited(2, '\n  \n') }, { outDoc: undefined });
     const end = await runner.start(attempt).ended;
@@ -1213,6 +1224,20 @@ describe('brewerRunner', () => {
       kind: 'failed',
       retryable: false,
       reason: 'the brewer could not start: claude: not found on PATH (ENOENT)',
+    });
+  });
+
+  it('gives the reason claude could not start on one line, shortened as other agent text', async () => {
+    const stderr = `claude: not found\r\n\r\n${'x'.repeat(300)}\n`;
+    const { runner } = setup(
+      { lines: [], result: { exitCode: null, stderr } },
+      { outDoc: undefined },
+    );
+    const end = await runner.start(attempt).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: false,
+      reason: `the brewer could not start: claude: not found ${'x'.repeat(182)}…`,
     });
   });
 
