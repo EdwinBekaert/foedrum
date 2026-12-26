@@ -77,7 +77,12 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
-import { askedFor, askedOf, configuredRepositories, type Repositories } from '../engine/shelf.ts';
+import {
+  askedFor,
+  askedOfOrder,
+  configuredRepositories,
+  type Repositories,
+} from '../engine/shelf.ts';
 import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -281,7 +286,7 @@ const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
 };
 
 /** The repositories foedrum.jsonc names; none while it cannot be read. */
-const repositoriesOf = ({ config }: CliContext): Repositories => {
+export const repositoriesOf = ({ config }: Pick<CliContext, 'config'>): Repositories => {
   try {
     return configuredRepositories(config());
   } catch {
@@ -298,9 +303,7 @@ const askedForOrdering = (
   if ('refused' in ordering) return askedFor(repositories);
   const { issue, repo } = ordering.order;
   const latest = latestBatch(state.batches.values(), issue, repo);
-  return latest === undefined
-    ? askedFor(repositories, repo)
-    : askedOf(state, latest.id, repositories);
+  return askedOfOrder(state, latest, repo, repositories);
 };
 
 /** The open-order limit foedrum.jsonc gives, or undefined while it cannot be read. */

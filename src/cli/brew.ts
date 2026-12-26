@@ -36,7 +36,7 @@ import { planCommentOf } from '../engine/plan-comment.ts';
 import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
-import { askedFor, askedOf } from '../engine/shelf.ts';
+import { askedOf, askedOfOrder } from '../engine/shelf.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { statusCommentOf } from '../engine/status-comment.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
@@ -464,11 +464,7 @@ export const runBrew = async (
     let recipe: string | undefined;
     // Whether the batch is routed to the Brewery's default recipe, for want of a label.
     let byDefault = false;
-    // An issue with no batch yet asks with its own repository.
-    const asked =
-      latest === undefined
-        ? askedFor(repositories, order.repo)
-        : askedOf(log.state(), latest.id, repositories);
+    const asked = askedOfOrder(log.state(), latest, order.repo, repositories);
     if (request.mash === true) {
       const refused = mashRefusal(setup, live, override, named, called(log.state()), asked);
       if (refused !== undefined) return refuse(refused);

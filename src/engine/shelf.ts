@@ -76,6 +76,15 @@ export function askedOf(
   return asked.repo === undefined || commit === undefined ? asked : { ...asked, commit };
 }
 
+/** What an order in `repo` asks with: as `latest`, its latest batch, does, or with none yet. */
+export const askedOfOrder = (
+  state: State,
+  latest: { readonly id: string } | undefined,
+  repo: string | undefined,
+  repositories: Repositories,
+): Asked =>
+  latest === undefined ? askedFor(repositories, repo) : askedOf(state, latest.id, repositories);
+
 /** `recipes` as the batch `batchId` asks them, for the readers below that ask by name alone. */
 export function recipesFor(
   recipes: Recipes,

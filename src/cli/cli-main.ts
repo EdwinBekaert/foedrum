@@ -35,7 +35,7 @@ import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
-import { leasedBatches } from './commands.ts';
+import { leasedBatches, repositoriesOf } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { foedrumVersion } from './foedrum-version.ts';
@@ -353,15 +353,8 @@ export const cliFromCheckout = async (
             // counts it.
             slots: (state) => countSlots({ state, leased }),
             recipes,
-            // The repositories the rows' recipes are asked with; none while foedrum.jsonc does
-            // not read.
-            repositories: () => {
-              try {
-                return configuredRepositories(readConfig());
-              } catch {
-                return [];
-              }
-            },
+            // The repositories the rows' recipes are asked with.
+            repositories: () => repositoriesOf({ config: readConfig }),
             // The Brewery's owner and the aliases the lines under a row name repositories by; a
             // foedrum.jsonc that does not read names every repository in full.
             names: () => {

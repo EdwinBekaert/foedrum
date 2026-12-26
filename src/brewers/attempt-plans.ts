@@ -192,7 +192,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const recipe = attemptRecipeOf(state(), of);
     return recipe === undefined
       ? undefined
-      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, options.repositories ?? []));
+      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, options.repositories));
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
@@ -494,10 +494,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               state: state(),
               batch,
               repo: own.repo,
-              of: options.provenStep?.(
-                recipe,
-                askedOf(state(), ref.batchId, options.repositories ?? []),
-              ),
+              of: options.provenStep?.(recipe, askedOf(state(), ref.batchId, options.repositories)),
               platform,
             });
       const sendBack = {

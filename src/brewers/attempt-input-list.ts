@@ -359,7 +359,7 @@ export function createInputsFor(
   }> => {
     // The recipe this attempt brews; an earlier attempt's out doc is named by its own.
     const recipe = attemptRecipeOf(state(), ref) ?? '';
-    const asked = askedOf(state(), batch.id, options.repositories ?? []);
+    const asked = askedOf(state(), batch.id, options.repositories);
     const stepBrewer = (id: string, attempt?: number) =>
       brewers.find(
         attempt === undefined
