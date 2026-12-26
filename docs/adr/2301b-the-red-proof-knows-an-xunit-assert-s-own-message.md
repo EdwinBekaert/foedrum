@@ -5,7 +5,7 @@ Date: 2026-12-26 · Status: Accepted · Amends [2222a](2222a-the-red-proof-tells
 ## Context
 
 A failed `Assert.True`, `Assert.False` or `Assert.Fail` that has its own message is written as that message alone.
-It starts with no `Assert.<name>() Failure`, so a round whose red test asserts this way was refused.
+It starts with no `Assert.<name>() Failure`, so a round a mutant step sent back was refused when its own red test asserted this way.
 xunit's JUnit logger types every failure `failure`, a thrown exception too, so the type does not tell them apart.
 An exception that is not one of xUnit's own is written as its full type, ` : ` and its message.
 `test/fixtures/xunit-junit/own-message.xml` records both from a real run.
@@ -20,6 +20,7 @@ An exception that is not one of xUnit's own is written as its full type, ` : ` a
 
 ## Consequences
 
+- A batch under way needs no change, and a Brewery changes nothing by hand.
 - A message of an assert that holds ` : ` is not known by this rule, so its round is refused unless the message starts as 2222a's do.
 - xUnit's own failures that are no assert name no type either, such as a test that runs out of time or a constructor parameter with no fixture, so such a test reads as failing on its own assertion.
 - Code under test can pass the rule by throwing an exception that is written bare, such as one of a type in `Xunit.Sdk`.
