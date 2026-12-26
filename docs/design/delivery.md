@@ -24,6 +24,7 @@ The job is the reusable workflow `.github/workflows/package.yml`, which CI and t
 
 After its build, the package job writes the commit it builds into `dist/commit.json` (`scripts/package-commit.ts`), and fails unless the installed package names it ([ADR 2316a](../adr/2316a-ci-keeps-the-package-of-a-commit-of-main-and-an-installed-package-says-how-far-it-is-behind.md)).
 On a push to `main`, and only there, its Linux leg uploads the tarball, and the job `keep-package`, which runs once `ci-ok` passed, stores it as the artifact `foedrum-<full sha>` for 90 days.
+The leg's own upload has that name and lasts one day, since `ci-ok` has not passed yet when it is made.
 The release calls the package job without asking for the upload, and the tarball it publishes to npm carries no commit file.
 
 A person installs one from a checkout of Foedrum, with `gh` logged in to github.com, `npm` and `tar`:
