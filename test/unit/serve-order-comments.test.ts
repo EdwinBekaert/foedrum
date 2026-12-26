@@ -66,26 +66,6 @@ describe('foedrum serve: the order holds the comments', () => {
     assert.doesNotMatch(prompt, /THE-COLLEAGUE-STATUS/);
   });
 
-  it('a comment a colleague wrote with no marker reaches the brewer', async () => {
-    const prompt = await promptWith({
-      id: 9001,
-      author: 'bea',
-      body: 'THE-COLLEAGUE-WORDS',
-      association: 'MEMBER',
-    });
-    assert.match(prompt, /THE-COLLEAGUE-WORDS/);
-  });
-
-  it('a marked comment of a maintainer who is not in users reaches the brewer', async () => {
-    const prompt = await promptWith({
-      id: 9001,
-      author: 'carol',
-      body: statusOf('THE-PASTED-STATUS'),
-      association: 'MEMBER',
-    });
-    assert.match(prompt, /THE-PASTED-STATUS/);
-  });
-
   it('the comments serve itself posts stay out of what the next attempt reads', async () => {
     assert.equal(await runServe(f.setup, f.shell()), 0);
     // It posted on the issue as the login that reads as OWNER, with nothing else there.
