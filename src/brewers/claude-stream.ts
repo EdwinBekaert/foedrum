@@ -386,13 +386,6 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     failBeforeReply(text === '' ? error : `${error}: ${text}`);
   };
 
-  /** Whether `model`, which wrote a main-thread message, is another than the one asked for. */
-  const switched = (model: string): boolean =>
-    // claude writes messages of its own as `<synthetic>`.
-    model !== '<synthetic>' &&
-    asked.model !== undefined &&
-    !isAskedModel(asked.model, asked.env ?? {}, model);
-
   const readAssistant = (event: ClaudeAssistant): 'go' | 'stop' => {
     const mainThread = event.parent_tool_use_id === null || event.parent_tool_use_id === undefined;
     if (event.error !== undefined) {
@@ -403,12 +396,18 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     if (mainThread) {
       messages.add(event.message.id);
       const { model } = event.message;
-      // claude's own `<synthetic>` message is no reply of the model.
-      if (model !== '<synthetic>') recovered();
-      if (model !== undefined && switched(model)) {
-        switchedModel = { ran: model };
-        stopped = true;
-        return 'stop';
+      // claude writes messages of its own as `<synthetic>`: no reply of the model.
+      if (model !== '<synthetic>') {
+        recovered();
+        if (
+          model !== undefined &&
+          asked.model !== undefined &&
+          !isAskedModel(asked.model, asked.env ?? {}, model)
+        ) {
+          switchedModel = { ran: model };
+          stopped = true;
+          return 'stop';
+        }
       }
     }
     for (const block of event.message.content) {
