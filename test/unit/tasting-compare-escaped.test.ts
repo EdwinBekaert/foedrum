@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import { type Key, type RunRecord, readKey } from '../../scripts/tasting-compare/core.ts';
 import * as escapedModule from '../../scripts/tasting-compare/escaped.ts';
 import {
+  appendHistory,
   type EscapedCase,
   escapedRunOf,
   foundIn,
@@ -17,6 +18,7 @@ import type { RunGit } from '../../scripts/tasting-compare/harness.ts';
 import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
 import { realRecordOf } from '../../scripts/tasting-compare/real.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
 const escapedFolder = join(repo, 'tasting-room', 'escaped');
@@ -596,19 +598,51 @@ describe('historyTableOf: the table that compares the settings', () => {
     assert.deepEqual(found.toSorted(), ['2, 1 of 3', '30 of 44']);
   });
 
-  // No test can start the script, which brews with git and claude, so its source is read.
-  it("has the script write the history file's table to stdout after it appends the lines", () => {
-    assert.match(
-      readFileSync(join(repo, 'scripts', 'tasting-compare.ts'), 'utf8'),
-      /\bappendHistory\([\s\S]*process\.stdout\.write\([^;]*\bhistoryTableOf\([^;]*\bhistoryPathOf\(/,
-    );
+  /** The fields of a full line that a line of the changed script does not have. */
+  const NOT_KEPT = {
+    commit: undefined,
+    foundIds: undefined,
+    others: undefined,
+    tokens: undefined,
+    wallMs: undefined,
+  };
+
+  it("sets a run's appended line beside the earlier ones, with means over the runs that kept them", () => {
+    const tmp = makeTempDir('tasting-compare-escaped-table');
+    try {
+      const file = historyPathOf(tmp.path, false);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, `${line({ ...NOT_KEPT, found: 0, script: 'changed' })}\n`);
+      const findings = [
+        finding('src/engine/route.ts', 11),
+        finding('src/engine/other.ts', 11),
+        finding('src/engine/other.ts', 12),
+      ];
+      appendHistory(
+        tmp.path,
+        false,
+        historyLinesOf({
+          date: '2026-12-26',
+          commit: 'c'.repeat(40),
+          setup: 'nip',
+          keys: KEYS,
+          effort: 'larger',
+          records: [run('stale-list', 1, [attempt(findings, { models: ['claude-sonnet-5-6'] })])],
+        }),
+      );
+      assert.deepEqual(
+        rowOf(readFileSync(file, 'utf8').trimEnd().split('\n'), 'claude-sonnet-5-6', 'larger'),
+        ['claude-sonnet-5-6', 'larger', '0, 1 of 3', '2', '1,420', '60 s'],
+      );
+    } finally {
+      tmp.remove();
+    }
   });
 
   it('shows a dash for what a run of the changed script did not keep', () => {
-    const kept = { foundIds: undefined, others: undefined, tokens: undefined, wallMs: undefined };
     const history = [
-      line({ ...kept, found: 7, defects: 44, script: 'changed' }),
-      line({ ...kept, found: 5, defects: 44, script: 'changed', run: 2 }),
+      line({ ...NOT_KEPT, found: 7, defects: 44, script: 'changed' }),
+      line({ ...NOT_KEPT, found: 5, defects: 44, script: 'changed', run: 2 }),
     ];
     assert.deepEqual(rowOf(history, 'claude-sonnet-5-6', 'larger'), [
       'claude-sonnet-5-6',
