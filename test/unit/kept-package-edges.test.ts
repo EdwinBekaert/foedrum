@@ -71,7 +71,7 @@ describe('installPackage, where a tool answers something else', () => {
     };
     const install = (asked: string) =>
       installPackage([asked], { run, out: (line) => lines.push(line), root: folder.path });
-    return { install, calls, said: () => lines.join('\n') };
+    return { install, run, calls, said: () => lines.join('\n') };
   };
 
   /** A global folder of npm's that holds a package of `COMMIT`, as npm prints it. */
@@ -112,6 +112,74 @@ describe('installPackage, where a tool answers something else', () => {
     const { install, said } = machine({ root: 'npm warn Unknown env config\n' });
     assert.equal(await install(COMMIT), 1, said());
     assert.match(said(), /named no folder/);
+  });
+
+  it('gives every gh, tar and npm call a deadline of 5 minutes and the stop signal', async () => {
+    const { run } = machine({ root: `${globalRoot()}\n` });
+    const { signal } = new AbortController();
+    const tools = new Set<string>();
+    const given: unknown[] = [];
+    const code = await installPackage([COMMIT], {
+      run: (file, args, cwd, options) => {
+        tools.add(file);
+        given.push(options);
+        return run(file, args, cwd);
+      },
+      out: () => {},
+      root: folder.path,
+      signal,
+    });
+    assert.equal(code, 0);
+    assert.deepEqual([...tools].sort(), ['gh', 'npm', 'tar']);
+    assert.deepEqual(
+      given,
+      given.map(() => ({ timeoutMs: 300_000, signal })),
+    );
+  });
+
+  it('says that the deadline ended a call that did not answer in time', async () => {
+    const lines: string[] = [];
+    const code = await installPackage([COMMIT], {
+      run: async () => ({ exitCode: null, output: '', killed: 'timed-out' }),
+      out: (line) => lines.push(line),
+      root: folder.path,
+    });
+    assert.equal(code, 1);
+    assert.deepEqual(lines, ['gh api failed: timed out after 300 s']);
+  });
+});
+
+describe('serve of a checkout, with a commit file beside its code', () => {
+  it('says how far the checkout is behind and asks GitHub nothing, with the store serve passes', async () => {
+    const ready = serveSetup(
+      serveInputs({
+        files: { ...serveInputs().files, local: local({ workRoot: join(folder.path, 'work') }) },
+      }),
+    );
+    const setup = ready.kind === 'ready' ? ready.setup : assert.fail(ready.problems.join('; '));
+    const { git } = fakeGit((_cwd, args) =>
+      args.includes('rev-list') ? { code: 0, stdout: '41\n', stderr: '' } : undefined,
+    );
+    const gh = ghOver(async () => new Response(JSON.stringify({ ahead_by: 7 })));
+    const shell = serveShell(setup, {
+      root: folder.path,
+      git,
+      out: () => {},
+      listen: () => {},
+      checkout: () => '/code/foedrum',
+      packageModule: installedPackage(join(folder.path, 'package'), COMMIT),
+      gh: gh.exec,
+    });
+    const store = openSqliteEventStore(':memory:');
+    try {
+      assert.equal(
+        await shell.behind?.(undefined, store),
+        'this checkout is 41 commits behind origin/main: pull and restart serve to run them',
+      );
+      assert.deepEqual(gh.calls, []);
+    } finally {
+      store.close();
+    }
   });
 });
 

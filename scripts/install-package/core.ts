@@ -8,6 +8,7 @@ import { isAbsolute, join } from 'node:path';
 import { COMMIT_FILE, commitIn, FOEDRUM_REPOSITORY } from '../../src/cli/package-behind.ts';
 import { parseJson } from '../../src/formats/json.ts';
 import { messageOf } from '../../src/platform/errors.ts';
+import { whyKilled } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { CommitSha } from '../../src/schemas/store.ts';
 import { z } from '../../src/schemas/zod.ts';
@@ -19,8 +20,12 @@ export interface InstallOptions {
   out: (line: string) => void;
   /** The checkout the script runs from; its downloads go under `.foedrum/tmp/`. */
   root: string;
+  /** Stops the running gh, tar or npm call. */
+  signal?: AbortSignal;
 }
 
+/** A call that never answers must not hold the script; a global install is the slowest one. */
+const CALL_TIMEOUT_MS = 300_000;
 /** How many of the newest runs are looked through for a package when no commit is named. */
 const NEWEST_RUNS = 30;
 const COMMIT_ARGUMENT = /^[0-9a-f]{7,40}$/i;
@@ -45,11 +50,14 @@ const Artifacts = z.object({
 const artifactOf = (sha: string): string => `foedrum-${sha}`;
 
 /** What one install does with its machine. */
-const installer = ({ run, out, root }: InstallOptions) => {
-  /** What `file` printed; throws with the tool's own words when it failed. */
+const installer = ({ run, out, root, signal }: InstallOptions) => {
+  /** What `file` printed; throws with the tool's own words, or why it was killed. */
   const printed = async (file: string, args: string[], cwd = root): Promise<string> => {
-    const done = await run(file, args, cwd);
-    if (done.exitCode !== 0) throw new Error(`${file} ${args[0]} failed: ${done.output.trim()}`);
+    const done = await run(file, args, cwd, { timeoutMs: CALL_TIMEOUT_MS, signal });
+    if (done.exitCode !== 0) {
+      const why = whyKilled(done.killed, CALL_TIMEOUT_MS) ?? done.output.trim();
+      throw new Error(`${file} ${args[0]} failed: ${why}`);
+    }
     return done.output;
   };
 

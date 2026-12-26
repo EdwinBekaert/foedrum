@@ -8,11 +8,11 @@ import { installPackage } from './install-package/core.ts';
 import { spawnProcess } from './process-runner.ts';
 
 if (import.meta.main) {
-  // Outside Windows gh and npm lead process groups of their own, which a Ctrl+C does not reach.
-  const signal = stopOnSignals();
   process.exitCode = await installPackage(process.argv.slice(2), {
-    run: (file, args, cwd) => spawnProcess(file, args, cwd, { signal }),
+    run: spawnProcess,
     out: (line) => console.log(line),
     root: join(import.meta.dirname, '..'),
+    // Outside Windows gh and npm lead process groups of their own, which a Ctrl+C does not reach.
+    signal: stopOnSignals(),
   });
 }
