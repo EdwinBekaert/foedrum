@@ -331,6 +331,47 @@ describe('scheduleLines', () => {
     const { issues } = host([], error);
     await assert.rejects(scheduleLines([stocktake], issues, now, BRUSSELS), error);
   });
+
+  const repitch: Schedule = { recipe: 'repitch', every: '28d' };
+  const rack: Schedule = { recipe: 'rack', every: '28d', after: 'repitch' };
+
+  it('says which issue an entry that runs after another waits for, until its batch asked', async () => {
+    const { issues } = host([
+      // 40 days before now.
+      issueOf(rack, 4, '2026-11-05T10:00:00.000Z'),
+      { ...issueOf(repitch, 5, '2026-12-13T10:00:00.000Z'), state: 'open' },
+    ]);
+    const lines = (asked: boolean) =>
+      scheduleLines([repitch, rack], issues, now, 'UTC', undefined, () => asked);
+    const [learning, waiting = ''] = await lines(false);
+    assert.equal(learning, 'schedule repitch every 28d: waits for #5 to close');
+    assert.match(waiting, /^schedule rack every 28d.*\bwaits\b.*#5\b/);
+    assert.doesNotMatch(waiting, /next \d/);
+    const [, released = ''] = await lines(true);
+    assert.match(released, /^schedule rack every 28d.*: next 2026-12-03 10:00 UTC$/);
+  });
+
+  it('says that an entry waits for the next issue of the one it runs after when none is newer', async () => {
+    for (const listed of [
+      [],
+      [
+        issueOf(rack, 4, '2026-11-05T10:00:00.000Z'),
+        issueOf(repitch, 3, '2026-10-26T10:00:00.000Z'),
+      ],
+    ]) {
+      const { issues } = host(listed);
+      const [, waiting = ''] = await scheduleLines(
+        [repitch, rack],
+        issues,
+        now,
+        'UTC',
+        undefined,
+        () => true,
+      );
+      assert.match(waiting, /^schedule rack every 28d.*\bwaits\b.*\brepitch\b/);
+      assert.doesNotMatch(waiting, /next \d/);
+    }
+  });
 });
 
 describe('createSchedules', () => {
@@ -347,12 +388,15 @@ describe('createSchedules', () => {
       /** The issues are listed newest first. */
       newestFirst?: boolean;
       zone?: string;
+      /** The issues whose batch has asked its list. */
+      asked?: ReadonlySet<number>;
     } = {},
   ) => {
     let now = new Date('2026-12-15T10:00:00.000Z');
     const controller = new AbortController();
     const store: Stored[] = [];
     const lists: { label: string; signal: AbortSignal | undefined }[] = [];
+    const askedAbout: [number, string][] = [];
     const opens: { label: string; title: string; body: string; signal: AbortSignal | undefined }[] =
       [];
     const opened: { schedule: Schedule; issue: number }[] = [];
@@ -381,6 +425,10 @@ describe('createSchedules', () => {
       clock: () => now,
       zone: options.zone ?? BRUSSELS,
       signal: controller.signal,
+      asked: (issue, recipe) => {
+        askedAbout.push([issue, recipe]);
+        return options.asked?.has(issue) ?? false;
+      },
       opened: (each, issue) => opened.push({ schedule: each, issue }),
       failed: (error) => failed.push(error),
     });
@@ -392,6 +440,18 @@ describe('createSchedules', () => {
       opens,
       opened,
       failed,
+      askedAbout,
+      /** An issue the host holds, of the entry unless `title` says otherwise, opened `days` ago. */
+      seed: (
+        entry: Schedule,
+        number: number,
+        days: number,
+        state: 'open' | 'closed',
+        title = scheduleText(entry).title,
+      ) => {
+        const created = new Date(now.getTime() - days * 24 * HOUR).toISOString();
+        store.push({ label: `recipe:${entry.recipe}`, number, title, body: '', state, created });
+      },
       /** Moves the clock to `iso`. */
       at: (iso: string) => {
         now = new Date(iso);
@@ -638,6 +698,144 @@ describe('createSchedules', () => {
       assert.equal(fixture.opens.length, 1);
       await fixture.pollAt('2026-12-14T09:30:00.000Z');
       assert.equal(fixture.opens.length, 2);
+    });
+  });
+
+  describe('an entry that runs after another', () => {
+    const repitch: Schedule = { recipe: 'repitch', every: '28d' };
+    const rack: Schedule = { recipe: 'rack', every: '28d', after: 'repitch' };
+    type Fixture = ReturnType<typeof setup>;
+    const opensOf = (fixture: Fixture, recipe = 'rack') =>
+      fixture.opens.filter(({ label }) => label === `recipe:${recipe}`);
+
+    it('the rack entry opens nothing until the learning batch asked its list', async () => {
+      const asked = new Set<number>();
+      const fixture = setup([repitch, rack], { asked });
+      fixture.seed(repitch, 5, 2, 'open');
+      await fixture.poll();
+      assert.deepEqual(fixture.opens, []);
+      assert.deepEqual(fixture.askedAbout, [[5, 'repitch']]);
+      asked.add(5);
+      fixture.advance(HOUR);
+      await fixture.poll();
+      assert.deepEqual(fixture.opens, [
+        {
+          label: 'recipe:rack',
+          title: 'Scheduled rack',
+          body: '',
+          signal: fixture.controller.signal,
+        },
+      ]);
+      assert.deepEqual(fixture.opened, [{ schedule: rack, issue: 12 }]);
+    });
+
+    it('the rack entry opens once the learning issue is closed or 28 days old', async () => {
+      const cases: [string, number, 'open' | 'closed', number][] = [
+        ['closed a day after it was opened', 1, 'closed', 1],
+        ['open and 28 days old', 28, 'open', 1],
+        ['open and a millisecond short of 28 days', 28 - 1 / 86_400_000, 'open', 0],
+      ];
+      for (const [name, days, state, opens] of cases) {
+        const fixture = setup([repitch, rack]);
+        fixture.seed(repitch, 5, days, state);
+        await fixture.poll();
+        assert.equal(opensOf(fixture).length, opens, name);
+      }
+    });
+
+    it('the rack entry opens nothing while its learning entry has no issue yet', async () => {
+      const fixture = setup([repitch, rack]);
+      await fixture.poll();
+      assert.deepEqual(
+        fixture.opens.map(({ label }) => label),
+        ['recipe:repitch'],
+      );
+    });
+
+    it('the rack entry waits for a learning issue newer than its own last one', async () => {
+      // Days since each learning issue was opened, beside a rack issue 40 days old. The learning entry
+      // is due in none of them: a read that opened a newer learning issue would hold the cleanup by it.
+      const seldom: Schedule = { ...repitch, every: '56d' };
+      const cases: [number, number][] = [
+        [50, 0],
+        [40, 0],
+        [40 - 1 / 86_400, 1],
+      ];
+      for (const [days, opens] of cases) {
+        const fixture = setup([seldom, rack], { asked: new Set([5]) });
+        fixture.seed(rack, 4, 40, 'closed');
+        fixture.seed(repitch, 5, days, 'closed');
+        await fixture.poll();
+        assert.equal(opensOf(fixture).length, opens, `learning issue ${days} days old`);
+      }
+    });
+
+    it('a learning issue its entry did not open releases nothing', async () => {
+      const fixture = setup([repitch, rack], { asked: new Set([5, 6]) });
+      fixture.seed(rack, 4, 40, 'closed');
+      fixture.seed(repitch, 5, 50, 'closed');
+      fixture.seed(repitch, 6, 1, 'closed', 'Learn from last week');
+      await fixture.poll();
+      assert.deepEqual(
+        fixture.opens.map(({ label }) => label),
+        ['recipe:repitch'],
+      );
+    });
+
+    it('waits on the newest issue of the entry it runs after, wherever it is listed', async () => {
+      for (const newestFirst of [true, false]) {
+        const fixture = setup([repitch, rack], { asked: new Set([4]), newestFirst });
+        fixture.seed(repitch, 4, 20, 'open');
+        fixture.seed(repitch, 5, 2, 'open');
+        await fixture.poll();
+        assert.deepEqual(opensOf(fixture), [], `newest first: ${newestFirst}`);
+        assert.deepEqual(fixture.askedAbout, [[5, 'repitch']]);
+      }
+    });
+
+    it("waits for the other entry's issue of its own repository, whatever the recipes are named", async () => {
+      const learn = (repository: string): Schedule => ({
+        recipe: 'learn',
+        every: '28d',
+        repository,
+      });
+      const sweep = (repository: string): Schedule => ({
+        recipe: 'sweep',
+        every: '28d',
+        repository,
+        after: 'learn',
+      });
+      const fixture = setup([
+        learn('acme/api'),
+        learn('acme/web'),
+        sweep('acme/api'),
+        sweep('acme/web'),
+      ]);
+      fixture.seed(learn('acme/api'), 6, 2, 'open');
+      fixture.seed(learn('acme/web'), 5, 2, 'closed');
+      await fixture.poll();
+      assert.deepEqual(
+        opensOf(fixture, 'sweep').map(({ title }) => title),
+        ['Scheduled sweep in acme/web'],
+      );
+      assert.deepEqual(
+        fixture.askedAbout.find(([issue]) => issue === 6),
+        [6, 'learn'],
+      );
+    });
+
+    it('still waits for its own days and its open issue: regression test', async () => {
+      for (const [days, state] of [
+        [10, 'closed'],
+        [40, 'open'],
+      ] as const) {
+        const fixture = setup([repitch, rack], { asked: new Set([5]) });
+        fixture.seed(rack, 4, days, state);
+        fixture.seed(repitch, 5, 1, 'closed');
+        await fixture.poll();
+        assert.equal(fixture.lists.length, 2);
+        assert.deepEqual(fixture.opens, [], `rack issue ${state}, ${days} days old`);
+      }
     });
   });
 

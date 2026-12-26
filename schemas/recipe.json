@@ -88,7 +88,7 @@
       "type": "boolean"
     },
     "laterRoundAfter": {
-      "description": "How long the newest push to a pull request must be quiet before serve starts its later round by itself, which it does only for a pull request Dependabot or a login in users opened; serve reads it from the recipe named guest-tasting; 15m by default",
+      "description": "How long the newest push to a pull request must be quiet before serve starts its later round by itself, which it does only for a pull request Dependabot or a login in users opened; serve reads it from the recipe pullRequestRecipe names; 15m by default",
       "type": "string",
       "pattern": "^[1-9][0-9]*[smhd]$"
     },

@@ -2,6 +2,7 @@
 // line `foedrum status` and the watch board start with when none does, never read from the process
 // list.
 
+import type { State } from '../engine/fold.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 
 /** How long a heartbeat counts as a serve that runs. */
@@ -26,10 +27,11 @@ export const behindOrNothing = async (
 
 /** The lines `schedules` gives, or none when it cannot tell: the batches are what status is of. */
 export const scheduleLinesOrNothing = async (
-  schedules: (() => Promise<readonly string[]>) | undefined,
+  schedules: ((state: State) => Promise<readonly string[]>) | undefined,
+  state: State,
 ): Promise<readonly string[]> => {
   try {
-    return (await schedules?.()) ?? [];
+    return (await schedules?.(state)) ?? [];
   } catch {
     return [];
   }

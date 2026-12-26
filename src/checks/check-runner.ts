@@ -8,6 +8,7 @@ import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptEnd, BrewerRunner } from '../engine/brewer-runner.ts';
 import { passedTreeBefore } from '../engine/check-readings.ts';
 import type { Batch, State } from '../engine/fold.ts';
+import { PULL_REQUEST_RECIPE } from '../engine/pull-request-claims.ts';
 import type { StepChecks } from '../engine/recipe-files.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { CoverageFormat, ReadCoverage } from '../formats/coverage-report.ts';
@@ -147,7 +148,11 @@ export interface CheckRunnerOptions {
     base: string | undefined,
     /** The batch's id, which names the records of its measuring. */
     batchId: string,
+    /** The batch's recipe, which a stop names. */
+    recipe?: string,
   ) => Promise<TextMeasureEnd>;
+  /** The recipe that reviews a claimed pull request, which a stop names; guest-tasting by default. */
+  pullRequestRecipe?: string;
   /** The record of what was sent back, for runners that replace each other; its own by default. */
   sentBack?: SentBack;
   /** The test maps of a repository by commit, and the readers of a worktree's reports. */
@@ -501,6 +506,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       signal,
       await baseOf(batch, worktree),
       batch.id,
+      batch.recipe?.name,
     );
     if (next !== undefined) {
       sentBack.set(batch.id, { measuring: next, runStart });
@@ -544,7 +550,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       if (checks.proves(recipe, stepId) !== undefined) {
         return blocked(
           'environment',
-          `step ${stepId} of recipe ${recipe} is a red proof, which a claimed pull request's batch cannot run: brew it with the guest-tasting recipe`,
+          `step ${stepId} of recipe ${recipe} is a red proof, which a claimed pull request's batch cannot run: brew it with the ${options.pullRequestRecipe ?? PULL_REQUEST_RECIPE} recipe`,
         );
       }
       const windows = checksRunUnsandboxed(platform);

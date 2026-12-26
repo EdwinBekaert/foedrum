@@ -20,10 +20,32 @@ import {
 import { green, laterRoundServe, MIN, START, STEP } from '../helpers/later-round-serve.ts';
 import { CLAIM_REF, MOVED } from '../helpers/serve-dependabot.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
+import { ownCopy } from '../helpers/turned-off.ts';
 
 describe('serve starts the later round of a pull request a guest tasting reviewed, and when not', () => {
   const f = serveFixture();
   const { d, reviewed, pushed, listings } = laterRoundServe(f);
+
+  it('waits as long as the laterRoundAfter of the recipe pullRequestRecipe names', async () => {
+    const github = d.fresh();
+    pushed(github);
+    const { path, text } = ownCopy('recipes', 'guest-tasting', 'house-guest');
+    const slow = text.replace('"guest": true,', '"guest": true,\n  "laterRoundAfter": "30m",');
+    let orderedAt: number | undefined;
+    await d.serve(github, {
+      tickMs: STEP,
+      fields: { pullRequestRecipe: 'house-guest' },
+      recipes: [{ path, text: slow }],
+      before: (store) => d.seed(store, reviewed()),
+      each: () => {
+        if (orderedAt === undefined && d.batchOf('web-7-2') !== undefined) {
+          orderedAt = d.clock().getTime();
+        }
+      },
+      until: () => orderedAt !== undefined,
+    });
+    assert.ok(orderedAt !== undefined && orderedAt >= START + 30 * MIN, `ordered at ${orderedAt}`);
+  });
 
   it("waits as long as the guest-tasting recipe's laterRoundAfter says", async () => {
     const github = d.fresh();

@@ -80,12 +80,12 @@ const EFFECTS: Partial<Record<RecipeAction, string>> = {
  * Whether `batch` is finished, as far as its events say: ended with its status comment showing it,
  * or on tap with no pull request; with no close still due, and a claim released.
  */
-const finished = (state: State, batch: Batch): boolean => {
+const finished = (state: State, batch: Batch, recipes: Recipes | undefined): boolean => {
   const { lane } = batch;
   const ended = batchEnded(batch)
     ? batch.endShown === true
     : lane.kind === 'on_tap' && lane.pullRequests.length === 0;
-  if (!ended || closeStillDue(state, batch)) return false;
+  if (!ended || closeStillDue(state, batch, recipes)) return false;
   return batch.repo === undefined || claimStandingOf(state, batch, batch.repo) === 'released';
 };
 
@@ -113,7 +113,7 @@ const lastDeadline = (batch: Batch): number =>
  * group whose batches are all finished is listed, and only once its newest attempt's deadline is
  * `TASTING_DAYS` days old, so the tasting suggestions read that many days of attempts.
  */
-export const finishedGroups = (state: State, now: Date): Batch[][] => {
+export const finishedGroups = (state: State, now: Date, recipes?: Recipes): Batch[][] => {
   const root = new Map<string, string>();
   const find = (id: string): string => {
     const up = root.get(id) ?? id;
@@ -144,7 +144,7 @@ export const finishedGroups = (state: State, now: Date): Batch[][] => {
   const until = now.getTime() - TASTING_DAYS * DAY_MS;
   return [...groups.values()].filter(
     (group) =>
-      group.every((batch) => finished(state, batch)) &&
+      group.every((batch) => finished(state, batch, recipes)) &&
       Math.max(...group.map(lastDeadline)) <= until,
   );
 };
@@ -177,7 +177,7 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
     // Checked again with no await before the forget: a batch may have joined a group meanwhile.
     // Rows first, then the folders: a crash between them leaves a folder the next run moves.
     const forgetRead = (): void => {
-      const now = new Set(finishedGroups(state(), clock()).map((group) => named(group)));
+      const now = new Set(finishedGroups(state(), clock(), recipes).map((group) => named(group)));
       const gone = read
         .filter((group) => now.has(named(group)))
         .flatMap((g) => g.map(({ id }) => id));
@@ -187,7 +187,7 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
       since = clock().getTime();
     };
     try {
-      for (const group of finishedGroups(before, clock())) {
+      for (const group of finishedGroups(before, clock(), recipes)) {
         const issues = group.flatMap((batch) => issuesOf(before, batch, brewery));
         let all = true;
         for (const issue of issues) all = all && (await closed(issue));
