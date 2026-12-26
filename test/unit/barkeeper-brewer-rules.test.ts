@@ -1,0 +1,38 @@
+// The rules the Barkeeper's brewer file holds for how it works with the engineer. Pure: it reads
+// the file, no process starts.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+
+const file = join(import.meta.dirname, '..', '..', 'defaults', 'brewers', 'barkeeper.md');
+/** One rule of the prompt each: a list item. */
+const rules = readFileSync(file, 'utf8')
+  .split(/\n(?=- |\n|#)/)
+  .filter((block) => block.startsWith('- '));
+
+const oneRuleHolds = (...words: RegExp[]): void => {
+  assert.ok(
+    rules.some((rule) => words.every((word) => word.test(rule))),
+    `no rule with ${words.join(' and ')}`,
+  );
+};
+
+describe("the Barkeeper's rules for working with the engineer", () => {
+  it('opens with one sentence on what waits, then short lines without hashes, paths or counts', () => {
+    oneRuleHolds(/one sentence/, /\bwaits\b/, /short lines/, /hash/, /\bpath/, /\bcount/);
+  });
+
+  it('gives every decision with its question, pick, effect, evidence and risk', () => {
+    oneRuleHolds(/every decision/i, /question/, /\bpick\b/, /effect/, /evidence/, /\brisk\b/);
+  });
+
+  it("sends a repair back to that batch's own brewers with a note", () => {
+    oneRuleHolds(/repair/, /that batch's own brewers/, /\bnote\b/);
+  });
+
+  it('keeps numbers, dates, names and certainty in a simpler rewrite', () => {
+    oneRuleHolds(/simpler/, /number/, /\bdate/, /\bname/, /certain/);
+  });
+});

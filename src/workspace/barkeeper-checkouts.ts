@@ -32,7 +32,10 @@ export interface Checkout {
 /** One session's folder, its lock held. */
 export interface SessionFolder {
   path: string;
-  /** Adds a checkout of each source until `signal` aborts; a failed one is told to `failed`. */
+  /**
+   * Adds a checkout of each source until `signal` aborts. A failed one, and a folder of an earlier
+   * session that could not be removed, is told to `failed`.
+   */
   addCheckouts(signal: AbortSignal, failed: (line: string) => void): Promise<Checkout[]>;
   /** Removes the checkouts and the folder, and lets the lock go. */
   remove(): Promise<void>;
@@ -56,19 +59,34 @@ const removeFolder = async (
   await removeTree(folder);
 };
 
-/** Removes what sessions whose process is gone left in `root`: their locks are free. */
-const sweep = async (git: Git, root: string, sources: readonly CheckoutSource[]): Promise<void> => {
+/**
+ * Removes what sessions whose process is gone left in `root`: their locks are free. Gives a line for
+ * each folder that stays.
+ */
+const sweep = async (
+  git: Git,
+  root: string,
+  sources: readonly CheckoutSource[],
+): Promise<string[]> => {
+  const stayed: string[] = [];
   for (const name of nodeFiles.folders(root)) {
     const lockFile = join(root, `${name}.lock`);
     const lock = takeFileLock(lockFile, 0);
     if (lock === undefined) continue;
+    const folder = join(root, name);
     try {
-      await removeFolder(git, join(root, name), sources);
+      await removeFolder(git, folder, sources);
+    } catch (error) {
+      // Another process may hold a file in it, which must not keep a new session from opening.
+      stayed.push(
+        `cannot remove ${folder}, left by an earlier session: ${firstLineOf(messageOf(error))}`,
+      );
     } finally {
       lock.release();
     }
     rmSync(lockFile, { force: true });
   }
+  return stayed;
 };
 
 /** A new session's folder under `<workRoot>/barkeeper`, after the sweep of those left behind. */
@@ -78,7 +96,7 @@ export const openSessionFolder = async (
   sources: readonly CheckoutSource[],
 ): Promise<SessionFolder> => {
   const root = join(workRoot, 'barkeeper');
-  await sweep(git, root, sources);
+  const stayed = await sweep(git, root, sources);
   mkdirSync(root, { recursive: true });
   const id = randomUUID();
   const path = join(root, id);
@@ -102,6 +120,7 @@ export const openSessionFolder = async (
   return {
     path,
     async addCheckouts(signal, failed) {
+      for (const line of stayed) failed(line);
       const made: Checkout[] = [];
       for (const source of sources) {
         if (signal.aborted) break;
