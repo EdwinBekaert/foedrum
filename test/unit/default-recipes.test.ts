@@ -120,7 +120,7 @@ describe('deep-mash (ADR 0372)', () => {
     assert.ok(files.includes('deep-mash.jsonc'), files.join(', '));
     const deepMash = loaded.recipes.find('deep-mash');
     assert.equal(deepMash?.type, 'mash');
-    assert.equal(deepMash?.children('taste')?.length, 7);
+    assert.equal(deepMash?.children('taste')?.length, 5);
   });
 });
 
@@ -247,14 +247,14 @@ describe('split-batch in the docs and the decision record (#1770)', () => {
 });
 
 describe('the default plan lens (ADR 0312)', () => {
-  it('a step after plan that names plan/naive-reader loads it from defaults/lenses/plan/', () => {
+  it('a step after plan that names plan/testability loads it from defaults/lenses/plan/', () => {
     const files = readBreweryFiles(join(root, '..', 'no-brewery'));
     const steps = [
       brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
-      brewerStep('naive', 'taster', {
+      brewerStep('claims', 'taster', {
         model: 'standard',
         effort: 'moderate',
-        lens: 'plan/naive-reader',
+        lens: 'plan/testability',
         onFindings: { goto: 'plan', maxRounds: 1 },
       }),
     ];
@@ -271,8 +271,8 @@ describe('the default plan lens (ADR 0312)', () => {
       recipes: [{ path: 'recipes/kettle.jsonc', text: JSON.stringify(kettle) }],
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const lens = loaded.brewers.find('kettle', 'naive')?.lenses?.get('plan/naive-reader');
-    assert.equal(lens?.path, 'defaults/lenses/plan/naive-reader.md');
+    const lens = loaded.brewers.find('kettle', 'claims')?.lenses?.get('plan/testability');
+    assert.equal(lens?.path, 'defaults/lenses/plan/testability.md');
   });
 });
 
@@ -284,27 +284,16 @@ describe("the default recipes' Tasters, every finding routed (ADR 0354)", () => 
   });
 
   for (const [name, children] of [
-    ['mash', ['coverage', 'sizing', 'naive-reader']],
-    [
-      'deep-mash',
-      [
-        'coverage',
-        'sizing',
-        'naive-reader',
-        'order-and-overlap',
-        'testability',
-        'recipe-fit',
-        'security',
-      ],
-    ],
+    ['mash', ['coverage', 'sizing']],
+    ['deep-mash', ['coverage', 'sizing', 'order-and-overlap', 'testability', 'security']],
   ] as const) {
-    it(`${name} sends every plan lens's findings back to the plan, twice at most in all`, () => {
+    it(`${name} sends every plan lens's findings back to the plan, once at most in all`, () => {
       assert.ok(loaded.valid);
       const recipe = loaded.recipes.find(name);
       assert.deepEqual(recipe?.children('taste'), [...children]);
       for (const child of children) {
         assert.equal(recipe.routesTo(child, 'findings'), 'plan', child);
-        assert.equal(recipe.maxRounds(child, 'findings'), 2, child);
+        assert.equal(recipe.maxRounds(child, 'findings'), 1, child);
       }
     });
   }

@@ -164,7 +164,6 @@ describe('a lens step counts its attempts since its latest review (ADR 0324)', (
       coverage: [asksChanges, approves],
       // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges, fails, fails, approves],
-      'naive-reader': [approves, approves],
     });
     assert.equal(times(started(events), 'sizing'), 3, started(events).join(', '));
     assertExhausted(events, 'sizing', 2);

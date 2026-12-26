@@ -7,7 +7,7 @@
 import { attemptKey } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/finding-text.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
-import { approved, lensRounds } from '../engine/lens-rounds.ts';
+import { answeredFindings, approved, lensRounds } from '../engine/lens-rounds.ts';
 import type { Usage } from '../schemas/events.ts';
 import {
   type Disposition,
@@ -181,7 +181,8 @@ const addRounds = (
 ): void => {
   const tracked = new Map<LensTally, Tracked[]>();
   let passed = false;
-  for (const [index, { attempt, ran, dispositions }] of lensRounds(batch, stepId).entries()) {
+  for (const [index, round] of lensRounds(batch, stepId).entries()) {
+    const { attempt, ran, dispositions } = round;
     const target = targetOf(attempt);
     if (target === undefined) continue;
     const model = ran.claude?.model;
@@ -210,23 +211,18 @@ const addRounds = (
     if (found === undefined) continue;
     const raised = new Set<Tracked>();
     // A failing check's disposition says nothing of a finding of a Taster.
-    const left = dispositions.filter(
-      (each): each is Exclude<Disposition, { disposition: 'not-this-changes' }> =>
-        each.disposition !== 'not-this-changes',
-    );
-    for (const finding of found.findings) {
+    const left = dispositions.filter((each) => each.disposition !== 'not-this-changes');
+    for (const { finding, disposition } of answeredFindings({ ...round, dispositions: left })) {
       const { file, line, severity, introduced } = finding;
       const at = { file, line };
       const tally = target.of(finding);
       // A lens the files no longer give its step: whose it is now is unknown, so each lens counts
-      // it as not recorded, and it still takes the disposition the next round paired with it.
+      // it as not recorded, whatever disposition is paired with it.
       if (tally === undefined) {
         for (const each of target.tallies) {
           each.notRecorded.findings += 1;
           modelTally(split, each, model).notRecorded.findings += 1;
         }
-        const paired = left.findIndex((disposition) => samePlace(disposition, at));
-        if (paired >= 0) left.splice(paired, 1);
         continue;
       }
       const known = tracked.get(tally) ?? [];
@@ -242,9 +238,8 @@ const addRounds = (
         same.introduced = introduced;
       }
       raised.add(same);
-      const paired = left.findIndex((disposition) => samePlace(disposition, at));
-      const [disposed] = paired < 0 ? [] : left.splice(paired, 1);
-      if (disposed !== undefined) same.end = disposed.disposition;
+      const end = disposition?.disposition;
+      if (end !== undefined && end !== 'not-this-changes') same.end = end;
     }
   }
   for (const [tally, known] of tracked) {

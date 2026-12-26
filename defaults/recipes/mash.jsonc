@@ -1,15 +1,15 @@
-// Mash: the Brewmaster plans an order as sub-orders, one repository each, and three Tasters review
+// Mash: the Brewmaster plans an order as sub-orders, one repository each, and two Tasters review
 // the plan; nothing is built, and the batch waits Stuck until a person approves the plan.
 // docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "mash",
   "type": "mash",
-  "description": "Plan an order as sub-orders through three lenses, shown on its issue; nothing is built",
+  "description": "Plan an order as sub-orders through two lenses, shown on its issue; nothing is built",
   "guidance": {
     "chooseWhen": "An order to break into sub-orders before anything is built: broad, unclear or across repositories, whose cut is plain once its repositories are read.",
     "notWhen": "An order clear enough to build as written: choose a brew recipe. An order whose cut carries a risk a quick plan can miss, such as a credential, a migration or a public interface: choose deep-mash.",
-    "bestUsed": "On an order whose parts each build in one repository. Three Tasters review the plan, and a person approves it before any sub-order brews."
+    "bestUsed": "On an order whose parts each build in one repository. Two Tasters review the plan, and a person approves it before any sub-order brews."
   },
   // It commits nothing, so there is no test to write first.
   "testFirst": false,
@@ -22,7 +22,8 @@
       "houseYeast": "everywhere"
     },
     {
-      // The findings go back to the Brewmaster only once every lens has ended.
+      // The findings go back to the Brewmaster once, when every lens has ended; what is still open
+      // after that is listed for the person who reviews the plan.
       "id": "taste",
       "parallel": [
         {
@@ -39,16 +40,9 @@
           "model": "standard",
           "effort": "moderate",
           "lens": "plan/sizing"
-        },
-        {
-          "id": "naive-reader",
-          "brewer": "taster",
-          "model": "standard",
-          "effort": "moderate",
-          "lens": "plan/naive-reader"
         }
       ],
-      "onFindings": { "goto": "plan", "maxRounds": 2 }
+      "onFindings": { "goto": "plan", "maxRounds": 1 }
     },
     {
       "id": "lauter",

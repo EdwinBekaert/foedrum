@@ -311,6 +311,11 @@ export interface Step {
    * panel sent it back, which adds to what it did before; absent while none has.
    */
   anewAt?: number;
+  /**
+   * The steps that had an attempt under way when one of this step's was scheduled: other children of
+   * its parallel group, whatever the recipe file says since. Absent while there were none.
+   */
+  beside?: readonly string[];
 }
 
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
@@ -1564,6 +1569,10 @@ function apply(state: State, event: Event): State {
           inputs: [],
         };
         if (step.attempts.has(attempt)) throw attemptError(event, 'was already scheduled');
+        const beside = new Set(step.beside);
+        for (const other of batch.steps.values()) {
+          if (other.id !== stepId && runningAttempt(other) !== undefined) beside.add(other.id);
+        }
         const recipe = batch.recipe?.name;
         const recipeType = batch.recipe?.type;
         const { choosing, answerNote, ...rest } = skipping(batch, stepId, false);
@@ -1613,6 +1622,7 @@ function apply(state: State, event: Event): State {
             ...(batch.runStarts?.[stepId] === attempt && route?.why !== 'panel'
               ? { anewAt: attempt }
               : {}),
+            ...(beside.size === 0 ? {} : { beside: [...beside] }),
             inputs:
               withAnswers === undefined
                 ? step.inputs

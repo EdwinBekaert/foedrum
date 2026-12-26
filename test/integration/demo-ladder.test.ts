@@ -152,7 +152,7 @@ describe('npm run demo -- ladder', () => {
       plan: [
         /demo: #1 waits Stuck for the review of its plan/,
         /Recipe \*\*mash\*\*, chosen by the issue's `recipe:mash` label/,
-        /`plan #1` ✅ → `coverage #1` ✅ → `sizing #1` ✅ → `naive-reader #1` ✅/,
+        /`plan #1` ✅ → `coverage #1` ✅ → `sizing #1` ✅/,
         /\| `bump`:\s.* \| `ladder` \| `greet` \(release\) \| yes \|/,
       ],
       approve: [/\$ foedrum approve 1\n +#1 on tap: plan approved(?:\n|$)/],

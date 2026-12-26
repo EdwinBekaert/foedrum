@@ -3,15 +3,18 @@
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { sameFinding } from '../engine/finding-text.ts';
-import { attemptBefore, type Batch, placeOnPath } from '../engine/fold.ts';
+import { attemptBefore, type Batch, placeOnPath, roundRouteOf } from '../engine/fold.ts';
 import {
+  answeredFindings,
   approved,
+  changesPlan,
   type LensRound,
   lensRounds,
   reviewed,
   roundFindings,
   withDispositions,
 } from '../engine/lens-rounds.ts';
+import { latestPlan, reviewStart } from '../engine/plan-comment.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import { type ReviewAnswer, reviewAnswers } from '../engine/review-remarks.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
@@ -277,6 +280,35 @@ export function earlierRoundsOf(
   groupOf: GroupOf = () => undefined,
 ): EarlierRound[] {
   return roundsOf(batch, [ref.stepId], ref, groupOf);
+}
+
+/**
+ * The rounds of the plan lens step of attempt `ref` that sent the plan it reads back, each with its
+ * major findings alone: none when that plan is a new one, which no findings sent back, so that its
+ * review is a full one.
+ */
+export function correctedRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
+  const at = placeOnPath(batch, ref.stepId, ref.attempt);
+  const path = batch.path ?? [];
+  const plan = latestPlan({ ...batch, path: at < 0 ? path : path.slice(0, at) });
+  const step = plan && batch.steps.get(plan.stepId);
+  if (!plan || !step || roundRouteOf(step, plan.attempt)?.why !== 'findings') return [];
+  const start = reviewStart(batch, plan.stepId, plan.attempt);
+  const inReview = new Set(
+    path.slice(start + 1).map(({ stepId, attempt }) => `${stepId}#${attempt}`),
+  );
+  const reviews = new Map(
+    lensRounds(batch, ref.stepId, ref.attempt).map((round) => [
+      `${ref.stepId}#${round.attempt}`,
+      answeredFindings(round).filter(({ finding }) => changesPlan(finding)),
+    ]),
+  );
+  return earlierRoundsOf(batch, ref).flatMap((round) => {
+    const majors = reviews.get(round.step) ?? [];
+    if (!inReview.has(round.step) || !('findings' in round) || majors.length === 0) return [];
+    const findings = majors.map(({ finding }) => finding);
+    return [{ ...round, findings, dispositions: majors.flatMap((each) => each.disposition ?? []) }];
+  });
 }
 
 /**
@@ -692,20 +724,19 @@ export const WRITES_AGAIN_TEXT = [
 ].join('\n');
 
 /**
- * The engine's fixed text for a later round of a plan lens step: the plan step records
+ * The engine's fixed text for a plan lens step that reads a corrected plan: the plan step records
  * fixed or dismissed, and a plan's dismissal names a line of the order, a repository's file and
  * line, or a field of the plan.
  */
 const EARLIER_PLAN_FINDINGS_TEXT = [
-  "## The earlier rounds' findings",
+  '## The check of a corrected plan',
   '',
-  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open; a finding an approval only noted is noted.',
+  '{earlierFindings} holds the major findings of this step that sent the plan back, each with what the step that wrote the plan did with it: fixed in the plan, dismissed as not a defect, or open. This round answers one question: is each of them fixed in {plan}?',
   '',
-  '- Never raise a fixed or dismissed finding again as it was.',
-  notedRule('raise'),
-  '- When the plan did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
-  "- Check the evidence a dismissed finding's why names: a line of the order, a file and line in a repository, or a field of the plan. Treat a dismissed finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
-  '- Judge an open finding again, as you judge the rest of the plan.',
+  '- Raise no new finding, also not one an earlier round missed or one the correction brought in: a person reviews the plan next.',
+  '- When the plan did not fix a finding, or you hold a dismissal wrong, raise it once more as `major`, and say why it still stands.',
+  "- Check the evidence a dismissed finding's why names: a line of the order, a file and line in a repository, or a field of the plan. Treat a dismissed finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong.",
+  '- When each is fixed, or its dismissal holds, approve with no findings.',
 ].join('\n');
 
 /** The engine's fixed text for a later audit with earlier findings. */

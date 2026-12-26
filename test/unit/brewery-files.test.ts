@@ -355,15 +355,9 @@ describe('readBreweryFiles', () => {
     );
     assert.deepEqual(
       inFolder('plan'),
-      [
-        'coverage',
-        'naive-reader',
-        'order-and-overlap',
-        'recipe-fit',
-        'security',
-        'sizing',
-        'testability',
-      ].map((name) => `defaults/lenses/plan/${name}.md`),
+      ['coverage', 'order-and-overlap', 'security', 'sizing', 'testability'].map(
+        (name) => `defaults/lenses/plan/${name}.md`,
+      ),
     );
   });
 

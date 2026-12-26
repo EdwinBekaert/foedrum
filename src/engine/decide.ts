@@ -115,6 +115,7 @@ import { GUEST_BRIEF_QUESTION } from './guest-brief.ts';
 import type { MissingCapability } from './handover.ts';
 import { same } from './issue-claims.ts';
 import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
+import { changesPlan } from './lens-rounds.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
@@ -146,7 +147,13 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
-import { type Recipe, type Recipes, ranPastTestFirst, skippedByWhen } from './recipes.ts';
+import {
+  type Recipe,
+  type Recipes,
+  ranPastTestFirst,
+  reviewsPlan,
+  skippedByWhen,
+} from './recipes.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { remediesFor } from './stop-history.ts';
@@ -1340,6 +1347,16 @@ function run(draft: Draft, command: Command): Event[] {
         schedule(draft, batchId, planStep(draft, batchId, reason.stepId));
         break;
       }
+      const left = lensGroupLeft(
+        draft.batch(batchId),
+        recipeOf(draft, draft.batch(batchId)),
+        reason.stepId,
+      );
+      if (left !== undefined) {
+        resumeChildren(draft, batchId, left);
+        settle(draft, batchId, left);
+        break;
+      }
       if (listProvedBy(recipeOf(draft, draft.batch(batchId)), reason.stepId) !== undefined) {
         resumeProofs(draft, batchId, reason.stepId, (each) =>
           each.phase === 'finished' || stoppedRunning(each) ? { retry: true } : {},
@@ -1368,7 +1385,8 @@ function run(draft: Draft, command: Command): Event[] {
         break;
       }
       // A skip of a child skips the rest of its group.
-      continueAfter(draft, batchId, recipe.group(from) ?? from);
+      const left = lensGroupLeft(batch, recipe, from);
+      continueAfter(draft, batchId, left ?? recipe.group(from) ?? from);
       break;
     }
     case 'answer':
@@ -1689,7 +1707,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(found !== undefined
       ? {
           findings: {
-            ...cutFindings(found, MOST_RECORDED_FINDINGS),
+            ...cutFindings(
+              recipe?.has(stepId) && reviewsPlan(recipe, stepId) ? majorsFirst(found) : found,
+              MOST_RECORDED_FINDINGS,
+            ),
             ...(ofGauger.length === 0 ? {} : { ofGauger }),
             ...(held ? { held: true as const } : {}),
             ...(ofDocs.length === 0 ? {} : { ofDocs }),
@@ -1854,7 +1875,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           // A routed child's findings wait for its group, which goes back or is Stuck as one.
           if (group !== undefined && recipe.routesTo(stepId, 'findings') !== undefined) {
             settle(draft, batchId, group);
-          } else if (allInClaudeFolder(found)) {
+          } else if (back === undefined && reviewsLastPlan(batch, recipe, stepId)) {
+            // The plan goes to its review with its findings open.
+            continueAfter(draft, batchId, stepId);
+          } else if (allInClaudeFolder(found) && !reviewsPlan(recipe, stepId)) {
             // Every finding is under `.claude/`, which no brewer may change: a person decides, with
             // the route's rounds whatever they are.
             const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
@@ -2258,11 +2282,37 @@ function succeedWithoutCommit(
 }
 
 /**
- * Makes the batch Stuck when `stepId` is no longer in its recipe: the file was changed under the
- * batch (a step renamed or removed), so the recipe cannot say where it goes next.
+ * The parallel group of plan lenses that `stepId`, a step the batch's recipe no longer has, was a
+ * child of: the group with a plan lens it ran side by side with, which no step outside the group
+ * does. The batch goes on with the lenses left. `undefined` for any other step, such as one after the
+ * group.
+ */
+function lensGroupLeft(batch: Batch, recipe: Recipe, stepId: string): string | undefined {
+  if (recipe.has(stepId)) return undefined;
+  const step = batch.steps.get(stepId);
+  const plan = latestPlan(batch);
+  if (step === undefined || plan === undefined || !recipe.has(plan.stepId)) return undefined;
+  const child = recipe.steps.find(
+    (id) =>
+      recipe.group(id) !== undefined &&
+      reviewsPlan(recipe, id) &&
+      (step.beside?.includes(id) || batch.steps.get(id)?.beside?.includes(stepId)),
+  );
+  return child === undefined ? undefined : recipe.group(child);
+}
+
+/**
+ * Takes a batch on whose recipe no longer has `stepId`: the file was changed under the batch. A plan
+ * lens that was removed leaves its group to the others (`lensGroupLeft`); any other step renamed or
+ * removed makes the batch Stuck, since the recipe cannot say where it goes next.
  */
 function leftRecipe(draft: Draft, recipe: Recipe, batchId: string, stepId: string): boolean {
   if (recipe.has(stepId)) return false;
+  const group = lensGroupLeft(draft.batch(batchId), recipe, stepId);
+  if (group !== undefined) {
+    settle(draft, batchId, group);
+    return true;
+  }
   const name = draft.batch(batchId).recipe?.name;
   const summary = `recipe ${name} has no step ${stepId} any more: its file changed under the batch`;
   stick(draft, batchId, { kind: 'blocked', stepId, blockerKind: 'divergence', summary });
@@ -3034,8 +3084,14 @@ function answerFindings(
       'answer --note is for the fix round: mark a finding fix, or leave the note out',
     );
   }
-  requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
+  // Its route left the recipe with it.
+  if (lensGroupLeft(batch, recipe, stepId) !== undefined) {
+    throw new Refusal(
+      `recipe ${batch.recipe?.name} has no plan lens ${stepId} any more, so its findings take no answer: foedrum retry ${calledAs(draft.state, batch)} goes on without it`,
+    );
+  }
+  requireStep(draft, batch, stepId);
   const back = fix.length === 0 ? undefined : recipe.routesTo(stepId, 'findings');
   if (fix.length > 0 && back === undefined) {
     throw new Refusal(`step ${stepId} has no onFindings route any more`);
@@ -3557,6 +3613,8 @@ function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string
     const children = recipe.children(stepId) ?? [stepId];
     const kept = keptChildren(batch, recipe, children);
     for (const child of children) if (!kept.has(child)) schedule(draft, batchId, child);
+    // Every plan lens left is kept when the one that sent the plan back is no longer in the recipe.
+    if (kept.size === children.length) settle(draft, batchId, stepId);
     return;
   }
   draft.push({ type: 'step.skipped', batchId, stepId, when });
@@ -3710,6 +3768,15 @@ const cutFindings = (findings: readonly StoredFinding[], most: number) => {
   return { kept, more: findings.length - kept.length };
 };
 
+/**
+ * A plan review's findings with those that change the plan first, when an event cannot keep them all:
+ * what is cut is then a note, not what its planner has to correct.
+ */
+const majorsFirst = (findings: readonly StoredFinding[]): readonly StoredFinding[] =>
+  findings.length <= MOST_RECORDED_FINDINGS
+    ? findings
+    : findings.toSorted((a, b) => Number(changesPlan(b)) - Number(changesPlan(a)));
+
 /** The summary of a findings stop whose findings are all under `.claude/`. */
 const everyUnderClaude = (summary: string): string =>
   `no brewer can change a file under .claude/, and every finding of the round is under it: ${summary}`;
@@ -3745,9 +3812,16 @@ function blockedChild(
  * after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
  * succeeded with no finding; one that approved with minor findings runs again, as the round
- * answered them; none on any other entry.
+ * answered them; none on any other entry. A plan's correction answers no minor finding, so a plan
+ * lens that approved is kept with its notes, but none is once a person had the plan made again.
  */
 function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
+  if (children.some((child) => reviewsPlan(recipe, child))) {
+    if (plannedAfresh(batch, recipe, children)) return new Set();
+    return new Set(
+      children.filter((child) => !recipe.everyRound(child) && succeeded(batch, child)),
+    );
+  }
   const path = batch.path ?? [];
   const from = batch.runFrom ?? 0;
   const sentBack = children.some((child) => {
@@ -3759,6 +3833,16 @@ function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[])
   return new Set(
     children.filter((child) => !recipe.everyRound(child) && foundNothing(batch, child)),
   );
+}
+
+/** Whether no findings route of `children` scheduled the latest round of the step it goes back to. */
+function plannedAfresh(batch: Batch, recipe: Recipe, children: readonly string[]): boolean {
+  return children.every((child) => {
+    const goto = recipe.routesTo(child, 'findings');
+    const step = goto === undefined ? undefined : batch.steps.get(goto);
+    const latest = step && latestAttempt(step);
+    return !step || !latest || roundRouteOf(step, latest.attempt)?.why !== 'findings';
+  });
 }
 
 /** Whether the latest attempt of `stepId` succeeded with no finding in its out doc. */
@@ -3790,17 +3874,36 @@ function ended(batch: Batch, recipe: Recipe, stepId: string): boolean {
 }
 
 /**
+ * Whether the plan lens step or group `stepId` reviews the batch's latest plan and nothing comes
+ * after it: the plan then goes to its review by a person, whatever findings are left once the
+ * rounds are used up.
+ */
+function reviewsLastPlan(batch: Batch, recipe: Recipe, stepId: string): boolean {
+  const [first = stepId] = recipe.children(stepId) ?? [];
+  if (!reviewsPlan(recipe, first)) return false;
+  const next = recipe.after(batch, stepId);
+  const plan = latestPlan(batch);
+  return (
+    next.kind === 'done' &&
+    next.opens === undefined &&
+    next.pullRequests.length === 0 &&
+    plan !== undefined &&
+    recipe.has(plan.stepId)
+  );
+}
+
+/**
  * Ends the parallel group `group` once every child of it has ended: back once along
  * the route its children share when any of them was blocked by findings, from the first in the
- * recipe; Stuck with every such child's findings open when its rounds are used up; else on to the
- * step after the group.
+ * recipe; Stuck with every such child's findings open when its rounds are used up, but on to a
+ * person's review when they are of a plan (`reviewsLastPlan`); else on to the step after the group.
  */
 function settle(draft: Draft, batchId: string, group: string): void {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   const children = recipe.children(group) ?? [];
   // Never past the group while an attempt of the batch runs: a sibling, or a child its recipe
-  // dropped, whose finish then makes the batch Stuck (`leftRecipe`).
+  // dropped, whose finish then takes the batch on or makes it Stuck (`leftRecipe`).
   if ([...batch.steps.values()].some((step) => runningAttempt(step) !== undefined)) return;
   // A fix round whose pull request ended waits for no child that was cancelled at its start.
   const action = fixRoundEnded(batch) ? pullRequestRoute(recipe) : undefined;
@@ -3844,7 +3947,8 @@ function settle(draft: Draft, batchId: string, group: string): void {
   // Every finding of the round is under `.claude/`, which no brewer may change: a person decides,
   // with the route's rounds whatever they are, as a lone step's findings do. A finding the
   // event did not record has no path to read, so a round that left one out goes back.
-  if (unrecorded === 0 && allInClaudeFolder(open)) {
+  // A plan's planner can act on one, since it changes no file.
+  if (unrecorded === 0 && allInClaudeFolder(open) && !reviewsPlan(recipe, first.child)) {
     stick(draft, batchId, stuck(everyUnderClaude(summary)));
     return;
   }
@@ -3854,6 +3958,10 @@ function settle(draft: Draft, batchId: string, group: string): void {
     const docs = docsStepFor(recipe, first.child, findings);
     if (docs === undefined) goBack(draft, batchId, back, route);
     else schedule(draft, batchId, docs, { route });
+    return;
+  }
+  if (reviewsLastPlan(batch, recipe, group)) {
+    continueAfter(draft, batchId, group);
     return;
   }
   stick(draft, batchId, stuck(summary));
@@ -3892,9 +4000,15 @@ function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   const group = recipe.group(stepId);
-  if (group === undefined) return;
+  if (group !== undefined) resumeChildren(draft, batchId, group, stepId);
+}
+
+/** Schedules again every child of `group` that has not ended, but `except` (`resumeGroup`). */
+function resumeChildren(draft: Draft, batchId: string, group: string, except?: string): void {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
   for (const child of recipe.children(group) ?? []) {
-    if (child !== stepId && !ended(batch, recipe, child)) {
+    if (child !== except && !ended(batch, recipe, child)) {
       const step = batch.steps.get(child);
       const latest = step && latestAttempt(step);
       const limited = latest?.phase === 'started' && latest.limitStopped === true;
@@ -4103,8 +4217,17 @@ function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
   if (pauseOf(draft.state, batch) !== undefined || batch.lane.kind !== 'brewing') return;
   const recipe = batch.recipe && draft.context.recipes.find(batch.recipe.name);
   for (const [stepId, step] of batch.steps) {
-    // A step its recipe file dropped keeps its deadline: the recipe cannot give it another.
-    if (!recipe?.has(stepId)) continue;
+    if (recipe === undefined) continue;
+    // A plan lens its recipe file dropped waits as long as a lens left, so that it starts, ends with
+    // no brewer and leaves its group. Any other step the file dropped keeps its deadline: the recipe
+    // cannot give it another.
+    const group = lensGroupLeft(batch, recipe, stepId);
+    const timed = recipe.has(stepId)
+      ? stepId
+      : group === undefined
+        ? undefined
+        : recipe.children(group)?.[0];
+    if (timed === undefined) continue;
     // The step's latest attempt, and each prove attempt, which run side by side.
     const latest = runningAttempt(step);
     for (const each of step.attempts.values()) {
@@ -4115,7 +4238,7 @@ function rescheduleWaiting(draft: Draft, batchId: string, delayMs = 0): void {
         batchId,
         stepId,
         attempt: each.attempt,
-        deadlineAt: draft.after(delayMs + recipe.deadlineMs(stepId)),
+        deadlineAt: draft.after(delayMs + recipe.deadlineMs(timed)),
       });
     }
   }

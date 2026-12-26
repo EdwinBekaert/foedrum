@@ -433,7 +433,7 @@ describe('an unaccepted proposal and later prompts', () => {
             [
               brewerStep('plan', 'brewmaster'),
               brewerStep('taste', 'taster', {
-                lens: 'plan/naive-reader',
+                lens: 'plan/stands-alone',
                 onFindings: { goto: 'plan', maxRounds: 1 },
               }),
             ],
@@ -441,7 +441,7 @@ describe('an unaccepted proposal and later prompts', () => {
           ),
         },
       ],
-      lenses: [{ path: 'lenses/plan/naive-reader.md', text: 'Read each sub-order alone.\n' }],
+      lenses: [{ path: 'lenses/plan/stands-alone.md', text: 'Read each sub-order alone.\n' }],
     });
     assert.ok(tasting.valid, tasting.valid ? '' : tasting.problems.join('\n'));
     const plan = { batchId: '12-1', stepId: 'plan', attempt: 1 };

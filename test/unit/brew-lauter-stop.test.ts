@@ -140,12 +140,11 @@ const panel = recipeOf('panel', [
 ]);
 
 const approved = behave.succeedWith({ verdict: 'approve', findings: [] }, 'Nothing here');
-/** The mash up to its review: a plan its three lenses approve. */
+/** The mash up to its review: a plan its two lenses approve. */
 const mashPlanned: Readonly<Record<string, readonly Behaviour[]>> = {
   plan: [behave.succeedWith({ subOrders: [subOrder('schema')], alternatives }, 'Planned')],
   coverage: [approved],
   sizing: [approved],
-  'naive-reader': [approved],
 };
 const correctedPlan = outDoc({
   status: 'done',
