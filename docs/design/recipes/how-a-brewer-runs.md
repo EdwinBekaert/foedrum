@@ -17,7 +17,7 @@ claude --print --verbose --output-format stream-json
                                                       # the prompt on stdin, no prompt argument
 ```
 
-- `claude`'s permission rules are made and checked in one place, `src/brewers/claude/permissions.ts`.
+- `claude`'s permission rules are made and checked in one place, `src/brewers/claude/permissions.ts` ([ADR 1600c](../../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)).
   `permissions(rights)` of its agent object makes the allow rules, the deny rules and the tool list from a brewer's rules, and every caller takes them from the object: the settings file of a headless, interactive or resumed run, and `--tools`.
   The check of the settings file judges those words by a grammar of its own, apart from the rules of brewer files; the two share only the reading of rules and of git and gh commands (`src/schemas/primitives.ts`).
 - The settings file is written from a strict schema (`AttemptSettings`): `claude` silently drops a settings file that fails its validation, deny rules included.
@@ -116,6 +116,7 @@ Nothing picks an object by the block's `kind` yet: `claude` is the only kind, an
 
 - `name` is the program's, as a refusal to start and the summaries and reasons of `settleAttempt` name it.
 - `permissions` gives the program's allow rules, deny rules and tool list for an attempt's rights, its brewer's rules.
+  The attempt's plan, its settings file and `foedrum resume` ask `claudeAgent` by name, so no caller asks another object's `permissions` yet ([ADR 1600c](../../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)).
 - `login` names the variables its login needs, by name and by the start of a name.
   `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name, and a check's and a setup's environment hold none of them.
 - `lastingRefusal` says whether what the program wrote on stderr is a refusal its next start would meet again.

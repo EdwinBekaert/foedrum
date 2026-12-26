@@ -3,7 +3,7 @@
 A brewer is a model that reads untrusted text, so it runs as the least trusted part: the engine reaches GitHub through `gh`'s own login and decides, and the brewer gets a worktree, a minimal environment without a GitHub token (`brewerBaseEnv`) and only the runner's own settings.
 The `ANTHROPIC_*` variables of the machine are ignored: a brewer's login is its agent's, with an `apiKeyHelper` the recommended one ([configuration](recipes/configuration.md), [ADR 0688a](../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).
 A login in the agent's `env` stays readable by the brewer's commands where no sandbox runs: in their environment, in the attempt's settings file and in models.jsonc; `foedrum doctor` warns of it and points to an `apiKeyHelper`.
-The permission rules `claude` enforces are made from a brewer's rules and checked, before its settings file is written, in `src/brewers/claude/permissions.ts`: the check refuses an allow rule that reaches a push or `gh` and a bare file tool, and asks for the deny rules every attempt has ([how a brewer runs](recipes/how-a-brewer-runs.md)).
+The permission rules `claude` enforces are made from a brewer's rules and checked, before its settings file is written, in `src/brewers/claude/permissions.ts`: the check refuses an allow rule that reaches a push or `gh` and a bare file tool, and asks for the deny rules every attempt has ([how a brewer runs](recipes/how-a-brewer-runs.md), [ADR 1600c](../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)).
 
 ```mermaid
 flowchart LR
