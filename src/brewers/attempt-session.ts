@@ -64,8 +64,6 @@ import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
 
-export { toolsOf };
-
 /** What `attemptLimits` reads the limits of an attempt of `brewer` from. */
 export interface LimitsOptions {
   brewer: BrewerFrontmatter;

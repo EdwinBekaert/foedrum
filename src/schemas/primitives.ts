@@ -85,7 +85,7 @@ const unconsultedPathRule = (rule: string, ctx: z.RefinementCtx): void => {
   });
 };
 
-/** A deny rule of a brewer or an attempt: never a path rule Claude Code would not consult. */
+/** A deny rule of a brewer file: never a path rule Claude Code would not consult. */
 export const BrewerDeniedTool = ToolRule.superRefine(unconsultedPathRule);
 
 /** An allowlist entry: never AskUserQuestion, which is always denied. */
