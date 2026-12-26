@@ -735,6 +735,28 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     );
   });
 
+  it('a lens with no major finding does not run again after the correction', async () => {
+    const note = {
+      severity: 'minor',
+      why: 'schema: its lines are a little low',
+      introduced: true,
+      confidence: 0.6,
+    };
+    const script = {
+      plan: [planned, replanned()],
+      coverage: [asksChanges(guide), approves],
+      sizing: [behave.succeedWith({ verdict: 'approve', findings: [note] }, 'One note'), approves],
+    };
+    assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
+    assert.deepStrictEqual(started.slice(3), ['plan#2', 'coverage#2']);
+    assert.deepStrictEqual(stuckReason(), { kind: 'plan_review', stepId: 'plan', attempt: 2 });
+    // Its note stays in the plan's Review.
+    assert.equal(
+      review(),
+      ['**Review**', '', `- ${code('sizing')} #1: minor, advisory: ${plain(note.why)}`].join('\n'),
+    );
+  });
+
   it("a plan lens step's later round gets a retry of its own after a failed attempt", async () => {
     const script = {
       plan: [planned, replanned()],
