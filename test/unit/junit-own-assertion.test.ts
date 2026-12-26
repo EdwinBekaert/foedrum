@@ -118,3 +118,103 @@ describe('the own-assertion mark of a JUnit failure', () => {
     ]);
   });
 });
+
+describe("the own-assertion mark of an xunit assert's own message", () => {
+  // The other reports here are this recording with some of its text changed.
+  const recorded = (): string => readFileSync('test/fixtures/xunit-junit/own-message.xml', 'utf8');
+  const why = 'type="failure" message="why"';
+  const boom = 'message="System.InvalidOperationException : boom"';
+
+  const parsedTests = (text: string): readonly ReportedTest[] => {
+    const parsed = parseJunit(text);
+    assert.ok(parsed.readable, parsed.readable ? '' : parsed.reason);
+    return parsed.report.tests;
+  };
+
+  /** The marks, in the recording's order: Fail, False, the thrown exception, True. */
+  const marksOf = (text: string): boolean[] =>
+    parsedTests(text).map((test) => test.ownAssertion === true);
+
+  /** The recording with these messages in place of those of its three asserts. */
+  const assertsSaying = (...messages: [string, string, string]): string => {
+    let at = 0;
+    return recorded().replaceAll(why, () => `type="failure" message="${messages[at++]}"`);
+  };
+
+  /** The recording with no line of xUnit's: the logger's own heading and the failures stay. */
+  const withoutXunit = (): string => {
+    const text = recorded()
+      .replace(/<system-err>[^<]*<\/system-err>/, '')
+      .replace(/^\[xUnit\.net .*\n/gm, '');
+    assert.doesNotMatch(text, /xUnit\.net/);
+    assert.match(text, /Test Framework Informational Messages:/);
+    return text;
+  };
+
+  // No type marks them as assertions, so the load-error search still reads their text.
+  it('is given to a recorded Assert.True, False and Fail, never to the thrown exception', () => {
+    assert.deepEqual(
+      parsedTests(recorded()).map(({ name, result, ownAssertion, assertion }) => [
+        name,
+        result,
+        ownAssertion === true,
+        assertion === true,
+      ]),
+      [
+        ['CalcTests.FailWithMessage', 'failed', true, false],
+        ['CalcTests.FalseWithMessage', 'failed', true, false],
+        ['CalcTests.ThrownException', 'failed', false, false],
+        ['CalcTests.TrueWithMessage', 'failed', true, false],
+      ],
+    );
+  });
+
+  it("is given to a message of several words, one with a colon and older xunit's lines", () => {
+    const text = assertsSaying(
+      'the sum is wrong',
+      'expected: 3',
+      'why&#xA;Expected: True&#xA;Actual:   False',
+    );
+    assert.deepEqual(marksOf(text), [true, true, false, true]);
+  });
+
+  it('is not given to an exception with no namespace, a nested one or a generic one', () => {
+    const generic = 'Calc.Refused`1[[System.Int32, System.Private.CoreLib]] : boom';
+    const text = assertsSaying('why', 'Boom : boom', generic).replace(
+      boom,
+      'message="CalcTests+Boom : boom"',
+    );
+    assert.deepEqual(marksOf(text), [true, false, false, false]);
+  });
+
+  it("is not given to free text in a report with no line of xUnit's", () => {
+    assert.deepEqual(marksOf(withoutXunit()), [false, false, false, false]);
+  });
+
+  it("is not given where only a test's own output and failure quote xUnit's adapter", () => {
+    const quoted =
+      '[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 9.0.23)';
+    const text = withoutXunit().replace(
+      '</failure>',
+      `\n${quoted}</failure><system-out>\nTest Framework Informational Messages:\n${quoted}\n</system-out>`,
+    );
+    assert.equal(text.split(quoted).length, 3);
+    assert.deepEqual(marksOf(text), [false, false, false, false]);
+  });
+
+  it('is not given to an <error> of an xunit report', () => {
+    const text = recorded().replace(
+      /<failure( type="failure" message="why">[^<]*)<\/failure>/g,
+      '<error$1</error>',
+    );
+    assert.equal(text.split('<error ').length, 4);
+    assert.deepEqual(marksOf(text), [false, false, false, false]);
+  });
+
+  it('is not given to free text in an xunit report under the type of an exception', () => {
+    const typed = 'type="System.InvalidOperationException" message="why"';
+    const text = recorded().replaceAll(why, typed);
+    assert.equal(text.split(typed).length, 4);
+    assert.deepEqual(marksOf(text), [false, false, false, false]);
+  });
+});
