@@ -13,7 +13,8 @@ import { effectKey } from './effect-key.ts';
 import { same } from './issue-claims.ts';
 import type { LaneLabelHost } from './lane-labels.ts';
 import { MASH_IN } from './mash-in.ts';
-import type { Recipes } from './recipes.ts';
+import type { Asked, Recipes } from './recipes.ts';
+import { askedOf, type Repositories } from './shelf.ts';
 
 export interface RecipeLabelEffectsOptions {
   /** The Brewery's repository, `owner/name`, where its issues are. */
@@ -21,6 +22,7 @@ export interface RecipeLabelEffectsOptions {
   host: LaneLabelHost;
   /** The Brewery's recipes, which say which one asks which recipe brews an issue. */
   recipes?: Recipes;
+  repositories?: Repositories;
 }
 
 /**
@@ -52,10 +54,11 @@ export const recipeLabelEffects = ({
   brewery,
   host,
   recipes,
+  repositories,
 }: RecipeLabelEffectsOptions): DriverEffects => {
   /** Whether `name` asks which recipe brews an issue: never a recipe to route an order by. */
-  const asks = (name: string): boolean => {
-    const recipe = recipes?.find(name);
+  const asks = (name: string, asked: Asked): boolean => {
+    const recipe = recipes?.find(name, asked);
     return name === MASH_IN || recipe?.choosesRecipe(recipe.firstStep) === true;
   };
   // The label behind each key `due` gave; the driver asks `due` before it applies a key.
@@ -77,7 +80,8 @@ export const recipeLabelEffects = ({
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       const recipe = batch?.recipe;
-      if (batch === undefined || recipe?.source !== 'human' || asks(recipe.name)) return [];
+      if (batch === undefined || recipe?.source !== 'human') return [];
+      if (asks(recipe.name, askedOf(state, batchId, repositories))) return [];
       const choice = batch.humanChoices?.get(recipe.name) ?? 1;
       const key = keyOf(batchId, recipe.name, choice);
       const encoded = effectKey.encode(key);

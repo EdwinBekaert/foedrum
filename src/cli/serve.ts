@@ -701,8 +701,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     };
     const holding = heldIssues();
     const intakeWith = (settings: ServeSetup) => {
-      // Why the default recipe cannot brew a claimed order with no recipe label, which then waits.
-      const refusal = defaultRefusal(settings);
       const { defaultRecipe, intake, recipes, repositories } = settings;
       return createIntake({
         log,
@@ -716,7 +714,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         capacity: intake.capacity,
         limits: limitsOf(intake.openOrders, recipes, repositories),
         breweryRepositories: repositories,
-        defaultRecipe: { name: defaultRecipe, ...(refusal === undefined ? {} : { refusal }) },
+        // Why it cannot brew a claimed order with no recipe label, which then waits.
+        defaultRecipe: {
+          name: defaultRecipe,
+          refusal: (asked) => defaultRefusal(settings, asked),
+        },
         pullRequestRecipe: settings.pullRequestRecipe,
         clock,
         report: (notice) => {

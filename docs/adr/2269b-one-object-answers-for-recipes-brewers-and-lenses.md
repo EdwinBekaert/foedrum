@@ -18,7 +18,6 @@ Which file answers to a name could not come to depend on either without changing
   Nothing new is recorded in an event.
 - **A lookup for a batch says what it asks with**, a step's lens text and a brewer's lens input among them.
   The checks of a recipe's steps are asked with the same, since they are the recipe's.
-  The one that keeps a label off a recipe that asks which recipe brews an order (`recipeLabelEffects`) asks with neither.
 - **What has no batch asks with its order's repository**, else the Brewery's only one, as `foedrum recipe` does for a new order.
   Serve's sanitizer and its guest recipe for Dependabot's bumps, which have no order, ask with the Brewery's only one.
 - **It answers from what is loaded**, so `decide` asks it without waiting and reads no file.

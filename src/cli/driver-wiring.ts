@@ -516,6 +516,7 @@ export const wireDriver = async (
       brewery: setup.brewery,
       host: marks,
       recipes: setup.recipes,
+      repositories,
     });
     // A claimed batch the store has keeps its marks and release due, intake or not.
     const claimed = [

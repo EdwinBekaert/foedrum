@@ -18,7 +18,7 @@ import { type Batch, batchEnded, type State } from './fold.ts';
 import { PILOT_EFFECT } from './pilot-actions.ts';
 import type { ProofShelf } from './proof.ts';
 import { type RecipeAction, type Recipes, recipeOf } from './recipes.ts';
-import { askedOf, type Repositories } from './shelf.ts';
+import { askedOf, type Repositories, recipesFor } from './shelf.ts';
 import { STOCKTAKE_EFFECT } from './stocktake-actions.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
@@ -82,12 +82,18 @@ const EFFECTS: Partial<Record<RecipeAction, string>> = {
  * Whether `batch` is finished, as far as its events say: ended with its status comment showing it,
  * or on tap with no pull request; with no close still due, and a claim released.
  */
-const finished = (state: State, batch: Batch, recipes: Recipes | undefined): boolean => {
+const finished = (
+  state: State,
+  batch: Batch,
+  recipes: Recipes,
+  repositories: Repositories | undefined,
+): boolean => {
   const { lane } = batch;
   const ended = batchEnded(batch)
     ? batch.endShown === true
     : lane.kind === 'on_tap' && lane.pullRequests.length === 0;
-  if (!ended || closeStillDue(state, batch, recipes)) return false;
+  const bound = recipesFor(recipes, state, batch.id, repositories);
+  if (!ended || closeStillDue(state, batch, bound)) return false;
   return batch.repo === undefined || claimStandingOf(state, batch, batch.repo) === 'released';
 };
 
@@ -115,7 +121,12 @@ const lastDeadline = (batch: Batch): number =>
  * group whose batches are all finished is listed, and only once its newest attempt's deadline is
  * `TASTING_DAYS` days old, so the tasting suggestions read that many days of attempts.
  */
-export const finishedGroups = (state: State, now: Date, recipes?: Recipes): Batch[][] => {
+export const finishedGroups = (
+  state: State,
+  now: Date,
+  recipes: Recipes,
+  repositories?: Repositories,
+): Batch[][] => {
   const root = new Map<string, string>();
   const find = (id: string): string => {
     const up = root.get(id) ?? id;
@@ -146,7 +157,7 @@ export const finishedGroups = (state: State, now: Date, recipes?: Recipes): Batc
   const until = now.getTime() - TASTING_DAYS * DAY_MS;
   return [...groups.values()].filter(
     (group) =>
-      group.every((batch) => finished(state, batch, recipes)) &&
+      group.every((batch) => finished(state, batch, recipes, repositories)) &&
       Math.max(...group.map(lastDeadline)) <= until,
   );
 };
@@ -154,10 +165,10 @@ export const finishedGroups = (state: State, now: Date, recipes?: Recipes): Batc
 /** Rack's actions, for the driver: one effect per attempt, which does the step's work. */
 export const rackActions = (options: RackActionsOptions): DriverActions => {
   const { brewery, recipes, state, store, shelf, proof, issueState, temporary, clock } = options;
-  const { files = NODE_FILES } = options;
+  const { files = NODE_FILES, repositories } = options;
 
   const recipeIn = (current: State, ref: AttemptRef) =>
-    recipeOf(current, recipes, ref, askedOf(current, ref.batchId, options.repositories));
+    recipeOf(current, recipes, ref, askedOf(current, ref.batchId, repositories));
 
   const olderThanOf = (ref: AttemptRef): number => {
     const olderThan = recipeIn(state(), ref)?.olderThan(ref.stepId);
@@ -182,7 +193,8 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
     // Checked again with no await before the forget: a batch may have joined a group meanwhile.
     // Rows first, then the folders: a crash between them leaves a folder the next run moves.
     const forgetRead = (): void => {
-      const now = new Set(finishedGroups(state(), clock(), recipes).map((group) => named(group)));
+      const groups = finishedGroups(state(), clock(), recipes, repositories);
+      const now = new Set(groups.map((group) => named(group)));
       const gone = read
         .filter((group) => now.has(named(group)))
         .flatMap((g) => g.map(({ id }) => id));
@@ -192,7 +204,7 @@ export const rackActions = (options: RackActionsOptions): DriverActions => {
       since = clock().getTime();
     };
     try {
-      for (const group of finishedGroups(before, clock(), recipes)) {
+      for (const group of finishedGroups(before, clock(), recipes, repositories)) {
         const issues = group.flatMap((batch) => issuesOf(before, batch, brewery));
         let all = true;
         for (const issue of issues) all = all && (await closed(issue));

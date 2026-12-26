@@ -254,10 +254,7 @@ export const offered = (
  * issue and has fewer than the two options a question needs. The rules are
  * docs/design/intake/routing.md's.
  */
-export const defaultRefusal = (
-  setup: ServeSetup,
-  asked: Asked = askedFor(setup.repositories),
-): string | undefined => {
+export const defaultRefusal = (setup: ServeSetup, asked: Asked): string | undefined => {
   const name = setup.defaultRecipe;
   const recipe = setup.recipes.find(name, asked);
   if (recipe === undefined) return `the Brewery has no recipe ${name} to brew it with by default`;
