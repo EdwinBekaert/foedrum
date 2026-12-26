@@ -13,7 +13,7 @@ export const turnedOffReason = (name: string): string =>
   `the Brewery turned the recipe ${name} off: take it out of "turnedOff" in foedrum.jsonc to use it again`;
 
 /** The brewer Foedrum runs by its name, outside every recipe. */
-const SANITIZER = 'sanitizer';
+export const SANITIZER = 'sanitizer';
 
 /** What Foedrum starts by its name, which turning off would leave with nothing to run. */
 const startedByName = () => ({
@@ -26,11 +26,10 @@ const startedByName = () => ({
     ['split-batch', "Foedrum's issue to evaluate a change of text is labelled with"],
   ]),
   brewers: new Map([[SANITIZER, 'Foedrum runs to clean the text of an issue it claims']]),
-  lenses: new Map<string, string>(),
 });
 
 /** The loaded files, by name. */
-export interface LoadedNames {
+interface LoadedNames {
   /** Each recipe's brewer steps, by step id. */
   recipes: ReadonlyMap<string, ReadonlyMap<string, StepBrewer>>;
   brewers: ReadonlyMap<string, ShelvedBrewer>;
@@ -84,18 +83,12 @@ export function turnedOffProblems(
       started: started.brewers,
       needed: needed.brewers,
     },
-    {
-      kind: 'lens',
-      names: lenses,
-      has: loaded.lenses,
-      started: started.lenses,
-      needed: needed.lenses,
-    },
+    { kind: 'lens', names: lenses, has: loaded.lenses, needed: needed.lenses },
   ];
   return kinds.flatMap(({ kind, names, has, started, needed }) =>
     names.flatMap((name) => {
       const named = `foedrum.jsonc's turnedOff names the ${kind} ${name}, which`;
-      const starter = started.get(name);
+      const starter = started?.get(name);
       if (starter !== undefined) return [`${named} ${starter}: take it out of turnedOff`];
       if (!has.has(name)) {
         return [

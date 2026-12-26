@@ -23,6 +23,7 @@ import {
 } from '../engine/recipe-files.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { SANITIZER } from '../engine/turned-off.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
   BreweryConfig,
@@ -633,7 +634,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   }
   const { brewery } = config;
   const workRoot = workRootOf(local, home, brewery);
-  const sanitizer = loaded.catalog.brewers.find(({ name }) => name === 'sanitizer');
+  const sanitizer = loaded.catalog.brewers.find(({ name }) => name === SANITIZER);
   return {
     kind: 'ready',
     setup: {
