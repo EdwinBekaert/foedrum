@@ -9,7 +9,6 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
-import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { interactiveArgs, resumeArgs } from '../../src/brewers/claude-command.ts';
 import {
   headlessRunner,
@@ -27,6 +26,7 @@ import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import {
   agentSetup,
   anthropicNames,
@@ -171,12 +171,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   });
 
   it("writes a session's settings with the rules claude's permissions(rights) gives", async (t) => {
-    const given = {
-      allow: ['Read(given/**)'],
-      deny: ['AskUserQuestion', 'WebSearch'],
-      tools: ['Read', 'WebSearch'],
-    };
-    const asked = t.mock.method(claudeAgent, 'permissions', () => given).mock;
+    const asked = answeringGiven(t);
     const written: unknown[] = [];
     const files: InteractiveRunnerDeps['files'] = {
       writeSettings: (_file, settings) => {
@@ -190,12 +185,8 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     };
     await runner('resume', { files }).start(attempt).ended;
     assert.deepEqual(written, [{ allow: given.allow, deny: given.deny }]);
-    assert.ok(asked.calls.length > 0);
-    for (const {
-      arguments: [rights],
-    } of asked.calls) {
-      assert.deepEqual([rights?.allow, rights?.deny], [['Read', 'Write'], []]);
-    }
+    assert.ok(asked().length > 0);
+    for (const seen of asked()) assert.deepEqual(seen, [['Read', 'Write'], []]);
   });
 
   // The takeover keeps the engine's rules, for the requests after a compaction too.

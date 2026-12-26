@@ -5,10 +5,11 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it, type TestContext } from 'node:test';
+import { describe, it } from 'node:test';
 import { planAttempt } from '../../src/brewers/attempt-plan.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
+import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { plan, prompt, SESSION, SETTINGS } from '../helpers/played-runner.ts';
 import { shippedBrewer } from '../helpers/shipped-brewer.ts';
@@ -28,19 +29,6 @@ const planned = (repoTool: string) => {
     sessionId: SESSION,
     env: { base: { PATH: '/usr/bin' }, forced: {}, platform: 'linux' },
   });
-};
-
-/** Rules that no brewer's own would give, so a caller that holds them took them from the object. */
-const given = {
-  allow: ['Read(given/**)'],
-  deny: ['AskUserQuestion', 'WebSearch'],
-  tools: ['Read', 'WebSearch'],
-};
-
-/** claude's object answering `given` for the test `t`; returns the rights it was asked for. */
-const answeringGiven = (t: TestContext) => {
-  const asked = t.mock.method(claudeAgent, 'permissions', () => given).mock;
-  return () => asked.calls.map(({ arguments: [rights] }) => [rights?.allow, rights?.deny]);
 };
 
 // --- The check's own words -----------------------------------------------------------------------

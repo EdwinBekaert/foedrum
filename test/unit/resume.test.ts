@@ -8,7 +8,6 @@ import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { settingsFileOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
-import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import {
   claudeConfigDir,
@@ -29,6 +28,7 @@ import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
@@ -435,25 +435,15 @@ describe('foedrum resume (ADR 0126)', () => {
   });
 
   it("writes the settings again and names the tools as claude's permissions(rights) gives them", async (t) => {
-    const given = {
-      allow: ['Read(given/**)'],
-      deny: ['AskUserQuestion', 'WebSearch'],
-      tools: ['Read', 'WebSearch'],
-    };
-    const asked = t.mock.method(claudeAgent, 'permissions', () => given).mock;
+    const asked = answeringGiven(t);
     await resume();
     const written = settings[0]?.settings.permissions;
     assert.deepEqual([written?.allow, written?.deny], [given.allow, given.deny]);
     const args = started[0]?.args ?? [];
     assert.equal(args[args.indexOf('--tools') + 1], 'Read,WebSearch');
-    assert.ok(asked.calls.length > 0);
-    for (const {
-      arguments: [rights],
-    } of asked.calls) {
-      assert.deepEqual(
-        [rights?.allow, rights?.deny],
-        [['Read', 'Edit', 'Bash(npm test *)'], ['WebFetch']],
-      );
+    assert.ok(asked().length > 0);
+    for (const seen of asked()) {
+      assert.deepEqual(seen, [['Read', 'Edit', 'Bash(npm test *)'], ['WebFetch']]);
     }
   });
 
