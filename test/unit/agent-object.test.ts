@@ -228,6 +228,7 @@ const readOther = (_asked: OutputAsk): OutputReader => {
 
 const otherAgent: AgentProgram = {
   name: 'other',
+  permissions: ({ allow, deny }) => ({ allow, deny, tools: ['other-shell'] }),
   login: { names: ['OTHER_HOME'], prefixes: ['OTHER_KEY_'] },
   lastingRefusal: (stderr) => stderr.includes('no such subcommand'),
   runTask: (planned) => ({
@@ -327,6 +328,7 @@ const watched = (agent: AgentProgram, asked: string[]): AgentProgram => ({
   get login() {
     return agent.login;
   },
+  permissions: (rights) => agent.permissions(rights),
   lastingRefusal: (stderr) => agent.lastingRefusal(stderr),
   runTask: (planned) => {
     asked.push('runTask');

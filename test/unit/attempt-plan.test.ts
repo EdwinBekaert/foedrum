@@ -20,19 +20,18 @@ import {
   promptFileOf,
   settingsFileOf,
   systemPromptFileOf,
-  toolsOf,
 } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import { type CommitsSeen, scannedEnding, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { BrewerOnStep, StepBrewer } from '../../src/engine/recipe-files.ts';
 import { findSecrets } from '../../src/formats/secrets.ts';
-import type { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type Agent, Effort, ModelLevel } from '../../src/schemas/models.ts';
 import { OutDocFrontmatter, readOutDoc } from '../../src/schemas/out-doc.ts';
-import { BrewerAllowedTool } from '../../src/schemas/primitives.ts';
+import { BrewerAllowedTool, toolsOf } from '../../src/schemas/primitives.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';

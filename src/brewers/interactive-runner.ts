@@ -19,7 +19,6 @@ import { type ReadPaths, touchesChecked } from '../engine/plan-touches.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess } from '../platform/processes.ts';
-import type { AttemptSettings } from '../schemas/attempt-settings.ts';
 import type { GravityReading } from '../schemas/events.ts';
 import { readOutDoc } from '../schemas/out-doc.ts';
 import {
@@ -33,6 +32,7 @@ import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AttemptPlan } from './agent.ts';
 import { attemptSettings, writeAttemptSettings } from './attempt-settings.ts';
 import { claudeAgent } from './claude/agent.ts';
+import type { AttemptSettings } from './claude/permissions.ts';
 import { interactiveArgs, resumeArgs } from './claude-command.ts';
 import {
   brewerRunner,

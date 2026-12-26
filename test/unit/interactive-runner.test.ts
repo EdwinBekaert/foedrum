@@ -26,6 +26,7 @@ import { PlanOutDoc } from '../../src/schemas/plan.ts';
 import type { BaseMerge } from '../../src/workspace/attempt-commits-git.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import {
   agentSetup,
   anthropicNames,
@@ -167,6 +168,25 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     ]);
     assert.equal(ending.kind, 'succeeded');
     assert.equal(text, (written as { text: string }).text);
+  });
+
+  it("writes a session's settings with the rules claude's permissions(rights) gives", async (t) => {
+    const asked = answeringGiven(t);
+    const written: unknown[] = [];
+    const files: InteractiveRunnerDeps['files'] = {
+      writeSettings: (_file, settings) => {
+        written.push(settings.permissions);
+      },
+      writeSystemPrompt: () => {},
+      writePrompt: () => {},
+      readOutDoc: () => ({ kind: 'missing' }),
+      clearOutDoc: () => {},
+      restoreOutDoc: () => {},
+    };
+    await runner('resume', { files }).start(attempt).ended;
+    assert.deepEqual(written, [{ allow: given.allow, deny: given.deny }]);
+    assert.ok(asked().length > 0);
+    for (const seen of asked()) assert.deepEqual(seen, [['Read', 'Write'], []]);
   });
 
   // The takeover keeps the engine's rules, for the requests after a compaction too.
