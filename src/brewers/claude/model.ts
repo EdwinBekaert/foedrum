@@ -10,12 +10,14 @@ const MIXED: Readonly<Record<string, readonly string[]>> = { opusplan: ['opus', 
 
 /**
  * A model id without what names the same model: the 1M context mark, a date or `latest`, and the
- * prefix and version a provider such as Bedrock adds.
+ * prefix and version a provider such as Bedrock adds. A cloud resource's or a gateway's name ends
+ * in the id, and a gateway may write its version with a dot.
  */
 const bare = (model: string): string =>
   model
     .replace(/\[1m\]$/, '')
-    .replace(/^(?:[a-z-]+\.)?anthropic\./, '')
+    .replace(/^.*(?:anthropic\.|\/)/, '')
+    .replace(/(?<=\d)\.(?=\d)/g, '-')
     .replace(/-v\d+(?::\d+)?$/, '')
     .replace(/[-@](?:\d{8}|latest)$/, '');
 

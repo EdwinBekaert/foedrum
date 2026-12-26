@@ -8,6 +8,7 @@ import { isAskedModel } from '../../src/brewers/claude/model.ts';
 import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude-stream.ts';
 import { type AttemptFacts, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
+import { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import {
   assistantLine,
   initLine,
@@ -86,6 +87,91 @@ describe('a refused key claude names in its result', () => {
   it('is not read from a result that only mentions it', () => {
     const result = resultLine({ is_error: true, result: `It printed: ${said}` });
     assert.equal(factsOf([initLine(['Read']), result]).refusedKey, undefined);
+  });
+});
+
+describe('a failed login call that did not end the run', () => {
+  const reply = assistantLine('msg_1', [{ type: 'text', text: 'working' }]);
+  const failedCall = (parent: string | null) =>
+    assistantLine('msg_2', [{ type: 'text', text: 'API Error: 401' }], {
+      error: 'authentication_failed',
+      parent_tool_use_id: parent,
+    });
+
+  it('is no refused key of the run, and no environment, when a helper agent’s call failed', () => {
+    const overloaded = resultLine({ is_error: true, terminal_reason: 'api_error' });
+    for (const lines of [
+      [initLine(['Read']), reply, failedCall('t1'), overloaded],
+      [initLine(['Read']), failedCall('t1')],
+    ]) {
+      const facts = factsOf(lines);
+      assert.equal(facts.refusedKey, undefined);
+      assert.equal(facts.environment, undefined);
+    }
+  });
+
+  it('is no refused key when the run’s result is a success after it', () => {
+    const lines = [initLine(['Read']), reply, failedCall(null), reply, resultLine()];
+    assert.equal(factsOf(lines).refusedKey, undefined);
+  });
+});
+
+describe('a default model named by a cloud resource or a gateway', () => {
+  const names = [
+    'arn:aws:bedrock:us-east-2:1:inference-profile/us.anthropic.claude-opus-4-1-20250805-v1:0',
+    'anthropic/claude-opus-4.1',
+  ];
+
+  it('is the model id inside it, however claude reports it', () => {
+    for (const named of names) {
+      const env = { ANTHROPIC_DEFAULT_OPUS_MODEL: named };
+      for (const ran of ['claude-opus-4-1', 'claude-opus-4-1-20250805', named]) {
+        assert.equal(isAskedModel('opus', env, ran), true, `${named}: ${ran}`);
+      }
+      assert.equal(isAskedModel('opus', env, 'claude-opus-4-5'), false, named);
+    }
+  });
+});
+
+describe('a secret that starts just before the cut of claude’s text', () => {
+  const key = ['ghp', 'A1b2'.repeat(9)].join('_');
+  const said = (before: number) => `${'x'.repeat(before)} ${key}`;
+  const leftOut = '[left out: a text that looks like a secret]';
+
+  it('is read whole in the error of a result', () => {
+    const result = resultLine({ is_error: true, terminal_reason: 'api_error', result: said(180) });
+    assert.equal(factsOf([initLine(['Read']), result]).streamError, leftOut);
+  });
+
+  it('is read whole in what is said before the session, lost or not', () => {
+    const result = resultLine({ is_error: true, result: said(190) });
+    assert.equal(factsOf([result], { resumes: true }).unresumed, leftOut);
+    assert.equal(
+      factsOf([result]).environment,
+      `claude ended before the session started: ${leftOut}`,
+    );
+  });
+
+  it('is read whole in a failure before the model replied', () => {
+    const failed = assistantLine('msg_1', [{ type: 'text', text: said(137) }], {
+      error: 'billing_error',
+    });
+    assert.equal(
+      factsOf([initLine(['Read']), failed]).environment,
+      `claude failed before the model replied: ${leftOut}`,
+    );
+  });
+});
+
+describe('the mark of a lost session', () => {
+  it('is true or left out', () => {
+    const failed = { kind: 'failed', retryable: true, reason: 'gone' };
+    assert.equal(StepOutcome.safeParse({ ...failed, lostSession: true }).success, true);
+    const refused = StepOutcome.safeParse({ ...failed, lostSession: false });
+    assert.deepEqual(
+      refused.error?.issues.map(({ path }) => path),
+      [['lostSession']],
+    );
   });
 });
 

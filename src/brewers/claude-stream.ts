@@ -235,7 +235,7 @@ const whyOf = (result: ClaudeResult): string => result.terminal_reason ?? result
 const errorOf = (result: ClaudeResult): string => {
   const why = whyOf(result);
   const said = result.errors?.[0] ?? result.result;
-  return cut(said === undefined || said === '' ? why : `${why}: ${said}`);
+  return agentText(said === undefined || said === '' ? why : `${why}: ${said}`);
 };
 
 /** The text of a message claude made up for a failed call. */
@@ -282,7 +282,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
 
   const failBeforeReply = (why: string): void => {
     if (!replied && environment === undefined) {
-      environment = cut(`claude failed before the model replied: ${why}`);
+      environment = `claude failed before the model replied: ${agentText(why)}`;
     }
   };
 
@@ -310,7 +310,11 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
         cacheWriteTokens: result.usage.cache_creation_input_tokens,
       };
     }
-    if (!result.is_error) return;
+    if (!result.is_error) {
+      // A run that ended well got through, whatever a call before it was refused.
+      refusedKey = false;
+      return;
+    }
     streamError = errorOf(result);
     // claude's stop at its --max-turns.
     const why = whyOf(result);
@@ -333,8 +337,8 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       if (refusedKey) return 'go';
       const said = result.data.errors?.[0] ?? result.data.result ?? errorOf(result.data);
       // A session it resumes may be gone, which a fresh attempt gets past.
-      if (asked.resumes === true) unresumed = cut(said);
-      else environment = `claude ended before the session started: ${cut(said)}`;
+      if (asked.resumes === true) unresumed = agentText(said);
+      else environment = `claude ended before the session started: ${agentText(said)}`;
       return 'go';
     }
     const check = checkInit(event, asked);
@@ -352,7 +356,8 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     if (!LASTING.has(error)) return;
     // Facts of their own: what claude says of a refused key quotes a part of it.
     if (error === 'authentication_failed') {
-      refusedKey = true;
+      // A helper's failed call does not end the run, and a refused key fails the main thread's too.
+      if (mainThread) refusedKey = true;
       return;
     }
     // A helper agent's model is not the one the run asked for.

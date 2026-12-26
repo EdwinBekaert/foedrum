@@ -37,7 +37,8 @@
           "const": "turns"
         },
         "lostSession": {
-          "type": "boolean"
+          "type": "boolean",
+          "const": true
         },
         "secrets": {
           "type": "boolean",
