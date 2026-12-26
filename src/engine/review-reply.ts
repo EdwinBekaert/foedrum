@@ -5,7 +5,7 @@
 // (docs/design/intake/open-pull-requests.md).
 
 import { findSecrets, type IsCommit } from '../formats/secrets.ts';
-import { pullRequestOf } from '../schemas/events.ts';
+import { pullRequestOf, reviewName } from '../schemas/events.ts';
 import type { Disposition } from '../schemas/out-doc.ts';
 import { type EffectKey, PushResult } from '../schemas/store.ts';
 import { commentId, effectMarker, type MarkedComment, markedComment } from './claim-effects.ts';
@@ -127,7 +127,7 @@ const replyText = (
   { reviews, remarks }: Pick<ReviewAnswer, 'reviews' | 'remarks'>,
   isCommit: IsCommit,
 ): string => {
-  const names = reviews.map(({ id, by }) => `review ${id} by ${plain(by)}`).join(', ');
+  const names = reviews.map(({ id, by }) => `${reviewName(id)} by ${plain(by)}`).join(', ');
   const lines = remarks.map(({ remark, disposition }) => {
     const where =
       remark.file === undefined

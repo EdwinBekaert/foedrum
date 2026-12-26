@@ -22,6 +22,12 @@ export type AttemptEffectKey = z.infer<typeof AttemptEffectKey>;
 export const BatchEffectKey = z.strictObject({ batchId: PathSafeId, effect: Filled });
 export type BatchEffectKey = z.infer<typeof BatchEffectKey>;
 
+/**
+ * The batch id the ledger keys what a command on an issue did under. No batch has it: a batch of an
+ * issue is named by the issue's number.
+ */
+export const ISSUE_LEDGER = 'issues';
+
 /** The key of an external side effect: applied at most once (invariant I4). */
 export const EffectKey = z.union([AttemptEffectKey, BatchEffectKey]);
 export type EffectKey = z.infer<typeof EffectKey>;

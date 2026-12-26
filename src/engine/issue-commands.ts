@@ -1,0 +1,319 @@
+// `foedrum group`, `file`, `label` and `close`: the Brewery's writes on issues
+// (docs/design/humans/commands.md). Each asks whether it may be given before it reaches GitHub, and
+// keeps what it did in the ledger. A marker on what it writes finds that again when it stopped
+// before the ledger had it, so a run again writes nothing twice.
+
+import type { OrderRef, Surface } from '../schemas/events.ts';
+import type { BatchEffectKey } from '../schemas/store.ts';
+import { effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
+import { latestBatch } from './claim-orders.ts';
+import type { FoldingCommandLog } from './command-log.ts';
+import type { IssueCommand } from './decide.ts';
+import { effectKey, numberedEffects } from './effect-key.ts';
+import { batchEnded } from './fold.ts';
+import { groupedLabel, same } from './issue-claims.ts';
+import { issueKey, OnIssue, OpenedTicket } from './issue-ledger.ts';
+import type { LaneLabelHost } from './lane-labels.ts';
+import type { MutantsIssueHost } from './mutants-cap.ts';
+import { withoutSecretLines } from './out-doc-text.ts';
+import { recipeLabels } from './recipe-labels.ts';
+
+/** What the commands read and write of a repository's issues. */
+export type Desk = IssueMarks &
+  Pick<LaneLabelHost, 'createLabel'> &
+  Pick<MutantsIssueHost, 'issueBody'>;
+
+/** A repository a command names. */
+export interface Place {
+  /** `owner/name`. */
+  host: string;
+  /** As an order names it: none for the Brewery's own. */
+  repo?: string;
+  /** Its alias; none for the Brewery's own. */
+  alias?: string;
+  /** The labels its intake orders an issue by. */
+  intake: readonly string[];
+}
+
+export interface IssueContext {
+  log: FoldingCommandLog;
+  /** Reaches GitHub, so it is called only once a command may be given. */
+  desk: () => Promise<Desk>;
+  isPullRequest: (repo: string, issue: number) => Promise<boolean>;
+  now: () => Date;
+  by: string;
+  via: Surface;
+  /** Why, in the Barkeeper's words, which is posted; a person gives none. */
+  reason: string | undefined;
+}
+
+export type IssueOutcome = { said: string } | { refused: string };
+
+/** The longest body GitHub takes for an issue. */
+const MOST_BODY = 65_536;
+
+const LEFT_OUT = '[left out: a line that looks like a secret]';
+
+/**
+ * `text` as it is posted: without its lines that look like a secret, and with no marker Foedrum
+ * would later take for its own.
+ */
+const posted = (text: string): string =>
+  withoutSecretLines(text, LEFT_OUT, () => true).replaceAll(
+    '<!-- foedrum:',
+    '<!-- foedrum-quoted:',
+  );
+
+const named = ({ alias }: Place, issue: number): string => `${alias ?? ''}#${issue}`;
+
+const orderIn = ({ repo }: Place, issue: number): OrderRef => ({
+  issue,
+  ...(repo === undefined ? {} : { repo }),
+});
+
+const list = (words: readonly string[]): string => words.join(', ');
+
+/** Why `command` may not be given now; a want of a right is recorded. */
+const barred = (context: IssueContext, command: IssueCommand): string | undefined => {
+  const at = context.now();
+  const preview = context.log.preview(command, at);
+  if (preview.kind === 'accepted') return undefined;
+  context.log.issue(command, at);
+  return preview.reason;
+};
+
+/** Keeps what `command` did in the ledger, and says `said`. */
+const kept = (
+  context: IssueContext,
+  command: IssueCommand,
+  effect: NonNullable<IssueCommand['effect']>,
+  said: string,
+): IssueOutcome => {
+  const decision = context.log.issue({ ...command, effect }, context.now());
+  return decision.kind === 'refused' ? { refused: decision.reason } : { said };
+};
+
+const ledgerHas = ({ log }: IssueContext, key: BatchEffectKey): unknown =>
+  log.state().effects.get(effectKey.encode(key));
+
+const markerOf = (key: BatchEffectKey): string => effectMarker(effectKey.encode(key));
+
+/** The state of the issue, or why it takes no write. */
+const issueThere = async (
+  context: IssueContext,
+  desk: Desk,
+  place: Place,
+  issue: number,
+): Promise<{ state: 'open' | 'closed' } | { refused: string }> => {
+  const state = await desk.issueState(place.host, issue);
+  if (state === 'gone') return { refused: `${named(place, issue)} was deleted` };
+  if (await context.isPullRequest(place.host, issue)) {
+    return { refused: `${named(place, issue)} is a pull request, not an issue` };
+  }
+  return { state };
+};
+
+/** Opens the issue `key` names once, or finds the one a run before opened. */
+const openOnce = async (
+  desk: Desk,
+  place: Place,
+  key: BatchEffectKey,
+  title: string,
+  body: () => Promise<string | { refused: string }>,
+): Promise<number | { refused: string }> => {
+  const found = await desk.findIssue(place.host, markerOf(key));
+  if (found !== undefined) return found;
+  const text = await body();
+  if (typeof text !== 'string') return text;
+  const whole = `${text}\n\n${markerOf(key)}`;
+  if (whole.length > MOST_BODY) {
+    return {
+      refused: `the issue would be ${whole.length} characters, too long for GitHub, which takes ${MOST_BODY}; nothing is cut`,
+    };
+  }
+  return desk.openIssue(place.host, posted(title), whole, []);
+};
+
+/** Why the original `issue` cannot go into a ticket, or its part of the ticket's body. */
+const originalPart = async (
+  context: IssueContext,
+  desk: Desk,
+  place: Place,
+  issue: number,
+): Promise<string | { refused: string }> => {
+  const found = await issueThere(context, desk, place, issue);
+  if ('refused' in found) return found;
+  const name = named(place, issue);
+  if (found.state === 'closed') return { refused: `${name} is closed` };
+  const labels = await desk.labels(place.host, issue);
+  if (labels.some((label) => same(label, groupedLabel))) {
+    return { refused: `${name} is labelled ${groupedLabel}: another ticket holds it` };
+  }
+  const batch = latestBatch(context.log.state().batches.values(), issue, place.repo);
+  if (batch !== undefined && !batchEnded(batch)) {
+    return { refused: `${name} has the batch ${batch.id}, which has not ended: cancel it first` };
+  }
+  const title = posted(await desk.title(place.host, issue));
+  const text = posted(await desk.issueBody(place.host, issue));
+  return `## #${issue}: ${title}\n\n${text}`;
+};
+
+/** One new ticket from `originals`, issues of `place`, which are labelled and stay open. */
+export const groupIssues = async (
+  context: IssueContext,
+  place: Place,
+  title: string,
+  originals: readonly number[],
+): Promise<IssueOutcome> => {
+  const { by, via, reason } = context;
+  const orders = originals.map((issue) => orderIn(place, issue));
+  const command = { kind: 'group', orders, by, via } as const;
+  const why = barred(context, command);
+  if (why !== undefined) return { refused: why };
+  const key = issueKey('group', place.host, originals, title);
+  const before = OpenedTicket.safeParse(ledgerHas(context, key));
+  const all = list(originals.map((issue) => named(place, issue)));
+  if (before.success) {
+    return { said: `${all} are in ${named(place, before.data.ticket.issue)} already` };
+  }
+  const desk = await context.desk();
+  const number = await openOnce(desk, place, key, title, async () => {
+    const parts: string[] = [];
+    for (const issue of originals) {
+      const part = await originalPart(context, desk, place, issue);
+      if (typeof part !== 'string') return part;
+      parts.push(part);
+    }
+    const head = `This issue takes over ${list(originals.map((issue) => `#${issue}`))}. Each stays open until the work here merged, and Foedrum closes it then.`;
+    const because = reason === undefined ? [] : [`Grouped because: ${posted(reason)}`];
+    return [head, ...because, ...parts].join('\n\n');
+  });
+  if (typeof number !== 'number') return number;
+  await desk.createLabel(place.host, groupedLabel);
+  for (const issue of originals) await desk.addLabel(place.host, issue, groupedLabel);
+  const ticket = orderIn(place, number);
+  const effect = { key, result: { ticket, originals } };
+  return kept(context, { ...command, ticket }, effect, `${named(place, number)} takes over ${all}`);
+};
+
+/** One new issue of `place`, with no label, so nothing orders it. */
+export const fileIssue = async (
+  context: IssueContext,
+  place: Place,
+  title: string,
+  text: string,
+): Promise<IssueOutcome> => {
+  const { by, via, reason } = context;
+  const command = { kind: 'file', by, via } as const;
+  const why = barred(context, command);
+  if (why !== undefined) return { refused: why };
+  const key = issueKey('file', place.host, title, text);
+  const before = OpenedTicket.safeParse(ledgerHas(context, key));
+  if (before.success) {
+    return { said: `filed already as ${named(place, before.data.ticket.issue)}` };
+  }
+  const number = await openOnce(await context.desk(), place, key, title, async () => {
+    const because = reason === undefined ? [] : [`Filed because: ${posted(reason)}`];
+    return [posted(text), ...because].join('\n\n');
+  });
+  if (typeof number !== 'number') return number;
+  const order = orderIn(place, number);
+  const effect = { key, result: { ticket: order, originals: [] } };
+  return kept(context, { ...command, order }, effect, `filed ${named(place, number)}`);
+};
+
+/**
+ * The key of the next `kind` command on the issue, after those the ledger holds, which a run
+ * again must not repeat while what they did still stands.
+ */
+const nextKey = (
+  { log }: IssueContext,
+  base: BatchEffectKey,
+): { key: BatchEffectKey; done: boolean } => {
+  const keyOf = (n: number) => ({ ...base, effect: `${base.effect}.${n}` });
+  const before = numberedEffects(log.state(), keyOf, OnIssue, 'a command on an issue');
+  return { key: keyOf(before.length + 1), done: before.length > 0 };
+};
+
+/** Posts why once, under `key`'s marker; a person gives no reason to post. */
+const postReason = async (
+  { reason }: IssueContext,
+  desk: Desk,
+  place: Place,
+  issue: number,
+  key: BatchEffectKey,
+  did: string,
+): Promise<void> => {
+  if (reason === undefined) return;
+  if ((await desk.findComment(place.host, issue, markerOf(key))) !== undefined) return;
+  const text = `${did} because: ${posted(reason)}`;
+  await desk.comment(place.host, issue, markedComment(text, effectKey.encode(key)));
+};
+
+/** Adds `labels` to the issue and posts why; none that would order it. */
+export const labelIssue = async (
+  context: IssueContext,
+  place: Place,
+  issue: number,
+  labels: readonly string[],
+): Promise<IssueOutcome> => {
+  const { by, via } = context;
+  const order = orderIn(place, issue);
+  const command = { kind: 'label', order, labels, by, via } as const;
+  const why = barred(context, command);
+  if (why !== undefined) return { refused: why };
+  if (labels.some((label) => posted(label) !== label)) {
+    return { refused: 'a label looks like a secret' };
+  }
+  const ordering = labels.filter(
+    (label) => recipeLabels([label]).length > 0 || place.intake.some((each) => same(each, label)),
+  );
+  if (ordering.length > 0) {
+    return {
+      refused: `${list(ordering)} would order the issue: a recipe's label and an intake label are a person's to give`,
+    };
+  }
+  const desk = await context.desk();
+  const found = await issueThere(context, desk, place, issue);
+  if ('refused' in found) return found;
+  const name = named(place, issue);
+  const { key, done } = nextKey(context, issueKey('label', place.host, issue, labels.toSorted()));
+  if (done) {
+    const on = await desk.labels(place.host, issue);
+    if (labels.every((label) => on.some((each) => same(each, label)))) {
+      return { said: `${name} carries ${list(labels)} already` };
+    }
+  }
+  await postReason(context, desk, place, issue, key, `Labelled ${list(labels)}`);
+  for (const label of labels) await desk.addLabel(place.host, issue, label);
+  const effect = { key, result: { order } };
+  return kept(context, command, effect, `labelled ${name} ${list(labels)}`);
+};
+
+/** Posts why and closes the issue. */
+export const closeIssue = async (
+  context: IssueContext,
+  place: Place,
+  issue: number,
+): Promise<IssueOutcome> => {
+  const { by, via } = context;
+  const order = orderIn(place, issue);
+  const command = { kind: 'close', order, by, via } as const;
+  const why = barred(context, command);
+  if (why !== undefined) return { refused: why };
+  const desk = await context.desk();
+  const found = await issueThere(context, desk, place, issue);
+  if ('refused' in found) return found;
+  const name = named(place, issue);
+  const { key } = nextKey(context, issueKey('close', place.host, issue));
+  // Closed with this command's reason on it is a run of it that stopped before its record.
+  if (
+    found.state === 'closed' &&
+    (await desk.findComment(place.host, issue, markerOf(key))) === undefined
+  ) {
+    return { refused: `${name} is closed already` };
+  }
+  await postReason(context, desk, place, issue, key, 'Closed');
+  await desk.setIssueState(place.host, issue, 'closed');
+  return kept(context, command, { key, result: { order } }, `closed ${name}`);
+};

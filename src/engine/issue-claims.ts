@@ -21,6 +21,9 @@ export type { IntakeFilter };
 /** The label a claimed issue carries until its claim is released. */
 export const claimLabel = 'foedrum:claimed';
 
+/** The label of an issue whose work a ticket took over, which nothing orders or claims. */
+export const groupedLabel = 'foedrum:grouped';
+
 /** The ref that claims `issue` in its repository: `refs/foedrum/claims/issues/<issue>`. */
 export const claimRef = (issue: number): string => {
   if (!Number.isSafeInteger(issue) || issue < 1) {
@@ -113,6 +116,7 @@ export const mayBeCandidate = (
     issue.state === 'open' &&
     !issue.pullRequest &&
     passesFilter(issue, filter) &&
+    !issue.labels.some((label) => same(label, groupedLabel)) &&
     // An issue assigned to a person is that person's; this Brewery's own user is its person.
     issue.assignees.every((assignee) => same(assignee, claimant.login)) &&
     !brewed.has(issue.number)

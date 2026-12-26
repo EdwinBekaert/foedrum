@@ -46,7 +46,7 @@ import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
-import type { EffectKey } from '../schemas/store.ts';
+import { type EffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import { approvedPlan } from './approved-plan.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -2358,15 +2358,16 @@ function apply(state: State, event: Event): State {
       // Invariant I4: an effect is keyed by a batch or an attempt of the log, and
       // applied at most once.
       const key = effectKey.decode(event.key);
-      const batch = batchOf(state, key.batchId);
-      if ('stepId' in key && !batch.steps.get(key.stepId)?.attempts.has(key.attempt)) {
+      // What a command on an issue did belongs to no batch.
+      const batch = key.batchId === ISSUE_LEDGER ? undefined : batchOf(state, key.batchId);
+      if ('stepId' in key && !batch?.steps.get(key.stepId)?.attempts.has(key.attempt)) {
         throw attemptError(key, 'was never scheduled');
       }
       if (state.effects.has(event.key)) {
         throw reject(`effect ${event.key} was already applied`);
       }
       const applied = { ...state, effects: put(state.effects, event.key, event.result) };
-      return showsEnd(batch, key, event.result)
+      return batch !== undefined && showsEnd(batch, key, event.result)
         ? updateBatch(applied, key.batchId, (ended) => ({ ...ended, endShown: true }))
         : applied;
     }
@@ -3095,7 +3096,8 @@ function decidedBy(batch: Batch | undefined, stands: readonly Stand[], event: Ev
       const recorded = new Set(
         stands.flatMap(({ reviews }) => (reviews?.pullRequest === pullRequest ? reviews.ids : [])),
       );
-      const added = event.reviews.filter(({ id }) => !recorded.has(id));
+      // The note the Barkeeper typed to send it back is no decision of a person.
+      const added = event.reviews.filter(({ id, via }) => !recorded.has(id) && via !== 'barkeeper');
       const [first] = added;
       return first === undefined
         ? []

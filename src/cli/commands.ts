@@ -2,6 +2,7 @@
 // command that changes state appends its events through the command log, with who issued it and
 // from where; the others append nothing. The rules are docs/design/humans/commands.md's.
 
+import { readNote } from '../brewers/attempt-notes.ts';
 import { noteWarning } from '../brewers/note-warning.ts';
 import { KEPT, keptText, rightOf, workHeld } from '../engine/barkeeper.ts';
 import { pickCounts } from '../engine/barkeeper-picks.ts';
@@ -22,7 +23,7 @@ import {
   createCommandLog,
   type FoldingCommandLog,
 } from '../engine/command-log.ts';
-import { type HumanCommand, orderRefusal } from '../engine/decide.ts';
+import { type HumanCommand, orderRefusal, type SendBack } from '../engine/decide.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
   type Batch,
@@ -46,6 +47,16 @@ import {
 } from '../engine/intake.ts';
 import { type ClaimHost, claimIssue, same, unapprovedLabels } from '../engine/issue-claims.ts';
 import {
+  closeIssue,
+  fileIssue,
+  groupIssues,
+  type IssueContext,
+  type IssueOutcome,
+  labelIssue,
+  type Place,
+} from '../engine/issue-commands.ts';
+import { openedTickets } from '../engine/issue-ledger.ts';
+import {
   DEFAULT_OPEN_ORDERS,
   type Limits,
   limitLines,
@@ -59,6 +70,7 @@ import { openingBatchOf } from '../engine/open-pull-requests-input.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
+import { openedPullRequest } from '../engine/pull-request.ts';
 import { PULL_REQUEST_RECIPE, type PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
@@ -74,19 +86,24 @@ import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
   AnswerCommand,
   ApproveCommand,
+  BarkeeperCommand,
   BatchOrIssue,
   BrewCommand,
   BrewersCommand,
   CancelCommand,
   CELLAR_OWNER,
+  CloseCommand,
   ConcurrencyCommand,
   ContinueCommand,
   DecisionsCommand,
   DoctorCommand,
   DropCommand,
+  FileCommand,
   GrantCommand,
+  GroupCommand,
   HandoverCommand,
   InitCommand,
+  LabelCommand,
   LauterCommand,
   LensesCommand,
   MashCommand,
@@ -104,6 +121,7 @@ import {
   RetryCommand,
   RevokeCommand,
   RewindCommand,
+  SendBackCommand,
   SkipCommand,
   StatusCommand,
   StopCommand,
@@ -113,9 +131,11 @@ import {
 } from '../schemas/commands.ts';
 import {
   type Event,
+  MAX_REVIEW_TEXT_LENGTH,
   type OpenFinding,
   type OrderRef,
   type PullRequestOrigin,
+  pullRequestOf,
   RightKind,
   type Surface,
 } from '../schemas/events.ts';
@@ -129,6 +149,7 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
+import { overviewOf, overviewText } from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -454,7 +475,11 @@ const changeBrewery = async (
   build: (
     state: () => State,
     issued: Issued,
-  ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
+  ) =>
+    | HumanCommand
+    | SendBack
+    | { refused: string }
+    | Promise<HumanCommand | SendBack | { refused: string }>,
   saysIdle = false,
 ): Promise<CliResult> =>
   writeBrewery(command, context, async (log, store) => {
@@ -571,12 +596,12 @@ const withSubOrderCloses = async (
   return { ...result, stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}` };
 };
 
-/** What `foedrum order <alias>#<n>` claims in, from foedrum.jsonc, or why it cannot. */
-const claimOf = (
+/** The repository foedrum.jsonc names with `alias`, by `owner/name`, or that there is none. */
+const repositoryOf = (
   alias: string,
   config: BreweryConfig,
 ):
-  | { repo: string; alias: string; brewery: string; config: BreweryConfig }
+  | { repo: string; intake: BreweryConfig['repositories'][string]['intake'] }
   | { refused: string } => {
   const found = Object.entries(config.repositories).find(
     ([, repository]) => repository.alias === alias,
@@ -584,6 +609,107 @@ const claimOf = (
   if (found === undefined)
     return { refused: `foedrum.jsonc names no repository with the alias ${alias}` };
   const [repo, { intake }] = found;
+  return { repo, intake };
+};
+
+/** The repository a command on issues names: the Brewery's without an alias. */
+const placeOf = (alias: string | undefined, config: BreweryConfig): Place | { refused: string } => {
+  if (alias === undefined) {
+    const { brewery } = config;
+    return brewery === undefined ? { refused: NAME_THE_BREWERY } : { host: brewery, intake: [] };
+  }
+  const found = repositoryOf(alias, config);
+  if ('refused' in found) return found;
+  const { repo, intake } = found;
+  return { host: repo, repo, alias, intake: intake?.labels ?? [] };
+};
+
+// Runs a command on the issues of the repository `alias` names. A call of GitHub that fails stops
+// it where it was, and the same command again finishes it.
+const onIssues = async (
+  command: string,
+  alias: string | undefined,
+  context: CliContext,
+  run: (issues: IssueContext, place: Place) => Promise<IssueOutcome>,
+): Promise<CliResult> => {
+  const config = context.config();
+  const place = placeOf(alias, config);
+  if ('refused' in place) return failed(command, place.refused);
+  const { issueMarks } = context;
+  if (issueMarks === undefined) return failed(command, 'nothing here reaches GitHub');
+  try {
+    return await writeBrewery(command, context, async (log) => {
+      const outcome = await run(
+        {
+          log,
+          desk: async () => issueMarks(config),
+          isPullRequest: (repo, issue) => context.claims(config).isPullRequest(repo, issue),
+          now: context.now,
+          by: context.user(),
+          via: context.surface,
+          reason: context.barkeeperReason,
+        },
+        place,
+      );
+      return 'refused' in outcome ? failed(command, outcome.refused) : done(`${outcome.said}\n`);
+    });
+  } catch (error) {
+    return failed(command, `stopped: ${firstLineOf(messageOf(error))}; run it again to finish it`);
+  }
+};
+
+/** Why the issue commands are the terminal's. */
+const ISSUE_WRITE =
+  "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
+
+/** Sends the pull request `<alias>#<n>` of `foedrum send-back` back with the note. */
+const sendBack = async (
+  { alias, issue: number }: OrderTarget,
+  note: string,
+  context: CliContext,
+): Promise<CliResult> => {
+  const place = placeOf(alias, context.config());
+  if ('refused' in place) return failed('send-back', place.refused);
+  // As a review's text is: without the lines that look like a secret, which the log would keep.
+  const { text, hasWords } = readNote(note);
+  if (!hasWords) return failed('send-back', 'the note says nothing a brewer may read');
+  if (text.length > MAX_REVIEW_TEXT_LENGTH) {
+    return failed('send-back', `the note is longer than ${MAX_REVIEW_TEXT_LENGTH} characters`);
+  }
+  const named = `${alias ?? ''}#${number}`;
+  return changeBrewery(
+    'send-back',
+    context,
+    (state, issued) => {
+      const opened = [...state().batches.keys()].flatMap((batchId) => {
+        const url = openedPullRequest(state(), batchId);
+        if (url === undefined) return [];
+        const found = pullRequestOf(url);
+        const same = found.number === number && sameRepo(found.repo, place.host);
+        return same ? [{ batchId, url }] : [];
+      });
+      // The latest batch that opened it holds it now.
+      const latest = opened.at(-1);
+      if (latest === undefined) {
+        return { refused: `${named} is no pull request the Brewery opened` };
+      }
+      const { batchId, url } = latest;
+      return { kind: 'send-back', ...issued(batchId), pullRequest: url, note: text };
+    },
+    true,
+  );
+};
+
+/** What `foedrum order <alias>#<n>` claims in, from foedrum.jsonc, or why it cannot. */
+const claimOf = (
+  alias: string,
+  config: BreweryConfig,
+):
+  | { repo: string; alias: string; brewery: string; config: BreweryConfig }
+  | { refused: string } => {
+  const found = repositoryOf(alias, config);
+  if ('refused' in found) return found;
+  const { repo, intake } = found;
   // Without an intake, serve would neither mark nor release the claim, nor route the batch.
   if (intake === undefined) {
     return {
@@ -1051,6 +1177,12 @@ const orderNip = async (
     // Records a want of the right; with the refusal it carries it is never accepted.
     log.issue({ ...command, refusedText: early.reason }, at);
     return { refused: early.reason };
+  }
+  // What it filed or grouped itself is for a person to order.
+  if (openedTickets(log.state()).has(orderKey(order))) {
+    return {
+      refused: `${name} is an issue \`foedrum file\` or \`group\` opened: a person orders it`,
+    };
   }
   // The folders of a batch rack archived, which the log holds no more.
   const of = new RegExp(
@@ -2228,5 +2360,82 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: "The engineer's choice of what the Barkeeper may do, which no session makes",
     schema: RevokeCommand,
     handler: async ({ kind }, context) => changeRight('revoke', kind, context),
+  }),
+  define({
+    name: 'group',
+    summary: 'Open one ticket from several issues, which close once its work merged',
+    changesState: true,
+    positionals: ['title'],
+    rest: 'issues',
+    terminalOnly: ISSUE_WRITE,
+    schema: GroupCommand,
+    handler: async ({ title, issues }, context) => {
+      const [alias, ...others] = new Set(issues.map((each) => each.alias));
+      if (others.length > 0) return failed('group', 'one ticket takes issues of one repository');
+      const originals = [...new Set(issues.map(({ issue }) => issue))].sort((a, b) => a - b);
+      if (originals.length < 2) return failed('group', 'name at least two different issues');
+      return onIssues('group', alias, context, (on, place) =>
+        groupIssues(on, place, title, originals),
+      );
+    },
+  }),
+  define({
+    name: 'file',
+    summary: 'Open an issue in the Brewery, or in a repository it names',
+    changesState: true,
+    positionals: ['title', 'body'],
+    options: { repo: 'alias' },
+    terminalOnly: ISSUE_WRITE,
+    schema: FileCommand,
+    handler: async ({ title, body, repo }, context) =>
+      onIssues('file', repo, context, (on, place) => fileIssue(on, place, title, body)),
+  }),
+  define({
+    name: 'label',
+    summary: 'Add labels to an issue',
+    changesState: true,
+    positionals: ['issue'],
+    rest: 'labels',
+    terminalOnly: ISSUE_WRITE,
+    schema: LabelCommand,
+    handler: async ({ issue: { alias, issue }, labels }, context) =>
+      onIssues('label', alias, context, (on, place) => labelIssue(on, place, issue, labels)),
+  }),
+  define({
+    name: 'close',
+    summary: 'Close an issue',
+    changesState: true,
+    positionals: ['issue'],
+    terminalOnly: ISSUE_WRITE,
+    schema: CloseCommand,
+    handler: async ({ issue: { alias, issue } }, context) =>
+      onIssues('close', alias, context, (on, place) => closeIssue(on, place, issue)),
+  }),
+  define({
+    name: 'send-back',
+    summary: 'Send a pull request the Brewery opened back to its brewers with a note',
+    changesState: true,
+    positionals: ['pull-request', 'note'],
+    terminalOnly:
+      'From a session a person reviews the pull request on GitHub; this is for the Barkeeper and a terminal',
+    schema: SendBackCommand,
+    handler: async ({ 'pull-request': pullRequest, note }, context) =>
+      sendBack(pullRequest, note, context),
+  }),
+  define({
+    name: 'barkeeper',
+    summary: 'Give what waits on you, what was decided, what brews and the rights',
+    changesState: false,
+    positionals: [],
+    flags: ['json'],
+    terminalOnly: 'The side view and the dashboard read it, outside any session',
+    schema: BarkeeperCommand,
+    handler: async ({ json }, context) => {
+      const show = (events: readonly StoredEvent[], state: State) => {
+        const overview = overviewOf(events, state);
+        return done(json ? `${JSON.stringify(overview)}\n` : overviewText(overview));
+      };
+      return readBrewery('barkeeper', context, show, show([], emptyState));
+    },
   }),
 ];

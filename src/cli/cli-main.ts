@@ -17,6 +17,7 @@ import { testRunsHeld } from '../engine/test-run-slots.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
+import { githubIssueMarks } from '../github/marks.ts';
 import { githubNipIssue } from '../github/order-activity.ts';
 import { githubOrderLabels } from '../github/order-text.ts';
 import { githubPullRequestReads } from '../github/pull-requests.ts';
@@ -233,6 +234,12 @@ export const cliFromCheckout = async (
         const client = ghClient(config);
         const reads = createGitHubReads(client);
         return githubNipIssue(reads, client, config.brewery)(order);
+      },
+      // The issues the Barkeeper's commands write, which count only what that login made.
+      issueMarks: async (config) => {
+        const client = ghClient(config);
+        const login = await githubLogin(client);
+        return githubIssueMarks({ client, reads: createGitHubReads(client), login });
       },
       // What `pr` reads of a pull request, through the same login.
       pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),

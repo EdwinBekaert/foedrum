@@ -10,6 +10,7 @@ import {
   type GravityReading,
   PullRequestUrl,
   type RoundsOut,
+  reviewName,
   type StuckOption,
   type StuckReason,
   type Surface,
@@ -355,7 +356,7 @@ const stuckText = (
         // A reviewer's login is GitHub's, shown as plain text.
         if (reason.cause.kind === 'review') {
           const { reviews, more } = reason.cause;
-          const asked = reviews.map(({ id, by }) => `review ${id} by ${plain(by)}`);
+          const asked = reviews.map(({ id, by }) => `${reviewName(id)} by ${plain(by)}`);
           const rest = more > 0 ? [`and ${more} more`] : [];
           return `${code(reason.stepId)}: ${link(reason.pullRequest)} got changes asked for on ${code(shortSha(reason.head))} ${after}: ${[...asked, ...rest].join(', ')}`;
         }

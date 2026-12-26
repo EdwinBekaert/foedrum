@@ -3,7 +3,7 @@
 // a later one outdates, hidden as `[batch, "brief.<n>.hidden"]` (docs/design/humans/github.md).
 
 import type { IsCommit } from '../formats/secrets.ts';
-import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
+import { type MutantRecord, pullRequestOf, reviewName, SEND_BACK_IDS } from '../schemas/events.ts';
 import {
   type KeptFinding,
   labTechOf,
@@ -182,7 +182,9 @@ const changedLines = (state: State, batch: Batch): string[] => {
     if (route?.cause === 'review') {
       const ids = route.reviews ?? [];
       const all = [...ids, ...joinedOfRound(step, attempt.attempt), ...joinedAfter(batch, at)];
-      const named = `${all.length === 1 ? 'review' : 'reviews'} ${all.join(', ')}`;
+      const named = all.some((id) => id > SEND_BACK_IDS)
+        ? all.map(reviewName).join(', ')
+        : `${all.length === 1 ? 'review' : 'reviews'} ${all.join(', ')}`;
       return `- Round ${round}: ${named} asked for changes on ${code(shortSha(failed))}, and ${after}.`;
     }
     // A merged-tree failure names its base check, which names its branch.

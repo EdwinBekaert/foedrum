@@ -6433,6 +6433,17 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
+              },
+              "via": {
+                "type": "string",
+                "enum": [
+                  "plugin",
+                  "terminal",
+                  "comment",
+                  "dashboard",
+                  "barkeeper",
+                  "once"
+                ]
               }
             },
             "required": [
@@ -6505,7 +6516,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
         },
         "by": {
           "type": "string",
@@ -6546,7 +6557,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
         },
         "by": {
           "type": "string",
@@ -6587,7 +6598,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
         },
         "command": {
           "type": "string",
@@ -6637,7 +6648,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
         },
         "command": {
           "type": "string",
@@ -6821,7 +6832,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
         },
         "command": {
           "type": "string",
@@ -6881,7 +6892,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
         },
         "order": {
           "type": "object",

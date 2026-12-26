@@ -3,18 +3,20 @@
 // once every pull request of the issue's batch merged. What is due comes from the recorded events
 // alone (`pull_request.ended`); each effect is found by its key before it is applied. A claimed
 // batch's Brewery issue closes with its claim's release instead (claim-effects.ts). A split
-// order's issue closes once every sub-order its latest breakdown keeps merged or was dropped.
+// order's issue closes once every sub-order its latest breakdown keeps merged or was dropped. The
+// issues `foedrum group` took into a ticket close the same way, once the ticket's work merged.
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
-import { latestOf } from './claim-orders.ts';
+import { latestBatch, latestOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import type { Batch, State } from './fold.ts';
-import { subOrderRows } from './order-end.ts';
+import { type Batch, orderKey, type State } from './fold.ts';
+import { openedTickets } from './issue-ledger.ts';
+import { batchRows, subOrderRows } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
 import { plain } from './status-comment.ts';
@@ -30,8 +32,10 @@ export interface BreweryClosesOptions {
 /** The effects of a close, by the name its key carries: the comment first, then the close. */
 const closeEffects = { comment: 'close.comment', issue: 'close.issue' } as const;
 
-/** A close that is due: the Brewery issue, and the comment that names what merged. */
+/** A close that is due: the issue, and the comment that names what merged. */
 interface DueClose {
+  /** `owner/name`, where it is not the Brewery's issue. */
+  repo?: string;
   issue: number;
   body: string;
 }
@@ -140,9 +144,41 @@ const droppedCloses = (
     return [byHandClose(batch, 'dropped', issue, body)];
   });
 
+/** The merged pull requests of `batch`'s work, or none while any of it is left. */
+const ticketWork = (state: State, batch: Batch): readonly string[] => {
+  if (batch.decomposed !== true) return mergedWork(batch);
+  const end = orderEnd(batchRows(state, batch));
+  return batch.lane.kind === 'on_tap' && end?.kind === 'done' ? end.pullRequests : [];
+};
+
 /**
- * Whether the close of `batch`'s Brewery issue, or of a sub-order merged or dropped by hand it
- * carries, is due and not all applied: rack keeps the batch until it is.
+ * The closes due on `batch` for the issues grouped into the ticket it brews: once its work merged,
+ * while it is the ticket's latest batch. A claimed ticket's are in its own repository.
+ */
+const originalCloses = (
+  state: State,
+  batch: Batch,
+): { keys: BatchEffectKey[]; close: DueClose }[] => {
+  const { issue, repo } = batch;
+  const order = { issue, ...(repo === undefined ? {} : { repo }) };
+  const originals = openedTickets(state).get(orderKey(order)) ?? [];
+  if (latestBatch(state.batches.values(), issue, repo)?.id !== batch.id) return [];
+  const merged = ticketWork(state, batch);
+  if (merged.length === 0) return [];
+  const body = `Merged as ${namesOf(merged).join(', ')} with #${issue}, which took this issue over; Foedrum closes it.`;
+  return originals.map((original) => ({
+    keys: ['comment', 'issue'].map((part) => ({
+      batchId: batch.id,
+      effect: `original.${original}.${part}`,
+    })),
+    close: { ...(repo === undefined ? {} : { repo }), issue: original, body },
+  }));
+};
+
+/**
+ * Whether the close of `batch`'s Brewery issue, of a sub-order merged or dropped by hand it
+ * carries, or of an issue grouped into it, is due and not all applied: rack keeps the batch until
+ * it is.
  */
 export const closeStillDue = (state: State, batch: Batch): boolean => {
   const applied = (effect: string) =>
@@ -152,6 +188,7 @@ export const closeStillDue = (state: State, batch: Batch): boolean => {
   const byHand = [
     ...mergedByHandCloses(state, batch, undefined),
     ...droppedCloses(state, batch, undefined),
+    ...originalCloses(state, batch),
   ].flatMap(({ keys }) => keys);
   return own || !byHand.every(({ effect }) => applied(effect));
 };
@@ -172,27 +209,29 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
   };
   const comment: EffectTarget = {
     find: async (key, signal) => {
-      const { issue } = dueFor(key);
-      const state = await marks.issueState(brewery, issue, signal);
+      const { repo = brewery, issue } = dueFor(key);
+      const state = await marks.issueState(repo, issue, signal);
       if (state === 'gone') return { result: 'gone' };
-      const id = await marks.findComment(brewery, issue, effectMarker(key), signal);
+      const id = await marks.findComment(repo, issue, effectMarker(key), signal);
       if (id !== undefined) return { result: commentId(id) };
       // Closed already, whoever closed it: nothing is said again.
       return state === 'closed' ? { result: 'closed' } : undefined;
     },
     apply: async (key, signal) => {
-      const { issue, body } = dueFor(key);
-      return commentId(await marks.comment(brewery, issue, markedComment(body, key), signal));
+      const { repo = brewery, issue, body } = dueFor(key);
+      return commentId(await marks.comment(repo, issue, markedComment(body, key), signal));
     },
   };
   const close: EffectTarget = {
     find: async (key, signal) => {
-      const state = await marks.issueState(brewery, dueFor(key).issue, signal);
+      const { repo = brewery, issue } = dueFor(key);
+      const state = await marks.issueState(repo, issue, signal);
       if (state === 'gone') return { result: 'gone' };
       return state === 'closed' ? { result: null } : undefined;
     },
     apply: async (key, signal) => {
-      await marks.setIssueState(brewery, dueFor(key).issue, 'closed', signal);
+      const { repo = brewery, issue } = dueFor(key);
+      await marks.setIssueState(repo, issue, 'closed', signal);
       return null;
     },
   };
@@ -218,6 +257,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
             ]),
         ...mergedByHandCloses(state, batch, login),
         ...droppedCloses(state, batch, login),
+        ...originalCloses(state, batch),
       ];
       for (const { keys, close } of closes) {
         for (const key of keys) due.set(effectKey.encode(key), close);

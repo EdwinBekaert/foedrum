@@ -141,17 +141,20 @@ export const recordReviews = async (
     const latest = batch.pullRequestReviews?.[open.url];
     // A review keeps the text it was recorded with: its comments are read once.
     const known = new Map((latest?.reviews ?? []).map((review) => [review.id, review]));
-    const reviews: AskedReview[] = [];
+    // A send-back's note is no review GitHub lists: it stays until a round took it on.
+    const reviews: AskedReview[] = (latest?.reviews ?? []).filter(
+      ({ id, via }) => via !== undefined && !acted.has(id),
+    );
     let more = 0;
     try {
       for (const { id, by = '', commit, body } of asking) {
+        if (reviews.length >= MOST_REVIEWS) {
+          more += 1;
+          continue;
+        }
         const kept = known.get(id);
         if (kept !== undefined) {
           reviews.push(kept);
-          continue;
-        }
-        if (reviews.length >= MOST_REVIEWS) {
-          more += 1;
           continue;
         }
         const { comments, more: left, replies } = await reader.comments(open.url, id, signal);

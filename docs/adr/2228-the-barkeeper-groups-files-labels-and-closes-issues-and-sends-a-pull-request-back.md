@@ -1,0 +1,35 @@
+# 2228. The Barkeeper groups, files, labels and closes issues, and sends a pull request back
+
+Date: 2026-12-26 · Status: Accepted · Amends [0030](0030-only-commands-that-change-state-are-recorded.md) (one more read-only command), [0125](0125-the-foedrum-plugin-is-markdown-skills-that-run-the-terminal-with-via-plugin.md) (six terminal commands with no skill), [0382](0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md) (a note typed with `send-back` is a review that asks for changes), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (five more kinds), [2226b](2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md) (five more columns of what stands) and [2226d](2226d-the-barkeeper-changes-the-counts-and-gives-the-nipper-small-work.md) (`nipper` refuses an issue `file` or `group` opened)
+
+## Context
+
+The Barkeeper has no command but Foedrum's own, so what it does on GitHub needs one.
+Without it the engineer gathers reports into a ticket, files what is missing and closes what is done by hand, and writes a review on GitHub to send a pull request back.
+
+## Decision
+
+- `group`, `file`, `label`, `close` and `send-back` are commands, each a kind the engineer hands over, and a person's from a terminal. `barkeeper` is a reading command.
+- A write on an issue asks whether it may be given before it reaches GitHub, keeps what it did in the ledger under the batch id `issues`, and marks what it writes, so a run again after a stop halfway finds it. No new event type records it.
+- They act on the Brewery and the repositories foedrum.jsonc names, and no other. The Barkeeper's reason is posted. A line that looks like a secret is left out of what is posted.
+- A grouped original is labelled `foedrum:grouped`, which neither intake picks, and keeps its title and text. Serve closes it once every pull request of the ticket's work merged, naming them.
+- A ticket that would pass what GitHub takes is refused: a reporter's text is never cut.
+- `label` adds no label that orders an issue.
+- What `file` or `group` opened carries the engineer's login, though a model wrote or gathered its text, so `nipper` refuses it.
+- A note of `send-back` is recorded as one more review in `pull_request.reviews_read`, ahead of GitHub's, with an id no GitHub review's reaches. The route, the prompt and the replies are the review's own. The Barkeeper's note is no decision of a person.
+- `foedrum barkeeper --json` gives the overview from the event log alone.
+- A person's decision that refuses `cancel` on an issue refuses `group` and `close` of it; a stop or a takeover refuses `send-back`.
+
+## Consequences
+
+- A grouped issue stays open, and is grouped again only once a person takes the label off.
+- A ticket closed with no merge leaves its originals open and labelled, for a person to close or to take the label off.
+- A batch on tap or brewing alone takes a note; a Stuck batch waits for its stop to be answered.
+- Editing a ticket's text, size and milestone, and changing settings beyond the counts, have no command yet.
+- **Migration:** none before the first publish. An existing log holds no send-back note and no entry under `issues`.
+
+## Alternatives considered
+
+- **A new event type for each write:** the ledger already records external effects once.
+- **A comment on the pull request that the intake reads:** the note would take a pass to arrive, and be a review by the login of whoever runs gh.
+- **Close the originals with `Closes` lines:** a pull request of a target repository names no issue of the Brewery, and GitHub would close before the last pull request of a split ticket merged.

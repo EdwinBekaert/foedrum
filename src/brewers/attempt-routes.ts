@@ -35,10 +35,16 @@ import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
-import { actorOf } from '../engine/typed-by.ts';
+import { actorOf, promptDecider } from '../engine/typed-by.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from '../formats/input-text.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
-import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
+import {
+  type GravityReading,
+  type HeadCheck,
+  type OpenFinding,
+  reviewName,
+  type ScheduleRoute,
+} from '../schemas/events.ts';
 import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
 import { PilotPanelOutDoc } from '../schemas/pilot-panel.ts';
 import type { KeptFile, MergeResult } from '../schemas/store.ts';
@@ -811,7 +817,11 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
     if (review === undefined) {
       return [`- Review ${id} asked for changes; the record of it is no longer the latest.`];
     }
-    const { by, commit, body, comments, more } = review;
+    const { by, via, commit, body, comments, more } = review;
+    if (via !== undefined) {
+      const who = promptDecider(by, via);
+      return [`- ${who} sent it back with this note (${reviewName(id)}):`, ...indented(body)];
+    }
     return [
       `- Review ${id} by ${by}${commit === undefined ? '' : ` on ${commit}`}:`,
       ...(body.trim() === '' ? [] : indented(body)),
