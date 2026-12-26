@@ -807,11 +807,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   /**
    * A test the report places at no line is judged by the files as they were at the round's start:
    * those the round changed, and the test files the step changed that the round did not add. What a
-   * merge of the base midway added is as old, though the start holds none of it. They are read only
-   * then, each once.
+   * merge of the base midway added is as old, though the start holds none of it: it counts only in
+   * the test files the run covers, since no report names a test of another. They are read only then,
+   * each once.
    */
   const readAtStart = async (
-    { modules, worktree, signal, diff, sentBack }: Proof,
+    { modules, worktree, signal, diff, sentBack, only, testFiles }: Proof,
     { judged }: Placed,
     { stuck }: Ends,
   ): Promise<StartTexts | AttemptEnd> => {
@@ -840,7 +841,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
               clone(worktree.repo),
               started.texts,
               sentBack.ranges,
-              (path) => isTestFile(modules, path),
+              (path) =>
+                isTestFile(modules, path) && (only === undefined || testFiles.includes(path)),
               signal,
               paths,
             );

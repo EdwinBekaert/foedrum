@@ -738,7 +738,7 @@ export const wireDriver = async (
       workRoot: setup.workRoot,
       env: setup.brewerEnv,
       orderText,
-      orderComments: githubOrderComments(reads, setup.brewery, login),
+      orderComments: githubOrderComments(reads, setup.brewery, login, setup.intake.users),
       // A claimed order's comments are those its approval approved, read as the order check reads it.
       approval: githubOrderApproval(reads, approvers),
       // The Brewery's other orders and the open pull requests of a target repository, for the brewer

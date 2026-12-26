@@ -59,10 +59,11 @@ export interface OrderComment {
  * Reads the comments on an order's issues that reach its brewers, each in its repository, or in
  * `brewery` for a Brewery issue, oldest first across them: on an issue with `approved`, every one
  * last changed when its approval approved it, whoever wrote it; on any other, its maintainers'.
- * Foedrum's own, as `login`, stay out.
+ * Foedrum's own stay out: those it posted as `login`, and those a colleague's Foedrum posted as
+ * one of `users`.
  */
 export const githubOrderComments =
-  (reads: GitHubReads, brewery: string, login: string) =>
+  (reads: GitHubReads, brewery: string, login: string, users: readonly string[] = []) =>
   async (issues: readonly OrderIssue[], signal?: AbortSignal): Promise<OrderComment[]> => {
     const found: OrderComment[] = [];
     for (const { issue, repo = brewery, approved } of issues) {
@@ -88,7 +89,7 @@ export const githubOrderComments =
         // Foedrum posts as gh's login, which reads as a maintainer; a marker alone proves nothing,
         // since anyone can write one.
         const by = comment.user?.login;
-        if (isFoedrums(by, comment.body, login)) continue;
+        if ([login, ...users].some((own) => isFoedrums(by, comment.body, own))) continue;
         found.push({
           repo,
           issue,
