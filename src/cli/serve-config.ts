@@ -343,6 +343,12 @@ export const mergedModels = (
   return { ...mine, ...Object.fromEntries(merged) };
 };
 
+/** What a command says of an agent that none of the merged `agents` is. */
+export const undefinedAgent = (agents: Agents, name: string): string => {
+  const defined = Object.keys(agents).sort().join(', ');
+  return `the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`;
+};
+
 /** What a command that needs the Brewery's name says when foedrum.jsonc has none. */
 export const NAME_THE_BREWERY = 'foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>"';
 
@@ -447,10 +453,7 @@ export const breweryFileProblems = (
   const name = config?.agent ?? DEFAULT_AGENT;
   const agent = agents === undefined ? undefined : agentOf(agents, name);
   if (config !== undefined && agents !== undefined && agent === undefined) {
-    const defined = Object.keys(agents).sort().join(', ');
-    problems.push(
-      `foedrum.jsonc: the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`,
-    );
+    problems.push(`foedrum.jsonc: ${undefinedAgent(agents, name)}`);
   }
   if (config !== undefined && Object.keys(config.repositories).length === 0) {
     problems.push(

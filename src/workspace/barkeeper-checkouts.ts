@@ -4,9 +4,10 @@
 // left.
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { errorCode, messageOf } from '../platform/errors.ts';
+import { nodeFiles } from '../checks/text-comparison.ts';
+import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
 import { removeTree } from '../platform/remove.ts';
 import { repoFolder } from './attempt-worktrees.ts';
@@ -55,20 +56,9 @@ const removeFolder = async (
   await removeTree(folder);
 };
 
-const namesIn = (root: string): string[] => {
-  try {
-    return readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return [];
-    throw error;
-  }
-};
-
 /** Removes what sessions whose process is gone left in `root`: their locks are free. */
 const sweep = async (git: Git, root: string, sources: readonly CheckoutSource[]): Promise<void> => {
-  for (const name of namesIn(root)) {
+  for (const name of nodeFiles.folders(root)) {
     const lockFile = join(root, `${name}.lock`);
     const lock = takeFileLock(lockFile, 0);
     if (lock === undefined) continue;
@@ -118,7 +108,7 @@ export const openSessionFolder = async (
         try {
           made.push(await add(source, signal));
         } catch (error) {
-          failed(`no checkout of ${source.repo}: ${messageOf(error).split('\n')[0]}`);
+          failed(`no checkout of ${source.repo}: ${firstLineOf(messageOf(error))}`);
         }
       }
       return made;

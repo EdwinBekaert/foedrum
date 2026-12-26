@@ -33,6 +33,7 @@ import {
   baseRef,
   mergedModels,
   readBreweryConfig,
+  undefinedAgent,
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';
@@ -116,10 +117,7 @@ const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | und
   if (agents === undefined) throw new Error(problems.join(' '));
   const name = config.barkeeper?.agent ?? config.agent ?? DEFAULT_AGENT;
   const agent = agentOf(agents, name);
-  if (agent === undefined) {
-    const defined = Object.keys(agents).sort().join(', ');
-    throw new Error(`the agent "${name}" is not defined: models.jsonc defines ${defined}`);
-  }
+  if (agent === undefined) throw new Error(undefinedAgent(agents, name));
   const brewer = {
     name: 'barkeeper',
     model: config.barkeeper?.model ?? 'strong',

@@ -9,6 +9,7 @@ import { afterEach, describe, it } from 'node:test';
 import { barkeeperEnv, barkeeperSettings } from '../../src/brewers/barkeeper-session.ts';
 import { barkeeperFromCheckout, thisShell } from '../../src/cli/barkeeper-main.ts';
 import { runCli } from '../../src/cli/run.ts';
+import { undefinedAgent } from '../../src/cli/serve-config.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { openSessionFolder } from '../../src/workspace/barkeeper-checkouts.ts';
@@ -101,6 +102,15 @@ describe("what the Barkeeper's session does not open over", () => {
     const result = await runCli(['barkeeper'], storeCliContext(store, stopRecipes));
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /^foedrum barkeeper: no session can open here\n$/);
+  });
+});
+
+describe('the line for an agent that is not defined', () => {
+  it('says no agent is defined where the merged files define none', () => {
+    assert.equal(
+      undefinedAgent({}, 'team'),
+      'the agent "team" is not defined: models.jsonc defines no agent',
+    );
   });
 });
 
