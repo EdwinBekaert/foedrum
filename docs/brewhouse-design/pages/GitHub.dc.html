@@ -650,7 +650,7 @@ class Component extends DCLogic {
       gone: ['serve not running', '#E8907F', 'No serve has written its heartbeat for more than two minutes; it was last seen at 17:12 UTC. Nothing brews and nothing is claimed until it starts. Start it with foedrum serve.']
     }[mode];
     const hdrMore = {
-      orders: holds + ' of ' + D.limits.orders, ordersStyle: chip(holds >= D.limits.orders), checks: checks + ' of ' + D.limits.checks, checksStyle: chip(checks >= D.limits.checks),
+      holds: String(holds), orders: holds + ' of ' + D.limits.orders, ordersStyle: chip(holds >= D.limits.orders), checks: checks + ' of ' + D.limits.checks, checksStyle: chip(checks >= D.limits.checks),
       serveText: SV[0], serveDot: 'width: 8px; height: 8px; border-radius: 50%; background: ' + SV[1], menuText: SV[2], menuOpen: !!st.serveMenu, canWind: mode === 'on', mode,
       serveMenu: () => this.setState({ serveMenu: !(this.state || {}).serveMenu }),
       wind: () => this.setState({ serve: 'winding', serveMenu: false, toast: { text: 'wind-down started: ' + brewing + ' batches still brewing; nothing new starts.', undo: null } }),
@@ -838,10 +838,11 @@ class Component extends DCLogic {
     const G = 'https://github.com/acme/';
     const pill = (c, bg) => 'padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; color: ' + c + '; background: ' + bg;
     const n = (label, value, href) => ({ label, value, href });
+    const hdr = this.hdrVals(nW);
     return {
-      hdr: this.hdrVals(nW), toast: this.toastVals(), bar: this.barVals(), rootClick: (e) => this.rememberBatch(e),
+      hdr, toast: this.toastVals(), bar: this.barVals(), rootClick: (e) => this.rememberBatch(e),
       repos: [
-        { name: 'brewery', role: 'the Brewery', url: G + 'brewery', meta: 'private · main · state branch foedrum/state', nums: [n('Open orders', String(B.map((b) => this.cur(b)).filter((b) => b.state === 'running' && !b.paused).length), 'Batch.dc.html'), n('Waiting for you', String(nW), 'Waiting.dc.html'), n('Users', '2', 'Settings.dc.html')] },
+        { name: 'brewery', role: 'the Brewery', url: G + 'brewery', meta: 'private · main · state branch foedrum/state', nums: [n('Open orders', hdr.holds, 'Batch.dc.html'), n('Waiting for you', String(nW), 'Waiting.dc.html'), n('Users', '2', 'Settings.dc.html')] },
         { name: 'app', role: 'target', url: G + 'app', meta: 'private · main · clone managed by Foedrum', nums: [n('Open pull requests', '3', 'Batch.dc.html'), n('Claimed issues', '11', 'Board.dc.html'), n('CI on main', '✓', G + 'app/actions')] },
         { name: 'lib', role: 'target', url: G + 'lib', meta: 'public · main · your own clone', nums: [n('Open pull requests', '2', 'Batch.dc.html'), n('Claimed issues', '4', 'Board.dc.html'), n('CI on main', '✓', G + 'lib/actions')] }
       ].map((r) => Object.assign(r, { repoStyle: S.repo })),
