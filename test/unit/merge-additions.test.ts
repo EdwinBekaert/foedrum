@@ -43,7 +43,7 @@ describe('withMergeAdditions', () => {
     );
   });
 
-  it("hands the signal to the first read of each merge's change, which a stop ends", async () => {
+  it("hands the abort signal to the first read of each merge's change", async () => {
     const { git, options } = fakeGit(() => ok(added('tests/test_a.py', 'brought')));
     await read(git);
     assert.deepEqual(
