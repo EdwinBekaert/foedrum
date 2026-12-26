@@ -69,7 +69,7 @@ const brewerOf = (
 
 const lensesOf = [
   { path: 'defaults/lenses/diff/test-design.md', text: '# Lens: test design\n' },
-  { path: 'defaults/lenses/plan/naive-reader.md', text: '# Lens: naive reader\n' },
+  { path: 'defaults/lenses/plan/coverage.md', text: '# Lens: coverage\n' },
 ];
 
 /** The recipe `pale` of `steps`, which ends in the pull request the commits of its brewers go to. */
@@ -751,7 +751,7 @@ describe('rebuildInputs replays the inputs a Taster of a plan read', () => {
     [
       brewerStep('plan', 'brewmaster'),
       brewerStep('taste', 'taster', {
-        lens: 'plan/naive-reader',
+        lens: 'plan/coverage',
         onFindings: { goto: 'plan', maxRounds: 2 },
       }),
     ],

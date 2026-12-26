@@ -25,14 +25,12 @@ It never limits the question. A boundary the plan introduces will not be in the 
 ## Do not
 
 - judge whether the plan builds what the order asks: coverage does;
-- judge whether a sub-order is too big: sizing does;
-- judge whether an entry can be built from its own words: naive reader does;
+- judge how a sub-order is cut: sizing does;
 - judge the order of the sub-orders, or whether two touch the same files: order and overlap does;
 - judge whether a `doneWhen` can be shown by a test or a run: testability does;
-- judge the recipe each sub-order names: recipe fit does;
 - review code that is not there yet: say what the sub-order will let reach what, not how to write it;
 - rewrite the plan or mark the sub-order: a finding says it, and whoever reads the plan decides.
 
 ## Reporting
 
-Report each as a finding: `major` when the entry lets outside input reach a command, a model, a file path or a secret, and neither it nor its `doneWhen` says how that is held; `minor` when it says how, or only brings in a dependency, and it is still worth a reader's look. Say it in plain words: who controls the input, and what it reaches, such as `writer: lets the issue's title reach the file path it writes`, and when the sub-order has no `securityMark`, say so, since a person can add the mark with `foedrum lauter`. Start the `why` with the sub-order's id, and quote the words of the entry it is about. Leave `file` and `line` out, unless the finding points at a file and line you read in a repository. Every finding is introduced: the plan is new. In the body of your out doc, list each sub-order with what outside input it lets reach what, or that it lets none. When none does, say so; do not invent findings.
+Report `major` only when the plan itself must change: the entry lets outside input reach a command, a model, a file path or a secret, and nothing in it, its `securityMark` and `doneWhen` included, says how that is held. A missing name, file, wording or edge case is never `major`, and neither is a way of holding it that you would do differently. Report `minor` when it says how, or only brings in a dependency, and it is still worth a reader's look. Say it in plain words: who controls the input, and what it reaches, such as `writer: lets the issue's title reach the file path it writes`, and when the sub-order has no `securityMark`, say so, since a person can add the mark with `foedrum lauter`. Start the `why` with the sub-order's id, and quote the words of the entry it is about. Leave `file` and `line` out, unless the finding points at a file and line you read in a repository. Every finding is introduced: the plan is new. In the body of your out doc, list each sub-order with what outside input it lets reach what, or that it lets none. When none does, say so; do not invent findings.

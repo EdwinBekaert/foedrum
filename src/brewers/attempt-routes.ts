@@ -24,6 +24,7 @@ import {
 } from '../engine/fold.ts';
 import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import {
+  changesPlan,
   codeFindingsOf,
   docsFindingsOf,
   findingsSince,
@@ -273,6 +274,57 @@ export function routeOf(
   const doc = why === 'failed' && !refused ? undefined : outDocOf(from, routing.attempt);
   const out = outDocIn(routing, doc, folderOf(from, routing));
   return { source, text, ...out, ...(group === undefined ? {} : { group }) };
+}
+
+/**
+ * What sent the planner's attempt `ref` back: the major findings of every plan lens step of the round
+ * its plan was reviewed in, those of the step its route came from first; the notes stay in the plan's
+ * Review. The path tells which steps those are, so it holds for a step the recipe has lost since.
+ * None for an attempt no findings route brought back and for a round a person's fix answer sent,
+ * which holds the findings they marked, or when the round recorded no finding at all, as a step
+ * that is no Taster's.
+ */
+export function planRouteOf(batch: Batch, ref: AttemptRef): PlannedRoute | undefined {
+  const step = batch.steps.get(ref.stepId);
+  const route = step && roundRouteOf(step, ref.attempt);
+  if (step === undefined || route?.why !== 'findings') return undefined;
+  if (fixedFor(batch, ref) !== undefined) return undefined;
+  const path = batch.path ?? [];
+  const start = roundStartOf(step, ref.attempt);
+  const at = path.findIndex(({ stepId, attempt }) => stepId === ref.stepId && attempt >= start);
+  const until = at < 0 ? path.length : at;
+  const before = path.slice(0, until).findLastIndex(({ stepId }) => stepId === ref.stepId);
+  const rounds = new Map<string, { majors: readonly KeptFinding[]; more: number }>();
+  let noted = false;
+  for (const { stepId, attempt } of path.slice(before + 1, until)) {
+    const ran = batch.steps.get(stepId)?.attempts.get(attempt);
+    if (ran?.phase !== 'finished' || !reviewed(ran.outcome)) continue;
+    const more = ran.outcome.kind === 'succeeded' ? 0 : (ran.findings?.more ?? 0);
+    const findings = roundFindings(ran);
+    rounds.set(stepId, { majors: findings.filter(changesPlan), more });
+    noted ||= findings.length > 0;
+  }
+  const linesOf = (id: string): string[] => {
+    const { majors = [], more = 0 } = rounds.get(id) ?? {};
+    return [
+      ...majors.map((finding) => findingLine(finding, 'plan')),
+      ...(majors.length > 0 && more > 0 ? [`- and ${more} more its attempt did not record`] : []),
+    ];
+  };
+  const { from } = route;
+  const others = [...rounds.keys()].filter((id) => id !== from && linesOf(id).length > 0);
+  const source = { kind: 'route', step: ref.stepId, from, why: 'findings' } as const;
+  if (linesOf(from).length === 0 && others.length === 0) {
+    if (!noted) return undefined;
+    const text = `Step ${from} sent your plan back, but the review recorded no major finding, only notes that ask for no change of the plan. Write the same plan again, whole.`;
+    return { source, text };
+  }
+  const text = [
+    `The review of your plan found these faults, each major: the plan itself must change. Notes that ask for no change of the plan are not here.`,
+    ...(linesOf(from).length === 0 ? [] : [[`Of step ${from}:`, ...linesOf(from)].join('\n')]),
+    ...others.map((id) => ofStep(id, linesOf(id)).join('\n')),
+  ].join('\n\n');
+  return { source, text };
 }
 
 /**

@@ -266,7 +266,6 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
       plan: [done, ...Array.from({ length: limit }, () => fails), done],
       coverage: [asksChanges, approves],
       sizing: [approves, approves],
-      'naive-reader': [approves, approves],
     });
     assert.equal(times(events, 'plan'), 1 + limit, started(events).join(', '));
     const stuck = lane(events);

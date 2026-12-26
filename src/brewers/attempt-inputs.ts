@@ -251,11 +251,12 @@ const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedIn
 
 /**
  * The input `name`: the changed lines a plan aims a sub-order at (`sub-order-lines`), or the most
- * a sub-order holds (`sub-order-most-lines`), as the Brewery sets them.
+ * a sub-order holds (`sub-order-most-lines`), as the Brewery sets them; or the lines of the batch's
+ * first plan (`first-plan-lines`).
  */
-const subOrderSizeInput = (
+const linesInput = (
   name: string,
-  kind: 'sub-order-lines' | 'sub-order-most-lines',
+  kind: 'sub-order-lines' | 'sub-order-most-lines' | 'first-plan-lines',
   lines: number,
 ): PlannedInput => textInput(name, { kind }, `${lines.toLocaleString('en-US')} changed lines`);
 
@@ -278,10 +279,10 @@ export const planLensInputs = (
   recipesInput('recipes', choices),
   ...(subOrderLines === undefined
     ? []
-    : [subOrderSizeInput('subOrderLines', 'sub-order-lines', subOrderLines)]),
+    : [linesInput('subOrderLines', 'sub-order-lines', subOrderLines)]),
   ...(subOrderMostLines === undefined
     ? []
-    : [subOrderSizeInput('subOrderMostLines', 'sub-order-most-lines', subOrderMostLines)]),
+    : [linesInput('subOrderMostLines', 'sub-order-most-lines', subOrderMostLines)]),
 ];
 
 /** The input of a Stocktaker whose step names its attack classes: those classes, one a line. */
@@ -315,6 +316,9 @@ export interface InputsOptions {
   learnings?: LearningsInput | undefined;
   subOrderLines?: number | undefined;
   subOrderMostLines?: number | undefined;
+  /** The plan lenses that review the plan this step writes, in its recipe's order. */
+  planLenses?: readonly Lens[] | undefined;
+  firstPlanLines?: number | undefined;
   orders?: OrdersInput | undefined;
   openPullRequests?: OpenPullRequestsInput | undefined;
   recheck?: RecheckInputs | undefined;
@@ -352,6 +356,8 @@ export function inputsOf({
   learnings,
   subOrderLines,
   subOrderMostLines,
+  planLenses = [],
+  firstPlanLines,
   orders,
   openPullRequests,
   recheck,
@@ -396,16 +402,10 @@ export function inputsOf({
       .filter((child) => !stepLeftOut(child))
       .flatMap((child) => outDocInput(name, child));
   };
-  /** The input `name` of the lenses `from` names: a step's lenses together are one that names each. */
-  const lensInput = (name: string, from: string): PlannedInput => {
-    const named = from.slice('lens:'.length).split(',');
-    const each = named.flatMap((lens) => lenses.get(lens) ?? []);
+  /** The input `name` of the texts of `each`, which has at least one lens. */
+  const lensTexts = (name: string, each: readonly Lens[]): PlannedInput => {
     const [first] = each;
-    // The loader refuses a brewer whose lens it did not find.
-    if (first === undefined || each.length < named.length) {
-      throw new Error(`the input "${name}" has no ${from}`);
-    }
-    if (each.length === 1) {
+    if (first !== undefined && each.length === 1) {
       return textInput(name, { kind: 'lens', lens: first.name, path: first.path }, first.text);
     }
     const source: InputSource = {
@@ -415,6 +415,14 @@ export function inputsOf({
     // Each lens file as it is, a blank line apart.
     const texts = each.map(({ text }) => (text.endsWith('\n') ? text : `${text}\n`));
     return textInput(name, source, texts.join('\n'));
+  };
+  /** The input `name` of the lenses `from` names: a step's lenses together are one that names each. */
+  const lensInput = (name: string, from: string): PlannedInput => {
+    const named = from.slice('lens:'.length).split(',');
+    const each = named.flatMap((lens) => lenses.get(lens) ?? []);
+    // The loader refuses a brewer whose lens it did not find.
+    if (each.length < named.length) throw new Error(`the input "${name}" has no ${from}`);
+    return lensTexts(name, each);
   };
   const planned = ({ name, from }: (typeof inputs)[number]): PlannedInput | PlannedInput[] => {
     switch (from) {
@@ -435,11 +443,14 @@ export function inputsOf({
         return asked === undefined ? [] : textInput(name, { kind: from }, asked);
       }
       case 'sub-order-lines':
-        return subOrderLines === undefined ? [] : subOrderSizeInput(name, from, subOrderLines);
+        return subOrderLines === undefined ? [] : linesInput(name, from, subOrderLines);
       case 'sub-order-most-lines':
-        return subOrderMostLines === undefined
-          ? []
-          : subOrderSizeInput(name, from, subOrderMostLines);
+        return subOrderMostLines === undefined ? [] : linesInput(name, from, subOrderMostLines);
+      case 'first-plan-lines':
+        return firstPlanLines === undefined ? [] : linesInput(name, from, firstPlanLines);
+      // What will review the plan this step writes: left out when no lens step does.
+      case 'plan-lenses':
+        return planLenses.length === 0 ? [] : lensTexts(name, planLenses);
       // A plan entry is a sub-order's: left out of a batch that is none.
       case 'plan-entry': {
         const origin = batch.plan;

@@ -182,7 +182,6 @@ describe('a recipe is chosen by what breaks if the change is wrong, not by where
       'pint notWhen': guidanceOf('pint').notWhen,
       innkeeper: read('brewers', 'innkeeper.md'),
       brewmaster: read('brewers', 'brewmaster.md'),
-      'recipe-fit': read('lenses', 'plan', 'recipe-fit.md'),
     };
     for (const [name, text] of Object.entries(texts)) {
       assert.match(text, /break(ing| in)? another repository or a public interface/, name);
@@ -204,14 +203,11 @@ describe('a recipe is chosen by what breaks if the change is wrong, not by where
     assert.doesNotMatch(text, /reaches (all of them|every batch)/);
   });
 
-  it('the Brewmaster and the recipe-fit lens judge a sub-order by the same harms', () => {
+  it('the Brewmaster chooses the recipe of a sub-order by the harm a mistake in it would do', () => {
     const planner = read('brewers', 'brewmaster.md');
-    const lens = read('lenses', 'plan', 'recipe-fit.md');
     assert.match(planner, /the harm a mistake in the sub-order would do/);
-    for (const text of [planner, lens]) {
-      assert.match(text, /stop(s|ping)? every batch/);
-      assert.doesNotMatch(text, place);
-    }
+    assert.match(planner, /stop(s|ping)? every batch/);
+    assert.doesNotMatch(planner, place);
   });
 });
 

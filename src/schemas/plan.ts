@@ -79,6 +79,9 @@ const subOrderOf = (doneWhen: z.ZodType<string[], unknown>) =>
       doneWhen,
       touches: z.array(Touch).min(1).max(MOST_TOUCHES),
       dependencies: z.array(PlanDependency).default([]),
+      // What it needs of the other sub-orders, and what they can build on once it is merged.
+      takes: line.exactOptional(),
+      handsOn: line.exactOptional(),
       recipe: PathSafeId,
       why: line,
       // Off only with a reason; left out, the recipe's own holds.

@@ -43,7 +43,7 @@ const porter = recipeText(
 const first = brewerStep('plan', 'brewmaster');
 const earlierTaster = (id: string) =>
   brewerStep(id, 'taster', {
-    lens: 'plan/naive-reader',
+    lens: 'plan/coverage',
     onFindings: { goto: 'plan', maxRounds: 1 },
   });
 const ask = brewerStep('ask', 'cellarman');
