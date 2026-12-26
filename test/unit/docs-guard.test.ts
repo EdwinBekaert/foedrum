@@ -17,7 +17,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { docsMapOf } from '../helpers/docs-map.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import {
   type FileChange,
   historyGit,
@@ -77,6 +77,23 @@ const mergedEvents: Event[] = [
   }),
 ];
 
+/** A prove attempt of another batch, which runs the docs attempt again where that one started. */
+const proof = { batchId: '20-1', stepId: 'prove', attempt: 1 };
+
+/** The events of `source`, then those of the batch whose prove attempt proves its docs attempt. */
+const provenAfter = (source: readonly Event[]): Event[] => [
+  ...source,
+  eventBuilders['batch.ordered']({
+    batchId: proof.batchId,
+    order: { issue: 20 },
+    routeBy: deadlineAt,
+  }),
+  recipeChosenBy.label({ batchId: proof.batchId, recipe: 'repitch', reason: 'l' }),
+  eventBuilders['step.scheduled']({ ...proof, deadlineAt }),
+  proofChosenEvent({ ...proof, source: { batch: batchId, step: 'docs', attempt: 1 } }),
+  eventBuilders['step.started']({ at, ...proof, worktree: worktreeAt('prove', built) }),
+];
+
 const docs: Docs = {
   decisions: 'docs/adr',
   pages: [
@@ -125,7 +142,11 @@ const guarded = async ({
       [built, main, implemented],
       [tip, built, changes],
     ],
-    { [`foedrum/${batchId}/implement/1`]: built, [`foedrum/${batchId}/docs/1`]: tip },
+    {
+      [`foedrum/${batchId}/implement/1`]: built,
+      [`foedrum/${batchId}/docs/1`]: tip,
+      [`foedrum/${proof.batchId}/prove/1`]: tip,
+    },
   );
   const failing: Git = async (_cwd, args) => {
     asked.push(args.join(' '));
@@ -282,6 +303,32 @@ describe('docsGuarded: the docs step changes documentation only', () => {
     const reason = refused((await guarded({ changes, later: docsMapOf(widened) })).end);
     assert.match(reason, /\.foedrum\/test-map\.jsonc/);
     assert.match(reason, /src\/app\.ts/);
+  });
+
+  it('the docs-only guard passes a prove attempt that changed what its source batch may', async () => {
+    const changes = ['README.md', 'docs/adr/0002-built.md', 'docs/adr/0003-second.md'];
+    for (const source of [events, mergedEvents]) {
+      const { end } = await guarded({
+        changes,
+        batch: provenAfter(source),
+        target: proof,
+        later: docsMapOf(),
+      });
+      assert.deepEqual(end, succeeded);
+    }
+  });
+
+  it('the docs-only guard refuses a prove attempt only the paths its source batch may not change', async () => {
+    const { end } = await guarded({
+      gained: ['docs/adr/0005-from-main.md'],
+      changes: ['README.md', 'docs/adr/0002-built.md', 'docs/adr/0005-from-main.md', 'src/app.ts'],
+      batch: provenAfter(mergedEvents),
+      target: proof,
+    });
+    const reason = refused(end);
+    assert.match(reason, /docs\/adr\/0005-from-main\.md/);
+    assert.match(reason, /src\/app\.ts/);
+    assert.doesNotMatch(reason, /README|0002-built/);
   });
 
   it('the docs-only guard fails any change where the base has no docs part', async () => {
