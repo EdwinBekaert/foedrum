@@ -753,14 +753,16 @@ describe('createSchedules', () => {
     });
 
     it('the rack entry waits for a learning issue newer than its own last one', async () => {
-      // Days since each learning issue was opened, beside a rack issue 40 days old.
+      // Days since each learning issue was opened, beside a rack issue 40 days old. The learning entry
+      // is due in none of them: a read that opened a newer learning issue would hold the cleanup by it.
+      const seldom: Schedule = { ...repitch, every: '56d' };
       const cases: [number, number][] = [
         [50, 0],
         [40, 0],
         [40 - 1 / 86_400, 1],
       ];
       for (const [days, opens] of cases) {
-        const fixture = setup([repitch, rack], { asked: new Set([5]) });
+        const fixture = setup([seldom, rack], { asked: new Set([5]) });
         fixture.seed(rack, 4, 40, 'closed');
         fixture.seed(repitch, 5, days, 'closed');
         await fixture.poll();
