@@ -124,8 +124,8 @@ export function attemptSettings({
   return valid(AttemptSettings, {
     ...login,
     permissions: {
-      allow: [...rules.allow],
-      deny: [...rules.deny],
+      allow: rules.allow,
+      deny: rules.deny,
       // Sandboxed commands lose the home directory and the other user roots.
       ...(sandbox ? { blockReadsOutsideWorkingDirectories: true } : {}),
       ...(additionalDirectories === undefined

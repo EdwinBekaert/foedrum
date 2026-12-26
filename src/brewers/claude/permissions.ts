@@ -58,12 +58,10 @@ const COMMIT_MESSAGE_FILE_DENIES = [
  * may carry a folder or an extension (`/usr/bin/git`, `git.exe`).
  */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
-  const tools = new Set(toolsOf(allow));
+  const tools = toolsOf(allow);
   const startingTools = (subcommand: string) => {
-    const starting = new Set(
-      toolsOf(allow.filter((rule) => mayStartGitSubcommand(rule, subcommand))),
-    );
-    return SHELL_TOOLS.filter((tool) => starting.has(tool));
+    const starting = toolsOf(allow.filter((rule) => mayStartGitSubcommand(rule, subcommand)));
+    return SHELL_TOOLS.filter((tool) => starting.includes(tool));
   };
   const pathspecFileDenies = PATHSPEC_FILE_SUBCOMMANDS.flatMap((subcommand) =>
     startingTools(subcommand).map((tool) => `${tool}(*${subcommand} *--pathspec-f*)`),
@@ -73,7 +71,7 @@ export const alwaysDenied = (allow: readonly string[]): string[] => {
   );
   return [
     'AskUserQuestion',
-    ...SHELL_TOOLS.filter((tool) => tools.has(tool)).map((tool) => `${tool}(git push *)`),
+    ...SHELL_TOOLS.filter((tool) => tools.includes(tool)).map((tool) => `${tool}(git push *)`),
     ...pathspecFileDenies,
     ...messageFileDenies,
   ];
