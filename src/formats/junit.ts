@@ -26,6 +26,9 @@ const isAssertion = ({ name, attributes }: Element): boolean => {
 // no type, and xunit's asserts. A thrown exception's message starts with the exception's type.
 const ASSERTION_MESSAGE = /^(?:assert |AssertionError\b|Assert\.\w+\(\) Failure)/;
 
+// The line xUnit's VSTest adapter logs into its suite's output as a run starts.
+const XUNIT_ADAPTER = /^\[xUnit\.net [\d:.]+\] xUnit\.net VSTest Adapter /m;
+
 /**
  * Whether node's `testCodeFailure`, its type for a failed assert and any thrown error, shows that
  * the thrown error has the assertion code. The text is node's print of a wrapper and its cause: the
@@ -47,16 +50,20 @@ const threwAssertion = (failure: Element, thrown: string): boolean => {
 };
 
 /** Whether a failure element shows that the test failed on an assertion of its own. */
-const isOwnAssertion = (element: Element, thrown: string): boolean => {
+const isOwnAssertion = (element: Element, thrown: string, xunit: boolean): boolean => {
   if (isAssertion(element)) return true;
   if (element.name !== 'failure') return false;
   const type = element.attributes.get('type') ?? '';
   if (type === 'testCodeFailure') return threwAssertion(element, thrown);
+  const message = element.attributes.get('message') ?? '';
+  // xUnit types every failure `failure`. It writes an assert's own message bare, and names the type
+  // of any other exception, a wrapped one's too, before ` : `.
+  if (xunit && type === 'failure' && !message.includes(' : ')) return true;
   const unsaid = type === '' || type === 'failure' || type.startsWith('Xunit.Sdk.');
-  return unsaid && ASSERTION_MESSAGE.test(element.attributes.get('message') ?? '');
+  return unsaid && ASSERTION_MESSAGE.test(message);
 };
 
-function testcase(element: Element, groups: readonly string[]): ReportedTest {
+function testcase(element: Element, groups: readonly string[], xunit: boolean): ReportedTest {
   const children = elements(element);
   const failed = children.filter(({ name }) => name === 'failure' || name === 'error');
   const skipped = children.filter(({ name }) => name === 'skipped');
@@ -69,7 +76,7 @@ function testcase(element: Element, groups: readonly string[]): ReportedTest {
   const location = testLocation(attributes.get('file'), attributes.get('line'));
   const classname = attributes.get('classname') ?? '';
   const thrown = attributes.get('failure') ?? '';
-  const own = failed.length > 0 && failed.every((each) => isOwnAssertion(each, thrown));
+  const own = failed.length > 0 && failed.every((each) => isOwnAssertion(each, thrown, xunit));
   return {
     name,
     result,
@@ -104,8 +111,12 @@ export function parseJunit(text: string): ReadReport {
   const tests: ReportedTest[] = [];
   const other: string[] = [];
   const visit = (suite: Element, groups: readonly string[]): void => {
+    // Only the suite's own output: a test writes its testcase's output and failure text.
+    const xunit = elements(suite).some(
+      (child) => child.name === 'system-out' && XUNIT_ADAPTER.test(textOf(child)),
+    );
     for (const child of elements(suite)) {
-      if (child.name === 'testcase') tests.push(testcase(child, groups));
+      if (child.name === 'testcase') tests.push(testcase(child, groups, xunit));
       else if (child.name === 'testsuite') visit(child, within(child, groups));
       else if (SYSTEM_OUTPUT.has(child.name)) other.push(textOf(child));
     }
