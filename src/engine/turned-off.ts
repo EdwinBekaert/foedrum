@@ -52,11 +52,10 @@ const neededBy = (
 
 /** The setting that names each role's recipe or brewer, by the name it has. */
 const namedBy = (roles: Roles) => {
-  const recipes = new Map<string, string[]>();
-  const brewers = new Map<string, string[]>();
+  const recipes = new Map<string, Set<string>>();
+  const brewers = new Map<string, Set<string>>();
   for (const [setting, name] of Object.entries(roles)) {
-    const names = setting === 'sanitizerBrewer' ? brewers : recipes;
-    names.set(name, [...(names.get(name) ?? []), setting]);
+    add(setting === 'sanitizerBrewer' ? brewers : recipes, name, setting);
   }
   return { recipes, brewers };
 };
@@ -89,7 +88,7 @@ export function turnedOffProblems(
       const by = set?.get(name);
       if (by !== undefined) {
         return [
-          `${named} ${by.join(' and ')} names: name another ${kind} there, or take ${name} out of turnedOff`,
+          `${named} ${[...by].join(' and ')} names: name another ${kind} there, or take ${name} out of turnedOff`,
         ];
       }
       if (!has.has(name)) {

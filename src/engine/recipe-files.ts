@@ -2040,15 +2040,14 @@ export function loadRecipes(
   const stepChecks = new Map<string, ReadonlyMap<string, StepCheck>>();
   const redProofs = new Map<string, { id: string; of: string }>();
   const testFirstRecipes: string[] = [];
-  // Each loaded recipe's type, description and guidance, in the order read, with the file it was
-  // read from, and the steps that choose a recipe, by recipe: what those steps may offer is known
-  // once every recipe loaded.
+  // Each loaded recipe's type, description and guidance, but a guest's, in the order read, with the
+  // file it was read from, and the steps that choose a recipe, by recipe: what those steps may offer
+  // is known once every recipe loaded.
   const offered = new Map<
     string,
     Omit<RecipeChoice, 'guidance'> & { guidance: RecipeGuidance | undefined; path: string }
   >();
   const choosingSteps = new Map<string, readonly string[]>();
-  const guests = new Set<string>();
   const verdictRecipes = new Set<string>();
   for (const { path, value } of readAll(
     files.recipes,
@@ -2131,8 +2130,8 @@ export function loadRecipes(
       ...(value.guest === true ? { guest: true as const } : {}),
     });
     const { name, type, description, guidance } = value;
-    offered.set(name, { name, type, description, guidance, path });
-    if (value.guest === true) guests.add(name);
+    // A guest's recipe, which `foedrum pr` chooses, is never a model's choice.
+    if (value.guest !== true) offered.set(name, { name, type, description, guidance, path });
     if (steps.some(({ line }) => line.chooses === 'verdict')) verdictRecipes.add(name);
     // A verdict step offers no recipe, and its recipe is one a person may choose to brew.
     const choosing = steps.flatMap(({ line }) =>
@@ -2178,9 +2177,8 @@ export function loadRecipes(
   const scoping = new Set<string>();
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name) || off.has(choice.name)) continue;
-    // A recipe with no brewer, as rack, one that takes stock, as stocktake, or a guest's, which
-    // `foedrum pr` chooses, is a person's to start, never a model's choice.
-    if (guests.has(choice.name)) continue;
+    // A recipe with no brewer, as rack, or one that takes stock, as stocktake, is a person's to
+    // start, never a model's choice.
     const brewing = [...(stepBrewers.get(choice.name)?.values() ?? [])];
     if (
       brewing.length === 0 ||

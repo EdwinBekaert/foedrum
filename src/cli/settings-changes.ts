@@ -79,7 +79,7 @@ const takenOver = (setup: ServeSetup, repos: readonly string[]) => {
   return {
     ...rest,
     agent: setup.agent,
-    ...rolesOf(configOf(setup)),
+    ...rolesOf(rest),
     webAccess: setup.webAccess,
     openOrders: setup.intake.openOrders,
     lessonRepeats: setup.lessonRepeats,
