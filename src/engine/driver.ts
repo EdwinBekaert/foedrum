@@ -964,7 +964,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The batches whose take threw in the current tick: they keep their old deadline, so neither the
   // supervisor expires them nor the drive starts them before the next take.
   let untaken = new Set<string>();
-  // The batches whose order waited for a slot when the drive last read them, taken again when it
+  // The batches whose order waited for a slot when the driver last read them, taken again when it
   // does not.
   const slotWaited = new Set<string>();
 
