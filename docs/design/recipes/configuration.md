@@ -130,6 +130,9 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   When it is false, a Hop scout's step is skipped with no session, its reason recorded, and the Brewmaster is given the questions as not looked up.
   `brew` reads it when it starts, and `serve` [takes a change over](#while-serve-runs).
   It switches nothing else off: a brewer of the Brewery's own that allows a web tool keeps it ([ADR 0841b](../../adr/0841b-only-the-hop-scout-reaches-the-web-and-it-is-given-the-outside-questions-alone.md)).
+  [The Barkeeper's session](../humans/barkeeper.md) has no web tool either when it is false.
+- `barkeeper`, at the top level, is optional and says what [the Barkeeper's session](../humans/barkeeper.md) runs as: `agent` (default the Brewery's `agent`), `model` (a level, default `strong`) and `effort` (default `moderate`), which `models.jsonc` translates as it does a step's ([ADR 1211a](../../adr/1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md)).
+  `foedrum barkeeper` refuses an agent, level or effort that `models.jsonc` does not define with one line, and opens nothing.
 - `defaultRecipe` (optional, default `mash-in`) names the recipe `foedrum brew` runs for an issue with no recipe label, and the recipe `foedrum serve` routes a claimed order's Brewery issue with none to; it must be a recipe of the Brewery of type `mash`, or `foedrum serve`, `foedrum brew` and `foedrum doctor` refuse it in one line ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)).
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
 

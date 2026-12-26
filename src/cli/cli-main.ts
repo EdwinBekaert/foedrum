@@ -355,6 +355,13 @@ export const cliFromCheckout = async (
           listening.stop();
         }
       },
+      // Loaded only for the bare barkeeper: it brings serve's reading of the files and git.
+      barkeeper: async (newWindow) =>
+        (await import('./barkeeper-main.ts')).barkeeperFromCheckout(cwd, {
+          ...options,
+          env,
+          newWindow,
+        }),
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
         (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options, mark),

@@ -120,10 +120,11 @@ Its surface comes from the environment: with `FOEDRUM_SURFACE=barkeeper` every c
 Foedrum only reads the variable.
 Unset or empty, a command is the terminal's, or the plugin's with `--via plugin`; any other value is refused with one line and exit code 1, never read as the terminal.
 The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
+`foedrum barkeeper` opens [its session](barkeeper.md), which sets the variable and holds its shell to `foedrum`.
 
 One table (`src/engine/barkeeper.ts`) reads each command as one of three:
 
-- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay` and `barkeeper`.
+- **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay` and `barkeeper --json`; the bare `barkeeper`, which opens a session, is refused to it.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close` and `send-back`.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
 
@@ -248,7 +249,7 @@ A line that looks like a secret is left out of what they post, and of the note `
 
 `foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions), `decided` (the Barkeeper's twenty newest decisions, the newest first), `moreDecided` (how many older ones `foedrum decisions` lists besides), `brewing`, `pullRequests` (the open ones) and `rights` (who handed each over and since when).
 It reads the event log alone, nothing of GitHub, and a Brewery with no event store has empty lists.
-Without `--json` it prints the same as lines.
+Without `--json`, `foedrum barkeeper` opens [the Barkeeper's session](barkeeper.md).
 
 **Code, overview:** `src/cli/overview.ts`
 

@@ -66,6 +66,38 @@
       "type": "string",
       "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
     },
+    "barkeeper": {
+      "description": "What the session of foedrum barkeeper runs as",
+      "type": "object",
+      "properties": {
+        "agent": {
+          "description": "The agent of models.jsonc; default the Brewery's",
+          "type": "string",
+          "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+        },
+        "model": {
+          "description": "The model level; default strong",
+          "type": "string",
+          "enum": [
+            "light",
+            "standard",
+            "strong",
+            "extreme"
+          ]
+        },
+        "effort": {
+          "description": "The effort; default moderate",
+          "type": "string",
+          "enum": [
+            "small",
+            "moderate",
+            "larger",
+            "full"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "openOrders": {
       "description": "How many orders may be in progress at once: a new order waits while that many are open; default 3",
       "type": "integer",

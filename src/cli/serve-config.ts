@@ -389,6 +389,10 @@ export const attemptClone = (
   return managedClonePath(workRootOf(local, home, config.brewery), repo);
 };
 
+/** The ref of a repository's base in a clone of it. */
+export const baseRef = ({ base }: { base?: string | undefined }): string =>
+  `refs/remotes/origin/${base ?? DEFAULT_BASE}`;
+
 /**
  * The ref of `repo`'s base in the clone its attempt worktrees are added to, from the text of
  * foedrum.jsonc. Undefined when the file does not name the repository or does not read.
@@ -396,7 +400,7 @@ export const attemptClone = (
 export const attemptBase = (text: string | undefined, repo: string): string | undefined => {
   const config = read('foedrum.jsonc', text, BreweryConfig, undefined, []);
   const named = Object.entries(config?.repositories ?? {}).find(([name]) => sameRepo(name, repo));
-  return named && `refs/remotes/origin/${named[1].base ?? DEFAULT_BASE}`;
+  return named && baseRef(named[1]);
 };
 
 /**

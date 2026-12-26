@@ -3,6 +3,7 @@
 
 import { Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
+import { Effort, ModelLevel } from './models.ts';
 import {
   CeilingTool,
   Command,
@@ -417,6 +418,14 @@ export const BreweryConfig = z
     agent: PathSafeId.optional().describe(
       'The agent of models.jsonc every brewer step runs on; default claude_sub. Changing it is the switch: a running serve takes it over',
     ),
+    barkeeper: z
+      .strictObject({
+        agent: PathSafeId.optional().describe("The agent of models.jsonc; default the Brewery's"),
+        model: ModelLevel.optional().describe('The model level; default strong'),
+        effort: Effort.optional().describe('The effort; default moderate'),
+      })
+      .optional()
+      .describe('What the session of foedrum barkeeper runs as'),
     openOrders: z
       .int()
       .min(1)

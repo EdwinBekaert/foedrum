@@ -165,6 +165,17 @@ export interface NewWindowDeps extends WindowFacts {
 /** The variables that tell a brew it runs inside a Claude Code session (noSessionsOf, brewOwner). */
 const SESSION_VARIABLES = ['CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ID'];
 
+/** `env` for a new window: what it runs there finds no Claude Code session and opens one. */
+export const outsideSession = (
+  env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform,
+): Record<string, string | undefined> => {
+  const named = (name: string) => (platform === 'win32' ? name.toUpperCase() : name);
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !SESSION_VARIABLES.includes(named(name))),
+  );
+};
+
 /** The real machine's: this process's node, program and platform, and its PATH. */
 export const thisMachine = (env: Readonly<Record<string, string | undefined>>): NewWindowDeps => {
   const { platform } = process;
@@ -194,11 +205,7 @@ export const brewInNewWindow = async (
   // As this brew's owner: a window may start with none of this session's variables (macOS).
   const words = ['brew', target, '--take', '--as', owner];
   const shown = `foedrum ${words.join(' ')}`;
-  // Without the Claude Code session's variables, so the window's brew opens the session.
-  const named = (name: string) => (deps.platform === 'win32' ? name.toUpperCase() : name);
-  const env = Object.fromEntries(
-    Object.entries(deps.env).filter(([name]) => !SESSION_VARIABLES.includes(named(name))),
-  );
+  const env = outsideSession(deps.env, deps.platform);
   const line = { cwd, program: deps.execPath, args: [deps.script, ...words], env };
   const opened = await openInNewWindow(deps, line, deps.exec);
   if (opened.kind === 'opened') {

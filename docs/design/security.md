@@ -69,7 +69,7 @@ Brewers read no marked comment of gh's own login or of a login in `users`, so no
 
 [`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
 What it records as `the engineer asked` rests on a permission rule of the Barkeeper's session that asks the engineer before each `foedrum once`.
-Foedrum writes no such rule and cannot check it, so a session without it lets steered text type the command.
+[The session `foedrum barkeeper` opens](humans/barkeeper.md) has that rule; Foedrum cannot check another session, so one started another way without it lets steered text type the command.
 The rule matches the words typed, so the session also has to refuse other ways to start `foedrum`, such as through `npx` or `node`.
 A hook or a permission prompt tool of that session can answer the prompt with no person, which Foedrum cannot tell from the command.
 
@@ -83,11 +83,18 @@ The variable only says whose command it is.
 A session of the Barkeeper in which `FOEDRUM_SURFACE` is unset is the terminal and has every right, and nothing in Foedrum detects it: whoever starts that session sets the variable, and a session that can change its own environment can clear it.
 Claude Code's permission rules are not a security boundary against that.
 
+In [the session `foedrum barkeeper` opens](humans/barkeeper.md), which sets the variable, a hook holds the Barkeeper's shell to one plain `foedrum` command, so steered text cannot run another program, join one on, set a variable or put a variable of the session into a reason.
+The hook refuses when it fails, and the settings' rules still decide on the command it lets pass.
+A read outside the Brewery and the checkouts is refused, not asked about, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied wherever they lie.
+The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
+The engineer's environment reaches it, without the GitHub token and `ANTHROPIC_*` variables, and gh's own login is in reach of every command it runs.
+
 ## What these rules don't cover
 
 The holes the table above and the [trust boundaries](../trust-boundaries.md) leave open, each where it is described:
 
 - A session of the Barkeeper with `FOEDRUM_SURFACE` unset has every right (the Barkeeper, above).
+- On a Claude Code older than 2.1.295 a command the Barkeeper's hook fails on goes on to the permission rules, which let claude's read-only shell commands run without asking ([the session](humans/barkeeper.md#limits)).
 - A session of the Barkeeper that types `foedrum once` without asking the engineer passes its rights and what a person decided (the Barkeeper, above).
 - `nipper` takes an issue the Barkeeper filed through `gh` itself for one the engineer wrote (the Barkeeper, above).
 - A marked comment posted by the Foedrum of a colleague who is not in `users` reaches brewers as the colleague's own words (the Barkeeper, above).
