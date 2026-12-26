@@ -115,6 +115,7 @@ import { GUEST_BRIEF_QUESTION } from './guest-brief.ts';
 import type { MissingCapability } from './handover.ts';
 import { same } from './issue-claims.ts';
 import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
+import { changesPlan } from './lens-rounds.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import {
@@ -1706,7 +1707,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(found !== undefined
       ? {
           findings: {
-            ...cutFindings(found, MOST_RECORDED_FINDINGS),
+            ...cutFindings(
+              recipe?.has(stepId) && reviewsPlan(recipe, stepId) ? majorsFirst(found) : found,
+              MOST_RECORDED_FINDINGS,
+            ),
             ...(ofGauger.length === 0 ? {} : { ofGauger }),
             ...(held ? { held: true as const } : {}),
             ...(ofDocs.length === 0 ? {} : { ofDocs }),
@@ -3763,6 +3767,15 @@ const cutFindings = (findings: readonly StoredFinding[], most: number) => {
     }));
   return { kept, more: findings.length - kept.length };
 };
+
+/**
+ * A plan review's findings with those that change the plan first, when an event cannot keep them all:
+ * what is cut is then a note, not what its planner has to correct.
+ */
+const majorsFirst = (findings: readonly StoredFinding[]): readonly StoredFinding[] =>
+  findings.length <= MOST_RECORDED_FINDINGS
+    ? findings
+    : findings.toSorted((a, b) => Number(changesPlan(b)) - Number(changesPlan(a)));
 
 /** The summary of a findings stop whose findings are all under `.claude/`. */
 const everyUnderClaude = (summary: string): string =>
