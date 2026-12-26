@@ -1,12 +1,13 @@
-// claude's own permission rules, built from a brewer's rules, and the check of the settings file the
-// runner passes as `claude --settings`, in claude's words. claude drops a file that fails its own
-// validation silently, deny rules included, so only the keys the runner uses exist here, strictly.
-// The rules are docs/design/recipes/how-a-brewer-runs.md's.
+// claude's own permission rules, built from a brewer's rules in Foedrum's words, and the check of the
+// settings file the runner passes as `claude --settings`, in claude's words. claude drops a file that
+// fails its own validation silently, deny rules included, so only the keys the runner uses exist
+// here, strictly. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { AgentSettings } from '../../schemas/attempt-settings.ts';
 import {
   mayStartGitSubcommand,
   parseRule,
+  type RuleWord,
   reachesAnyGitCommand,
   reachesGh,
   toolsOf,
@@ -101,15 +102,41 @@ const scopedRule = (rule: string): string => {
   return consulted === undefined || specifier !== undefined ? rule : `${consulted}(${WORKTREE})`;
 };
 
+/** claude's tool for each word of a rule. */
+const TOOL_OF: Readonly<Record<RuleWord, string>> = {
+  read: 'Read',
+  search: 'Grep',
+  find: 'Glob',
+  edit: 'Edit',
+  write: 'Write',
+  run: 'Bash',
+  powershell: 'PowerShell',
+  'web-search': 'WebSearch',
+  'web-fetch': 'WebFetch',
+  helpers: 'Task',
+};
+
+/** A rule in claude's words. A name with no word stays as written, for the check to judge. */
+const inClaudeWords = (rule: string): string => {
+  const { tool } = parseRule(rule);
+  return Object.hasOwn(TOOL_OF, tool)
+    ? `${TOOL_OF[tool as RuleWord]}${rule.slice(tool.length)}`
+    : rule;
+};
+
 /**
- * claude's rules for an attempt with `rights`: each bare file tool scoped to the worktree, the rules
- * every attempt denies, and the tools its session has, which are those `rights` names.
+ * claude's rules for an attempt with `rights`: each word as claude's tool, each bare file tool
+ * scoped to the worktree, the rules every attempt denies, and the tools its session has, which are
+ * those `rights` names.
  */
-export const claudePermissions = ({ allow, deny }: AgentRights): AgentPermissions => ({
-  allow: [...new Set(allow.map(scopedRule))],
-  deny: [...new Set([...deny, ...alwaysDenied(allow)])],
-  tools: toolsOf(allow),
-});
+export const claudePermissions = ({ allow, deny }: AgentRights): AgentPermissions => {
+  const allowed = allow.map(inClaudeWords);
+  return {
+    allow: [...new Set(allowed.map(scopedRule))],
+    deny: [...new Set([...deny.map(inClaudeWords), ...alwaysDenied(allowed)])],
+    tools: toolsOf(allowed),
+  };
+};
 
 /** A rule of the settings file: a tool name, optionally with a specifier, on one line. */
 const Rule = z

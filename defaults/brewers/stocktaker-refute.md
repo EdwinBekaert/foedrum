@@ -11,8 +11,8 @@
   "output": { "doc": "refutation.md", "schema": "refutation" },
   "produces": "report",
   "tools": {
-    "allow": ["Read", "Grep", "Glob", "Edit(refutation.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["read", "search", "find", "edit(refutation.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "task",

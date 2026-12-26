@@ -522,7 +522,7 @@ export const BreweryConfig = z
       }
       // The brewers' shell is allowed this line, so it stays within the ceiling like a tool does.
       for (const line of linesOf(repository.checks.testChanged)) {
-        if (!withinCeiling(`Bash(${withCommit(line)})`, config.permissionCeiling)) {
+        if (!withinCeiling(`run(${withCommit(line)})`, config.permissionCeiling)) {
           ctx.addIssue({
             code: 'custom',
             message: `${line} is outside the permission ceiling`,

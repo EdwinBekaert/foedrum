@@ -221,9 +221,9 @@ const sayTestLine = (say: (line: string) => void, notes: readonly string[]): voi
 const nodeTools = (checks: Record<string, string | null>): string[] =>
   CheckName.options.flatMap((check) => {
     if (checks[check] === null) return [];
-    const script = `Bash(npm run ${check})`;
-    if (check === 'lint') return [script, 'Bash(npm run lint -- --write *)'];
-    if (check === 'test') return [script, 'Bash(node --test *)'];
+    const script = `run(npm run ${check})`;
+    if (check === 'lint') return [script, 'run(npm run lint -- --write *)'];
+    if (check === 'test') return [script, 'run(node --test *)'];
     return [script];
   });
 

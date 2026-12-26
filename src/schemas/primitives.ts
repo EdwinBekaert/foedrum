@@ -60,63 +60,91 @@ export type CommandObject = z.infer<typeof CommandObject>;
 export const Command = z.union([CommandLine, CommandObject]);
 export type Command = z.infer<typeof Command>;
 
-/** A Claude Code permission rule: a tool name, optionally with a specifier (`Bash(git diff*)`). */
-export const ToolRule = z
+/**
+ * The words a rule may use. What tool each stands for is each agent's own to say
+ * (docs/design/recipes/how-a-brewer-runs.md).
+ */
+const RULE_WORDS = [
+  'read',
+  'search',
+  'find',
+  'edit',
+  'write',
+  'run',
+  'powershell',
+  'web-search',
+  'web-fetch',
+  'helpers',
+] as const;
+export type RuleWord = (typeof RULE_WORDS)[number];
+
+const RuleShape = z
   .string()
   .regex(/^[A-Za-z][\w-]*(?:\([^\r\n]+\))?$/, 'Must be a tool name, optionally with "(specifier)"');
 
-// Claude Code never consults a path rule of these tools: each with the tool whose rule to write
-// instead.
-const unconsultedPathTools = new Map([
-  ['Write', 'Edit'],
-  ['MultiEdit', 'Edit'],
-  ['NotebookEdit', 'Edit'],
-  ['Glob', 'Read'],
-]);
-
-/** Why Claude Code would never consult a path rule, naming the rule to write instead. */
-const unconsultedPathRule = (rule: string, ctx: z.RefinementCtx): void => {
-  const { tool, specifier } = parseRule(rule);
-  const instead = unconsultedPathTools.get(tool);
-  if (specifier === undefined || instead === undefined) return;
+const unknownWord = (rule: string, ctx: z.RefinementCtx): void => {
+  if ((RULE_WORDS as readonly string[]).includes(parseRule(rule).tool)) return;
   ctx.addIssue({
     code: 'custom',
-    message: `Claude Code never consults a ${tool} path rule such as "${rule}": write "${instead}(${specifier})"`,
+    message: `"${rule}" is no rule: use read, search, find, edit, write, run(...), powershell(...), web-search, web-fetch or helpers`,
   });
 };
 
-/** A deny rule of a brewer file: never a path rule Claude Code would not consult. */
+/** A rule: one of the words, optionally with a specifier (`run(git diff*)`). */
+export const ToolRule = RuleShape.superRefine(unknownWord);
+
+// No agent consults a path rule of these words: each with the word whose rule to write instead.
+const unconsultedPathWords = new Map([
+  ['write', 'edit'],
+  ['find', 'read'],
+]);
+
+/** Why a path rule would never be consulted, naming the rule to write instead. */
+const unconsultedPathRule = (rule: string, ctx: z.RefinementCtx): void => {
+  const { tool, specifier } = parseRule(rule);
+  const instead = unconsultedPathWords.get(tool);
+  if (specifier === undefined || instead === undefined) return;
+  ctx.addIssue({
+    code: 'custom',
+    message: `A ${tool} path rule such as "${rule}" is never consulted: write "${instead}(${specifier})"`,
+  });
+};
+
+/** A deny rule of a brewer file: never a path rule that would not be consulted. */
 export const BrewerDeniedTool = ToolRule.superRefine(unconsultedPathRule);
 
-/** An allowlist entry: never AskUserQuestion, which is always denied. */
-export const AllowedTool = ToolRule.refine(
-  (rule) => parseRule(rule).tool !== 'AskUserQuestion',
-  'AskUserQuestion is always denied',
-);
+/** An allowlist entry: a rule, so never AskUserQuestion, which has no word and is always denied. */
+export const AllowedTool = ToolRule;
 
 /**
- * A rule a brewer file may allow: never one that reaches git with no fixed subcommand. claude
- * matches a deny rule against the command as written, so `git -C . push` gets past
- * `Bash(git push *)`; a push is denied only when no allow rule matches it.
+ * A rule a brewer file may allow: never one that reaches git with no fixed subcommand. An agent
+ * may match a deny rule against the command as written, so `git -C . push` gets past a deny of
+ * `git push`; a push is denied only when no allow rule matches it.
  */
-export const BrewerAllowedTool = AllowedTool.refine(
-  (rule) => !reachesAnyGitCommand(rule),
-  'Must not allow git with no fixed subcommand, such as "Bash(git *)": a push with options before it gets past every deny rule',
-)
+export const BrewerAllowedTool = RuleShape.superRefine((rule, ctx) => {
+  // A tool the runner never gives is refused by the brewer's own schema, which says why.
+  if (neverGiven(rule) === undefined) unknownWord(rule, ctx);
+})
+  .refine((rule) => !reachesAnyGitCommand(rule), {
+    message:
+      'Must not allow git with no fixed subcommand, such as "run(git *)": a push with options before it gets past every deny rule',
+    // One reason for a rule: a program word that may be anything reaches git and gh alike.
+    abort: true,
+  })
   .refine(
     (rule) => !reachesGh(rule),
-    'Must not allow gh, or a rule that may start it, such as "Bash(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login',
+    'Must not allow gh, or a rule that may start it, such as "run(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login',
   )
   .superRefine(unconsultedPathRule);
 
 /**
  * A rule of the permission ceiling or of a repository's tools: never one that names gh. These are
- * not allowlists, so a broad rule such as `Bash(*)` stays; what reaches an attempt is checked by
+ * not allowlists, so a broad rule such as `run(*)` stays; what reaches an attempt is checked by
  * the check of the agent's own settings.
  */
 export const CeilingTool = AllowedTool.refine(
   (rule) => !namesGh(rule),
-  'Must not name gh, such as "Bash(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login',
+  'Must not name gh, such as "run(gh *)": only the engine talks to GitHub, with the maintainer\'s gh login',
 );
 
 // git subcommands that update a remote, and `submodule` (`submodule foreach` runs a command). Not
@@ -183,7 +211,8 @@ type ShellProgram =
 
 function shellProgramOf(rule: string): ShellProgram {
   const { tool, specifier } = parseRule(rule);
-  if (!commandTools.has(tool)) return { kind: 'none' };
+  const shell = shellOf.get(tool);
+  if (shell === undefined) return { kind: 'none' };
   if (specifier === undefined) return { kind: 'any' };
   const command = (specifier.endsWith(':*') ? `${specifier.slice(0, -2)} *` : specifier)
     .trimStart()
@@ -192,8 +221,8 @@ function shellProgramOf(rule: string): ShellProgram {
   const fixed = star === -1 ? command : command.slice(0, star);
   const program = /^\S*/.exec(fixed)?.[0] ?? '';
   if (!plainProgram.test(program)) return { kind: 'any' };
-  if (tool === 'Bash' && program.includes('\\')) return { kind: 'any' };
-  return readProgram(tool, program, fixed.slice(program.length), star !== -1);
+  if (shell === 'bash' && program.includes('\\')) return { kind: 'any' };
+  return readProgram(shell, program, fixed.slice(program.length), star !== -1);
 }
 
 /**
@@ -202,8 +231,8 @@ function shellProgramOf(rule: string): ShellProgram {
  * subcommand is the program word of the rest; an option, a star or an unreadable word in its place
  * is any program.
  */
-function readProgram(tool: string, word: string, rest: string, star: boolean): ShellProgram {
-  const extension = tool === 'PowerShell' ? powerShellExtension : windowsExtension;
+function readProgram(shell: Shell, word: string, rest: string, star: boolean): ShellProgram {
+  const extension = shell === 'powershell' ? powerShellExtension : windowsExtension;
   const base = (word.split(/[/\\]/).at(-1) ?? '').replace(extension, '');
   const name = base === 'yarnpkg' ? 'yarn' : base;
   if (star && rest === '') return { kind: 'any', name };
@@ -217,7 +246,7 @@ function readProgram(tool: string, word: string, rest: string, star: boolean): S
   const after = rest.slice(whole.length);
   if (isRunner(next)) return { kind: 'program', name: 'npx', rest: after, star, unreadable };
   if (name === 'npm') return plain;
-  return readProgram(tool, next, after, star);
+  return readProgram(shell, next, after, star);
 }
 
 /**
@@ -306,10 +335,20 @@ function asksGitCredential(name: string, rest: string, star: boolean): boolean {
   return word.startsWith(credential) || (extendable && credential.startsWith(word));
 }
 
-// Tools whose specifier is a command (Claude Code splits it on shell operators) or a path
-// (gitignore-style, where `*` stays within one folder and `**` crosses folders).
-const commandTools = new Set(['Bash', 'PowerShell']);
-const pathTools = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+// Rules whose specifier is a command (Claude Code splits it on shell operators) or a path
+// (gitignore-style, where `*` stays within one folder and `**` crosses folders). Each is named by
+// its word and by claude's tool, whose settings check reads its rules here too.
+type Shell = 'bash' | 'powershell';
+const shellOf = new Map<string, Shell>([
+  ['run', 'bash'],
+  ['Bash', 'bash'],
+  ['powershell', 'powershell'],
+  ['PowerShell', 'powershell'],
+]);
+const pathTools = new Set([
+  ...['read', 'edit', 'write'],
+  ...['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
+]);
 // Operators, substitutions, redirections, and the grouping PowerShell evaluates as a command
 // (`(…)`, `{…}`); a star fails closed on all of them.
 const shellOperator = /[;&|`$<>(){}]/;
@@ -390,7 +429,7 @@ function globOf(tool: string, specifier: string): GlobToken[] {
       i++;
     } else if (pathTools.has(tool)) {
       tokens.push((text) => text !== '/' && text !== '\\' && text !== '*');
-    } else if (commandTools.has(tool)) {
+    } else if (shellOf.has(tool)) {
       tokens.push((text) => !shellOperator.test(text));
     } else {
       tokens.push(() => true);

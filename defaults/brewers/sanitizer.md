@@ -7,8 +7,8 @@
   "output": { "doc": "sanitized.md", "schema": "sanitized" },
   "produces": "report",
   "tools": {
-    "allow": ["Edit(sanitized.md)"],
-    "deny": ["WebFetch", "WebSearch"]
+    "allow": ["edit(sanitized.md)"],
+    "deny": ["web-fetch", "web-search"]
   },
   "access": "read",
   "tree": "scratch",
