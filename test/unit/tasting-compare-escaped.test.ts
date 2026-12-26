@@ -569,7 +569,8 @@ describe('historyTableOf: the table that compares the settings', () => {
     const history = [
       line({ others: 3, tokens: 2840, wallMs: 120_000 }),
       line({ effort: 'small', found: 0, others: 1, tokens: 500_000, wallMs: 30_000 }),
-      line({ run: 2, found: 1, others: 0, tokens: 1420, wallMs: 60_000 }),
+      // The sonnet row at larger has means of 2130.5 tokens and 90.5 s: both show as whole numbers.
+      line({ run: 2, found: 1, others: 0, tokens: 1421, wallMs: 61_000 }),
       line({ model: 'claude-opus-5-6', effort: 'small', found: 3, others: 2 }),
     ];
     assert.deepEqual(
@@ -579,10 +580,27 @@ describe('historyTableOf: the table that compares the settings', () => {
         rowOf(history, 'claude-opus-5-6', 'small'),
       ],
       [
-        ['claude-sonnet-5-6', 'larger', '2, 1 of 3', '1.5', '2,130', '90 s'],
+        ['claude-sonnet-5-6', 'larger', '2, 1 of 3', '1.5', '2,131', '91 s'],
         ['claude-sonnet-5-6', 'small', '0 of 3', '1', '500,000', '30 s'],
         ['claude-opus-5-6', 'small', '3 of 3', '2', '1,000', '1 s'],
       ],
+    );
+  });
+
+  it('gives a model and effort a row of its own for each size of the set', () => {
+    const history = [line({}), line({ found: 30, defects: 44 }), line({ run: 2, found: 1 })];
+    const found = historyTableOf(`${history.join('\n')}\n`)
+      .split('\n')
+      .filter((row) => row.startsWith('| claude-sonnet-5-6 |'))
+      .map((row) => row.split('|')[3]?.trim());
+    assert.deepEqual(found.toSorted(), ['2, 1 of 3', '30 of 44']);
+  });
+
+  // No test can start the script, which brews with git and claude, so its source is read.
+  it("has the script write the history file's table to stdout after it appends the lines", () => {
+    assert.match(
+      readFileSync(join(repo, 'scripts', 'tasting-compare.ts'), 'utf8'),
+      /\bappendHistory\([\s\S]*process\.stdout\.write\([^;]*\bhistoryTableOf\([^;]*\bhistoryPathOf\(/,
     );
   });
 
