@@ -6245,12 +6245,12 @@ describe('openDriver', () => {
       );
     });
 
-    it('keeps the slot of an order that waits at a first-step gate, rack as the recipe: regression test', async () => {
+    it('holds no slot for an order that waits at a first-step gate, rack as the recipe', async () => {
       orderAs('b1', 'rack');
       const driver = await open({ openOrders: 1 });
       await driver.drive();
       assert.equal(lane(driver, 'b1'), 'stuck');
-      assert.deepStrictEqual([...openOrders(driver.state()).keys()], ['#1']);
+      assert.deepStrictEqual([...openOrders(driver.state()).keys()], []);
     });
   });
 

@@ -7,10 +7,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { DEPENDABOT } from '../helpers/bump-facts.ts';
 import { CLAIM_REF, dependabotServe, MOVED, WEB } from '../helpers/serve-dependabot.ts';
-import { serveFixture } from '../helpers/serve-fixture.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 describe('serve orders a proven Dependabot bump', () => {
   const f = serveFixture();
@@ -136,33 +137,35 @@ describe('serve orders a proven Dependabot bump', () => {
     assert.equal(github.notModified.length, lists.length - 1, lists.join('\n'));
   });
 
-  it('leaves the second of two bumps to a later pass while the open-order limit holds, and orders it once an order closes', {
+  it('orders no bump while the open-order limit holds, and then both, the second while the first waits at its brief', {
     skip: d.sandboxed,
   }, async () => {
     const github = d.fresh();
     d.open(github, 7);
     d.open(github, 8);
     const both = ['web-7', 'web-8'];
-    let first: string | undefined;
-    let atBriefPass = 0;
-    let cancelled = false;
-    let heldMeanwhile: string[] = [];
+    // An order that stays Ordered holds the one slot until it is cancelled.
+    const holder = '13-1';
+    github.issues['acme/brewery']?.push({ number: 13, labels: ['recipe:gone'], author: 'ann' });
+    let heldMeanwhile: string[] | undefined;
     await d.serve(github, {
-      intake: { openOrders: 1 },
-      each: () => {
-        if (first === undefined) {
-          first = both.find(d.atBrief);
-          if (first !== undefined) atBriefPass = d.passes(github);
-        } else if (!cancelled && d.passes(github) >= atBriefPass + 3) {
-          heldMeanwhile = both.filter((id) => d.batchOf(id) !== undefined);
-          cancelled = true;
-          d.cancel(first);
-        }
+      // The holder takes a place in the concurrency too, so there are places beside it.
+      intake: { openOrders: 1, capacity: 3 },
+      before: (store) => {
+        const log = createCommandLog({ store, recipes: f.setup.recipes });
+        const decision = log.issue({ kind: 'order', batchId: holder, order: { issue: 13 } }, t0);
+        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
       },
-      until: () => both.every((id) => d.batchOf(id) !== undefined),
+      each: () => {
+        if (heldMeanwhile !== undefined || d.passes(github) < 3) return;
+        heldMeanwhile = both.filter((id) => d.batchOf(id) !== undefined);
+        d.cancel(holder);
+      },
+      until: () => both.every(d.atBrief),
     });
-    assert.deepStrictEqual(heldMeanwhile, [first]);
+    assert.deepStrictEqual(heldMeanwhile, []);
     assert.deepStrictEqual([...d.idsOf(7), ...d.idsOf(8)].sort(), both);
+    assert.deepStrictEqual(both.map(d.cancelledBy), [undefined, undefined]);
   });
 });
 
