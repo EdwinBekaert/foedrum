@@ -97,6 +97,18 @@ describe("reading the version of the claude the Barkeeper's session needs", () =
     });
   }
 
+  it('takes a part a version leaves out as 0, so that 2.1 comes before 2.1.295', async () => {
+    const stdout = '2.1 (Claude Code)\n';
+    const { result, started } = await runWith('/made-up/bin/claude', async () => ({
+      exitCode: 0,
+      stdout,
+      stderr: '',
+      output: stdout,
+    }));
+    assert.match(result.stderr, /claude 2\.1 is older than 2\.1\.295/);
+    assert.equal(started, 0);
+  });
+
   it('stops reading it on an interrupt, ends with 130 and leaves no listener', async () => {
     const barkeeper = barkeeperSession();
     opened.push(barkeeper);
