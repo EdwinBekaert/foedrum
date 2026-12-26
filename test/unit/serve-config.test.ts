@@ -1218,7 +1218,16 @@ describe('serveSetup: what foedrum.jsonc turns off', () => {
 
   it('turns mash-in off once defaultRecipe names another recipe', () => {
     const own = { recipes: [ownCopy('recipes', 'mash-in', 'house-mash')] };
-    ready(defaultInputs({ defaultRecipe: 'house-mash', turnedOff: { recipes: ['mash-in'] } }, own));
+    const fields = { defaultRecipe: 'house-mash', turnedOff: { recipes: ['mash-in'] } };
+    const given = defaultInputs(fields, own);
+    ready(given);
+    // doctor checks what is turned off against the roles the file names, as serve does.
+    const { config: file, models: agents, brewery } = given.files;
+    const { problems } = diagnose({ ...linux(), config: file, models: agents, brewery });
+    assert.deepEqual(
+      problems.filter(({ required }) => required),
+      [],
+    );
   });
 
   it("turns off each other role's default once its setting names another", () => {
@@ -1331,6 +1340,12 @@ describe('serveSetup: the schedules entry another entry runs after', () => {
       /\bafter\b/,
       /circle|each other/i,
     );
+    // An entry that only leads into a circle is not in it, and the walk from it still ends.
+    const into = defaultInputs({
+      schedules: [entry('stout', 'porter'), entry('porter', 'pint'), entry('pint', 'porter')],
+    });
+    lineEverywhere(into, /\bporter, pint\b/, /circle|each other/i);
+    assert.equal(refused(into).length, 1, refused(into).join('\n'));
   });
 
   it('refuses an after that names no other entry of the same repository, a line for each', () => {
@@ -1346,6 +1361,14 @@ describe('serveSetup: the schedules entry another entry runs after', () => {
       entry('stout', 'porter'),
     ];
     lineEverywhere(defaultInputs({ schedules: elsewhere }), /\bstout\b/, /\bafter\b/, /\bporter\b/);
+  });
+
+  it('takes an after whose entry spells the same repository in another case', () => {
+    const schedules = [
+      entry('porter', undefined, { repository: 'acme/web' }),
+      entry('stout', 'porter', { repository: 'Acme/Web' }),
+    ];
+    ready(defaultInputs({ schedules }));
   });
 
   it('takes a cleanup entry with no after once the learning recipe is turned off', () => {

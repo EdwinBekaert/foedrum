@@ -1,13 +1,36 @@
-// Edges of the role settings and the schedules' `after`: a mash override onto a renamed default, an
-// entry whose `after` names no entry and the entry doctor suggests for a repository. All in memory.
+// Edges of the role settings and the schedules' `after`: a mash override onto a renamed default, a
+// default written out in a running serve's file, an entry whose `after` names no entry and the entry
+// doctor suggests for a repository. All in memory.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { answersOf } from '../../src/brewers/attempt-notes.ts';
+import { settingsChanges } from '../../src/cli/settings-changes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { MASH_OVERRIDE_REASON } from '../../src/engine/mash-in.ts';
 import { missingSchedules, scheduleLines } from '../../src/engine/schedules.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { defaultInputs, readySetup } from '../helpers/turned-off.ts';
+
+describe('the role settings of a running serve', () => {
+  it('counts a setting written out as its default as no change', () => {
+    const setup = (fields: Record<string, unknown>) => readySetup(defaultInputs(fields));
+    const leftOut = setup({});
+    const changes = (fields: Record<string, unknown>) =>
+      settingsChanges(leftOut, leftOut, setup(fields));
+    assert.deepEqual(
+      changes({
+        defaultRecipe: 'mash-in',
+        pullRequestRecipe: 'guest-tasting',
+        barkeeperRecipe: 'nip',
+        evaluationRecipe: 'split-batch',
+        sanitizerBrewer: 'sanitizer',
+      }),
+      [],
+    );
+    assert.deepEqual(changes({ defaultRecipe: 'mash' }), ['defaultRecipe mash-in -> mash']);
+  });
+});
 
 describe('a mash override onto a default recipe with another name', () => {
   it('leaves out the answers given to mash-in before it', () => {
