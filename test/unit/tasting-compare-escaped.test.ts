@@ -6,13 +6,17 @@ import { type Key, type RunRecord, readKey } from '../../scripts/tasting-compare
 import * as escapedModule from '../../scripts/tasting-compare/escaped.ts';
 import {
   type EscapedCase,
+  escapedRunOf,
   foundIn,
   historyLinesOf,
   historyPathOf,
+  historyTableOf,
   readCase,
 } from '../../scripts/tasting-compare/escaped.ts';
 import type { RunGit } from '../../scripts/tasting-compare/harness.ts';
 import { tastingModeOf } from '../../scripts/tasting-compare/options.ts';
+import { realRecordOf } from '../../scripts/tasting-compare/real.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const repo = join(import.meta.dirname, '..', '..');
 const escapedFolder = join(repo, 'tasting-room', 'escaped');
@@ -79,6 +83,7 @@ const attempt = (findings: Attempt['findings'], more: Partial<Attempt> = {}): At
   turns: 5,
   durationMs: 30_000,
   models: ['claude-opus-5-5'],
+  claudeVersion: '2.1.355',
   ...more,
 });
 
@@ -250,7 +255,13 @@ describe('foundIn', () => {
 });
 
 describe('historyLinesOf', () => {
-  const INPUT = { date: '2026-12-08', commit: 'c'.repeat(40), setup: 'today', keys: KEYS };
+  const INPUT = {
+    date: '2026-12-08',
+    commit: 'c'.repeat(40),
+    setup: 'today',
+    keys: KEYS,
+    effort: 'larger',
+  };
 
   /** The line's JSON, with the fields the history names. */
   const parsed = (line: string) => {
@@ -264,6 +275,10 @@ describe('historyLinesOf', () => {
       defects: read.defects,
       tokens: read.tokens,
       wallMs: read.wallMs,
+      effort: read.effort,
+      claudeVersion: read.claudeVersion,
+      foundIds: (read.foundIds as string[] | undefined)?.toSorted(),
+      others: read.others,
     };
   };
 
@@ -301,7 +316,84 @@ describe('historyLinesOf', () => {
       defects: 3,
       tokens: 2 * USAGE_TOTAL,
       wallMs: 2 * 60_000,
+      effort: 'larger',
+      claudeVersion: '2.1.355',
+      foundIds: ['listed-twice', 'stale-fix-list'],
+      others: 1,
     });
+  });
+
+  it('counts as other findings those on no defect, not a second finding on one', () => {
+    const [line] = historyLinesOf({
+      ...INPUT,
+      records: [
+        run('stale-list', 1, [
+          attempt([
+            finding('src/engine/route.ts', 11),
+            finding('src/engine/route.ts', 30),
+            finding('src/engine/route.ts', 9),
+            finding('src/engine/other.ts', 11),
+            finding('src/engine/route.ts', undefined),
+          ]),
+        ]),
+      ],
+    });
+    assert.ok(line !== undefined);
+    assert.equal(parsed(line).others, 3);
+  });
+
+  it("counts a finding under its defect's severity as an other finding", () => {
+    const major: Key = {
+      defects: STALE.defects.map((defect) => ({ ...defect, severity: 'major' })),
+    };
+    const [line] = historyLinesOf({
+      ...INPUT,
+      keys: { 'stale-list': major },
+      records: [
+        run('stale-list', 1, [
+          attempt([{ ...finding('src/engine/route.ts', 11), severity: 'minor' }]),
+        ]),
+      ],
+    });
+    assert.ok(line !== undefined);
+    assert.deepEqual(
+      { found: parsed(line).found, others: parsed(line).others },
+      { found: 0, others: 1 },
+    );
+  });
+
+  it('names each Claude Code version of the run once', () => {
+    const [line] = historyLinesOf({
+      ...INPUT,
+      records: [
+        run('stale-list', 1, [attempt([]), attempt([], { claudeVersion: '2.1.356' })]),
+        run('answer-refusal', 1, [attempt([])]),
+      ],
+    });
+    assert.ok(line !== undefined);
+    assert.deepEqual(String(parsed(line).claudeVersion).split(', ').sort(), ['2.1.355', '2.1.356']);
+  });
+
+  it('scores the one tasting of a shared change against the defects of every case of it', () => {
+    const cases = ['1236-stale-fix-list', '1236-ignored-listed-twice'];
+    const defects = cases.flatMap(
+      (name) => readKey(readFileSync(join(escapedFolder, name, 'key.json'), 'utf8')).defects,
+    );
+    const mode = tastingModeOf({ escaped: true, cases: cases.join(',') });
+    assert.ok(mode.kind === 'escaped', JSON.stringify(mode));
+    const { names, keys } = escapedRunOf(mode, repo);
+    const findings = defects.map(({ file, lines }) => finding(file, lines[0]?.[0]));
+    const [line] = historyLinesOf({
+      ...INPUT,
+      keys,
+      records: names.slice(0, 1).map((name) => run(name, 1, [attempt(findings)])),
+    });
+    assert.ok(line !== undefined);
+    const { found, others, foundIds } = parsed(line);
+    assert.deepEqual(
+      { found, others, foundIds },
+      { found: defects.length, others: 0, foundIds: defects.map(({ id }) => id).sort() },
+    );
   });
 
   it("scores the defects found of all the cases, each against its own case's key", () => {
@@ -377,12 +469,192 @@ describe('--escaped with the options of another comparison', () => {
     return mode.message;
   };
 
-  it('refuses the seeded Taster', () => {
-    assert.match(refused({ model: 'strong', effort: 'larger' }), /--escaped/);
+  it('takes --model and --effort for the Tasters of the run', () => {
+    const mode = tastingModeOf({ escaped: true, model: 'strong', effort: 'larger' });
+    assert.ok(mode.kind === 'escaped', JSON.stringify(mode));
+    assert.deepEqual(mode.taster, { model: 'strong', effort: 'larger' });
+  });
+
+  it('refuses --model without --effort', () => {
+    assert.match(refused({ model: 'strong' }), /--model needs --effort/);
+  });
+
+  it('refuses --effort without --model', () => {
+    assert.match(refused({ effort: 'larger' }), /--effort needs --model/);
   });
 
   it('runs without it', () => {
     assert.equal(tastingModeOf({ escaped: true }).kind, 'escaped');
+  });
+});
+
+describe("the stop of an --escaped run on another model than its Tasters' one", () => {
+  const stopOf = (values: { model?: string; effort?: string }, more: Partial<Attempt>) => {
+    const mode = tastingModeOf({ escaped: true, ...values });
+    assert.ok(mode.kind === 'escaped', JSON.stringify(mode));
+    const { stop } = escapedRunOf(mode, repo);
+    return stop({ setup: '1236-stale-fix-list', attempts: [attempt([], more)] });
+  };
+  const ON_ID = { model: 'claude-sonnet-5-6', effort: 'small' };
+
+  it('asks for the model id given, not for the family pint ships', () => {
+    assert.equal(stopOf(ON_ID, { models: ['claude-sonnet-5-6'] }), undefined);
+    assert.match(
+      stopOf(ON_ID, { models: ['claude-sonnet-5-5'] }) ?? '',
+      /claude-sonnet-5-5.*claude-sonnet-5-6/,
+    );
+  });
+
+  it('asks for the family of the level given', () => {
+    const onLevel = { model: 'strong', effort: 'small' };
+    assert.equal(stopOf(onLevel, { models: ['claude-opus-5-6'] }), undefined);
+    assert.match(stopOf(onLevel, { models: ['claude-sonnet-5-6'] }) ?? '', /opus/);
+  });
+
+  it('asks for the family pint ships without --model', () => {
+    assert.equal(stopOf({}, { models: ['claude-sonnet-5-6'] }), undefined);
+    assert.match(stopOf({}, { models: ['claude-opus-5-6'] }) ?? '', /sonnet/);
+  });
+
+  it('stops on a transcript that cannot say what its Taster did', () => {
+    const lost = { models: ['claude-sonnet-5-6'], unreadable: 'no transcript was found' };
+    assert.match(stopOf(ON_ID, lost) ?? '', /no transcript was found/);
+  });
+});
+
+describe("the record of a Taster's run", () => {
+  it('holds the Claude Code version its session reported', () => {
+    const finished = eventBuilders['step.finished']({
+      stepId: 'correctness',
+      program: { version: '2.1.357', model: 'claude-sonnet-5-6' },
+      outcome: { kind: 'succeeded', output: { findings: [] } },
+    });
+    const { attempts } = realRecordOf([{ event: finished }], () => undefined);
+    assert.equal(attempts[0]?.claudeVersion, '2.1.357');
+  });
+});
+
+describe('historyTableOf: the table that compares the settings', () => {
+  /** A history line of a run of `pint`'s Tasters on a setting. */
+  const line = (more: Record<string, unknown>) =>
+    JSON.stringify({
+      date: '2026-12-26',
+      commit: 'c'.repeat(40),
+      model: 'claude-sonnet-5-6',
+      effort: 'larger',
+      claudeVersion: '2.1.357',
+      setup: 'nip',
+      run: 1,
+      found: 2,
+      defects: 3,
+      foundIds: [],
+      others: 0,
+      tokens: 1000,
+      wallMs: 1000,
+      ...more,
+    });
+  /** The cells of the table's row of `model` at `effort`. */
+  const rowOf = (history: readonly string[], model: string, effort: string) =>
+    historyTableOf(`${history.join('\n')}\n`)
+      .split('\n')
+      .map((row) =>
+        row
+          .split('|')
+          .slice(1, -1)
+          .map((cell) => cell.trim()),
+      )
+      .find((cells) => cells[0] === model && cells[1] === effort);
+
+  it('has a row per model and effort: found per run, and the means of the rest', () => {
+    const history = [
+      line({ others: 3, tokens: 2840, wallMs: 120_000 }),
+      line({ effort: 'small', found: 0, others: 1, tokens: 500_000, wallMs: 30_000 }),
+      line({ run: 2, found: 1, others: 0, tokens: 1420, wallMs: 60_000 }),
+      line({ model: 'claude-opus-5-6', effort: 'small', found: 3, others: 2 }),
+    ];
+    assert.deepEqual(
+      [
+        rowOf(history, 'claude-sonnet-5-6', 'larger'),
+        rowOf(history, 'claude-sonnet-5-6', 'small'),
+        rowOf(history, 'claude-opus-5-6', 'small'),
+      ],
+      [
+        ['claude-sonnet-5-6', 'larger', '2, 1 of 3', '1.5', '2,130', '90 s'],
+        ['claude-sonnet-5-6', 'small', '0 of 3', '1', '500,000', '30 s'],
+        ['claude-opus-5-6', 'small', '3 of 3', '2', '1,000', '1 s'],
+      ],
+    );
+  });
+
+  it('shows a dash for what a run of the changed script did not keep', () => {
+    const kept = { foundIds: undefined, others: undefined, tokens: undefined, wallMs: undefined };
+    const history = [
+      line({ ...kept, found: 7, defects: 44, script: 'changed' }),
+      line({ ...kept, found: 5, defects: 44, script: 'changed', run: 2 }),
+    ];
+    assert.deepEqual(rowOf(history, 'claude-sonnet-5-6', 'larger'), [
+      'claude-sonnet-5-6',
+      'larger',
+      '7, 5 of 44',
+      '-',
+      '-',
+      '-',
+    ]);
+  });
+
+  it('refuses a line that is not one of the history', () => {
+    assert.throws(() => historyTableOf('{"run":1}\n'), /model|effort|found/);
+  });
+});
+
+describe('the history of the escaped set', () => {
+  /** The scores of 25 December, docs/design/claude-5-6.md: defects found of 44 in runs 1 to 3. */
+  const SCORES = [
+    { model: 'claude-sonnet-5-6', effort: 'small', found: [21, 20, 24] },
+    { model: 'claude-sonnet-5-6', effort: 'moderate', found: [25, 22, 20] },
+    { model: 'claude-sonnet-5-6', effort: 'larger', found: [30, 24, 26] },
+    { model: 'claude-opus-5-6', effort: 'small', found: [24, 26, 26] },
+    { model: 'claude-sonnet-5-5', effort: 'moderate', found: [7, 5, 5] },
+  ];
+  /** The history's lines of the five settings, which are its first. */
+  const firstLines = (): string[] => {
+    const file = join(escapedFolder, 'history.jsonl');
+    assert.ok(existsSync(file), 'tasting-room/escaped/history.jsonl');
+    return readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => line !== '')
+      .slice(0, 3 * SCORES.length);
+  };
+
+  it('starts with the runs of 25 December, marked as made with the changed script', () => {
+    const lines = firstLines().map((line) => JSON.parse(line) as Record<string, unknown>);
+    const read = SCORES.map(({ model, effort }) => {
+      const runs = lines
+        .filter((line) => line.model === model && line.effort === effort)
+        .sort((a, b) => Number(a.run) - Number(b.run));
+      return { model, effort, found: runs.map((line) => line.found) };
+    });
+    assert.deepEqual(read, SCORES);
+    for (const { date, claudeVersion, defects, script } of lines) {
+      assert.deepEqual(
+        { date, claudeVersion, defects, script },
+        { date: '2026-12-25', claudeVersion: '2.1.355', defects: 44, script: 'changed' },
+      );
+    }
+  });
+
+  it('is compared by the table, the runs of 25 December among its settings', () => {
+    const table = historyTableOf(`${firstLines().join('\n')}\n`);
+    for (const { found } of SCORES) assert.ok(table.includes(`${found.join(', ')} of 44`), table);
+  });
+});
+
+describe('docs/design/evaluation.md on which set to use', () => {
+  const text = readFileSync(join(repo, 'docs', 'design', 'evaluation.md'), 'utf8');
+
+  it('says that seeded/ shows a worse level and escaped/ tells good levels apart', () => {
+    assert.match(text, /`seeded\/`[^\n]*\bworse\b/);
+    assert.match(text, /`escaped\/`[^\n]*\bgood\b[^\n]*\bapart\b/);
   });
 });
 

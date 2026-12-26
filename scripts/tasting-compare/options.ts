@@ -78,6 +78,8 @@ export type TastingMode = { runs: number; dryRun: boolean } & (
       text?: { texts: string; folder: string };
       /** The tasting room the cases are read from; the checkout's own when absent. */
       room?: string;
+      /** The model and effort of every Taster; `pint`'s as they ship when absent. */
+      taster?: SeededTaster;
     }
   | { kind: 'plan' }
   | { kind: 'seeded'; taster?: SeededTaster }

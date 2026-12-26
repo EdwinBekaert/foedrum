@@ -321,6 +321,8 @@ export interface TasterAttempt {
   riskLeft?: readonly string[];
   /** The models it ran on, by claude's receipt. */
   models?: readonly string[];
+  /** The Claude Code version its session reported, when one did. */
+  claudeVersion?: string;
   /** The real mode's reading of its transcript: the files it read, by path in its worktree. */
   opened?: readonly string[];
   /** What it reached outside its worktree, which fails its run. */

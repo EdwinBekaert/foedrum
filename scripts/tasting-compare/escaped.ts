@@ -7,6 +7,7 @@ import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { foundIn, type Key, ofRun, readKey } from '../../src/checks/escaped-defects.ts';
 import { errorCode } from '../../src/platform/errors.ts';
+import type { Effort } from '../../src/schemas/models.ts';
 import { z } from '../../src/schemas/zod.ts';
 import { type RunRecord, tokensOf } from './core.ts';
 import type { RunGit } from './harness.ts';
@@ -116,6 +117,15 @@ interface EscapedRun {
   target: (name: string, scratch: string, git: RunGit) => Promise<void>;
   /** The case's head as brewed. */
   head: (name: string, scratch: string, git: RunGit) => ReturnType<typeof headBetween>;
+  /** The folders of the run's records, at the commit of the lenses and the Taster's prompt. */
+  folders: (commit: string) => string[];
+  /** Why a run's record shows that the comparison cannot go on, or undefined. */
+  stop: (record: Pick<RunRecord<string>, 'setup' | 'attempts'>) => string | undefined;
+  /** What the history lines of the run are made of, but for its records. */
+  historyInput: (
+    date: string,
+    commit: string,
+  ) => Omit<HistoryInput, 'records'> & { effort: Effort | 'shipped' };
 }
 
 /** The escaped cases of the tasting room at `room`, one folder each. */
@@ -201,6 +211,15 @@ export const escapedRunOf = (
       const root = sampleRootOf(scratch);
       return escapedHeadOf(root, await sampleRangeIn(root, source.patches.length, git), git);
     },
+    folders: () => {
+      throw new Error('not implemented');
+    },
+    stop: () => {
+      throw new Error('not implemented');
+    },
+    historyInput: () => {
+      throw new Error('not implemented');
+    },
   };
 };
 
@@ -277,6 +296,11 @@ export const historyLinesOf = ({ date, commit, setup, keys, records }: HistoryIn
       wallMs,
     });
   });
+};
+
+/** The table that compares the settings of the history's text: each model at each effort. */
+export const historyTableOf = (_history: string): string => {
+  throw new Error('not implemented');
 };
 
 /** The file a run's history lines are appended to: the repository's own, or a scratch one for a dry run. */

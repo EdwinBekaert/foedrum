@@ -36,6 +36,130 @@ const escapedMode = (values: Record<string, unknown>) => {
   return mode;
 };
 
+/** The taste group of a recipe's text. */
+const tasteOf = (text: string) => {
+  const taste = Recipe.parse(parseJsonc(text)).steps.find(
+    (step) => 'id' in step && step.id === 'taste',
+  );
+  assert.ok(taste && 'parallel' in taste, text);
+  return taste;
+};
+const pintText = () => readFileSync(join(repo, 'defaults', 'recipes', 'pint.jsonc'), 'utf8');
+
+describe('escapedTastingOf: a run by hand on a model and effort', () => {
+  const keys = { 'case-a': keyOfLens('diff/correctness') };
+  const recipeOf = (values: Record<string, unknown>) =>
+    Recipe.parse(parseJsonc(escapedTastingOf(escapedMode(values), keys).text));
+
+  it("tastes every one of pint's Tasters on the level and effort given, the rest as before", () => {
+    const given = { model: 'light', effort: 'small' };
+    assert.deepEqual(
+      tasteOf(escapedTastingOf(escapedMode(given), keys).text).parallel,
+      tasteOf(pintText()).parallel.map((step) => ({ ...step, ...given })),
+    );
+    const others = (recipe: ReturnType<typeof recipeOf>) =>
+      recipe.steps.filter((step) => !('id' in step) || step.id !== 'taste');
+    assert.deepEqual(others(recipeOf(given)), others(recipeOf({})));
+  });
+
+  it('tastes every Taster of a changed text on them, one of an added lens too', () => {
+    const values = { model: 'light', effort: 'small', texts: 'lenses', folder: 'new-1' };
+    const mode = escapedMode(values);
+    const { text } = escapedTastingOf(mode, { 'case-a': keyOfLens('diff/test-design') });
+    const tasted = tasteOf(text).parallel.map((step) =>
+      'model' in step && 'effort' in step ? `${step.model} ${step.effort}` : 'none',
+    );
+    assert.deepEqual(tasted, Array(5).fill('light small'));
+  });
+
+  it("tastes as pint's Tasters ship without them", () => {
+    const { text } = escapedTastingOf(escapedMode({}), keys);
+    assert.deepEqual(tasteOf(text).parallel, tasteOf(pintText()).parallel);
+  });
+});
+
+describe('escapedRunOf: a run on a model and effort', () => {
+  const commit = 'c'.repeat(40);
+  const room = () =>
+    folderWith({
+      'escaped/case-a/order.md': 'Order',
+      'escaped/case-a/key.json': JSON.stringify(keyOfLens('diff/correctness')),
+      'escaped/case-a/case.json': JSON.stringify({ start: 'a'.repeat(40), head: 'b'.repeat(40) }),
+    });
+  const runOn = (values: Record<string, unknown>) =>
+    escapedRunOf(escapedMode({ room: room(), ...values }), folderWith({}));
+  const sonnet = { model: 'claude-sonnet-5-6', effort: 'small' };
+
+  it("maps strong to a model id, which every Taster's step then names", () => {
+    const run = runOn(sonnet);
+    const files = run.breweryFiles();
+    const models = JSON.parse(files['models.jsonc'] ?? '{}') as Record<
+      string,
+      { models: Record<string, string> }
+    >;
+    assert.deepEqual(
+      Object.values(models).map((agent) => agent.models),
+      [{ strong: 'claude-sonnet-5-6' }],
+    );
+    for (const step of tasteOf(files[`recipes/${run.recipe}.jsonc`] ?? '').parallel) {
+      assert.ok('model' in step && 'effort' in step, JSON.stringify(step));
+      assert.deepEqual([step.model, step.effort], ['strong', 'small']);
+    }
+  });
+
+  it('adds no models.jsonc for a level', () => {
+    const run = runOn({ model: 'light', effort: 'small' });
+    assert.deepEqual(Object.keys(run.breweryFiles()), [`recipes/${run.recipe}.jsonc`]);
+  });
+
+  it('keeps the records of a run without them by the commit of the lenses and the Taster', () => {
+    assert.deepEqual(runOn({}).folders(commit), ['escaped', 'c'.repeat(12)]);
+  });
+
+  it('keeps the records of each setting apart, per commit, in folders of plain names', () => {
+    const settings = [
+      {},
+      sonnet,
+      { ...sonnet, effort: 'larger' },
+      { ...sonnet, model: 'claude-opus-5-6[1m]' },
+    ];
+    const folders = settings.map((values) => runOn(values).folders(commit));
+    assert.equal(new Set(folders.map((parts) => parts.join('/'))).size, settings.length);
+    for (const parts of folders) {
+      assert.equal(parts[0], 'escaped');
+      for (const part of parts) assert.match(part, /^[A-Za-z0-9._-]+$/);
+    }
+    assert.notDeepEqual(runOn(sonnet).folders('d'.repeat(40)), folders[1]);
+  });
+
+  it("keeps the records of a changed text's run in its folder", () => {
+    const run = runOn({ texts: 'lenses', folder: 'new-1' });
+    assert.deepEqual(run.folders('text'), ['escaped-text', 'new-1']);
+  });
+
+  it("keeps a changed text's run on a setting apart from the one as shipped", () => {
+    const text = { texts: 'lenses', folder: 'new-1' };
+    const folders = runOn({ ...text, ...sonnet }).folders('text');
+    assert.equal(folders[0], 'escaped-text');
+    assert.notDeepEqual(folders, ['escaped-text', 'new-1']);
+  });
+
+  it("gives the history the run's effort, its setup and its keys", () => {
+    const run = runOn(sonnet);
+    assert.deepEqual(run.historyInput('2026-12-26', commit), {
+      date: '2026-12-26',
+      commit,
+      setup: 'nip',
+      keys: { 'case-a': keyOfLens('diff/correctness') },
+      effort: 'small',
+    });
+  });
+
+  it('gives the history the effort as shipped without --effort', () => {
+    assert.equal(runOn({}).historyInput('2026-12-26', commit).effort, 'shipped');
+  });
+});
+
 describe('escapedTastingOf: a run of a changed text', () => {
   const mode = () => escapedMode({ cases: 'case-a', texts: 'lenses', folder: 'new-1' });
 
@@ -77,13 +201,6 @@ describe('escapedTastingOf: a run of a changed text', () => {
     assert.ok(!tasted.includes('plan/coverage'), tasted.join());
   });
 
-  const tasteOf = (text: string) => {
-    const taste = Recipe.parse(parseJsonc(text)).steps.find(
-      (step) => 'id' in step && step.id === 'taste',
-    );
-    assert.ok(taste && 'parallel' in taste, text);
-    return taste;
-  };
   const textTaste = () =>
     tasteOf(escapedTastingOf(mode(), { 'case-a': keyOfLens('diff/test-design') }).text);
 
@@ -257,10 +374,10 @@ describe('escapedRunOf: the run the script brews', () => {
   const start = 'a'.repeat(40);
   const head = 'b'.repeat(40);
   const id = (number: number) => String(number).repeat(40);
-  const escapedCase = (name: string, lens: string) => ({
+  const escapedCase = (name: string, lens: string, commits = { start, head }) => ({
     [`escaped/${name}/order.md`]: 'Order',
     [`escaped/${name}/key.json`]: JSON.stringify(keyOfLens(lens)),
-    [`escaped/${name}/case.json`]: JSON.stringify({ start, head }),
+    [`escaped/${name}/case.json`]: JSON.stringify(commits),
   });
   const sample = {
     'lenses/planted-a/order.md': 'Order',
@@ -403,23 +520,57 @@ describe('escapedRunOf: the run the script brews', () => {
     assert.equal(calls.find(({ args }) => args[0] === 'show')?.cwd, repository);
   });
 
-  it('runs by hand every escaped case of the checkout’s own room, and no sample', () => {
-    const files = {
-      ...escapedCase('case-b', 'diff/correctness'),
-      ...escapedCase('case-a', 'diff/correctness'),
-      ...sample,
-    };
-    const checkout = folderWith(
+  /** A checkout whose own tasting room holds `files`. */
+  const checkoutWith = (files: Record<string, string>) =>
+    folderWith(
       Object.fromEntries(
         Object.entries(files).map(([path, text]) => [`tasting-room/${path}`, text]),
       ),
     );
+
+  it('runs by hand every escaped case of the checkout’s own room, and no sample', () => {
+    const checkout = checkoutWith({
+      ...escapedCase('case-c', 'diff/necessity'),
+      ...escapedCase('case-b', 'diff/security', { start, head: id(3) }),
+      ...escapedCase('case-a', 'diff/correctness'),
+      ...sample,
+    });
     const run = escapedRunOf(escapedMode({}), checkout);
     assert.deepEqual(run.names, ['case-a', 'case-b']);
+    assert.deepEqual(run.keys, {
+      'case-a': keyOf(defectOf('diff/correctness'), defectOf('diff/necessity')),
+      'case-b': keyOfLens('diff/security'),
+    });
     assert.equal(
       run.order('case-a'),
       join(checkout, 'tasting-room', 'escaped', 'case-a', 'order.md'),
     );
+  });
+
+  it('runs apart two cases that share a start but not a head', () => {
+    const checkout = checkoutWith({
+      ...escapedCase('case-a', 'diff/correctness'),
+      ...escapedCase('case-b', 'diff/correctness', { start, head: id(3) }),
+    });
+    assert.deepEqual(escapedRunOf(escapedMode({}), checkout).names, ['case-a', 'case-b']);
+  });
+
+  it('runs apart two cases that share a head but not a start', () => {
+    const checkout = checkoutWith({
+      ...escapedCase('case-a', 'diff/correctness'),
+      ...escapedCase('case-b', 'diff/correctness', { start: id(3), head }),
+    });
+    assert.deepEqual(escapedRunOf(escapedMode({}), checkout).names, ['case-a', 'case-b']);
+  });
+
+  it('brews each case of a changed text under its own name, though two share a change', () => {
+    const room = folderWith({
+      ...escapedCase('case-a', 'diff/correctness'),
+      ...escapedCase('case-b', 'diff/correctness'),
+    });
+    const values = { texts: folderWith({}), folder: 'new-1', room };
+    const run = escapedRunOf(escapedMode(values), folderWith({}));
+    assert.deepEqual(run.names, ['case-a', 'case-b']);
   });
 });
 
