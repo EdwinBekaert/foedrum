@@ -300,6 +300,41 @@ describe('installPackage', () => {
       assertLine(NEWER, /missing|no package|not (yet )?kept|no artifact/i);
     });
 
+    it('with no commit named is found as the 30th newest run, behind 29 that did not pass', async () => {
+      const failed = Array.from({ length: 29 }, (_, at) => ({
+        sha: at.toString(16).padStart(2, '0').repeat(20),
+        ciOk: 'failure' as const,
+      }));
+      const code = await install([], { runs: [...failed, { sha: PASSED }] });
+      assert.equal(code, 0, said());
+      assert.deepEqual(installed(), { commit: PASSED });
+    });
+
+    it('is found when ci-ok is the 100th job of its run, the last one a page can hold', async () => {
+      const others = Array.from({ length: 96 }, (_, at) => ({
+        id: 10 + at,
+        name: `check (${at})`,
+        status: 'completed',
+        conclusion: 'success',
+      }));
+      const jobs = [...others, ...jobsOf({ sha: PASSED })];
+      const answered = machine(passed);
+      // GitHub answers one page of a run's jobs: `per_page` of them, 30 unasked, at most 100.
+      const run: RunProcess = async (file, args, cwd) => {
+        const endpoint = args.find((arg) => /\/jobs(\?|$)/.test(arg));
+        if (endpoint === undefined) return answered(file, args, cwd);
+        const size = Number(new URLSearchParams(endpoint.split('?')[1]).get('per_page') ?? '30');
+        return ok(JSON.stringify({ jobs: jobs.slice(0, Math.min(100, size)) }));
+      };
+      const code = await installPackage([PASSED], {
+        run,
+        out: (line) => events.push({ line }),
+        root: checkout.path,
+      });
+      assert.equal(code, 0, said());
+      assert.deepEqual(installed(), { commit: PASSED });
+    });
+
     it('is the one of a full commit named, also when it is older than the installed one', async () => {
       installedBefore(NEWER);
       const code = await install([OLDER], { runs: [{ sha: NEWER }, { sha: OLDER }] });

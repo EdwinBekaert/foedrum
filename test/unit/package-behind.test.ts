@@ -86,6 +86,7 @@ describe('fetchPackageBehind', () => {
     ],
     ['GitHub answers 404', () => answering({ message: 'Not Found' }, 404), /404|Not Found/],
     ['the answer holds no count', () => answering({ status: 'ahead' }), /GitHub/],
+    ['the count is negative', () => answering({ status: 'behind', ahead_by: -1 }), /no count/],
   ] as const) {
     it(`says it in one line and keeps the count recorded before when ${what}`, async () => {
       recorded();

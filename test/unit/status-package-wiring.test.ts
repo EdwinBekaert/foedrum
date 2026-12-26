@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { TerminalStream } from '../../src/cli/live-terminal.ts';
@@ -74,6 +75,20 @@ describe('cliFromCheckout: foedrum status of an installed package', () => {
     assert.ok(other.stdout.split('\n').includes('No batches.'), other.stdout);
     assert.doesNotMatch(other.stdout, /behind/);
     assert.deepEqual(calls, []);
+  });
+
+  it('closes the store it read the recorded count from', async () => {
+    storeWithCount();
+    const result = await cliFromCheckout(['status'], brewery.path, options(COMMIT));
+    assert.match(result.stdout, BEHIND);
+    // SQLite leaves WAL only while no other connection has the database open.
+    const db = new DatabaseSync(join(brewery.path, '.foedrum', 'index.db'));
+    try {
+      const mode = db.prepare('PRAGMA journal_mode = DELETE').get();
+      assert.deepEqual({ ...mode }, { journal_mode: 'delete' });
+    } finally {
+      db.close();
+    }
   });
 
   it('starts the watch board with the recorded count, asking GitHub nothing', async () => {
