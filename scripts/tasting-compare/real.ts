@@ -839,11 +839,7 @@ export const realRecordOf = (
   taster?: TasterSettings,
 ): Pick<TastedRecord, 'ended' | 'attempts' | 'taster'> => {
   const steps = new Map(STEPS);
-  const finished: {
-    stepId: string;
-    attempt: number;
-    program?: { version: string } | undefined;
-  }[] = [];
+  const finished: Extract<Event, { type: 'step.finished' }>[] = [];
   for (const { event } of events) {
     if (event.type !== 'step.finished') continue;
     if (event.stepId.startsWith(OWN_LENS_STEP)) {

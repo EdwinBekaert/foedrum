@@ -11,10 +11,11 @@ import { Effort } from '../../src/schemas/models.ts';
 import { z } from '../../src/schemas/zod.ts';
 import {
   escapeCell,
+  mean,
   modelsFileOf,
   type RunRecord,
   recordsIn,
-  scratchNameOf,
+  settingNameOf,
   tokensOf,
 } from './core.ts';
 import type { RunGit } from './harness.ts';
@@ -138,10 +139,7 @@ interface EscapedRun {
   /** Why a run's record shows that the comparison cannot go on, or undefined. */
   stop: (record: Pick<RunRecord<string>, 'setup' | 'attempts'>) => string | undefined;
   /** What the history lines of the run are made of, but for its records. */
-  historyInput: (
-    date: string,
-    commit: string,
-  ) => Omit<HistoryInput, 'records'> & { effort: Effort | 'shipped' };
+  historyInput: (date: string, commit: string) => Omit<HistoryInput, 'records'>;
 }
 
 /** The escaped cases of the tasting room at `room`, one folder each. */
@@ -203,7 +201,7 @@ export const escapedRunOf = (
   }
   const names = Object.keys(keys);
   const { taster } = mode;
-  const setting = taster === undefined ? [] : [scratchNameOf(`${taster.model}-${taster.effort}`)];
+  const setting = taster === undefined ? [] : [settingNameOf(taster)];
   const lensFiles = mode.text === undefined ? {} : lensFilesIn(mode.text.texts);
   // A lens that neither a setup nor the text holds has no file a Taster could read, as at the base
   // of a change that adds a lens: a recipe that named it would not load.
@@ -392,17 +390,17 @@ export const historyTableOf = (history: string): string => {
     const [{ model, effort, defects }] = runs as [(typeof runs)[number]];
     const kept = runs.flatMap((line) => ('others' in line ? [line] : []));
     /** The mean of what the runs kept of `value`, or `-` when none did. */
-    const mean = (value: (line: (typeof kept)[number]) => number, digits: number, unit = '') =>
+    const meanOf = (value: (line: (typeof kept)[number]) => number, digits: number, unit = '') =>
       kept.length === 0
         ? '-'
-        : `${(kept.reduce((sum, line) => sum + value(line), 0) / kept.length).toLocaleString('en-US', { maximumFractionDigits: digits })}${unit}`;
+        : `${mean(kept.map(value)).toLocaleString('en-US', { maximumFractionDigits: digits })}${unit}`;
     const cells = [
       escapeCell(model),
       effort,
       `${runs.map(({ found }) => found).join(', ')} of ${defects}`,
-      mean(({ others }) => others, 1),
-      mean(({ tokens }) => tokens, 0),
-      mean(({ wallMs }) => wallMs / 1000, 0, ' s'),
+      meanOf(({ others }) => others, 1),
+      meanOf(({ tokens }) => tokens, 0),
+      meanOf(({ wallMs }) => wallMs / 1000, 0, ' s'),
     ];
     return `| ${cells.join(' | ')} |`;
   });

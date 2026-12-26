@@ -105,9 +105,13 @@ export const seededTasterOf = (given: {
   return tasterModelOf(model, effort);
 };
 
+/** The folder name of a Taster's setting, `<model>-<effort>`, which keeps its records apart. */
+export const settingNameOf = ({ model, effort }: SeededTaster): string =>
+  scratchNameOf(`${model}-${effort}`);
+
 /** The folders of a seeded run's records: none by default, `seeded/<model>-<effort>` given a Taster. */
 export const seededFolders = (taster?: SeededTaster): string[] =>
-  taster === undefined ? [] : ['seeded', scratchNameOf(`${taster.model}-${taster.effort}`)];
+  taster === undefined ? [] : ['seeded', settingNameOf(taster)];
 
 /** The line that heads the table of a run given a Taster: what it asked for, and what the receipts named. */
 export const tasterLine = (
@@ -648,7 +652,7 @@ export interface SetupSummary<Setup extends string = Shown> {
   failed: { run: number; why: string }[];
 }
 
-const mean = (values: readonly number[]): number =>
+export const mean = (values: readonly number[]): number =>
   values.length === 0 ? Number.NaN : values.reduce((sum, value) => sum + value, 0) / values.length;
 
 export const tokensOf = (attempts: readonly TasterAttempt[]): Tokens => {
