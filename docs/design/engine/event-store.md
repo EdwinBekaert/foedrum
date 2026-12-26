@@ -38,6 +38,7 @@ No other mutable state exists, except:
 - since when a driver's passes fail on each batch, which a driver keeps to mark it after an hour ([ADR 0335](../../adr/0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md));
 - what `foedrum serve` holds for its next notify message and since when, which a serve started again works out from the state and the ledger ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md));
 - each batch's wait to try again after GitHub could not be reached ([ADR 2131](../../adr/2131-an-attempt-that-cannot-reach-github-at-its-start-waits-and-tries-again-and-spends-no-attempt.md)), and the time the sanitizer's last run failed, which a driver keeps to run it again after a minute ([ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md));
+- the effect key texts already found valid, which each process keeps in memory so that a replay checks each once (`src/engine/effect-key.ts`);
 - the measuring a split-batch check step sent back to its brewer, which the check runner keeps for the step's next attempt ([ADR 1770](../../adr/1770-an-order-of-text-a-model-reads-is-brewed-by-split-batch-which-measures-the-old-and-the-new-text.md)).
 
 ## Side effects outside the ledger
