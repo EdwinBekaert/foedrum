@@ -166,7 +166,7 @@ export const isTestSupportFile = (path: string, own?: readonly string[]): boolea
   const name = fileName(path);
   const lower = name.toLowerCase();
   return (
-    !CODE_NAME.test(name) ||
+    !isCodeFile(path) ||
     (own !== undefined && !own.some((extension) => lower.endsWith(`.${extension}`))) ||
     SUPPORT_NAME.test(name) ||
     inSupportFolder(path)
