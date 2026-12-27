@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import type { StoredEvent } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
-import { decisionLine, formatNotes } from './commands.ts';
+import { decisionLine, formatNotes, NO_DECISIONS } from './commands.ts';
 import { MOST_DECIDED, newestDecisions, newestNotes, overviewOf } from './overview.ts';
 import { formatStuck } from './stuck.ts';
 
@@ -44,7 +44,7 @@ export const startText = (events: readonly StoredEvent[], state: State): string 
     ),
     '### Your latest decisions',
     decided.length === 0
-      ? 'No decisions of the Barkeeper yet.'
+      ? NO_DECISIONS.trimEnd()
       : data('foedrum decisions', decided.map((each) => decisionLine(state, each)).join('\n')),
     '### Your newest notes',
     newestNotes(events).length === 0 ? notes : data('foedrum note', notes),

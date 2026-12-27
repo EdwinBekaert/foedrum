@@ -419,7 +419,7 @@ export const decisionLine = (state: State, decided: Decided): string => {
   return `${at} ${marked}: ${parts.filter(Boolean).join('; ')}`.replace(/\s+/g, ' ');
 };
 
-const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
+export const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
 
 /** The Barkeeper's decisions, the newest first. */
 const formatDecisions = (state: State, events: readonly StoredEvent[]): string => {
