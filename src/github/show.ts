@@ -3,23 +3,20 @@
 // checked field by field.
 
 import {
-  GitHubListedBump,
   GitHubPullRequestFile,
   GitHubShownIssue,
   GitHubShownPullRequest,
 } from '../schemas/github.ts';
-import { checked, issuePath, labelNames, refused, repoPath } from './answers.ts';
+import { checked, expect, issuePath, labelNames, repoPath } from './answers.ts';
 import { githubCheckReader } from './checks.ts';
 import type { GitHubClient } from './client.ts';
+import { githubBumpOrderReads } from './pull-requests.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 import { githubReviewReader } from './reviews.ts';
 
 export const githubShowReads = (reads: GitHubReads, client: GitHubClient) => {
-  const get = async (path: string, what: string): Promise<unknown> => {
-    const answer = await reads.get(path);
-    if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-    return answer.body;
-  };
+  const get = async (path: string, what: string): Promise<unknown> =>
+    expect(await reads.get(path), 200, what).body;
   return {
     /** Issue `number`, or the entry of a pull request among the issues. */
     issue: async (repo: string, number: number) => {
@@ -39,7 +36,7 @@ export const githubShowReads = (reads: GitHubReads, client: GitHubClient) => {
         state: pull.merged === true ? 'merged' : pull.state,
         draft: pull.draft === true,
         mergeable: pull.mergeable,
-        labels: pull.labels.map(({ name }) => name),
+        labels: labelNames(pull.labels),
         head: pull.head.sha,
         changedFiles: pull.changed_files,
       };
@@ -54,13 +51,8 @@ export const githubShowReads = (reads: GitHubReads, client: GitHubClient) => {
       const items = await reads.pages(path, what);
       return items.map((item) => checked(GitHubPullRequestFile, item, what));
     },
-    /** The number of each open pull request of `repo`, and whether it is a draft. */
-    open: async (repo: string) => {
-      const what = `the open pull requests of ${repo}`;
-      const path = `/repos/${repoPath(repo)}/pulls?state=open&per_page=${pageSize}`;
-      const items = await reads.pages(path, what);
-      return items.map((item) => checked(GitHubListedBump, item, what));
-    },
+    /** Each open pull request of `repo`, with its number and whether it is a draft. */
+    open: githubBumpOrderReads(reads).list,
   };
 };
 
