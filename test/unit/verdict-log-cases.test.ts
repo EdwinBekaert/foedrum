@@ -110,6 +110,24 @@ describe('the log of a verdict and a review', () => {
     assert.deepEqual(effects.due(fold([ended()], log().state()), '12-1'), []);
   });
 
+  it('has no message due for a verdict that a whole review asked for later ended', async () => {
+    await w.serve();
+    ok(await w.ready());
+    const effects = effectsOver(async () => undefined);
+    assert.equal(effects.due(log().state(), '12-1').length, 1);
+
+    assert.deepEqual(effects.due(fold([askedOf(w.head())], log().state()), '12-1'), []);
+  });
+
+  it('has due only the message of the later verdict that replaced one', async () => {
+    await w.serve();
+    ok(await w.ready());
+    const effects = effectsOver(async () => undefined);
+    const replaced = fold([verdictOf(w.head())], log().state());
+
+    assert.deepEqual(effects.due(replaced, '12-1'), [{ batchId: '12-1', effect: 'verdict.2' }]);
+  });
+
   it('looks for no message it never said was due', async () => {
     const effects = effectsOver(async () => undefined);
     await assert.rejects(

@@ -66,7 +66,8 @@ describe('a review session of a pull request', () => {
   });
 
   it('a review of named files covers those files only and says so', async () => {
-    const { asked, reviewSession } = fakeReviews(async () => reviewDone(readFiles('src/price.js')));
+    // The session read the file that was not named too, and its record says so.
+    const { asked, reviewSession } = fakeReviews(async () => reviewDone(readFiles(...CHANGED)));
     await w.serve();
     await w.review(['src/price.js']);
     await w.serve({ reviewSession });

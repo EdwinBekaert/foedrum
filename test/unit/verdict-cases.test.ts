@@ -61,6 +61,17 @@ describe('the cases of a verdict', () => {
     await refuses(ready('--reviewed', 'all', '--left-out', long), /at most 2000 characters/);
   });
 
+  it('takes what was reviewed and left out at the longest a message holds', async () => {
+    await w.serve();
+    const longest = `${'word '.repeat(399)}words`;
+    assert.equal(longest.length, 2_000);
+    ok(await w.cli(ready('--reviewed', longest, '--left-out', longest)));
+
+    const given = w.f.store.eventsAfter(0).at(-1)?.event;
+    assert.ok(given?.type === 'pull_request.verdict_given', given?.type);
+    assert.deepEqual([given.reviewed, given.leftOut], [longest, longest]);
+  });
+
   it('refuses a name it cannot post, and a verdict the log would not take', async () => {
     await w.serve();
     await refuses(ready('--reviewed', 'all', '--as', 'two words'), /--as/);

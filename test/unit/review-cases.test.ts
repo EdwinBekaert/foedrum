@@ -3,7 +3,7 @@
 // reads of GitHub. A fake git, a fake claude and fake state; no process starts.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { reviewPrompt, reviewSessionRun } from '../../src/brewers/review-session.ts';
@@ -20,7 +20,13 @@ import { githubReviewInputs } from '../../src/github/review-inputs.ts';
 import type { ExecResult } from '../../src/platform/processes.ts';
 import type { ReviewDone } from '../../src/schemas/review.ts';
 import { failed, fakeGit, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
-import { handHead, readFiles, reviewDone, webSetup } from '../helpers/review-verdict.ts';
+import {
+  handHead,
+  readFiles,
+  reviewDone,
+  reviewRecord,
+  webSetup,
+} from '../helpers/review-verdict.ts';
 
 const URL_1 = 'https://github.com/acme/web/pull/1';
 const OTHER = 'https://github.com/acme/web/pull/2';
@@ -269,6 +275,39 @@ describe('the reviews serve runs', () => {
 describe('the record of a review at its edges', () => {
   const none = () => false;
 
+  /** A captured session that was refused `git push origin main` and ran `git status`. */
+  const denials = readFileSync(
+    join(import.meta.dirname, '..', 'fixtures', 'claude-stream', 'permission-denials.jsonl'),
+    'utf8',
+  )
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+  const marksOf = (events: Record<string, unknown>[]) => {
+    const ran = ['git push origin main', 'git status'];
+    const record = reviewRecord({ runs: ran.map((command) => ({ command, result: 'ran' })) });
+    const stream = events.map((event) => JSON.stringify(event)).join('\n');
+    const end = reviewEnd(reviewDone(record, [], stream), undefined, none);
+    assert.ok(end.kind === 'done');
+    return end.runs.map(({ command, notShown }) => [command, notShown === true]);
+  };
+  const refusedAlone = [
+    ['git push origin main', true],
+    ['git status', false],
+  ];
+
+  it('marks as not shown a command that a permission_denied event refused', () => {
+    const events = denials.map((event) =>
+      event.type === 'result' ? { ...event, permission_denials: [] } : event,
+    );
+    assert.deepEqual(marksOf(events), refusedAlone);
+  });
+
+  it('marks as not shown a command that the result lists as denied', () => {
+    const events = denials.filter((event) => event.subtype !== 'permission_denied');
+    assert.deepEqual(marksOf(events), refusedAlone);
+  });
+
   it('cuts a long text, and counts the changed files past those it keeps', () => {
     const changed = Array.from({ length: 3_002 }, (_, at) => `src/${at}.js`);
     const record = { ...readFiles(), notDone: [{ what: 'x '.repeat(900), why: 'time' }] };
@@ -381,6 +420,16 @@ describe('the record of a review at its edges', () => {
     assert.match(text, /0 of 2 changed files read\. The reviews were of named files only\./);
     assert.match(text, /- Nothing was run\./);
     assert.match(text, /Not read: `src\/b\.js` \(too large\), `src\/a+…`/);
+  });
+
+  it('does not say the reviews were of named files only when one of them was whole', () => {
+    const end = done({ changed: ['src/a.js'], read: ['src/a.js'] });
+    const headReviews = [
+      { ...asked, files: ['src/a.js'], end },
+      { ...asked, end },
+    ];
+    const text = verdictText({ headReviews } as unknown as Batch, verdict, () => true);
+    assert.match(text, /^- 1 of 1 changed files read\.$/m);
   });
 
   it('names as run no command the events of the session do not show', () => {
