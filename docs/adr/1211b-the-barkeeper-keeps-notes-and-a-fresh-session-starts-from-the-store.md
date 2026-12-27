@@ -1,6 +1,6 @@
 # 1211b. The Barkeeper keeps notes, and a fresh session starts from the store
 
-Date: 2026-12-27 · Status: Accepted · Amends [1211a](1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md) (the prompt holds more than the brewer file, claude gets a first message, and the session also reads the shipped docs), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (`foedrum note` changes the log and needs no right) and [0377](0377-the-package-ships-the-javascript-tsc-emits-and-ci-starts-the-installed-tarball.md) (the package holds docs too)
+Date: 2026-12-27 · Status: Accepted · Amends [1211a](1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md) (the prompt holds more than the brewer file, claude gets a first message, and the session also reads the shipped docs), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (`foedrum note` changes the log and needs no right), [0377](0377-the-package-ships-the-javascript-tsc-emits-and-ci-starts-the-installed-tarball.md) (the package holds docs too) and [1828](1828-a-change-to-docs-reaches-the-tests-that-read-it-a-folder-named-by-join-parts-included.md) (the package ships docs now; a `src/` file still reads no page, so its rule holds)
 
 ## Context
 

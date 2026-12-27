@@ -45,8 +45,10 @@ It runs in permission mode `default`, never `auto`, and without `--safe-mode`, w
 ## What it reads
 
 It reads the Brewery's checkout, a read-only checkout of each target repository and the shipped docs; a read outside them is refused, not asked about.
-The shipped docs are the `docs/` folder of the Foedrum that runs: the design pages, the glossary and the architecture page, which [the package holds](../delivery.md), and no decision record, which the Barkeeper reads on GitHub when asked why.
-It searches them for what it needs and does not read them all.
+The shipped docs are the `docs/` folder of the Foedrum that runs: in an installed package the design pages, the glossary and the architecture page, which are [what the package holds](../delivery.md) of the docs.
+The package holds no decision record, so the Barkeeper reads one on GitHub when asked why.
+In a checkout of Foedrum that folder holds every page under `docs/`, the decision records among them.
+It searches the shipped docs for what it needs and does not read them all.
 `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied to the read and search tools wherever they lie.
 No `CLAUDE.md` or auto memory is loaded, the engineer's, the Brewery's or a checkout's.
 
