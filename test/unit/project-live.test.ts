@@ -716,6 +716,38 @@ describe("serve over a repository's own files", () => {
     assert.equal(free.blockReadsOutsideWorkingDirectories, undefined);
   });
 
+  it("runs no project's sanitizer whose tool rule writes outside its folder, and reports the file", async () => {
+    const outside = 'edit(../notes.md)';
+    const reaching = sanitizerSaying('Clean the issue and keep notes.');
+    const project = projectGit({
+      [WEB_CLONE]: { [FIRST]: {} },
+      [API_CLONE]: {
+        [FIRST]: {
+          'brewers/sanitizer.md': String(reaching['brewers/sanitizer.md']).replace(
+            '"edit(sanitized.md)"',
+            `"edit(sanitized.md)", "${outside}"`,
+          ),
+        },
+      },
+    });
+    const cellar = ofBoth(project, brewery(), false);
+    cellar.order('api-21', { issue: 21, repo: API });
+    cellar.order('web-22', { issue: 22, repo: WEB });
+    const reported = () => f.lines.some((line) => line.includes('.foedrum/brewers/sanitizer.md: '));
+
+    await cellar.serve({
+      sanitizerBrewer: true,
+      until: () => reported() && cellar.sessionsOf('web-22').length > 0,
+    });
+
+    assert.match(promptOf(sanitizing(cellar, 'Add it to the web, 22.')), /# Sanitizer/);
+    assert.deepStrictEqual(
+      cellar.sessions.filter(({ plan }) => plan.permissions.allow.includes(outside)),
+      [],
+    );
+    assert.ok(reported(), f.lines.join('\n'));
+  });
+
   it('uses no project file for a guest tasting, while an order of the repository uses them', async () => {
     const own: Folder = {
       ...projectStout(),
