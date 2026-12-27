@@ -48,6 +48,20 @@ describe('the tests a file nothing changed declares', () => {
     assert.deepEqual(declared(text, ...names), names);
   });
 
+  it('knows a test a .cfc declares as a function of its whole name', () => {
+    const text = [
+      'component extends="testbox.system.BaseSpec" {',
+      '  function testMore() {}',
+      '  public void function testSum (required numeric a) {}',
+      '  function testLessAndMore() {}',
+      '  myfunction testWord() {}',
+      '  testCall();',
+      '}',
+    ].join('\n');
+    const names = ['testMore', 'testSum', 'testLess', 'testWord', 'testCall'];
+    assert.deepEqual(declared(text, ...names), ['testMore', 'testSum']);
+  });
+
   it('takes no name a line only quotes for a test of the file', () => {
     assert.deepEqual(declared("const name = 'adds';\nassert.equal(x, 'adds');", 'adds'), []);
   });

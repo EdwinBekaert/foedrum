@@ -1121,7 +1121,7 @@ describe('brewerRunner', () => {
     assert.deepEqual(end.ending, {
       kind: 'blocked',
       blockerKind: 'environment',
-      summary: `claude did not set up the session the runner asked for: claude refused to start: ${'x'.repeat(190)} ${'y'.repeat(9)}…`,
+      summary: `claude did not set up the session the runner asked for: claude refused to start: ${'x'.repeat(175)}…`,
     });
   });
 

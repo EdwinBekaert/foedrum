@@ -409,7 +409,8 @@ describe('attemptSettings and the file tools', () => {
       ]) {
         assert.throws(
           () => attemptSettings({ ...permissions, sandbox: false }),
-          (error: Error) => error.message.toLowerCase().includes(instead.toLowerCase()),
+          // Quoted, as `MultiEdit(…)` holds `Edit(…)`.
+          (error: Error) => error.message.toLowerCase().includes(`"${instead.toLowerCase()}"`),
           JSON.stringify(permissions),
         );
       }
