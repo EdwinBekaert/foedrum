@@ -85,6 +85,22 @@ describe('foedrum note', () => {
     assert.equal(eventsOf(store).length, count);
   });
 
+  it('prints of two notes of one time the one later in the log first', async () => {
+    const store = holding(
+      ['noted before', 'noted after'].map((text) => barkeeperNotedEvent({ text })),
+    );
+    assert.deepEqual((await listed(store)).match(/noted (before|after)/g), [
+      'noted after',
+      'noted before',
+    ]);
+  });
+
+  it('prints a note after the time it was recorded', async () => {
+    const note = { text: 'ask about the cache', at: '2026-09-03T08:15:00.000Z' };
+    const store = holding([barkeeperNotedEvent(note)]);
+    assert.match(await listed(store), /2026-09-03[^\n]*08:15[^\n]*ask about the cache/);
+  });
+
   it('prints one line and exits 0 where there is no note, with a store or with none yet', async () => {
     const store = holding(history());
     for (const overrides of [{}, { openStore: () => undefined }]) {

@@ -318,7 +318,7 @@ const rows: Row[] = [
     covers: 'barkeeper.noted' as string as Event['type'],
     name: 'a note of the Barkeeper, its text kept on the line',
     events: [barkeeperNotedEvent({ text: 'the runner was down\nforged\u2028line' })],
-    line: /^(?=.*\bnote)[^\n\r\u2028\u2029]*$/i,
+    line: /^(?=.*\bnote)[^\n\r\u2028\u2029]* by barkeeper$/i,
     includes: ['the runner was down', 'forged'],
   },
   {
