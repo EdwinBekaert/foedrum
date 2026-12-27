@@ -10,14 +10,21 @@ A learning batch of one repository that proves a source of another would run ano
 
 ## Decision
 
-- **Its own repository only.** A learning batch whose repository is its own (a claimed issue's, a sub-order's, the one its stocktake recorded) proves only a source that ran in that repository.
+- **Its own repository only.** A learning batch with a repository of its own (a claimed issue's, a sub-order's, the one its stocktake recorded, or that of the batch whose handover opened its evaluation issue) proves only a source that ran in that repository.
   The source's repository is that of the worktree it ran in, the one it resumed included, and the two are compared without regard to letter case.
 - **The same check everywhere a source is chosen.** The first source a rule cites, the Innkeeper's attempt of a guidance change, the next source after an attempt ended unrun and the proof marks of the list all read a source through it.
-- **Nothing left is still asked.** A proposal whose sources all ran in another repository schedules no proof and its option says `proof: no provable source`, or, for a guidance change, `proof: no Innkeeper attempt to compare`.
+- **Nothing left is still asked.** Where a list is proved, a proposal whose sources all ran in another repository schedules no proof and its option says `proof: no provable source`, or, for a guidance change, `proof: no Innkeeper attempt to compare`.
+  A list with no proof to run only because of this check is asked at once with those marks.
   A list of which no source is provable in any repository is asked as the crop wrote it, as before.
 - **A Brewery order with no repository of its own** has none to keep to and proves sources of any repository.
 
 ## Consequences
 
 - A learning batch of one repository never learns from a proof of another repository's batch; its list says so on the option.
-- A prove attempt's brewer and hold are always the learning batch's repository's.
+- Where the learning batch has a repository of its own, a prove attempt's brewer and hold are that repository's.
+- An existing Brewery needs to change nothing by hand: no configuration, recipe or stored event changes its form, and a prove attempt already scheduled keeps the source it was given.
+
+## Alternatives considered
+
+- **Keep proving a source of any repository**: the cropper's model would go on choosing which repository's brewer a prove attempt runs.
+- **Wait until a batch loads a repository's own recipes and brewers**: the check is cheaper to have in place before those files count than to add once they run.
