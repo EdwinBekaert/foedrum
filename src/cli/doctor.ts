@@ -29,6 +29,7 @@ import {
 import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
 import { environmentVariable } from '../platform/executables.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
+import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import { agentEnv, loginNames } from '../schemas/attempt-settings.ts';
 import { BreweryConfig, type TurnedOff } from '../schemas/brewery-config.ts';
 import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
@@ -303,10 +304,6 @@ export const systemMapLines = (repositories: readonly DoctorMapRepository[]): st
   ]);
 };
 
-/** The first dotted number a version command printed; `undefined` when it failed. */
-const versionOf = (run: ToolRun | undefined): string | undefined =>
-  run?.exitCode === 0 ? /\d+(?:\.\d+)+/.exec(run.output)?.[0] : undefined;
-
 /** What a tool, or the runner that could not start it, said first. */
 const firstLine = (run: { output: string }): string | undefined =>
   run.output
@@ -316,7 +313,7 @@ const firstLine = (run: { output: string }): string | undefined =>
 
 const toolLine = (name: ToolName, run: ToolRun | undefined): ToolLine => ({
   name,
-  version: versionOf(run),
+  version: printedVersion(run),
   path: run?.path,
 });
 
@@ -434,16 +431,6 @@ const stackProblems = ({ platform, tools }: DoctorFacts): Problem[] =>
       ]
     : [];
 
-/** Whether the dotted version `version` comes before `least`. */
-const isBefore = (version: string, least: readonly number[]): boolean => {
-  const parts = version.split('.').map(Number);
-  for (const [i, want] of least.entries()) {
-    const have = parts[i] ?? 0;
-    if (have !== want) return have < want;
-  }
-  return false;
-};
-
 const isTooOld = (node: string): boolean => isBefore(node, MIN_NODE);
 
 /**
@@ -490,7 +477,7 @@ export const credentialHelpersFor = (host: string, listed: string): string[] => 
 // own login, for the API and, as git's credential helper, for pushes.
 const githubProblems = ({ tools, github }: DoctorFacts): Problem[] => {
   const host = github?.host ?? 'github.com';
-  const version = versionOf(tools.gh);
+  const version = printedVersion(tools.gh);
   if (version === undefined) return requiredProblems('gh', tools.gh, GH_INSTALL);
   if (isBefore(version, MIN_GH)) {
     return [{ required: true, what: `gh ${version} is too old`, fix: GH_INSTALL }];
@@ -544,7 +531,7 @@ const githubProblems = ({ tools, github }: DoctorFacts): Problem[] => {
 
 // git, and one that reads the configuration a brewer's git is given in its environment.
 const gitProblems = (run: ToolRun | undefined): Problem[] => {
-  const version = versionOf(run);
+  const version = printedVersion(run);
   if (version === undefined) {
     return requiredProblems('git', run, 'install git, https://git-scm.com/downloads');
   }
@@ -556,7 +543,7 @@ const gitProblems = (run: ToolRun | undefined): Problem[] => {
 // git, gh and claude: Foedrum cannot run brewers without them.
 const requiredProblems = (name: 'git' | 'gh' | 'claude', run: ToolRun | undefined, fix: string) => {
   if (run === undefined) return [{ required: true, what: `${name} not found`, fix }];
-  if (versionOf(run) === undefined) {
+  if (printedVersion(run) === undefined) {
     const said = firstLine(run);
     return [
       {

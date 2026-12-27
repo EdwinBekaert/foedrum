@@ -1122,6 +1122,14 @@ describe('the limits of a pass (ADR 0217)', () => {
       assert.deepStrictEqual(open(), ['#1']);
     });
 
+    it('holds no slot while its one started attempt waits for its evaluation issue, beside a scheduled one: regression test', () => {
+      brewing(1, 'forked');
+      start('1-1', 'one');
+      awaitsEvaluation('1-1', 'one');
+      assert.equal(lane('1-1'), 'brewing');
+      assert.deepStrictEqual(open(), []);
+    });
+
     it('a part the walk starts makes its order count for a new order later in the same pass', async () => {
       // #2 waits for a person, and #1 is on tap with two ready parts: neither counts.
       brewing(2, 'half');

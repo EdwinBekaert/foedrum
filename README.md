@@ -32,6 +32,7 @@ Foedrum is a GitHub-native orchestrator for Claude agents. You file an issue in 
 - **Claude Code** (`claude`), logged in, or given a login by an `apiKeyHelper` in the agent's `settings` in `models.jsonc`: an `ANTHROPIC_API_KEY` or any other `ANTHROPIC_*` variable you export does not reach a brewer ([configuration](docs/design/recipes/configuration.md)).
 
 `foedrum doctor` checks each of them, and `foedrum serve` does not start on a required problem doctor finds.
+[`foedrum barkeeper`](docs/design/humans/barkeeper.md) also needs Claude Code 2.1.295 or later, which it checks itself when it starts and `foedrum doctor` does not.
 
 ## Set up a Brewery
 

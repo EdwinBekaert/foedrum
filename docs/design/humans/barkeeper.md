@@ -10,12 +10,14 @@ It needs a terminal: with no terminal on standard input, or inside a Claude Code
 The Barkeeper itself can run neither.
 Before claude opens, Foedrum says that Claude Code may ask whether the folder is trusted and that answering No ends the session; Foedrum never answers that question.
 It opens nothing either where `claude` is not on the PATH, where `foedrum.jsonc` names no `brewery`, where `foedrum.jsonc`, `models.jsonc`, `.foedrum/local.jsonc` or the Brewery's recipes, brewers and lenses do not load, or where the [configured agent, level or effort](../recipes/configuration.md) is not defined.
+It needs Claude Code 2.1.295 or later: it runs `claude --version` first and opens nothing on an older one, or where that call fails, prints no version or takes more than ten seconds ([ADR 2349](../../adr/2349-foedrum-barkeeper-opens-no-session-on-a-claude-older-than-2-1-295.md)).
 The command ends with claude's exit code, and with 130 when a signal stops it before claude opens.
 
 The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's own in place of Foedrum's default, with the list of the checkouts after it.
 The tools and rules of that file are not read: the session's limits below are Foedrum's own.
-[`turnedOff`](../recipes/configuration.md#turning-a-file-off) accepts the brewer `barkeeper` and does not stop the session, which opens with that file all the same.
+A Brewery whose [`turnedOff`](../recipes/configuration.md#turning-a-file-off) names the brewer `barkeeper` gets no session: `foedrum barkeeper` says so and exits 1, though the load accepts the name ([ADR 2349b](../../adr/2349b-turning-off-the-brewer-barkeeper-stops-its-session.md)).
 It runs on the agent, model level and effort of the [`barkeeper` key of foedrum.jsonc](../recipes/configuration.md), with that agent's login `settings` of models.jsonc.
+Where the Brewery has that key and does not turn the brewer `barkeeper` off, `foedrum serve`, `brew`, `resume` and `doctor` check it too, and refuse or report what `models.jsonc` does not define, the session's default level and effort included ([ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
 
 ## What it runs
 
@@ -52,7 +54,8 @@ A folder left behind that cannot be removed, as when another process holds a fil
 ## Limits
 
 The hook and the rules are Claude Code's to apply, and no test runs a real claude.
-`onFailure` needs Claude Code 2.1.295; an older one lets a call pass to the rules when the hook fails.
+`onFailure` needs Claude Code 2.1.295, and an older one lets a call pass to the rules when the hook fails, so the session [does not open](#opening-it) on an older one.
+`foedrum doctor` does not check that version.
 The organisation's managed settings still apply, and can widen what the session may do.
 
 **Code:** `src/cli/barkeeper-main.ts`, `src/brewers/barkeeper-session.ts` (command line, settings, environment), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.

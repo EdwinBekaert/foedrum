@@ -917,6 +917,13 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
     assert.deepEqual(doctorLines(factsOf(files)), lines);
   });
 
+  it('reports a barkeeper agent models.jsonc does not define, as the setup does', () => {
+    const files = brewery({ config: config({ barkeeper: { agent: 'nobody' } }) });
+    const lines = setupLines(files);
+    assert.match(lines.join('\n'), /^foedrum\.jsonc: .*"nobody"/);
+    assert.deepEqual(doctorLines(factsOf(files)), lines);
+  });
+
   it('reports a step whose level only another agent maps, as the setup does (ADR 1597)', () => {
     const mapped = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
     const files = brewery({
@@ -1094,6 +1101,26 @@ describe("diagnose: the Brewery's recipes (ADR 0053)", () => {
       assert.deepEqual(diagnose({ ...linux(), brewery }).problems, []);
     }
     assert.deepEqual(diagnose(linux()).problems, []);
+  });
+
+  it("names a brewer file and a foedrum.jsonc still written in claude's rule words, each with the rule", () => {
+    const old = brewerText('maltster', { tools: { allow: ['Bash(npm test)'] } });
+    const diagnosis = diagnose({
+      ...linux(),
+      config: JSON.stringify(
+        breweryConfig({
+          repositories: { 'acme/web': repositoryConfig({ tools: ['Bash(npm run lint)'] }) },
+        }),
+      ),
+      brewery: { recipes: [], brewers: [{ path: 'brewers/maltster.md', text: old }] },
+    });
+    const fixOf = (named: string): string =>
+      diagnosis.problems.find(({ what }) => what === named)?.fix ?? '';
+    assert.match(
+      fixOf(INVALID_RECIPES),
+      /brewers\/maltster\.md.*"Bash\(npm test\)" is no rule: use /,
+    );
+    assert.match(fixOf('foedrum.jsonc is not valid'), /"Bash\(npm run lint\)" is no rule: use /);
   });
 
   const surveying = (fields: unknown) => ({
