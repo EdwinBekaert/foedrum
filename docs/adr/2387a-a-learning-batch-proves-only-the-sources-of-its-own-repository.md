@@ -1,6 +1,6 @@
 # 2387a. A learning batch proves only the sources of its own repository
 
-Date: 2026-12-27 · Status: Accepted · Amends [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) (which source of a proposal a prove attempt runs: only one of the learning batch's repository)
+Date: 2026-12-27 · Status: Accepted · Amends [1192e](1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md) (which source of a rule a prove attempt runs: only one of the learning batch's repository), [1192g](1192g-a-proposed-rule-reaches-a-proof-attempt-s-prompt-before-a-person-accepts-it.md) (the next source after an unrun proof is one of that repository too), [1192h](1192h-the-learning-list-marks-each-rule-by-its-proof-run.md) (a list with no proof only because of this check is marked, and a list with no prove attempt says nothing of luck) and [1193](1193-the-learning-list-asks-the-innkeeper-again-for-each-guidance-change.md) (which Innkeeper attempt of a guidance change counts: only one of that repository)
 
 ## Context
 
@@ -14,7 +14,8 @@ A learning batch of one repository that proves a source of another would run ano
   The source's repository is that of the worktree it ran in, the one it resumed included, and the two are compared without regard to letter case.
 - **The same check everywhere a source is chosen.** The first source a rule cites, the Innkeeper's attempt of a guidance change, the next source after an attempt ended unrun and the proof marks of the list all read a source through it.
 - **Nothing left is still asked.** Where a list is proved, a proposal whose sources all ran in another repository schedules no proof and its option says `proof: no provable source`, or, for a guidance change, `proof: no Innkeeper attempt to compare`.
-  A list with no proof to run only because of this check is asked at once with those marks.
+  A list with no proof to run only because of this check is asked at once, with those marks where the command log has a `lessonRepeats`.
+  A list asked with no prove attempt never says that a proof of a single run may be luck.
   A list of which no source is provable in any repository is asked as the crop wrote it, as before.
 - **A Brewery order with no repository of its own** has none to keep to and proves sources of any repository.
 
