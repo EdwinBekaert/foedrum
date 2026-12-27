@@ -25,6 +25,9 @@ claude gets a first message in Foedrum's own words, which asks for the opening, 
 
 Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes.
 What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
+A held ticket's title and its `Not ready:` line are each cut to 300 characters.
+`foedrum barkeeper` says that it reads GitHub before it does, and the whole read of the held tickets has one deadline of 60 seconds: what it has not read by then, the start text says could not be read, and the session opens ([ADR 2372a](../../adr/2372a-the-label-notify-message-watch-board-and-rack-follow-a-learning-batch-s-pull-requests.md)).
+The blockers of the held tickets are read ten tickets at a time, and the tickets keep the order GitHub lists them in.
 It says that nothing waits only where no batch is Stuck or marked failing and no ticket is held; where GitHub could not be read it says that instead, and the session opens all the same.
 A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
 
