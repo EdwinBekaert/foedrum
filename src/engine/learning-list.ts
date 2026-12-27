@@ -12,6 +12,7 @@ import type { Attempt, Proof, State, Step, Taught } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { ranIn } from './ran-in.ts';
 import { counted, receiptParts } from './receipt.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
@@ -189,18 +190,30 @@ type GuidanceLesson = Extract<Lesson, { kind: 'guidance' }>;
 /**
  * Whether a prove attempt can run `source` again for a rule of `recipe`: an attempt of
  * that recipe that finished, committed and recorded what it read, and is no prove attempt itself.
- * A cropper's model wrote the source: only what the store holds counts.
+ * A cropper's model wrote the source: only what the store holds counts. A learning batch with a
+ * repository of its own, `repo`, proves only sources that ran in it, so a proof never runs in
+ * another repository's worktree; a Brewery order with none passes no `repo` and proves any.
  */
-export const provable = (state: State, source: LessonSource, recipe: string): boolean =>
-  runnable(state, source)?.recipe === recipe;
+export const provable = (
+  state: State,
+  source: LessonSource,
+  recipe: string,
+  repo?: string,
+): boolean => runnable(state, source, repo)?.recipe === recipe;
 
 /** The attempt `source` names when a prove attempt can run it again, whatever its recipe. */
-const runnable = (state: State, { batch, step, attempt }: LessonSource): Finished | undefined => {
+const runnable = (
+  state: State,
+  { batch, step, attempt }: LessonSource,
+  repo: string | undefined,
+): Finished | undefined => {
   const ran = state.batches.get(batch)?.steps.get(step);
   const found = ran?.attempts.get(attempt);
+  const where = ran !== undefined && found !== undefined ? ranIn(ran, found) : undefined;
   return ran !== undefined &&
     found?.phase === 'finished' &&
-    ranIn(ran, found) !== undefined &&
+    where !== undefined &&
+    (repo === undefined || sameRepo(where.worktree.repo, repo)) &&
     found.read !== undefined &&
     found.proof === undefined
     ? found
@@ -210,12 +223,14 @@ const runnable = (state: State, { batch, step, attempt }: LessonSource): Finishe
 /**
  * The Innkeeper's attempt of each batch among `sources` that has one, in the order they are cited:
  * the cited attempt when it is one, else the batch's first. An Innkeeper's attempt is a
- * runnable one that ended with a question, in a step `chooses` says chooses the recipe.
+ * runnable one that ended with a question, in a step `chooses` says chooses the recipe. With a
+ * `repo`, only an attempt that ran in it, as `provable` says.
  */
 export const innkeeperSources = (
   state: State,
   sources: readonly LessonSource[],
   chooses: (recipe: string, step: string, batch: string) => boolean,
+  repo?: string,
 ): LessonSource[] =>
   sources.flatMap((cited) => {
     const steps = state.batches.get(cited.batch)?.steps ?? [];
@@ -225,7 +240,7 @@ export const innkeeperSources = (
         [...attempts.keys()].map((attempt) => ({ batch: cited.batch, step, attempt })),
       ),
     ].find((each) => {
-      const ran = runnable(state, each);
+      const ran = runnable(state, each, repo);
       return (
         ran?.outcome.kind === 'needs_input' &&
         ran.recipe !== undefined &&
@@ -420,8 +435,9 @@ const markOf = (
   state: State,
   proofs: readonly Attempt[],
   { id, sources, recipe }: RuleLesson,
+  repo: string | undefined,
 ): string | undefined => {
-  if (!sources.some((source) => provable(state, source, recipe))) return NO_PROVABLE_SOURCE;
+  if (!sources.some((source) => provable(state, source, recipe, repo))) return NO_PROVABLE_SOURCE;
   const latest = latestProof(proofs, id);
   if (latest === undefined) return undefined;
   const { ended, proof } = latest;
@@ -462,9 +478,10 @@ const guidanceMarkOf = (
   state: State,
   proofs: readonly Attempt[],
   { id, sources }: GuidanceLesson,
+  repo: string | undefined,
 ): string | undefined => {
   // The mark has no recipes to say which step chooses one: the Innkeeper's is one that asked.
-  if (innkeeperSources(state, sources, () => true).length === 0) return NO_INNKEEPER_ATTEMPT;
+  if (innkeeperSources(state, sources, () => true, repo).length === 0) return NO_INNKEEPER_ATTEMPT;
   const latest = latestProof(proofs, id);
   if (latest === undefined) return undefined;
   const { ended, proof } = latest;
@@ -494,22 +511,24 @@ const guidanceMarkOf = (
 /**
  * `question` with the mark of each rule's and each guidance change's proof among `proofs`, the prove
  * attempts of this round of its list, after its option, and, with a repeat setting of 1, the line
- * that a proof of a single run may be luck.
+ * that a proof of a single run may be luck. A learning batch's own repository, `repo`, is the only
+ * one whose sources count as provable.
  */
 export const withProofMarks = (
   question: Question,
   state: State,
   proofs: readonly Attempt[],
   lessonRepeats: number,
+  repo?: string,
 ): Question => ({
   ...question,
   options: question.options.map((option, at) => {
     const lesson = question.lessons?.[at];
     const mark =
       lesson?.kind === 'rule'
-        ? markOf(state, proofs, lesson)
+        ? markOf(state, proofs, lesson, repo)
         : lesson?.kind === 'guidance'
-          ? guidanceMarkOf(state, proofs, lesson)
+          ? guidanceMarkOf(state, proofs, lesson, repo)
           : undefined;
     return mark === undefined ? option : `${option} ${mark}`;
   }),
