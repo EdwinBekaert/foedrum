@@ -317,7 +317,7 @@ const oneLine = (reason: string): string =>
 
 /** The name a file must hold: its file name without the extension. */
 export const nameOf = (path: string): string =>
-  (path.split('/').at(-1) ?? '').replace(/\.[^.]*$/, '');
+  path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '');
 
 /**
  * What a file replaces a default by: its path in its kind's folder, without the extension, so

@@ -86,7 +86,8 @@ function turnedOffNeeds(
     const recipe = nameOf(path);
     const file = ownRecipes.has(path) ? path : ownBrewers.get(brewer);
     if (file === undefined || recipes.includes(recipe)) return [];
-    const read = [...(loaded.brewers.find(recipe, id)?.lenses?.keys() ?? [])];
+    // Its step's lenses and those its inputs name.
+    const read = [...new Map(loaded.brewers.find(recipe, id)?.lenses).keys()];
     const needs = [
       ...(brewers.includes(brewer) ? [`brewer ${brewer}`] : []),
       ...read.filter((lens) => lenses.includes(lens)).map((lens) => `lens ${lens}`),
