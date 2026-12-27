@@ -1,6 +1,6 @@
 # Limits
 
-Besides the Brewery's `concurrency`, three limits hold what the intake starts: a recipe's `concurrency`, the Brewery's open-order limit ([ADR 0217](../../adr/0217-a-recipe-s-concurrency-and-the-open-order-limit-hold-what-the-intake-starts.md)) and the touches limit; an issue blocked on GitHub is held the same way.
+Besides the Brewery's `concurrency`, two limits hold what the intake starts: a recipe's `concurrency` and the Brewery's open-order limit ([ADR 0217](../../adr/0217-a-recipe-s-concurrency-and-the-open-order-limit-hold-what-the-intake-starts.md)); an issue blocked on GitHub is held the same way.
 
 ```mermaid
 flowchart LR
@@ -30,11 +30,8 @@ flowchart LR
 - **No event:** what a limit holds is a function of the folded state, the listing and the config, as the ready set is.
 - **Where it shows:** `serve` prints one line for each reason after a pass, `<n> issues wait: <why> (<repo>#<n>, ...)` (`1 issue waits:` for one), again only when the set or the reason changes ([ADR 1210](../../adr/1210-a-batch-s-time-is-the-time-it-brewed-and-the-lines-name-the-batch-the-issues-and-the-attempt.md)); `foedrum status` prints, above the board, one line per limit that holds, a recipe's from its batches Brewing (`recipe pint: 1 of 1 at once (12-1); its next orders wait`) and the open orders once the limit is reached, a count above it shown as it is (`open orders: 4 of 3 (#1, #2, #3, #4); new orders wait`), then one line for each continued order that waits for a slot, `#12 waits for a slot: 3 orders are open, the Brewery's openOrders; pausing another order frees one` (`limitLines`).
   It reads foedrum.jsonc and the recipes only while a limit can hold, with a batch Ordered or Brewing or an order open (`mayHold`), and says in one line when they do not load; `status --watch` does not show them yet.
-- **The touches limit** ([ADR 0257](../../adr/0257-sub-orders-whose-touches-overlap-never-brew-side-by-side.md)): a sub-order whose plan `touches` overlap those of a sub-order with a batch Ordered or Brewing, or that the walk started, is held until that one's batch leaves Ordered and Brewing.
-  An Ordered batch holds because its route can be held over passes, as a recipe's concurrency counts it.
-  An overlap is a shared path or a path under a folder the other touches, in one repository, compared without case as a checkout on Windows or macOS reads them; a sub-order without `touches` is never held.
-  The decision records folder `docs/adr` is no overlap, as each sub-order writes its records under its own id ([ADR 1806](../../adr/1806-the-touches-limit-leaves-the-decision-records-folder-out-of-the-overlap.md)).
-  `foedrum status` prints `sub-order #11 waits for sub-order #10 (10-1): their touches overlap` after the other limits' lines.
+- **What sub-orders touch holds none of them** ([ADR 2378](../../adr/2378-sub-orders-whose-touches-overlap-brew-side-by-side.md)): two sub-orders whose plan `touches` share a path brew side by side, and a conflict between their pull requests is found and resolved as one between any two ([open pull requests](open-pull-requests.md)).
+  A sub-order that needs another's change waits by the dependency its plan names ([work breakdown](work-breakdown.md)).
 - **An issue blocked on GitHub** ([ADR 0433](../../adr/0433-the-intake-holds-an-issue-while-an-issue-it-is-blocked-by-on-github-is-open.md)): a target issue is not claimed, and a Brewery issue with a recipe label not ordered, while an issue it is "blocked by" on GitHub is open, in any repository; the pass takes it at the first pass after the last blocker closed, and a blocker closed as not planned counts as closed.
   It is a hold like the others: the issue keeps its place, holds no other issue, and `serve` says it with the issues held for the same reason, `1 issue waits: blocked by #3 (open) (<repo>#<n>)`, a blocker of another repository as `owner/name#3`.
   The listing's `issue_dependencies_summary.blocked_by` says whether an issue has open blockers (`TargetIssue.blockedBy`); only then the walk reads its links (`blockers`, `src/github/tracker.ts`), once it reaches the issue with a free slot and no limit holding it, and a read that fails holds the issue for that pass and is reported.

@@ -2342,7 +2342,7 @@ describe('formatDiagnosis: the agent of the last run (ADR 1671d, ADR 1597)', () 
 
 describe('diagnose: what could be tasted next (ADR 0419)', () => {
   const at = new Date('2026-11-30T12:00:00.000Z');
-  // The npm package ships no docs/, so a Brewery has no such file: the page is named by its address.
+  // A Brewery has no docs/ of Foedrum's, so the page is named by its address.
   const EVALUATION_PAGE =
     'https://github.com/EdwinBekaert/foedrum/blob/main/docs/design/evaluation.md';
   const brewers = ['cellarman', 'gauger', 'maltster'].map((name) => ({

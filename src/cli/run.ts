@@ -471,7 +471,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       return usageError(`${prefix}: the Barkeeper cannot pass --${posing.name}`);
     }
     const classed = barkeeperClass(name);
-    if (classed !== 'reading' && classed !== 'kind') {
+    if (classed === undefined || classed === 'refused') {
       const line = `${prefix}: the Barkeeper cannot run ${name}: no right hands it over\n`;
       return { exitCode: 1, stdout: '', stderr: line };
     }

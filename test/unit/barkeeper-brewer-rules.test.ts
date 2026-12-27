@@ -35,4 +35,12 @@ describe("the Barkeeper's rules for working with the engineer", () => {
   it('keeps numbers, dates, names and certainty in a simpler rewrite', () => {
     oneRuleHolds(/simpler/, /number/, /\bdate/, /\bname/, /certain/);
   });
+
+  it('names held tickets when asked what waits, and says whether each can be answered now', () => {
+    oneRuleHolds(/held ticket/i, /\bwaits\b/, /\beach\b/, /answered now/);
+  });
+
+  it('writes every issue and pull request number as a link', () => {
+    oneRuleHolds(/\bevery\b/i, /\bissue\b/, /pull request/, /\bnumber\b/, /\blink\b/);
+  });
 });

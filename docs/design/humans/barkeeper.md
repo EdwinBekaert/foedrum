@@ -13,11 +13,23 @@ It opens nothing either where `claude` is not on the PATH, where `foedrum.jsonc`
 It needs Claude Code 2.1.295 or later: it runs `claude --version` first and opens nothing on an older one, or where that call fails, prints no version or takes more than ten seconds ([ADR 2349](../../adr/2349-foedrum-barkeeper-opens-no-session-on-a-claude-older-than-2-1-295.md)).
 The command ends with claude's exit code, and with 130 when a signal stops it before claude opens.
 
-The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's own in place of Foedrum's default, with the list of the checkouts after it.
+The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's own in place of Foedrum's default, then Foedrum's guide (`defaults/barkeeper/guide.md`), where the shipped docs are, the list of the checkouts and the [start text](#what-it-knows-as-it-opens) ([ADR 1211b](../../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).
 The tools and rules of that file are not read: the session's limits below are Foedrum's own.
 A Brewery whose [`turnedOff`](../recipes/configuration.md#turning-a-file-off) names the brewer `barkeeper` gets no session: `foedrum barkeeper` says so and exits 1, though the load accepts the name ([ADR 2349b](../../adr/2349b-turning-off-the-brewer-barkeeper-stops-its-session.md)).
 It runs on the agent, model level and effort of the [`barkeeper` key of foedrum.jsonc](../recipes/configuration.md), with that agent's login `settings` of models.jsonc.
 Where the Brewery has that key and does not turn the brewer `barkeeper` off, `foedrum serve`, `brew`, `resume` and `doctor` check it too, and refuse or report what `models.jsonc` does not define, the session's default level and effort included ([ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
+
+## What it knows as it opens
+
+claude gets a first message in Foedrum's own words, which asks for the opening, so the session speaks first: what waits on the engineer, or that nothing does.
+
+Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes.
+What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
+It says that nothing waits only where no batch is Stuck or marked failing and no ticket is held; where GitHub could not be read it says that instead, and the session opens all the same.
+A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
+
+A note is what the Barkeeper keeps with [`foedrum note`](commands.md#the-barkeepers-notes) for a later session.
+The default brewer file tells it to keep one as a point comes up, and after the conversation was compacted to run `foedrum note`, `foedrum status` and `foedrum decisions` again and rest on nothing in the summary.
 
 ## What it runs
 
@@ -33,7 +45,11 @@ It runs in permission mode `default`, never `auto`, and without `--safe-mode`, w
 
 ## What it reads
 
-It reads the Brewery's checkout and a read-only checkout of each target repository; a read outside them is refused, not asked about.
+It reads the Brewery's checkout, a read-only checkout of each target repository and the shipped docs; a read outside them is refused, not asked about.
+The shipped docs are the `docs/` folder of the Foedrum that runs: in an installed package the design pages, the glossary and the architecture page, which are [what the package holds](../delivery.md) of the docs.
+The package holds no decision record, so the default brewer file tells it to read one on GitHub when asked why, with a web fetch the engineer allows; with `webAccess` false it has no web fetch.
+In a checkout of Foedrum that folder holds every page under `docs/`, the decision records among them.
+The default brewer file tells it to search the shipped docs for what it needs and never to read them all.
 `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied to the read and search tools wherever they lie.
 No `CLAUDE.md` or auto memory is loaded, the engineer's, the Brewery's or a checkout's.
 
@@ -76,4 +92,4 @@ The hook and the rules are Claude Code's to apply, and no test runs a real claud
 The organisation's managed settings still apply, and can widen what the session may do.
 The [status line](#its-status-line)'s input is written by hand in its tests, so its field names are not checked against a running claude.
 
-**Code:** `src/cli/barkeeper-main.ts`, `src/brewers/barkeeper-session.ts` (command line, settings, environment), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.
+**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/brewers/barkeeper-session.ts` (command line, settings, environment), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.

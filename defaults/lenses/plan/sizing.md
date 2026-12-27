@@ -15,7 +15,7 @@ Read what each entry builds, what it takes and what it hands on, and ask what a 
 
 - count the lines of a sub-order against a least or a most, or correct an estimate: a sub-order that is small, or past the aim, is no finding when the cut makes sense;
 - judge whether the plan builds what the order asks: coverage does;
-- judge the order of the sub-orders, or whether two touch the same files: order and overlap does;
+- judge the order of the sub-orders: order and overlap does;
 - judge whether what a sub-order delivers can be tested: testability does;
 - judge a trust boundary: security does;
 - ask for a split because a check is long or because an entry has many checks: a `doneWhen` has no most unless the recipe sets one;

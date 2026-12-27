@@ -5,6 +5,7 @@
 
 import type { TargetTracker } from '../engine/intake.ts';
 import type { PullRequestState, TargetIssue } from '../engine/issue-claims.ts';
+import { notReadyOf } from '../engine/plan-issues.ts';
 import { pullRequestOf, Repo } from '../schemas/events.ts';
 import {
   GitHubBlocker,
@@ -19,9 +20,11 @@ import { SUB_ISSUES_API_VERSION } from './sub-issues.ts';
 /** What the intake reads of an issue GitHub listed. */
 const targetIssue = (body: unknown, what: string): TargetIssue => {
   const issue = checked(GitHubListedIssue, body, what);
+  const notReady = notReadyOf(issue.body ?? '');
   return {
     number: issue.number,
     ...(issue.title === undefined ? {} : { title: issue.title }),
+    ...(notReady === undefined ? {} : { notReady }),
     state: issue.state,
     pullRequest: issue.pull_request !== undefined,
     labels: labelNames(issue.labels),

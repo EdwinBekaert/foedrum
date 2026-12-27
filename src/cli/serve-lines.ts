@@ -409,6 +409,8 @@ const commandLine = (
         // The record says `barkeeper` of a command through `once` too.
         `${after(plain(event.reason))}${who(event.engineerAsked ? { by: event.by, via: 'once' } : event)}`,
       );
+    case 'barkeeper.noted':
+      return `the Barkeeper's note${after(plain(event.text))}${who(event)}`;
     case 'barkeeper.picked':
       return ofBatch(
         event.batchId,

@@ -22,6 +22,7 @@ import {
   attemptSessionEvent,
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
+  barkeeperNotedEvent,
   barkeeperPickedEvent,
   eventBuilders,
   proofApprovedEvent,
@@ -128,6 +129,11 @@ const pickValid = {
   }),
 };
 
+// A note of the Barkeeper, spread in the same way.
+const notedValid = {
+  'barkeeper.noted': barkeeperNotedEvent({ text: 'ask about the v1 endpoint' }),
+};
+
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
 // the events of the secret scan of a claimed issue are written out by its own tests
 // (test/unit/order-secret-events.test.ts).
@@ -138,6 +144,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...proofApprovedValid,
   ...decidedValid,
   ...pickValid,
+  ...notedValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },

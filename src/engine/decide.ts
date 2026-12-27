@@ -611,6 +611,14 @@ export type IssueCommand = {
   | { kind: 'close'; order: OrderRef }
 );
 
+/** A note the Barkeeper keeps for its later sessions. */
+export interface Note {
+  kind: 'note';
+  text: string;
+  by: string;
+  via: Surface;
+}
+
 /** A note on a pull request the Brewery opened, which sends it back to its brewers. */
 export interface SendBack {
   kind: 'send-back';
@@ -626,6 +634,7 @@ export type Command = FromBarkeeper &
     | HumanCommand
     | IssueCommand
     | SendBack
+    | Note
     | RightChange
     | ChangeSettings
     | PauseOrContinue
@@ -791,6 +800,7 @@ function ofBarkeeper(
   events: readonly Event[],
 ): Decision {
   const refused = (reason: string): Decision => ({ kind: 'refused', reason });
+  if (barkeeperClass(command.kind) === 'memory') return { kind: 'accepted', events: [...events] };
   if (barkeeperClass(command.kind) !== 'kind') {
     return refused(`${command.kind} is the engineer's: no right hands it to the Barkeeper`);
   }
@@ -1156,6 +1166,11 @@ function run(draft: Draft, command: Command): Event[] {
     case 'send-back':
       sendBack(draft, command);
       break;
+    case 'note': {
+      const { text, by, via } = command;
+      draft.push({ type: 'barkeeper.noted', text, by, via, at: draft.after(0) });
+      break;
+    }
     case 'record':
       draft.push(command.event);
       endWithPullRequest(draft, command.event);

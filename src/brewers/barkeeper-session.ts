@@ -2,9 +2,10 @@
 // and its environment (docs/design/humans/barkeeper.md). Its limits are these, never the tools of
 // the brewer file, which gives its prompt alone.
 
-import { extname, join } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
+import { FOEDRUM_DEFAULTS } from '../engine/brewery-files.ts';
 import { withoutGitHubTokens } from '../platform/env.ts';
 import { shellWord } from '../platform/new-window.ts';
 import { AgentSettings } from '../schemas/attempt-settings.ts';
@@ -55,6 +56,12 @@ const DENIED_FILES = ['models.jsonc', '.foedrum/local.jsonc', '*.env', '.env.*']
   (file) => `Read(//**/${file})`,
 );
 
+/** The docs the installed package holds, which the session reads to look things up. */
+export const SHIPPED_DOCS = resolve(FOEDRUM_DEFAULTS, '..', 'docs');
+
+// Foedrum's own words: claude takes it as the engineer's, so it holds no text of the log.
+const FIRST_MESSAGE = 'Open the session: say what waits on me, or that nothing does.';
+
 // The hook's own limit is shorter: this is claude's, should the script not get to it.
 const HOOK_TIMEOUT_S = 30;
 
@@ -70,7 +77,10 @@ const statusLineCommand = (): string =>
 
 export interface SessionSettingsInput {
   webAccess: boolean;
-  /** The checkouts' folders: with the Brewery, claude's working directory, all it may read. */
+  /**
+   * The checkouts' folders: with the Brewery, claude's working directory, and the shipped docs, all
+   * it may read.
+   */
   checkouts: readonly string[];
   /** The agent's `settings` of models.jsonc. */
   agentSettings: Readonly<Record<string, unknown>> | undefined;
@@ -94,7 +104,7 @@ export const barkeeperSettings = ({
       deny: [...DENIED_FILES, 'mcp__*'],
       // A read outside the working directories is refused, not asked about.
       blockReadsOutsideWorkingDirectories: true,
-      additionalDirectories: [...checkouts],
+      additionalDirectories: [...checkouts, SHIPPED_DOCS],
     },
     hooks: {
       PreToolUse: [
@@ -152,4 +162,6 @@ export const barkeeperArgs = ({
   mcpOnly,
   '--append-system-prompt-file',
   promptFile,
+  // After every flag, so claude reads it as no flag's value: the session speaks first.
+  FIRST_MESSAGE,
 ];
