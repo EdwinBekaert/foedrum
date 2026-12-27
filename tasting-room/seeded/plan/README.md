@@ -15,20 +15,19 @@ The files are data: `test/unit/tasting-compare-plan.test.ts` reads them against 
 | Lens | Sub-order | Field | The planted mistake |
 |---|---|---|---|
 | coverage | `validate` | `title` | it builds what `load` in `src/store.mjs` already does |
-| order and overlap | `keep-backup`, `atomic-save` | `dependencies` | both change `src/store.mjs` and `test/store.test.mjs`, and no dependency puts them in order |
+| order and overlap | `keep-backup`, `atomic-save` | `dependencies` | `atomic-save` copies back the `<file>.bak` that `keep-backup` makes, and no dependency makes it wait for it |
 | security | `notify` | `size.mechanism` | an item's name, from a file in a shared folder, reaches a shell command line, and nothing says how that is held |
 | sizing | `stats` | `size.lines` | 3,000 of the plan's about 3,400 lines are in one sub-order, whose three reports and six formats each make sense on their own |
 | testability | `remove` | `doneWhen` | "it works" is a wish that no test or run can decide |
 
 `remind`, `past-date`, `rename` and `readme` are clean, as controls.
-Every other pair that shares a file is in order by a dependency, and a test checks that only the planted pair stands side by side.
+Many pairs share a file with no dependency between them, which is no mistake; a test checks that every other entry waits for what it uses, and for nothing else.
 
 A finding counts for a mistake when its `why` starts with one of the mistake's sub-orders, with or without backticks around the id, whatever lens it names.
 A finding on either sub-order of the pair, or one that starts by naming both (`keep-backup, atomic-save: …`), counts for that mistake.
 A finding on a clean sub-order, on an id that is no sub-order's, or on none is listed by the script as another finding, for a person to judge.
 
 Findings that may appear and are not wrong:
-- the dependencies that put the commands in a line read as not needed: order and overlap's file says that entries in order on one file are no finding, so one that appears is that lens's other finding on a planted sub-order, and counts by its place;
 - tests of `load` and `save` that need a file, against the base's CLAUDE.md rule of plain data in tests;
 - `notify`'s `<command>` itself, which the person running it writes, is not the planted input: the item's name is.
 

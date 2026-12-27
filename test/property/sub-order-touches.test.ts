@@ -1,8 +1,7 @@
-// The touches limit over generated breakdowns, through the intake's own pass: never two
-// Ordered or Brewing batches whose `touches` overlap unless both were before the pass, and every
-// ready sub-order that fits the free capacity and overlaps no Ordered or Brewing batch starts. A
-// sub-order whose issue has no recipe label stays Ordered, as one whose route is held does. The oracle takes the
-// paths from the generated plan, not the fold, and decides an overlap by its own rule.
+// What sub-orders touch holds none of them, over generated breakdowns, through the intake's own pass:
+// every ready sub-order that fits the free capacity starts, in the queue's order, whatever paths it
+// shares with one that is Ordered, Brewing or just started. A sub-order whose issue has no recipe
+// label stays Ordered, as one whose route is held does.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -49,14 +48,7 @@ interface Plan {
   touches: string[];
 }
 
-const under = (path: string, folder: string): boolean =>
-  path.toLowerCase() === folder.toLowerCase() ||
-  path.toLowerCase().startsWith(`${folder.toLowerCase()}/`);
-const clash = (one: Plan, other: Plan): boolean =>
-  one.repo.toLowerCase() === other.repo.toLowerCase() &&
-  one.touches.some((a) => other.touches.some((b) => under(a, b) || under(b, a)));
-
-it('a pass never brews two sub-orders whose touches overlap, and starts every one that fits', async () => {
+it('a pass starts every ready sub-order that fits the free capacity, whatever their touches share', async () => {
   await forEachSeedAsync(30, async (seed) => {
     const random = seededRandom(seed);
     const store = openSqliteEventStore(':memory:');
@@ -148,8 +140,6 @@ it('a pass never brews two sub-orders whose touches overlap, and starts every on
             return kinds.includes(lane.kind) && plan !== undefined ? [[number, plan] as const] : [];
           }),
         );
-      const activePlans = (state: ReturnType<typeof log.state>) =>
-        plansIn(state, ['ordered', 'brewing']);
 
       for (let round = 1; round <= 2; round++) {
         const before = log.state();
@@ -159,36 +149,21 @@ it('a pass never brews two sub-orders whose touches overlap, and starts every on
           { brewery: listed, repositories: [] },
           { authors: ['alice'], claimant },
         );
-        const blockers = [...activePlans(before).values()];
         const slots = Math.max(0, capacity - busyIn(before));
         await intake.poll();
         const after = log.state();
 
-        // Walk the queue as the oracle: a sub-order starts while a slot is free and no Ordered,
-        // Brewing or just started sub-order overlaps it.
+        // Walk the queue as the oracle: a sub-order starts while a slot is free.
         let started = 0;
         for (const { subOrder } of queue) {
           const number = subOrder?.issue;
-          const plan = number === undefined ? undefined : plans.get(number);
-          assert.ok(number !== undefined && plan !== undefined, note);
-          const fits = started < slots && !blockers.some((other) => clash(plan, other));
+          assert.ok(number !== undefined && plans.has(number), note);
+          const fits = started < slots;
           assert.equal(after.batches.has(`${number}-1`), fits, `${number}-1 in ${note}`);
-          if (!fits) continue;
-          started++;
-          blockers.push(plan);
+          if (fits) started++;
         }
 
-        // Never two Ordered or Brewing batches that overlap, unless both were before this pass.
-        const activeBefore = activePlans(before);
-        const active = [...activePlans(after)];
-        for (const [at, [number, plan]] of active.entries()) {
-          for (const [other, otherPlan] of active.slice(at + 1)) {
-            if (activeBefore.has(number) && activeBefore.has(other)) continue;
-            assert.ok(!clash(plan, otherPlan), `${number} and ${other} brew together in ${note}`);
-          }
-        }
-
-        // Some of what brews goes on tap, which frees what it held.
+        // Some of what brews goes on tap, which frees its slot.
         for (const number of plansIn(after, ['brewing']).keys()) {
           if (!random.chance(0.5)) continue;
           const event = eventBuilders['step.started']({

@@ -20,7 +20,7 @@ An entry marked `"ready": false` already says what it lacks in `refinement`: rep
 - ask for another check or an edge case: a `doneWhen` says what must work in a few checks, and the Gauger works out the cases when the sub-order is built;
 - judge whether the `doneWhen` covers what the order asks: coverage does;
 - judge how a sub-order is cut: sizing does;
-- judge the order of the sub-orders, or whether two touch the same files: order and overlap does;
+- judge the order of the sub-orders: order and overlap does;
 - judge a trust boundary: security does;
 - write the test: say what cannot be shown, and what would make it showable.
 
