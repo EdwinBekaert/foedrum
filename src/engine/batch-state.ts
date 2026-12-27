@@ -5,6 +5,7 @@
 
 import type { Surface } from '../schemas/events.ts';
 import type { InfectionVerdict } from '../schemas/step-outcome.ts';
+import { followedPullRequests } from './approved-plan.ts';
 import { attemptsUnderWay, type Batch } from './fold.ts';
 import type { SubOrderRow } from './order-end.ts';
 import { droppedOf, orderEnd } from './order-end-rows.ts';
@@ -84,11 +85,12 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
       return { kind: 'waiting', for: stuckFor(batch, lane.reason) };
     case 'on_tap': {
       const ends = batch.pullRequestEnds ?? {};
-      const open = lane.pullRequests.filter((url) => ends[url] === undefined);
+      const followed = followedPullRequests(batch);
+      const open = followed.filter((url) => ends[url] === undefined);
       if (open.length > 0) return { kind: 'waiting', for: { kind: 'merge', pullRequests: open } };
-      if (lane.pullRequests.length > 0) {
-        const merged = lane.pullRequests.filter((url) => ends[url] === 'merged');
-        const closed = lane.pullRequests.filter((url) => ends[url] === 'closed');
+      if (followed.length > 0) {
+        const merged = followed.filter((url) => ends[url] === 'merged');
+        const closed = followed.filter((url) => ends[url] === 'closed');
         return { kind: 'done', how: { kind: 'pull_requests', merged, closed } };
       }
       // A bug report a person closed by the verdict of its check built nothing.

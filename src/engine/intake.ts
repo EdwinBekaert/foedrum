@@ -30,6 +30,7 @@
 
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Event, OrderRef, PullRequestOrigin } from '../schemas/events.ts';
+import { followedPullRequests } from './approved-plan.ts';
 import { type BaseCheckRepository, checkBases } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
@@ -602,7 +603,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (lane.kind === 'cancelled') return [];
     return [
       ...claimedPullRequestsOf(batch),
-      ...(lane.kind === 'on_tap' ? lane.pullRequests : []),
+      ...followedPullRequests(batch),
       ...(lane.kind === 'brewing' || lane.kind === 'stuck' ? sentBackFrom(batch) : []),
     ];
   };
