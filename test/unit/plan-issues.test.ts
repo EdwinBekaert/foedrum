@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { runCli } from '../../src/cli/run.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import {
@@ -27,7 +28,9 @@ import { createGitHubReads } from '../../src/github/reads.ts';
 import { githubSubIssues } from '../../src/github/sub-issues.ts';
 import { githubTargetTracker } from '../../src/github/tracker.ts';
 import type { PlannedSubOrder, PlanReport } from '../../src/schemas/plan.ts';
+import { blockerIssue, githubReadsOf } from '../helpers/blocked-approval.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
@@ -1199,6 +1202,270 @@ describe('planIssueEffects (ADR 0285)', () => {
       );
       assert.equal(api.issue(brewery, 9)?.title, 'Build ui');
       assert.ok(!JSON.stringify(api.issues).includes(token), 'a key reached GitHub');
+    });
+  });
+
+  describe('a plan approved with --blocked-by (#2370)', () => {
+    const BLOCKER = { repo: 'acme/api', number: 12 };
+    /** Two sub-orders that wait for nothing of each other. */
+    const apart: PlanReport = {
+      subOrders: [subOrder('api'), subOrder('ui', { repo: 'acme/web' })],
+    };
+    /** `ui` waits for `api`'s code. */
+    const chained: PlanReport = {
+      subOrders: [subOrder('api'), subOrder('ui', { dependencies: [{ on: 'api', kind: 'code' }] })],
+    };
+
+    beforeEach(() => {
+      api.issues['acme/api'] = [blockerIssue(3), blockerIssue(8), blockerIssue(12)];
+    });
+
+    /** Order 7 planned as `plan` and approved with `--blocked-by` each of `blockers`. */
+    const approvedBlocked = async (plan: PlanReport, ...blockers: string[]): Promise<void> => {
+      issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+      issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
+      const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
+      issue({
+        kind: 'record',
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      });
+      issue({ kind: 'finish', ...ref, ending: planned(plan) });
+      const result = await runCli(
+        ['approve', '7', ...blockers.flatMap((each) => ['--blocked-by', each])],
+        storeCliContext(store, recipes, { ...githubReadsOf(api), now: () => at }),
+      );
+      assert.equal(result.exitCode, 0, result.stderr);
+    };
+
+    const elsewhere = (number: number) => api.issue(brewery, number)?.blockedByElsewhere;
+    const here = (number: number) => api.issue(brewery, number)?.blockedBy ?? [];
+    const linkPosts = (number: number) => posts(`issues/${number}/dependencies/blocked_by`);
+    const isLink = (method: string, path: string) =>
+      method === 'POST' && path.endsWith('/dependencies/blocked_by');
+    const decomposed = () => log.state().orders.get(7)?.subOrders;
+    const ready = () => readySubOrders(log.state()).map(({ issue: number }) => number);
+
+    /** An intake pass of the Brewery, and the lines it holds issues with. */
+    const intakePass = async (): Promise<string[]> => {
+      const client = createGitHubClient({ exec: ghOver(api.fetch).exec });
+      const held: string[] = [];
+      await createIntake({
+        log,
+        brewery,
+        tracker: githubTargetTracker(createGitHubReads(client)),
+        claims: fakeGitHub().host,
+        claimant: { brewery, login },
+        authors: [login],
+        repositories: [],
+        capacity: 5,
+        clock: () => at,
+        report: (notice) => {
+          if (notice.kind === 'held') held.push(`#${notice.issue}: ${notice.reason}`);
+        },
+      }).poll();
+      return held;
+    };
+    const batches = () => [...log.state().batches.keys()];
+
+    it('approve --blocked-by links every issue it opens to the issue before the order is decomposed', async () => {
+      await approvedBlocked(apart, 'api#12');
+      // The sub-orders the breakdown listed as each link was added.
+      const listed: unknown[] = [];
+      const watched = (async (input: string | URL | Request, init: RequestInit = {}) => {
+        if (isLink(init.method ?? 'GET', new URL(String(input)).pathname)) {
+          listed.push(decomposed());
+        }
+        return api.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      await (await open(watched)).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual([elsewhere(8), elsewhere(9)], [[BLOCKER], [BLOCKER]]);
+      assert.deepStrictEqual(listed, [[], []]);
+      assert.deepStrictEqual(decomposed(), [8, 9]);
+    });
+
+    it('a sub-order that waits for another one is linked to the issue as well', async () => {
+      await approvedBlocked(three, 'api#12');
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      for (const number of [9, 10]) {
+        assert.deepStrictEqual(here(number), [8], `#${number}`);
+        assert.deepStrictEqual(elsewhere(number), [BLOCKER], `#${number}`);
+      }
+      // The issue is no sub-order, so the breakdown lists the plan's dependencies alone.
+      assert.deepStrictEqual(log.state().orders.get(7)?.dependencies, [
+        { subOrder: 9, blockedBy: 8, kind: 'code' },
+        { subOrder: 10, blockedBy: 8, kind: 'release' },
+      ]);
+    });
+
+    it('a sub-order whose earlier part was closed by hand still waits for the issue', async () => {
+      await approvedBlocked(chained, 'api#12');
+      await (await open()).applyEffects();
+      const first = api.issue(brewery, 8);
+      assert.ok(first !== undefined, 'no sub-issue was opened');
+      first.state = 'closed';
+      const held = await intakePass();
+      assert.ok(
+        held.some((line) => line.startsWith('#9: ') && line.includes('acme/api#12')),
+        held.join('\n'),
+      );
+      assert.deepStrictEqual(batches(), ['7-1']);
+    });
+
+    it('starts no sub-order over several passes of the intake, and the first by itself once the issue is closed', async () => {
+      await approvedBlocked(chained, 'api#12');
+      await (await open()).applyEffects();
+      for (let pass = 0; pass < 3; pass++) await intakePass();
+      assert.deepStrictEqual(decomposed(), [8, 9]);
+      assert.deepStrictEqual(batches(), ['7-1']);
+      const blocker = api.issue('acme/api', 12);
+      assert.ok(blocker !== undefined);
+      blocker.state = 'closed';
+      await intakePass();
+      assert.deepStrictEqual(batches(), ['7-1', '8-1']);
+    });
+
+    it('an entry for a person is linked to the issue', async () => {
+      const page = subOrder('page', {
+        touches: [{ path: '.claude/rules/demo.md' }],
+        dependencies: [{ on: 'api', kind: 'code' }],
+      });
+      await approvedBlocked({ subOrders: [subOrder('api'), page] }, 'api#12');
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(api.issue(brewery, 9)?.labels, []);
+      assert.deepStrictEqual(here(9), [8]);
+      assert.deepStrictEqual(elsewhere(9), [BLOCKER]);
+      assert.deepStrictEqual(decomposed(), [8, 9]);
+    });
+
+    it('no sub-order of the plan is ready before its link is in the ledger', async () => {
+      await approvedBlocked(apart, 'api#12');
+      // The second of the two links to the issue fails and does not land.
+      const serverError = () => new Response('{"message":"Server Error"}', { status: 500 });
+      await (await open(losing(api, isLink, 2, serverError, false))).applyEffects();
+      assert.equal(failed().length, 1);
+      assert.deepStrictEqual(openedSubIssues(log.state(), '7-1'), [
+        { id: 'api', number: 8 },
+        { id: 'ui', number: 9 },
+      ]);
+      assert.deepStrictEqual(decomposed(), []);
+      assert.deepStrictEqual(ready(), []);
+      for (const driver of drivers.splice(0)) driver.close();
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(ready(), [8, 9]);
+      assert.deepStrictEqual([elsewhere(8), elsewhere(9)], [[BLOCKER], [BLOCKER]]);
+    });
+
+    it('a run killed between two links adds each link once', async () => {
+      await approvedBlocked(chained, 'api#12');
+      // The second link lands, and from its answer on nothing reaches GitHub: the run is dead.
+      let links = 0;
+      let dead = false;
+      const killed = (async (input: string | URL | Request, init: RequestInit = {}) => {
+        if (dead) throw new Error('killed');
+        const response = await api.fetch(input, init);
+        if (isLink(init.method ?? 'GET', new URL(String(input)).pathname) && ++links === 2) {
+          dead = true;
+          throw new Error('killed');
+        }
+        return response;
+      }) as typeof globalThis.fetch;
+      await (await open(killed)).applyEffects();
+      assert.ok(dead, 'the run added fewer than two links');
+      assert.deepStrictEqual(decomposed(), []);
+      for (const driver of drivers.splice(0)) driver.close();
+      await (await open()).applyEffects();
+      // #8 waits for the issue; #9 for #8 and for the issue: three links, each sent once.
+      assert.equal(linkPosts(8) + linkPosts(9), 3);
+      assert.deepStrictEqual(here(9), [8]);
+      assert.deepStrictEqual([elsewhere(8), elsewhere(9)], [[BLOCKER], [BLOCKER]]);
+      assert.deepStrictEqual(decomposed(), [8, 9]);
+    });
+
+    it('an issue of another repository with the number of a Brewery issue is not taken for it', async () => {
+      // acme/api#8 has the number of `api`'s own sub-issue, which `ui` waits for too.
+      await approvedBlocked(chained, 'api#8');
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(here(9), [8]);
+      assert.deepStrictEqual(elsewhere(9), [{ repo: 'acme/api', number: 8 }]);
+      assert.deepStrictEqual(elsewhere(8), [{ repo: 'acme/api', number: 8 }]);
+      assert.deepStrictEqual(decomposed(), [8, 9]);
+    });
+
+    it('links a Brewery issue and an issue of another repository that share a number, each', async () => {
+      api.issues[brewery]?.push({ number: 3, labels: [], author: login, title: 'Milestone' });
+      await approvedBlocked({ subOrders: [subOrder('api')] }, '#3', 'api#3');
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(here(8), [3]);
+      assert.deepStrictEqual(elsewhere(8), [{ repo: 'acme/api', number: 3 }]);
+      assert.deepStrictEqual(decomposed(), [8]);
+    });
+
+    it('links an issue given twice once', async () => {
+      await approvedBlocked({ subOrders: [subOrder('api')] }, 'api#12', 'api#12');
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.equal(linkPosts(8), 1);
+      assert.deepStrictEqual(elsewhere(8), [BLOCKER]);
+      assert.deepStrictEqual(decomposed(), [8]);
+    });
+
+    /** The comments on order 7 after a run that writes them: its status and its plan comment. */
+    const commented = async (): Promise<{ status: string; plan: string }> => {
+      const { comments, texts, issues } = commentsInMemory();
+      await (await open(api.fetch, comments)).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      const onOrder = texts().filter((_, at) => issues()[at] === 7);
+      return {
+        status: onOrder.find((body) => !body.startsWith(PLAN_HEADING)) ?? '',
+        plan: onOrder.find((body) => body.startsWith(PLAN_HEADING)) ?? '',
+      };
+    };
+    const WAITS = /waits for `?api#12\b/;
+
+    it("says in the order's status comment what the approved plan waits for", async () => {
+      await approvedBlocked(apart, 'api#12');
+      const { status } = await commented();
+      assert.match(status, /approved.*waits for `?api#12\b/);
+    });
+
+    it('says in the plan comment what the approved plan waits for', async () => {
+      await approvedBlocked(apart, 'api#12');
+      const { plan } = await commented();
+      assert.match(plan, WAITS);
+    });
+
+    it('says nowhere that the plan waits once a sub-order has started', async () => {
+      await approvedBlocked(apart, 'api#12');
+      await (await open()).applyEffects();
+      for (const driver of drivers.splice(0)) driver.close();
+      // A person took the link off #8, and its batch started.
+      issue({
+        kind: 'order',
+        batchId: '8-1',
+        order: { issue: 8 },
+        parentBatchId: '7-1',
+        plan: { batchId: '7-1', stepId: 'plan', attempt: 1, entry: 'api' },
+      });
+      issue({ kind: 'route', batchId: '8-1', recipe: 'pale', reason: 'label', source: 'label' });
+      const ref = { batchId: '8-1', stepId: 'plan', attempt: 1 };
+      issue({
+        kind: 'record',
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      });
+      const { status, plan } = await commented();
+      const typed = await runCli(
+        ['status', '#7'],
+        storeCliContext(store, recipes, { ...githubReadsOf(api), now: () => at }),
+      );
+      assert.match(status, /plan approved/);
+      assert.match(plan, /Approved by/);
+      assert.match(typed.stdout, /#8\b/);
+      for (const text of [status, plan, typed.stdout]) assert.doesNotMatch(text, /waits for/);
     });
   });
 });
