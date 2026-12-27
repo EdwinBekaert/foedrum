@@ -3,10 +3,8 @@
 
 import { attemptRecipeOf, type Batch, type State } from '../engine/fold.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
-import { askedOf } from '../engine/shelf.ts';
+import { askedOf, type Repositories } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-
-type Repositories = readonly { repo: string }[];
 
 /** `listed`, or for a step held to `held` only those of that repository. */
 export const heldTo = <R extends { readonly repo: string }>(

@@ -16,6 +16,7 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
 import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
 import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { SHELL_WORDS } from '../engine/outside-paths.ts';
 import { outsideQuestionsOf } from '../engine/outside-questions.ts';
 import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
@@ -105,9 +106,6 @@ export interface AttemptPlans {
    */
   rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
-
-/** The words of a rule that runs a command: a brewer without one cannot use an install. */
-const shellWords = new Set(['run', 'powershell']);
 
 const realFiles = {
   read: readOutDocFile,
@@ -422,7 +420,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // Every attempt's worktree gets its repository's dependencies before the brewer starts: a
       // resumed one too, since the driver may have added its worktree again. Not for a brewer
       // that cannot run a command, such as a read-only Taster: it could not use them.
-      const shell = plan.permissions.allow.some((rule) => shellWords.has(parseRule(rule).tool));
+      const shell = plan.permissions.allow.some((rule) => SHELL_WORDS.has(parseRule(rule).tool));
       const setup = shell && own !== undefined ? options.repoSetup?.(own.repo) : undefined;
       const prepared =
         setup === undefined || started === undefined

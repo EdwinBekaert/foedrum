@@ -4,7 +4,8 @@
 import { parseRule } from '../schemas/primitives.ts';
 
 const PATH_WORDS = new Set(['read', 'search', 'find', 'edit', 'write']);
-const SHELL_WORDS = new Set(['run', 'powershell']);
+/** The words of a rule that runs a command. */
+export const SHELL_WORDS = new Set(['run', 'powershell']);
 
 /** The start of an absolute path, the home folder, a drive or a file address. */
 const ANCHORED = /^(?:[/\\~]|[A-Za-z]:|file:)/;
