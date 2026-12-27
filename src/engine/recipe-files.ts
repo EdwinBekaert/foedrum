@@ -3,6 +3,7 @@
 // does. Foedrum's defaults lie under the Brewery's files: a Brewery file replaces the default of
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
+import { fileName } from '../formats/manifest-reader.ts';
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
@@ -316,8 +317,7 @@ const oneLine = (reason: string): string =>
     .join(' ');
 
 /** The name a file must hold: its file name without the extension. */
-export const nameOf = (path: string): string =>
-  path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '');
+export const nameOf = (path: string): string => fileName(path).replace(/\.[^.]*$/, '');
 
 /**
  * What a file replaces a default by: its path in its kind's folder, without the extension, so
@@ -342,7 +342,7 @@ const isFolder = ({ path }: BreweryFile): boolean => !/\.[^/]*$/.test(path);
  * repository's own file replaces the Brewery's. A folder that could not be read is always kept, so
  * it fails the load.
  */
-export function keptDefaults(
+function keptDefaults(
   own: readonly BreweryFile[],
   defaults: readonly BreweryFile[] = [],
 ): readonly BreweryFile[] {
@@ -1385,7 +1385,7 @@ function checkLine(step: CheckStep): StepLoad {
   return { line, check: { checks, surveys: { of: step.of, maxRounds } } };
 }
 
-const isOwnCheck = (step: CheckStep | OwnCheckStep): step is OwnCheckStep =>
+export const isOwnCheck = (step: CheckStep | OwnCheckStep): step is OwnCheckStep =>
   step.check === MEASURE_TEXT || step.check === SYSTEM_RUN;
 
 /**

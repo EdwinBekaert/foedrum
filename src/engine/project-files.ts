@@ -3,11 +3,12 @@
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { MEASURE_TEXT, Recipe, type Step, SYSTEM_RUN, stepId, walk } from '../schemas/recipe.ts';
+import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
-  keptDefaults,
+  filesInUse,
+  isOwnCheck,
   type LoadedRecipes,
   loadRecipes,
   nameOf,
@@ -31,9 +32,7 @@ export interface ProjectSettings {
 /** The Brewery's files with each file of a repository's own in place of the one of its name. */
 const over = (own: ProjectFiles, brewery: BreweryFiles): BreweryFiles => ({
   ...brewery,
-  recipes: [...own.recipes, ...keptDefaults(own.recipes, brewery.recipes)],
-  brewers: [...own.brewers, ...keptDefaults(own.brewers, brewery.brewers)],
-  lenses: [...own.lenses, ...keptDefaults(own.lenses, brewery.lenses)],
+  ...filesInUse({ ...own, defaults: brewery }),
 });
 
 /**
@@ -51,7 +50,7 @@ function reachesPast(step: Step, unsandboxed: boolean): string | undefined {
     return "is interactive: a project's recipe opens no session on the engineer's terminal";
   }
   if (!('check' in step)) return undefined;
-  if (step.check === SYSTEM_RUN || step.check === MEASURE_TEXT) {
+  if (isOwnCheck(step)) {
     return `has the check ${step.check}, which Foedrum runs on its own, outside the repository's checks: a project's recipe may not use it`;
   }
   return unsandboxed && [step.check].flat().some((check) => typeof check !== 'string')
