@@ -41,7 +41,9 @@ The hook refuses when it cannot read the call or passes its own time limit, and 
 
 The session has the shell, the read and search tools and, unless `webAccess` is false, web search and web fetch, each of which asks the engineer every time.
 It has no tool that edits a file, starts an agent or runs a skill, and loads no MCP server, bundled skill or user, project or local settings file.
-It runs in permission mode `default`, never `auto`, and without `--safe-mode`, which would turn the hook off.
+It runs in permission mode `auto` ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)), and without `--safe-mode`, which would turn the hook off.
+Auto mode loosens none of these limits: the hook runs before each call, an ask rule still asks the engineer, and a read outside the working directories is still refused.
+Where claude has auto mode turned off, or the session's model does not support it, claude starts the session in its Manual mode instead, under the same limits.
 
 ## What it reads
 
