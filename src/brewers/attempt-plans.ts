@@ -5,7 +5,6 @@
 // file's folder; attempt-plan.ts and the pure modules its header names decide the plan. The rules
 // are docs/design/recipes/how-a-brewer-runs.md's.
 
-import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { redTestFiles } from '../checks/red-tests.ts';
@@ -74,6 +73,7 @@ import {
 } from './attempt-routes.ts';
 import {
   attemptLimits,
+  digestOf,
   outDocCopyOf,
   type Resumed,
   scoutFolderOf,
@@ -150,8 +150,6 @@ const heardIn = (inputs: readonly PromptInput[]): HeardComments[] | undefined =>
   }
   return heard.size === 0 ? undefined : [...heard.values()];
 };
-
-const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /**
  * The digests of what the brewer reads: its file as loaded, each input by name, each

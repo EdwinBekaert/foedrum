@@ -317,6 +317,9 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
   return join(workRoot, 'attempt-settings', batchId, stepId, `${attempt}.json`);
 }
 
+/** The SHA-256 of `text`, in 64 lowercase hex characters. */
+export const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+
 /**
  * The folder a Hop scout's session runs in, never its worktree: claude tells a session its working
  * folder and what git says there, and a web page could have a scout send that on. It is outside
@@ -331,12 +334,7 @@ export function scoutFolderOf(
   { id, idLater, worktree }: FoldedSession,
 ): string | undefined {
   if (schema !== SCOUTING) return undefined;
-  const name =
-    id === undefined || idLater
-      ? createHash('sha256')
-          .update(JSON.stringify([batchId, worktree]))
-          .digest('hex')
-      : id;
+  const name = id === undefined || idLater ? digestOf(JSON.stringify([batchId, worktree])) : id;
   return join(tmpdir(), `foedrum-scout-${name}`);
 }
 
