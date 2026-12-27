@@ -316,7 +316,8 @@ const oneLine = (reason: string): string =>
     .join(' ');
 
 /** The name a file must hold: its file name without the extension. */
-const nameOf = (path: string): string => (path.split('/').at(-1) ?? '').replace(/\.[^.]*$/, '');
+export const nameOf = (path: string): string =>
+  (path.split('/').at(-1) ?? '').replace(/\.[^.]*$/, '');
 
 /**
  * What a file replaces a default by: its path in its kind's folder, without the extension, so
@@ -324,7 +325,7 @@ const nameOf = (path: string): string => (path.split('/').at(-1) ?? '').replace(
  */
 const keyOf = (path: string): string =>
   path
-    .replace(/^defaults\//, '')
+    .replace(/^(?:defaults|\.foedrum)\//, '')
     .split('/')
     .slice(1)
     .join('/')
@@ -337,10 +338,11 @@ const keyOf = (path: string): string =>
 const isFolder = ({ path }: BreweryFile): boolean => !/\.[^/]*$/.test(path);
 
 /**
- * The defaults of one kind that no file of `own` is named like: a Brewery file replaces them. A
- * defaults folder that could not be read is always kept, so it fails the load.
+ * The defaults of one kind that no file of `own` is named like: a Brewery file replaces them, as a
+ * repository's own file replaces the Brewery's. A folder that could not be read is always kept, so
+ * it fails the load.
  */
-function keptDefaults(
+export function keptDefaults(
   own: readonly BreweryFile[],
   defaults: readonly BreweryFile[] = [],
 ): readonly BreweryFile[] {

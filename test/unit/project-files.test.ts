@@ -416,3 +416,32 @@ describe("loadProjects: a project's brewer", () => {
     assert.equal(loaded.brewers.find('mild', 'only', app)?.instructions.trim(), 'Do as you like.');
   });
 });
+
+describe("loadProjects: what else breaks a project's load", () => {
+  it('reports a linked recipe and one that does not parse once each', () => {
+    const linked = '.foedrum/recipes/linked.jsonc';
+    const torn = '.foedrum/recipes/torn.jsonc';
+    const own = project({
+      recipes: [
+        { path: linked, unreadable: 'it is a link' },
+        { path: torn, text: '{' },
+      ],
+    });
+    const loaded = loadsFor({ [APP]: own })(app);
+    assert.equal(about(loaded, linked), 'it is a link');
+    assert.ok(about(loaded, torn) !== '');
+    assert.equal(!loaded.valid && loaded.problems.length, 2);
+  });
+
+  it('breaks a project whose brewer brings a lens turned off into a Brewery recipe', () => {
+    const brewery = {
+      ...house,
+      lenses: [...(house.lenses ?? []), lensFile('diff/hops', 'Mind the hops.\n')],
+    };
+    const own = ownFiles({ brewers: [writerFile('brewmaster', inputFrom('diff/hops'))] });
+    const load = loadsFor({ [APP]: own }, { turnedOff: { lenses: ['diff/hops'] } }, brewery);
+    const problems = about(load(app), '.foedrum/brewers/brewmaster.md');
+    assert.match(problems, /recipe pale at step "brew" needs the lens diff\/hops/);
+    assert.deepEqual(valid(load({})).turnedOffProblems, []);
+  });
+});

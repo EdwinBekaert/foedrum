@@ -316,6 +316,24 @@ describe('projectFilesReader', () => {
     assert.match(refused.unreadable, /UTF-8/);
   });
 
+  it('reads in halves a part git stops for printing too much', async () => {
+    // A byte that is no UTF-8 becomes three as git's output is decoded, past what was planned.
+    const noText = (last: string) => ({
+      text: `${'�'.repeat(MAX_INPUT_BYTES - 1)}${last}`,
+      size: MAX_INPUT_BYTES,
+    });
+    const paths = ['.foedrum/lenses/diff/a.md', '.foedrum/lenses/diff/b.md'];
+    const { git, calls } = repository({
+      [START]: { [paths[0] ?? '']: noText('�'), [paths[1] ?? '']: noText('b') },
+    });
+    const { lenses } = await projectFilesReader(git)('/work/clone', START);
+    assert.deepEqual(
+      byPath(lenses),
+      paths.map((path) => ({ path, unreadable: 'it is not UTF-8 text' })),
+    );
+    assert.equal(calls.filter((call) => call.includes('--batch')).length, 3);
+  });
+
   it('reads a commit it has read from git no more', async () => {
     const { git, calls } = repository({ [START]: soundLens });
     const read = projectFilesReader(git);
