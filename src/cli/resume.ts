@@ -393,7 +393,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // the brewer of the attempt it proves.
     const of = brewerRefOf(state, ref);
     const recipe = attemptRecipeOf(state, of) ?? '';
-    const asked = askedOf(state, batchId, setup.repositories);
+    const asked = askedOf(state, of.batchId, setup.repositories);
     const found = setup.brewers.find(recipe, of.stepId, asked);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
 
@@ -462,13 +462,17 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         ));
       // A Brewery order's folder is no repository's, so it gets no repository's tools.
       const [own] = places;
-      const permissions = attemptPermissions(
-        found.brewer,
-        'worktree' in target && own !== undefined ? own.repository.tools : [],
-        setup.sandbox,
-        setup.brewerEnv.base,
-        setup.models,
-      );
+      const permissions = {
+        ...attemptPermissions(
+          found.brewer,
+          'worktree' in target && own !== undefined ? own.repository.tools : [],
+          setup.sandbox,
+          setup.brewerEnv.base,
+          setup.models,
+        ),
+        // The session keeps the limits of the attempt it resumes.
+        ...(found.held === undefined ? {} : { held: true as const }),
+      };
       const settingsFile = settingsFileOf(setup.workRoot, ref);
       const opened = shell.agent.openSession({
         cwd: folder,

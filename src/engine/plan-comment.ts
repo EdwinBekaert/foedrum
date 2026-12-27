@@ -199,15 +199,16 @@ export const planEntryPaths = (state: State, origin: PlanOrigin): string[] =>
 
 /**
  * The text of the plan entry `origin` names, for a sub-order's brewers: its section as the plan
- * comment lays it out, with what it depends on, then the plan's alternatives. Every line is whole:
- * the schema already bounds each, and a brewer judges its work against all of it.
+ * comment lays it out, with what it depends on, then the plan's alternatives, which `bare` leaves
+ * out. Every line is whole: the schema already bounds each, and a brewer judges its work against
+ * all of it.
  */
-export const planEntryText = (state: State, origin: PlanOrigin): string => {
+export const planEntryText = (state: State, origin: PlanOrigin, bare = false): string => {
   const { batchId, stepId } = origin;
   const { plan, subOrder } = planEntryOf(state, origin);
   const isCommit = knownCommits(state, batchId);
   const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
-  const { alternatives } = plan;
+  const alternatives = bare ? undefined : plan.alternatives;
   return [
     ...section(subOrder, told, [`- Depends on: ${waitsOf(subOrder, told)}`], plainWhole),
     ...(alternatives === undefined ? [] : ['', ...alternativesOf(alternatives, told, plainWhole)]),

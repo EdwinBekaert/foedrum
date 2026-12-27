@@ -50,6 +50,7 @@ import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { AttemptPlan } from './agent.ts';
 import { createChangeReads } from './attempt-changes.ts';
+import { heldBatch, heldTo } from './attempt-held.ts';
 import { createHouseYeastReads } from './attempt-house-yeast.ts';
 import { createInputsFor } from './attempt-input-list.ts';
 import { createInputTexts } from './attempt-input-texts.ts';
@@ -192,7 +193,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const recipe = attemptRecipeOf(state(), of);
     return recipe === undefined
       ? undefined
-      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, options.repositories));
+      : brewers.find(recipe, of.stepId, askedOf(state(), of.batchId, options.repositories));
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
@@ -391,6 +392,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...(writesAgain === undefined ? {} : { writesAgain }),
         ...(found.interactive === undefined ? {} : { interactive: found.interactive }),
         ...(found.together === undefined ? {} : { together: found.together }),
+        ...(found.held === undefined ? {} : { held: true as const }),
         env: { ...options.env, platform },
         ...(options.random === undefined ? {} : { random: options.random }),
       });
@@ -437,11 +439,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const [lens] = found.together ?? (found.lens === undefined ? [] : [found.lens]);
       const reviewsHead =
         found.brewer.output.schema === TASTING && lens?.startsWith('plan/') !== true;
-      // A panel's orders name their paths as a plan's sub-orders do.
+      // A panel's orders name their paths as a plan's sub-orders do. A held step's name its
+      // repository alone.
       const checked = ORDER_SCHEMAS.includes(found.brewer.output.schema)
         ? {
             ...prepared,
-            touches: await planRepositories(own, own === undefined ? checkouts : []),
+            touches: heldTo(
+              await planRepositories(own, own === undefined ? checkouts : []),
+              found.held,
+            ),
           }
         : reviewsHead && own !== undefined
           ? // Its findings are checked at the head it reviewed, in its clone.
@@ -578,7 +584,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               ...(alias === undefined ? [] : [alias]),
             ]),
           },
-          questions: batch && outsideQuestionsOf(batch),
+          // Those its inputs hold: a held scout is given none asked before the limits.
+          questions:
+            batch &&
+            outsideQuestionsOf(
+              found.held === undefined
+                ? batch
+                : heldBatch(state(), batch, brewers, options.repositories),
+            ),
         }),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

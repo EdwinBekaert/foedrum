@@ -116,19 +116,24 @@ export interface PlanFacts {
   random?: RandomBytes;
   /** An interactive step's: the recipe's first message to its session. */
   interactive?: { prompt: string };
+  /** Set for a step of a held batch. */
+  held?: true;
 }
 
 /** The plan of one attempt; throws when its prompt cannot be assembled. */
 export function planAttempt(facts: PlanFacts): AttemptPlan {
   const { brewer, worktree, models, env, sessionId, resumes, outDocFrom } = facts;
-  const granted = attemptPermissions(
-    brewer,
-    facts.repoTools,
-    facts.sandbox,
-    env.base,
-    models,
-    facts.testChanged,
-  );
+  const granted = {
+    ...attemptPermissions(
+      brewer,
+      facts.repoTools,
+      facts.sandbox,
+      env.base,
+      models,
+      facts.testChanged,
+    ),
+    ...(facts.held === undefined ? {} : { held: facts.held }),
+  };
   // An interactive session reads its prompt through the one folder that holds it: the read block
   // refuses a file outside the worktree whatever the allow rules say, but not an added folder.
   const promptFile = facts.interactive && promptFileOf(facts.settingsFile);

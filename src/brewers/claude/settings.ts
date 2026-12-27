@@ -81,6 +81,7 @@ export function claudeSettings(
     toolchain = {},
     agentSettings = {},
     additionalDirectories,
+    held,
   }: Omit<AttemptPermissions, 'allow' | 'deny'>,
   rules: AgentPermissions,
 ): AttemptSettings {
@@ -93,8 +94,9 @@ export function claudeSettings(
     permissions: {
       allow: rules.allow,
       deny: rules.deny,
-      // Sandboxed commands lose the home directory and the other user roots.
-      ...(sandbox ? { blockReadsOutsideWorkingDirectories: true } : {}),
+      // Sandboxed commands lose the home directory and the other user roots; a held batch's file
+      // tools read nothing outside the worktree, with or without a sandbox.
+      ...(sandbox || held ? { blockReadsOutsideWorkingDirectories: true } : {}),
       ...(additionalDirectories === undefined
         ? {}
         : { additionalDirectories: [...additionalDirectories] }),

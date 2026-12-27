@@ -20,6 +20,8 @@ export interface AttemptPermissions {
   agentSettings?: Readonly<Record<string, unknown>>;
   /** An interactive step's: the one folder that holds its prompt, which its session may read. */
   additionalDirectories?: readonly string[];
+  /** A held batch's: its file tools read nothing outside the worktree, sandbox or not. */
+  held?: true;
 }
 
 /** The variables of the driver's environment the toolchain's folders are found from. */
