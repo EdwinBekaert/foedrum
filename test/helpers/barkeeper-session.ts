@@ -81,6 +81,25 @@ export const valuesOf = (args: readonly string[], flag: string): string[] =>
     return rest.slice(0, end === -1 ? rest.length : end);
   });
 
+// The flags that take no value, and those that take every value up to the next option.
+const SWITCHES = new Set(['--strict-mcp-config']);
+const LISTS = new Set(['--tools', '--allowedTools', '--disallowedTools', '--add-dir']);
+
+/** The arguments claude reads as its first message: no flag, and no value of a flag. */
+export const positionalsOf = (args: readonly string[]): string[] => {
+  const found: string[] = [];
+  let taking: 'none' | 'one' | 'list' = 'none';
+  for (const [at, arg] of args.entries()) {
+    if (arg === '--') return [...found, ...args.slice(at + 1)];
+    if (arg.startsWith('-')) {
+      const alone = SWITCHES.has(arg) || arg.includes('=');
+      taking = alone ? 'none' : LISTS.has(arg) ? 'list' : 'one';
+    } else if (taking === 'none') found.push(arg);
+    else if (taking === 'one') taking = 'none';
+  }
+  return found;
+};
+
 /** The built-in tools of the session, as `--tools` names them. */
 export const toolsOf = (start: ClaudeStart): string[] =>
   valuesOf(start.args, '--tools').flatMap((value) => value.split(/[ ,]+/).filter(Boolean));

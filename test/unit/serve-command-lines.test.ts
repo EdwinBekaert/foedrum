@@ -14,6 +14,7 @@ import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
+  barkeeperNotedEvent,
   barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
@@ -312,6 +313,13 @@ const rows: Row[] = [
     events: [barkeeperDecidedEvent({ order: { issue: 12 }, reason: 'the runner was down' })],
     line: /barkeeper|decid/i,
     includes: ['#12', 'the runner was down'],
+  },
+  {
+    covers: 'barkeeper.noted' as string as Event['type'],
+    name: 'a note of the Barkeeper, its text kept on the line',
+    events: [barkeeperNotedEvent({ text: 'the runner was down\nforged\u2028line' })],
+    line: /^(?=.*\bnote)[^\n\r\u2028\u2029]*$/i,
+    includes: ['the runner was down', 'forged'],
   },
   {
     covers: 'barkeeper.picked' as string as Event['type'],

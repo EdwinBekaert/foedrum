@@ -148,7 +148,7 @@ describe("the Barkeeper session's rules on the shell and the web", () => {
 });
 
 describe('the folders the Barkeeper session may read', () => {
-  it('are the Brewery and a checkout of each target repository, and no other', async () => {
+  it('are the Brewery, a checkout of each target repository and the shipped docs, and no other', async () => {
     const barkeeper = session();
     const start = await barkeeper.open();
     const roots = { cwd: start.cwd, home: barkeeper.home };
@@ -178,7 +178,9 @@ describe('the folders the Barkeeper session may read', () => {
       [],
       `not every checkout is named: ${named.join(', ')}`,
     );
-    const may = [rulePath(barkeeper.brewery), ...checkouts];
+    const docs = rulePath(resolve(FOEDRUM_DEFAULTS, '..', 'docs'));
+    assert.ok(named.includes(docs), `the shipped docs are not named: ${named.join(', ')}`);
+    const may = [rulePath(barkeeper.brewery), ...checkouts, docs];
     assert.deepEqual(
       named.filter((folder) => !may.includes(folder)),
       [],

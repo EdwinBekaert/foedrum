@@ -173,6 +173,7 @@ Commands:
   close <issue>                                           Close an issue
   send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
   barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
+  note [<text>]                                           Keep a note of the Barkeeper's, or without a text print the newest 30
 
 init takes:
   [--create <y|n>]
