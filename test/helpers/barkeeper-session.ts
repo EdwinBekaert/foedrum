@@ -115,7 +115,11 @@ export interface StartOptions {
 
 export const barkeeperSession = (
   fields: Record<string, unknown> = {},
-  { models }: { models?: string } = {},
+  {
+    models,
+    // What `claude --version` prints, as recorded in test/fixtures/doctor/answers.json.
+    claudeVersion = '2.1.310 (Claude Code)\n',
+  }: { models?: string; claudeVersion?: string } = {},
 ) => {
   const dir = makeTempDir('barkeeper-session');
   const brewery = join(dir.path, 'brewery');
@@ -185,6 +189,9 @@ export const barkeeperSession = (
   const fail = (why: string) => ({ exitCode: 128, stdout: '', stderr: why, output: why });
 
   const exec: ExecProcess = async (file, args, options) => {
+    if (/(^|[\\/])claude(\.exe)?$/.test(file) && args.join(' ') === '--version') {
+      return ok(claudeVersion);
+    }
     if (!/(^|[\\/])git(\.exe)?$/.test(file)) return fail(`${file} has no answer`);
     let cwd = options.cwd ?? brewery;
     let at = 0;

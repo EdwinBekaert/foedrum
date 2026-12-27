@@ -453,9 +453,48 @@ export const stateWorktreeOf = (
 };
 
 /**
+ * What the session of `foedrum barkeeper` runs as: what foedrum.jsonc's `barkeeper` key names, and
+ * the defaults for what it leaves out.
+ */
+export const barkeeperChoice = ({ agent, barkeeper }: BreweryConfig) => ({
+  agent: barkeeper?.agent ?? agent ?? DEFAULT_AGENT,
+  brewer: {
+    name: 'barkeeper',
+    model: barkeeper?.model ?? 'strong',
+    effort: barkeeper?.effort ?? 'moderate',
+  } as const,
+});
+
+/** Whether the Brewery turns the Barkeeper off, so that its session never opens. */
+export const barkeeperTurnedOff = ({ turnedOff }: BreweryConfig): boolean =>
+  turnedOff?.brewers?.includes('barkeeper') === true;
+
+// `breweryAgent` is the agent foedrum.jsonc names, whose absence is already a line of its own.
+const barkeeperProblems = (
+  config: BreweryConfig,
+  agents: Agents,
+  breweryAgent: string,
+  problems: string[],
+): void => {
+  const { agent: name, brewer } = barkeeperChoice(config);
+  const agent = agentOf(agents, name);
+  if (agent === undefined) {
+    if (name !== breweryAgent) problems.push(`foedrum.jsonc: ${undefinedAgent(agents, name)}`);
+    return;
+  }
+  const which = `foedrum.jsonc: barkeeper: the agent "${name}" in models.jsonc has no`;
+  if (!Object.hasOwn(agent.models, brewer.model)) {
+    problems.push(`${which} model for the level "${brewer.model}"`);
+  }
+  if (!Object.hasOwn(agent.efforts, brewer.effort)) {
+    problems.push(`${which} effort for the effort "${brewer.effort}"`);
+  }
+};
+
+/**
  * The Brewery-file checks serve, brew and resume refuse by and `foedrum doctor` reports, with the
  * same line, added to `problems` all at once: models.jsonc, what foedrum.jsonc must
- * name, the default recipe, what it turns off and each step's level and effort. `config` is foedrum.jsonc as it was
+ * name, the default recipe, what it turns off, each step's level and effort and its `barkeeper` key. `config` is foedrum.jsonc as it was
  * read, undefined when it did not pass, which is its reader's problem to say. Returns the agent
  * foedrum.jsonc names with its name, undefined when a models file did not pass or none defines it.
  */
@@ -542,6 +581,10 @@ export const breweryFileProblems = (
         problems.push(`${named} the effort "${step.effort}", ${which} effort for`);
       }
     }
+  }
+  // Only for a Brewery that has the key and may open the session: any other need not map its levels.
+  if (config?.barkeeper !== undefined && !barkeeperTurnedOff(config) && agents !== undefined) {
+    barkeeperProblems(config, agents, name, problems);
   }
   return agent === undefined ? undefined : { name, agent };
 };

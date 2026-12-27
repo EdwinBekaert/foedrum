@@ -60,6 +60,13 @@ describe("the checkouts of the Barkeeper's session", () => {
     assert.deepEqual(left(barkeeper), []);
   });
 
+  it('are no longer worktrees of their clones once the session ends', async () => {
+    const barkeeper = session();
+    await barkeeper.open();
+    assert.equal(barkeeper.made.length, 2);
+    assert.deepEqual([...barkeeper.checkouts.keys()], []);
+  });
+
   it('are removed when claude cannot start', async () => {
     const barkeeper = session();
     const result = await barkeeper.run({
