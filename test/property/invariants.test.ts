@@ -14,7 +14,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { AttemptEffectKey } from '../../src/schemas/store.ts';
 import { human, seededRandom } from '../helpers/event-sequences.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { forEachSeed, holdsInScenarios, invariantsInScenarios } from '../helpers/property.ts';
+import { forEachSeed, invariantsInScenarios, runsIn } from '../helpers/property.ts';
 import {
   type Engine,
   farFuture,
@@ -188,6 +188,9 @@ const cancellable = (engine: Engine): void => {
   }
 };
 
+/** The session ids recorded after a start, over the scenarios the invariants play. */
+let recordedIds = 0;
+
 // One play of each scenario checks every invariant; I6 goes last, since its atEnd moves the
 // engine on.
 const holds = invariantsInScenarios({
@@ -346,6 +349,14 @@ const holds = invariantsInScenarios({
       }
     },
   },
+  // No invariant of its own: it counts what the others are checked on.
+  lateIds: {
+    atEnd: (engine) => {
+      recordedIds += engine.store
+        .eventsAfter(0)
+        .filter(({ event }) => (event.type as string) === 'attempt.session').length;
+    },
+  },
   I6: {
     // Cancelled, from every state a scenario reaches.
     afterMove: cancellable,
@@ -371,16 +382,11 @@ const holds = invariantsInScenarios({
 });
 
 // The invariants below see a session id recorded after a start only when the log takes its event.
+// A replayed seed, or a run of fewer seeds than the default, may hold no such attempt.
 it('records session ids of attempts under way in the scenarios the invariants play', async () => {
-  let recorded = 0;
-  await holdsInScenarios({
-    atEnd: (engine) => {
-      recorded += engine.store
-        .eventsAfter(0)
-        .filter(({ event }) => (event.type as string) === 'attempt.session').length;
-    },
-  });
-  assert.ok(recorded > 0, 'no scenario recorded attempt.session');
+  await holds('lateIds');
+  const fewSeeds = process.env.FOEDRUM_SEED !== undefined || runsIn(process.env, 15) < 15;
+  assert.ok(fewSeeds || recordedIds > 0, 'no scenario recorded attempt.session');
 });
 
 it('I1: every non-terminal batch has exactly one pending action with a deadline', () =>

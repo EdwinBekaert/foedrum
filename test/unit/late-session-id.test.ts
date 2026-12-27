@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
+import { newSessionId } from '../../src/brewers/agents.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import {
@@ -550,6 +551,19 @@ describe('a session id the agent picks, in a session with the engineer', () => {
     assert.equal(said.length, 1, said.join('\n'));
     assert.match(said[0] as string, /^foedrum brew: opening (?:a )?session of b1 talk#1 in /);
     assert.doesNotMatch(said[0] as string, /undefined/);
+  });
+});
+
+describe('the id a new session starts with, as the agent object says', () => {
+  it('is none for an agent that picks its own', () => {
+    assert.strictEqual(newSessionId(lateIdAgent().agent), undefined);
+  });
+
+  it('is one claude takes, and another for each new session of claude', () => {
+    const [first, second] = [newSessionId(claudeAgent), newSessionId(claudeAgent)];
+
+    assert.ok(first !== undefined && claudeAgent.takesSessionId(first), String(first));
+    assert.notStrictEqual(second, first);
   });
 });
 

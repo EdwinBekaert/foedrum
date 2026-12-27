@@ -6,6 +6,11 @@ import { claudeAgent } from './claude/agent.ts';
 
 export const AGENTS: readonly AgentProgram[] = [claudeAgent];
 
+/** The id a new session of `agent` starts with: none for an agent that picks its own. */
+export const newSessionId = (_agent: AgentProgram): string | undefined => {
+  throw new Error('not implemented');
+};
+
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** Whether this process runs inside an agent's session that keeps the terminal. */

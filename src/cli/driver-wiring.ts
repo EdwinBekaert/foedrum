@@ -5,6 +5,7 @@
 
 import { dirname, join } from 'node:path';
 import { adrListReader } from '../brewers/adr-list-at.ts';
+import type { AgentProgram } from '../brewers/agent.ts';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
@@ -347,6 +348,11 @@ export interface WiringOptions {
   resumes?: (attempt: AttemptRef) => boolean;
   /** Whether a resumed attempt opens as a person's session: `foedrum resume`'s. */
   opensResumed?: boolean;
+  /**
+   * The object of the agent brewer attempts run on, which says whether a new session starts with
+   * an id; claude's by default.
+   */
+  agent?: AgentProgram;
   /** Whether the driver goes on with a batch it may hold; every one by default. */
   holds?: (batchId: string) => boolean;
   /** Whether it opens an interactive step's session: `foedrum brew` on a terminal. */
