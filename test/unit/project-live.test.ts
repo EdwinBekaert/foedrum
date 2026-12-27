@@ -227,6 +227,17 @@ describe("serve over a repository's own files", () => {
     assert.doesNotMatch(prompt, /Keep the Brewery's house style\./);
   });
 
+  it('brews an order of a repository that turned its files off, also when its folder cannot be read', async () => {
+    const setup = projectSetup(f.dir.path, { settings: { [WEB]: { projectFiles: false } } });
+    const project = webAt({ [FIRST]: projectStout() });
+    project.lost.add(FIRST);
+    const cellar = ordered(project, setup);
+
+    await cellar.serve({ until: () => cellar.sessionsOf('12-1').length > 0 });
+
+    assert.deepStrictEqual(stepsOf(cellar, '12-1'), ['brew'], cellar.story());
+  });
+
   /** `projectStout` with `word` in its texts, for a repository to be told apart by. */
   const stoutOf = (word: string): Folder => projectStout({ word, second: 'polish' });
 
@@ -1043,6 +1054,11 @@ describe("the commands that choose a recipe, over a repository's own files", () 
   let checkout: TempDir;
   let store: string;
   let clone: string;
+  /** What the next reads of the base on the remote answer, one each; then `NOW` again. */
+  const tips: string[] = [];
+  beforeEach(() => {
+    tips.length = 0;
+  });
 
   beforeEach(() => {
     checkout = makeTempDir('project-live-cli');
@@ -1116,6 +1132,10 @@ describe("the commands that choose a recipe, over a repository's own files", () 
       if (args.includes('fetch') && !args.some((arg) => arg.startsWith('--git-dir='))) {
         fetched = true;
       }
+      // A read of the base on the remote ends with a `rev-parse` of the branch it fetched.
+      const moved =
+        args.includes('rev-parse') && args.includes('refs/heads/main') ? tips.shift() : undefined;
+      if (moved !== undefined) return answer(0, `${moved}\n`);
       const tracked = !fetched && args.some((arg) => arg.includes('origin/main'));
       return answer(
         0,
@@ -1144,6 +1164,17 @@ describe("the commands that choose a recipe, over a repository's own files", () 
 
   it('lets foedrum recipe find a recipe only the project has, as routing does', async () => {
     write([orderOf12]);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a light one']);
+
+    assert.equal(exitCode, 0, stderr);
+    assert.partialDeepStrictEqual(choices().at(-1), theProjects);
+  });
+
+  it('records at foedrum recipe the commit it checked the recipe at, when the base moves meanwhile', async () => {
+    write([orderOf12]);
+    // The first read of the base gets `NOW`, and a second one would get another commit.
+    tips.push(NOW, BEHIND);
 
     const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a light one']);
 

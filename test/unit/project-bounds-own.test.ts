@@ -264,6 +264,9 @@ describe('namesOutside', () => {
     it(`finds that ${rule} stays inside: regression test`, () =>
       assert.equal(namesOutside(rule), false));
   }
+
+  it('finds a path that leads out after the comma that follows a closed brace group', () =>
+    assert.equal(namesOutside('run(lint --paths={src,test},../notes.md)'), true));
 });
 
 describe("the length of a project brewer's allow rule", () => {
