@@ -9,6 +9,7 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { MergeTreeResult } from '../engine/base-check.ts';
 import { borrowedStores } from '../platform/check-sandbox.ts';
+import { errorCode } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import { removeTree } from '../platform/remove.ts';
@@ -335,7 +336,11 @@ export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions) => {
         async (worktree) => {
           const base = join(worktree, baseFolder);
           // A link the head holds there could lead the checkout out of the tree.
-          if ((await lstat(base).catch(() => undefined)) !== undefined) {
+          const taken = await lstat(base).catch((error: unknown) => {
+            if (errorCode(error) === 'ENOENT') return undefined;
+            throw error;
+          });
+          if (taken !== undefined) {
             throw new Error(`The pull request holds ${baseFolder}, where the base goes`);
           }
           const added = await dir.read(

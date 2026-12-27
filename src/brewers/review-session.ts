@@ -123,7 +123,7 @@ export function reviewPrompt(
     random,
   );
   if (assembled.kind === 'refused') {
-    throw new Error(`An input holds the nonce of this prompt: ${assembled.input.source}`);
+    throw new Error('An input of the review holds the nonce of its prompt');
   }
   return assembled.prompt;
 }
