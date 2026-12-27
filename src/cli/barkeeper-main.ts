@@ -189,8 +189,8 @@ const claudeRefusal = async (
 const heldTicketsOf = (
   cwd: string,
   config: BreweryConfig,
-  exec: ExecProcess,
   signal: AbortSignal,
+  exec: ExecProcess = execProcess,
 ): Promise<HeldRead> => {
   const client = createGitHubClient({
     exec: (file, args, options) =>
@@ -300,8 +300,8 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       const tickets = await heldTicketsOf(
         cwd,
         config,
-        run.exec ?? execProcess,
         AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]),
+        run.exec,
       );
       const sections = [
         instructions,
