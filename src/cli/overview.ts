@@ -2,6 +2,7 @@
 // brewing, the open pull requests and the rights, read from the event log, and the held tickets
 // from GitHub (docs/design/humans/commands.md).
 
+import { learnedPullRequests } from '../engine/approved-plan.ts';
 import { rightOf } from '../engine/barkeeper.ts';
 import { orderName, orderSaid } from '../engine/claim-orders.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
@@ -66,10 +67,15 @@ export const readHeldTickets = async ({
   return { held, unread };
 };
 
-/** The pull requests of `batch` with no recorded end, the one it brews a round for included. */
+/**
+ * The pull requests of `batch` with no recorded end, the one it brews a round for and a learning
+ * batch's included.
+ */
 const openPullRequests = (state: State, batch: Batch): string[] => {
   if (batch.lane.kind === 'cancelled') return [];
-  return pullRequestsOf(state, batch).filter((url) => batch.pullRequestEnds?.[url] === undefined);
+  return [...pullRequestsOf(state, batch), ...learnedPullRequests(batch)].filter(
+    (url) => batch.pullRequestEnds?.[url] === undefined,
+  );
 };
 
 /** The Barkeeper's decisions of `events`, the newest first. */

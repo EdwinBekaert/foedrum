@@ -28,7 +28,9 @@ import {
 } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeApiIssue, fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
+import { learnedBatch } from '../helpers/learned-batch.ts';
 import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
+import { endedAs } from '../helpers/pull-request-ledger.ts';
 import { plannedOrder } from '../helpers/stocktake-walk.ts';
 
 const older = '2026-10-13T12:00:00.000Z';
@@ -177,6 +179,26 @@ describe('foedrum barkeeper --json', () => {
       brewing: [{ batch: '7-1' }],
       pullRequests: [{ batch: 'b1', url: fixPullRequest }],
     });
+  });
+
+  it('lists each pull request a learning batch opened while it is open, and none that ended', async () => {
+    const web = 'https://github.com/acme/web/pull/3';
+    const api = 'https://github.com/acme/api/pull/8';
+    const lib = 'https://github.com/acme/lib/pull/2';
+    const own = 'https://github.com/acme/brewery/pull/4';
+    const store = storeOf([
+      ...learnedBatch('7-1', 7, [web, own, api, lib]),
+      endedAs('7-1', web, 'merged', older),
+      endedAs('7-1', lib, 'closed', middle),
+    ]);
+
+    const found = await overview(store);
+
+    assert.deepEqual(found.pullRequests.map((each) => (each as { url: string }).url).toSorted(), [
+      api,
+      own,
+    ]);
+    assert.partialDeepStrictEqual(found, { pullRequests: [{ batch: '7-1' }, { batch: '7-1' }] });
   });
 
   it('is empty lists for a Brewery with no event store yet', async () => {

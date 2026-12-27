@@ -197,6 +197,8 @@ export interface RegisteredCommand {
   optional?: readonly string[];
   /** The field that takes the positional arguments after those, one or more, as a list. */
   rest?: string;
+  /** Whether `rest`'s list may be empty. */
+  restOptional?: boolean;
   /** The positional arguments after `rest`'s list, in order: the last ones given. */
   after?: readonly string[];
   /** The options it takes, each with a value and a field of its own: the value's name, by option. */
@@ -225,6 +227,7 @@ interface CommandDefinition<S extends z.ZodType> {
   positionals: readonly string[];
   optional?: readonly string[];
   rest?: string;
+  restOptional?: boolean;
   after?: readonly string[];
   options?: Readonly<Record<string, string>>;
   repeated?: readonly string[];
@@ -1277,31 +1280,39 @@ const formatRights = (state: State): string => {
   return `${columns(rows).join('\n')}\n`;
 };
 
-/** Hands the Barkeeper the right `name`, or takes it back; a name that is no kind is refused. */
-const changeRight = async (
+/**
+ * Hands the Barkeeper each right of `names`, or takes each back; one name refused changes none, so a
+ * name that is no kind is refused before anything is written.
+ */
+const changeRights = async (
   command: 'grant' | 'revoke',
-  name: string,
+  names: readonly string[],
   context: CliContext,
 ): Promise<CliResult> => {
-  const right = RightKind.safeParse(name);
-  if (!right.success) {
-    return failed(
-      command,
-      Object.hasOwn(KEPT, name)
-        ? `${name} cannot be handed over: ${keptText(name as keyof typeof KEPT)}`
-        : `${JSON.stringify(name)} is no kind of right: foedrum grant lists the kinds`,
-    );
+  const rights: RightKind[] = [];
+  for (const name of new Set(names)) {
+    const right = RightKind.safeParse(name);
+    if (!right.success) {
+      return failed(
+        command,
+        Object.hasOwn(KEPT, name)
+          ? `${name} cannot be handed over: ${keptText(name as keyof typeof KEPT)}`
+          : `${JSON.stringify(name)} is no kind of right: foedrum grant lists the kinds`,
+      );
+    }
+    rights.push(right.data);
   }
   return writeBrewery(command, context, async (log) => {
     const { user, surface, now } = context;
-    const change = { kind: command, right: right.data, by: user(), via: surface };
+    const change = { kind: command, right: rights, by: user(), via: surface };
     const decision = log.issue(change, now());
     if (decision.kind === 'refused') return failed(command, decision.reason);
-    return done(
+    const lines = rights.map((right) =>
       command === 'grant'
-        ? `the Barkeeper has the right ${name} from its next command\n`
-        : `the right ${name} is taken back from the Barkeeper\n`,
+        ? `the Barkeeper has the right ${right} from its next command\n`
+        : `the right ${right} is taken back from the Barkeeper\n`,
     );
+    return done(lines.join(''));
   });
 };
 
@@ -2387,30 +2398,32 @@ export const commands: readonly RegisteredCommand[] = [
   define({
     name: 'grant',
     summary:
-      'Hand the Barkeeper a right of a kind; without one, list every kind and who handed it over',
+      'Hand the Barkeeper a right of each kind named; without one, list every kind and who handed it over',
     changesState: true,
     positionals: [],
-    optional: ['kind'],
+    rest: 'kind',
+    restOptional: true,
     terminalOnly: "The engineer's choice of what the Barkeeper may do, which no session makes",
     schema: GrantCommand,
     handler: async ({ kind }, context) =>
-      kind === undefined
+      kind.length === 0
         ? readBrewery(
             'grant',
             context,
             (_events, state) => done(formatRights(state)),
             done(formatRights(emptyState)),
           )
-        : changeRight('grant', kind, context),
+        : changeRights('grant', kind, context),
   }),
   define({
     name: 'revoke',
-    summary: 'Take a right back from the Barkeeper, from its next command',
+    summary: 'Take the right of each kind named back from the Barkeeper, from its next command',
     changesState: true,
-    positionals: ['kind'],
+    positionals: [],
+    rest: 'kind',
     terminalOnly: "The engineer's choice of what the Barkeeper may do, which no session makes",
     schema: RevokeCommand,
-    handler: async ({ kind }, context) => changeRight('revoke', kind, context),
+    handler: async ({ kind }, context) => changeRights('revoke', kind, context),
   }),
   define({
     name: 'group',

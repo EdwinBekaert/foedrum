@@ -568,10 +568,10 @@ export interface RecordDropped {
   via: Surface;
 }
 
-/** A person's hand-over of the right of `right` to the Barkeeper, or its taking back. */
+/** A person's hand-over of the right of each of `right` to the Barkeeper, or its taking back. */
 export interface RightChange {
   kind: 'grant' | 'revoke';
-  right: RightKind;
+  right: RightKind | readonly RightKind[];
   by: string;
   via: Surface;
 }
@@ -1135,7 +1135,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'revoke': {
       const { right, by, via } = command;
       const type = command.kind === 'grant' ? 'right.granted' : 'right.revoked';
-      draft.push({ type, kind: right, by, via, at: draft.after(0) });
+      for (const kind of [right].flat()) {
+        draft.push({ type, kind, by, via, at: draft.after(0) });
+      }
       break;
     }
     case 'concurrency':

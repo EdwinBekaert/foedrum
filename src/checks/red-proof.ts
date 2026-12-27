@@ -348,18 +348,23 @@ const methodNameOf = (name: string): string =>
 const CSHARP_RETURNS = '(?:void|Task|ValueTask)';
 
 /**
- * Tells whether a line declares `name` as Python's `def` does (`defNameOf`), or as a C# method does
- * (`methodNameOf`). What it looks for is worked out once, as a whole run's names are asked of every
- * line. The bound on the return type's generics keeps the search of a long line linear.
+ * Tells whether a line declares `name` as Python's `def` does (`defNameOf`), or as a C# method
+ * (`methodNameOf`) or a CFML `function` does. What it looks for is worked out once, as a whole run's
+ * names are asked of every line. The bound on the return type's generics keeps the search of a long
+ * line linear.
  */
 const codeDeclarationOf = (name: string): ((line: string) => boolean) => {
   const def = `def ${defNameOf(name)}(`;
   const method = methodNameOf(name);
-  const csharp = /^[\p{L}\p{N}_]+$/u.test(method)
-    ? new RegExp(`\\b${CSHARP_RETURNS}(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
-    : undefined;
+  const forms: RegExp[] = [];
+  if (/^[\p{L}\p{N}_]+$/u.test(method)) {
+    forms.push(new RegExp(`\\b${CSHARP_RETURNS}(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u'));
+    // A CFML function's name holds no space or bracket: a test's name that does is a sentence, and
+    // a helper of its first word declares nothing of it. CFML reads its keywords in any case.
+    if (!/[\s(]/.test(name)) forms.push(new RegExp(`\\bfunction\\s+${method}\\s*\\(`, 'iu'));
+  }
   return (line) =>
-    line.includes(def) || (csharp !== undefined && line.includes(method) && csharp.test(line));
+    line.includes(def) || (line.includes(method) && forms.some((form) => form.test(line)));
 };
 
 /** A name without the groups a runner may report before it (`group > test`). */
@@ -1077,10 +1082,13 @@ export function testsAddedBy(
   return [...new Set([...undeclared, ...placed])];
 }
 
-/** What a line that declares a Python or a C# test holds. */
-const CODE_DECLARING = new RegExp(`\\bdef |\\b${CSHARP_RETURNS}\\b`);
+/**
+ * What a line that declares a test in code (`codeDeclarationOf`) holds: in any case, as CFML reads
+ * `function`, since it only picks the lines to ask.
+ */
+const CODE_DECLARING = new RegExp(`\\bdef |\\b${CSHARP_RETURNS}\\b|\\bfunction\\s`, 'i');
 
-/** Whether `line` may declare a test: a test call, or a method of Python or C#. */
+/** Whether `line` may declare a test: a test call, or a declaration in code. */
 const mayDeclare = (line: string): boolean => TEST_OPENING.test(line) || CODE_DECLARING.test(line);
 
 /**

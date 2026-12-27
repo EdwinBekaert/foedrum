@@ -2,6 +2,7 @@
 // each is doing or waiting for, and what its attempts took. The lane's words are shared with replay and brew. The states are
 // docs/design/humans/states.md's.
 
+import { followedPullRequests } from '../engine/approved-plan.ts';
 import {
   batchState,
   type DoneHow,
@@ -355,7 +356,7 @@ export const describeLane = (
       const approval = planApproval(batch);
       const approved =
         approval === undefined ? [] : [`plan approved${byName(approval.by, approval.via)}`];
-      return { lane: 'on tap', detail: [...lane.pullRequests, ...approved].join(' ') };
+      return { lane: 'on tap', detail: [...followedPullRequests(batch), ...approved].join(' ') };
     }
     case 'cancelled':
       return { lane: 'cancelled', detail: byName(lane.by, lane.via).trimStart() };
@@ -460,10 +461,11 @@ export const describeState = (
       // The ones still open first, then how each other one ended.
       if (now.for.kind === 'merge' && lane.kind === 'on_tap') {
         const ends = batch.pullRequestEnds ?? {};
+        const followed = followedPullRequests(batch);
         const ended = doneText({
           kind: 'pull_requests',
-          merged: lane.pullRequests.filter((url) => ends[url] === 'merged'),
-          closed: lane.pullRequests.filter((url) => ends[url] === 'closed'),
+          merged: followed.filter((url) => ends[url] === 'merged'),
+          closed: followed.filter((url) => ends[url] === 'closed'),
         });
         const unready = mergeWaits(state, batch, loadedRecipes(bound));
         const on = unreadyOnTap(batch, unready);

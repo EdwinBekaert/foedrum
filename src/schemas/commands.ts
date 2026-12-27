@@ -414,17 +414,20 @@ export const ContinueCommand = z
 export type ContinueCommand = z.infer<typeof ContinueCommand>;
 
 /**
- * `foedrum grant [<kind>]`: hands the Barkeeper the right of a kind, or without one lists every
- * kind. A name that is no kind is the handler's to refuse, with why.
+ * `foedrum grant [<kind>...]`: hands the Barkeeper the right of each kind, or without one lists
+ * every kind. A name that is no kind is the handler's to refuse, with why.
  */
 export const GrantCommand = z.strictObject({
   command: z.literal('grant'),
-  kind: z.string().optional(),
+  kind: z.array(z.string()),
 });
 export type GrantCommand = z.infer<typeof GrantCommand>;
 
-/** `foedrum revoke <kind>`: takes the right of a kind back from the Barkeeper. */
-export const RevokeCommand = z.strictObject({ command: z.literal('revoke'), kind: z.string() });
+/** `foedrum revoke <kind>...`: takes the right of each kind back from the Barkeeper. */
+export const RevokeCommand = z.strictObject({
+  command: z.literal('revoke'),
+  kind: z.array(z.string()),
+});
 export type RevokeCommand = z.infer<typeof RevokeCommand>;
 
 /** The title of an issue, as long as GitHub takes one. */

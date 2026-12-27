@@ -212,6 +212,30 @@ describe('parseLcov', () => {
     assert.deepEqual(report.get('b.ts')?.get(1), { hits: 1, branches: { taken: 0, total: 1 } });
   });
 
+  it('counts each FNDA against its own function, so an uncalled one takes no branch of its line', () => {
+    // A branch on line 5 that one run left untaken, and a second run that never called the function
+    // declared there: that run lists no branch of the line, which says nothing of the branch.
+    const report = read(
+      [
+        'SF:a.ts',
+        'DA:5,1',
+        'BRDA:5,0,0,0',
+        'end_of_record',
+        'SF:a.ts',
+        'FN:1,first',
+        'FN:5,second',
+        'FNDA:1,first',
+        'FNDA:0,second',
+        'DA:1,1',
+        'DA:5,1',
+        'BRDA:1,0,0,1',
+        'end_of_record',
+      ].join('\n'),
+      '/repo',
+    );
+    assert.deepEqual(report.get('a.ts')?.get(5), { hits: 1, branches: { taken: 0, total: 1 } });
+  });
+
   it('keeps the branches a later record gives a line that had none', () => {
     const report = read(
       'SF:a.ts\nDA:1,1\nend_of_record\nSF:a.ts\nDA:1,1\nBRDA:1,0,0,1\nBRDA:1,0,1,0\nend_of_record\n',

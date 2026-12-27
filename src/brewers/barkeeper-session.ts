@@ -6,6 +6,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
 import { withoutGitHubTokens } from '../platform/env.ts';
+import { shellWord } from '../platform/new-window.ts';
 import { AgentSettings } from '../schemas/attempt-settings.ts';
 import type { ClaudeEffort } from '../schemas/models.ts';
 import { mcpOnly } from '../schemas/primitives.ts';
@@ -58,10 +59,14 @@ const DENIED_FILES = ['models.jsonc', '.foedrum/local.jsonc', '*.env', '.env.*']
 const HOOK_TIMEOUT_S = 30;
 
 // Beside this module, as source or as built.
-const hookScript = (): string => {
+const script = (name: string): string => {
   const module = fileURLToPath(import.meta.url);
-  return join(module, '..', `barkeeper-hook-main${extname(module)}`);
+  return join(module, '..', `${name}${extname(module)}`);
 };
+
+// claude takes one line for a shell to run here, not a program and its arguments.
+const statusLineCommand = (): string =>
+  [process.execPath, script('barkeeper-status-line-main')].map(shellWord).join(' ');
 
 export interface SessionSettingsInput {
   webAccess: boolean;
@@ -99,7 +104,7 @@ export const barkeeperSettings = ({
             {
               type: 'command',
               command: process.execPath,
-              args: [hookScript()],
+              args: [script('barkeeper-hook-main')],
               timeout: HOOK_TIMEOUT_S,
               // Without it claude runs the call when the hook does not start or ends otherwise.
               onFailure: 'block',
@@ -108,6 +113,7 @@ export const barkeeperSettings = ({
         },
       ],
     },
+    statusLine: { type: 'command', command: statusLineCommand() },
     disableBundledSkills: true,
   };
 };
