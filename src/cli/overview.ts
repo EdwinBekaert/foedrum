@@ -27,7 +27,7 @@ interface HeldTicket {
 }
 
 /** The held tickets, and what of them could not be read. */
-export interface HeldRead {
+interface HeldRead {
   held: HeldTicket[];
   unread: string[];
 }
