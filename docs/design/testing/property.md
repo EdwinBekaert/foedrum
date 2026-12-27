@@ -6,6 +6,8 @@ A seeded generator (`test/helpers/event-sequences.ts`, no dependency) writes two
 - event sequences for the fold;
 - engine scenarios for the invariants: commands chosen from the folded state, supervisor ticks that move a controllable clock, and what the fake brewer runner does in each attempt (hangs, lost attempts, stalls, denial storms).
 
+In both, some attempts start with a session that has no id yet, as for an agent that picks its own, and a later `attempt.session` event may record it ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
+
 A scenario runs through `decide`, the guard, the fold, the supervisor and the fake runner on an in-memory store (`test/helpers/simulation.ts`).
 Each scenario is played once and checks I1–I6 on that play, with one test per invariant in `test/property/invariants.test.ts` (`invariantsInScenarios`, [ADR 0524](../../adr/0524-each-scenario-and-seed-is-played-once-for-every-check.md)).
 

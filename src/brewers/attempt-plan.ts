@@ -83,7 +83,10 @@ export interface PlanFacts {
    * its shell is allowed exactly that line.
    */
   testChanged?: string;
-  /** The id of the new session, which the driver chose and recorded. */
+  /**
+   * The id of the session, which the driver chose or the agent gave, and which is recorded; empty
+   * for a new session of an agent that picks its own.
+   */
   sessionId: string;
   /**
    * Why it resumes that session, if it does: after a failure, or after its questions were

@@ -6,10 +6,10 @@ import { describe, it } from 'node:test';
 import { ranIn } from '../../src/engine/ran-in.ts';
 import { afterOverrun, resumeOf } from '../../src/engine/session-resume.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { attemptSessionEvent, eventBuilders } from '../helpers/events.ts';
 import {
   batchOf,
   claude,
@@ -303,6 +303,67 @@ describe('resumeOf', () => {
         why: 'plan#1 has no session claude started',
       });
     });
+  });
+
+  // An agent that picks its own id has none on its start: an event records it once it is known,
+  // and a run cut off after that is continued as claude's is.
+  describe('after a cut-off attempt whose session id an event gave after its start', () => {
+    const late = [
+      eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
+      eventBuilders['step.started']({
+        ...plan(1),
+        session: { agent: 'other_sub', worktree: worktree(1).path } as unknown as {
+          id: string;
+          agent: string;
+          worktree: string;
+        },
+        worktree: worktree(1),
+      }),
+      attemptSessionEvent({ ...plan(1), sessionId: 'other-7' }),
+    ];
+    const limit = (reason: Parameters<(typeof eventBuilders)['batch.stuck']>[0]) =>
+      eventBuilders['batch.stuck']({
+        ...reason,
+        batchId: 'b1',
+        options: ['retry'],
+        remindAt: deadlineAt,
+      });
+    const cutOffBy: [string, Event][] = [
+      [
+        'a stopped driver',
+        eventBuilders['step.finished']({
+          ...plan(1),
+          outcome: {
+            kind: 'failed',
+            retryable: true,
+            reason: lostReason(expiredLeaseReason('cellar', new Date('2026-10-15T12:30:00.000Z'))),
+          },
+        }),
+      ],
+      ['a deadline', limit({ reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt } })],
+      [
+        'a hung process',
+        limit({
+          reason: {
+            kind: 'stalled',
+            stepId: 'plan',
+            lastProgressAt: '2026-10-15T11:00:00.000Z',
+            turnsWithoutProgress: 0,
+          },
+        }),
+      ],
+    ];
+    for (const [what, cut] of cutOffBy) {
+      it(`resumes that session after ${what}`, () => {
+        assert.ok(Event.safeParse(late.at(-1)).success, 'the log takes no attempt.session event');
+        assert.deepStrictEqual(resumeOf(batchOf([...late, cut, scheduled(2)]), plan(2)), {
+          kind: 'resume',
+          session: 'other-7',
+          from: plan(1),
+          worktree: worktree(1),
+        });
+      });
+    }
   });
 
   // A batch Stuck on a divergence after its step succeeded (the recipe file changed), then

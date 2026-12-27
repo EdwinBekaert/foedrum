@@ -28,8 +28,8 @@ import type {
   Receipt,
   RecordedFindings,
   ScheduleRoute,
-  SessionRef,
   StaleMap,
+  StartedSession,
   StuckOption,
   StuckReason,
   Surface,
@@ -113,6 +113,12 @@ export interface Resolution {
   worked?: boolean;
 }
 
+/**
+ * An attempt's session. `idLater`: its agent picks its own id, which came after the start, on this
+ * attempt or on the one whose session it resumes.
+ */
+export type FoldedSession = StartedSession & { idLater?: true };
+
 /** A person's choice that scheduled an attempt. */
 export interface Chosen {
   option: 'lauter';
@@ -187,7 +193,7 @@ export type Attempt =
       proof?: Proof;
       proofAfter?: number;
       proofApproved?: ProofApproval;
-      session?: SessionRef;
+      session?: FoldedSession;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
       checkouts?: readonly CheckoutRef[];
@@ -228,7 +234,7 @@ export type Attempt =
       proof?: Proof;
       proofAfter?: number;
       proofApproved?: ProofApproval;
-      session?: SessionRef;
+      session?: FoldedSession;
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
       checkouts?: readonly CheckoutRef[];
@@ -1686,13 +1692,24 @@ function apply(state: State, event: Event): State {
         lane: { kind: 'brewing' },
       }));
     case 'step.started': {
-      const next = updateAttempt(state, event, (current) => {
+      const next = updateAttempt(state, event, (current, step) => {
         if (current.phase !== 'scheduled') throw attemptError(event, 'was already started');
+        const resumes = event.session?.resumes;
+        const idLater =
+          resumes !== undefined &&
+          [...step.attempts.values()].some(
+            (each) =>
+              each.phase !== 'scheduled' && each.session?.id === resumes && each.session.idLater,
+          );
         return {
           ...current,
           phase: 'started',
           startedAt: event.at,
-          ...(event.session === undefined ? {} : { session: event.session }),
+          ...(event.session === undefined
+            ? {}
+            : {
+                session: idLater ? { ...event.session, idLater: true as const } : event.session,
+              }),
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
           ...(event.interactiveSince === undefined
@@ -1713,6 +1730,15 @@ function apply(state: State, event: Event): State {
         orderKey(orderOfBatch(started, foldedBatch(started, event.batchId))),
       );
     }
+    case 'attempt.session':
+      return updateAttempt(state, event, (current) => {
+        if (current.phase !== 'started') throw attemptError(event, 'is not started');
+        const { session } = current;
+        if (session === undefined) throw attemptError(event, 'has no session');
+        // The first id stays: the session it names may hold work already.
+        if (session.id !== undefined) return current;
+        return { ...current, session: { ...session, id: event.sessionId, idLater: true as const } };
+      });
     case 'attempt.read': {
       const { brewer, inputs, comments, rules, maps } = event;
       return updateAttempt(state, event, (current) => {
@@ -2501,7 +2527,15 @@ function apply(state: State, event: Event): State {
 
 type AttemptEvent = Extract<
   Event,
-  { type: 'step.started' | 'attempt.read' | 'proof.chosen' | 'proof.approved' | 'step.finished' }
+  {
+    type:
+      | 'step.started'
+      | 'attempt.session'
+      | 'attempt.read'
+      | 'proof.chosen'
+      | 'proof.approved'
+      | 'step.finished';
+  }
 >;
 
 /**

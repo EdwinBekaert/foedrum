@@ -5,7 +5,6 @@
 // file's folder; attempt-plan.ts and the pure modules its header names decide the plan. The rules
 // are docs/design/recipes/how-a-brewer-runs.md's.
 
-import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { redTestFiles } from '../checks/red-tests.ts';
@@ -76,6 +75,7 @@ import {
 } from './attempt-routes.ts';
 import {
   attemptLimits,
+  digestOf,
   outDocCopyOf,
   type Resumed,
   scoutFolderOf,
@@ -149,8 +149,6 @@ const heardIn = (inputs: readonly PromptInput[]): HeardComments[] | undefined =>
   }
   return heard.size === 0 ? undefined : [...heard.values()];
 };
-
-const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /**
  * The digests of what the brewer reads: its file as loaded, each input by name, each
@@ -262,10 +260,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // A Brewery order's read-only attempt runs in its folder of checkouts, of every repository
       // and of none its own.
       const step = batch?.steps.get(stepId);
+      // Its own, or those of the session it resumes.
       const checkouts =
-        step === undefined || session === undefined
+        started?.checkouts ??
+        (step === undefined || session?.resumes === undefined
           ? undefined
-          : checkoutsOf(step, session.id)?.checkouts;
+          : checkoutsOf(step, session.resumes)?.checkouts);
       const inFolder = checkouts !== undefined;
       if (batch === undefined || (ranIn === undefined && !inFolder)) {
         throw new Error(`attempt ${stepId}#${attempt} of batch ${batchId} has no worktree`);
@@ -273,6 +273,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       if (session === undefined) {
         throw new Error(`attempt ${stepId}#${attempt} of batch ${batchId} has no session`);
       }
+      // Empty for a new session of an agent that picks its own id.
+      const sessionId = session.id ?? '';
       const own = ranIn?.worktree;
       const worktree = own ?? { path: session.worktree };
       const recipe = attemptRecipeOf(state(), ref) ?? '';
@@ -332,7 +334,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         options.opensResumed !== true;
       const since = hears
         ? await orderCommentsFor(orderInput.name, batch, {
-            heard: commentsHeardBy(step, session.id),
+            heard: commentsHeardBy(step, sessionId),
           })
         : [];
       // A review the round took on in this attempt, which its session did not read.
@@ -342,7 +344,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const again =
         resumes === undefined
           ? undefined
-          : await curatableFor(found, checkouts, undefined, step && mapsReadIn(step, session.id));
+          : await curatableFor(found, checkouts, undefined, step && mapsReadIn(step, sessionId));
       const { inputs, listed, houseYeast, laterRound, earlierFindings, writesAgain, maps } =
         resumes === undefined
           ? proof === undefined
@@ -369,7 +371,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             : await testChangedFor(batch, ranIn.madeBy, found, ranIn.worktree);
       const settingsFile = settingsFileOf(workRoot, ref);
       files.makeFolder(dirname(settingsFile));
-      const scratch = scoutFolderOf(found.brewer.output.schema, session.id);
+      const scratch = scoutFolderOf(found.brewer.output.schema, batchId, session);
       if (scratch !== undefined) files.makeFolder(scratch);
       const planned = planAttempt({
         brewer: found.brewer,
@@ -380,7 +382,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         repoTools: own === undefined ? [] : options.repoTools(own.repo),
         sandbox: options.sandbox,
         settingsFile,
-        sessionId: session.id,
+        sessionId,
         ...(testChanged === undefined ? {} : { testChanged }),
         ...(resumes === undefined ? {} : { resumes }),
         answeredVia: step?.inputs.at(-1)?.via,
@@ -401,7 +403,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const earlier =
         session.resumes === undefined || step === undefined
           ? undefined
-          : usageRecordedOn(step, session.id);
+          : usageRecordedOn(step, sessionId);
       const lostIn =
         found.interactive === undefined || step === undefined
           ? undefined

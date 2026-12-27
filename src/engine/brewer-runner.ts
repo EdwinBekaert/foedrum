@@ -116,6 +116,11 @@ export interface AttemptLimits {
 export interface AttemptStart {
   ref: AttemptRef;
   limits: AttemptLimits;
+  /**
+   * Records the session's id for an agent that picks its own, whose attempt started with none: the
+   * runner calls it once, as soon as it knows the id.
+   */
+  recordSession?: (sessionId: string) => void;
 }
 
 /** How an attempt ended, with the tokens it used when the stream reported them. */

@@ -22,7 +22,7 @@ describe('the Barkeeper’s table of commands', () => {
     }
   });
 
-  it('classes only doctor, status, stuck, brewers, lenses, handover, replay, decisions, picks and barkeeper as reading, none of which changes state', () => {
+  it('classes only doctor, status, show, stuck, brewers, lenses, handover, replay, decisions, picks and barkeeper as reading, none of which changes state', () => {
     const reading = [
       'barkeeper',
       'brewers',
@@ -32,6 +32,7 @@ describe('the Barkeeper’s table of commands', () => {
       'lenses',
       'picks',
       'replay',
+      'show',
       'status',
       'stuck',
     ];

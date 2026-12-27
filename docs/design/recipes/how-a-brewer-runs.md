@@ -38,6 +38,7 @@ claude --print --verbose --output-format stream-json
   The rules the settings file holds are unit-tested; how `claude` applies them outside the worktree, through `..` and through a junction or link is claude's own, and no test runs it ([ADR 0093](../../adr/0093-brewers-file-tool-rules-are-read-and-edit-rules-scoped-to-the-worktree.md), [ADR 1618](../../adr/1618-the-claude-runner-s-real-claude-tests-run-on-the-fakes.md)).
 - A Hop scout's session runs in no worktree but in `foedrum-scout-<session id>` in the system's temporary folder, since claude tells a session its working folder and what git says there, and a web page could get a scout to send that on ([ADR 0841d](../../adr/0841d-a-hop-scout-s-session-runs-in-a-folder-of-its-own-outside-every-repository.md)).
   Its attempt still gets a worktree, recorded in `step.started` as any attempt's is.
+  A session of an agent that picks its own id has none when the folder is made, so its folder is `foedrum-scout-<SHA-256 of the batch and the worktree>`, which the sessions that resume it keep.
   Where this page speaks of the worktree a session runs in or an out doc lies in, a Hop scout's is that folder: a resumed session runs there again, and `foedrum resume` makes it again and recreates no worktree.
   Foedrum does not remove it.
 - `--setting-sources ""` makes the runner's file the only one: the user's `~/.claude/settings.json` could otherwise widen the allowlist and add variables, and the repository's settings are untrusted; the agent's own login settings are the one addition (above).
@@ -128,6 +129,11 @@ Nothing picks an object by the block's `kind` yet: `claude` is the only kind, an
 - `read` gives the reader of one run's output, which turns it into Foedrum's facts, receipt and progress.
 - `refusedKey`, which an object may leave out, says whether what the program wrote on stderr is a refusal of its login key.
 - `openSession`, `takesSessionId`, `hasSession`, `insideSession` and `sessionVariables` are its sessions with the engineer ([interactive steps](interactive-steps.md)).
+- `sessionId`, which an object may leave out, says that its program picks its own session ids, and finds the id of a session opened in a folder since a time.
+  The driver then chooses no id for a new session, and `step.started` records none.
+  A headless run's reader gives the id as its session's: the runner records it in an `attempt.session` event as soon as it reads it, so a retry after a stopped driver, a deadline or a hung process continues that session.
+  An id `takesSessionId` refuses stops the run as `blocked` + `environment`, and reaches neither the log nor a command line.
+  An attempt whose id never came is not sent back after a failed check before its end, and a retry that would have resumed it starts a fresh session, with the reason recorded ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
 
 The facts are typed, and `settleAttempt` reads those alone, never a text of one program ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)): `outOfTokens` (a `window` with its reset, a `spend` limit or `credit`, and the models it holds for, every model when it names none), `refusedKey`, `outOfTurns`, `refusedModel`, `switchedModel` and `unresumed`, a lost session.
 

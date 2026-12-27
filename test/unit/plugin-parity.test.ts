@@ -44,6 +44,7 @@ describe('the plugin and the terminal (ADR 0125)', () => {
       [
         'doctor',
         'notify',
+        'show',
         'replay',
         'retry',
         'skip',

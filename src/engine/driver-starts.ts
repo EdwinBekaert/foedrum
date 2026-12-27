@@ -5,7 +5,7 @@
 import { dirname } from 'node:path';
 import { cannotReachGitHub } from '../github/unreachable.ts';
 import { messageOf } from '../platform/errors.ts';
-import type { CheckoutRef, SessionRef } from '../schemas/events.ts';
+import type { CheckoutRef, StartedSession } from '../schemas/events.ts';
 import { checkoutName, type Target } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktree } from '../workspace/attempt-worktrees-git.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -71,7 +71,7 @@ export interface AttemptStartsOptions {
   reads: (attempt: AttemptRef) => boolean;
   resumes: (attempt: AttemptRef) => boolean;
   limits: DriverOptions['limits'];
-  sessionId: () => string;
+  sessionId: () => string | undefined;
   /** The agent a new session runs on, read at each start: it follows foedrum.jsonc. */
   agent: () => string;
   actions: DriverActions | undefined;
@@ -539,7 +539,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       found: Extract<Resumption, { kind: 'resume' }>,
     ) => (() => Promise<{ path: string; start?: string }>) | undefined,
   ): Promise<
-    { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
+    | { kind: 'resumed'; session: StartedSession; start?: string }
+    | { kind: 'fresh'; fallback?: string }
   > => {
     // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
     // retryMode: a fresh start would meet the same budget or throw the work done away.

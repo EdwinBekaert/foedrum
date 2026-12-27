@@ -3,6 +3,7 @@
 // survives a kill is the database and the code host; no process is started or killed, since a
 // kill is an exception the driver cannot catch. The rest: docs/design/testing/chaos.md.
 
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -43,6 +44,7 @@ import {
   seededRandom,
 } from './event-sequences.ts';
 import { fakeBrewerRunner } from './fake-brewer-runner.ts';
+import { takesLateStart } from './late-id-agent.ts';
 import { behaviourOf, isLive, recipes, reminderMs, routingMs, t0 } from './simulation.ts';
 
 /** What claude's init reports in a run with worktrees: a session a retry may resume. */
@@ -680,6 +682,11 @@ export interface ChaosOptions {
   /** Gives the drivers attempt worktrees in an in-memory clone (`fakeClone`), with its kill points. */
   worktrees?: boolean;
   /**
+   * Gives every other new session no id, as for an agent that picks its own, once the log takes
+   * such a start.
+   */
+  lateIds?: boolean;
+  /**
    * Gives the drivers an in-memory state branch (`fakeStateBranch`), with its kill points: each
    * process starts on it before it opens its driver, and its supervisor flushes it.
    */
@@ -930,6 +937,13 @@ export const openChaosEngine = async (
     };
   };
 
+  let newSessions = 0;
+  /** With `lateIds`: every other new session gets no id, once the log takes such a start. */
+  const sessionId = (): string => {
+    const late = newSessions++ % 2 === 0 && takesLateStart();
+    return late ? (undefined as unknown as string) : randomUUID();
+  };
+
   // The owners whose driver started once at least: a start after that one is a restart.
   const startedOnce = new Set<string>();
 
@@ -1017,6 +1031,7 @@ export const openChaosEngine = async (
                 resumes: () => true,
               }),
           limits: () => ({ ...defaultLimits, ...scenarioLimits }),
+          ...(options.lateIds === true ? { sessionId } : {}),
           effects: {
             due: (state, batchId) => {
               const batch = state.batches.get(batchId);

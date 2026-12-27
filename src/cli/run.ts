@@ -17,6 +17,7 @@ import { answerForms } from '../engine/stuck-text.ts';
 import { barkeeperTail } from '../engine/typed-by.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
+import type { ShowReads } from '../github/show.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
@@ -172,6 +173,11 @@ export interface CliContext {
    * `pr` calls it; a context without it cannot claim a pull request.
    */
   pullRequests?: (config: BreweryConfig) => PullRequestReads;
+  /**
+   * The reads of `foedrum show` on the GitHub host `config` names, through gh's own login; a
+   * context without it reaches none.
+   */
+  showReads?: (config: BreweryConfig) => ShowReads;
   /** Runs the Cellar until Ctrl+C; its notices go straight to the terminal. */
   serve: () => Promise<CliResult>;
   /**

@@ -5,8 +5,11 @@
 
 import { dirname, join } from 'node:path';
 import { adrListReader } from '../brewers/adr-list-at.ts';
+import type { AgentProgram } from '../brewers/agent.ts';
+import { newSessionId } from '../brewers/agents.ts';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { brewerSanitizer } from '../brewers/sanitizer-run.ts';
 import { type CheckTree, createCheckRunner, type SentBack } from '../checks/check-runner.ts';
@@ -358,6 +361,11 @@ export interface WiringOptions {
   resumes?: (attempt: AttemptRef) => boolean;
   /** Whether a resumed attempt opens as a person's session: `foedrum resume`'s. */
   opensResumed?: boolean;
+  /**
+   * The object of the agent brewer attempts run on, which says whether a new session starts with
+   * an id; claude's by default.
+   */
+  agent?: AgentProgram;
   /** Whether the driver goes on with a batch it may hold; every one by default. */
   holds?: (batchId: string) => boolean;
   /** Whether it opens an interactive step's session: `foedrum brew` on a terminal. */
@@ -402,6 +410,7 @@ export const wireDriver = async (
     holds,
     sessions,
     starting,
+    agent = claudeAgent,
     free = (run) => run(),
     say,
     report,
@@ -1115,6 +1124,7 @@ export const wireDriver = async (
     },
     clock,
     lock: () => lock,
+    sessionId: () => newSessionId(agent),
     takes,
     ...(drivesOn === undefined ? {} : { drivesOn }),
     ...(holds === undefined ? {} : { holds }),

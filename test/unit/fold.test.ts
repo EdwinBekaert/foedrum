@@ -16,16 +16,18 @@ import {
   type Step,
 } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { Event, StuckReason } from '../../src/schemas/events.ts';
+import { Event, type StuckReason } from '../../src/schemas/events.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
+  attemptSessionEvent,
   eventBuilders,
   recipeChosenBy,
   rightGrantedEvent,
   rightRevokedEvent,
 } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { LATE_ID, lateSession, SECOND_ID } from '../helpers/late-id-agent.ts';
 
 const deadlineAt = '2026-10-15T10:00:00.000Z';
 const pullRequest = 'https://github.com/acme/api/pull/7';
@@ -1813,6 +1815,27 @@ describe('the latest attempt of a step (I2)', () => {
       assert.equal(attemptBefore(step, 3)?.attempt, before3, 'attemptBefore 3');
     });
   }
+});
+
+describe('a second session id recorded for one attempt', () => {
+  it('does not replace the first', () => {
+    const ref = { batchId: 'b1', stepId: 'plan', attempt: 1 };
+    const [first, second] = [LATE_ID, SECOND_ID].map((sessionId) =>
+      attemptSessionEvent({ ...ref, sessionId }),
+    ) as [Event, Event];
+    assert.ok(Event.safeParse(second).success, 'the log takes no attempt.session event');
+    const state = fold([
+      ordered,
+      scheduled,
+      eventBuilders['step.started']({ ...ref, session: lateSession(session.worktree) }),
+      first,
+      second,
+    ]);
+
+    const attempt = batch(state).steps.get('plan')?.attempts.get(1);
+    assert.ok(attempt?.phase === 'started', attempt?.phase);
+    assert.equal(attempt.session?.id, LATE_ID);
+  });
 });
 
 describe('the batch a caller knows is in the fold', () => {
