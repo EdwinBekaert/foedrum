@@ -43,9 +43,9 @@ export const agentChecks = (
       fix: ready.fix,
     });
   }
-  // Only a "no" of claude's own is a problem: a login that could not be asked is not one.
+  // A "no" of claude's own is a no above, so any exit but 0 here is a check that could not be made.
   const login = facts.login?.exitCode;
-  if (ready.serves && login !== undefined && login !== 0 && login !== 1) {
+  if (ready.serves && login !== undefined && login !== 0) {
     const what = `the login of the agent ${name} could not be checked`;
     const fix = `check that ${program.name} ${LOGIN_CHECK_ARGS.join(' ')} works`;
     problems.push({ required: false, what, fix });
