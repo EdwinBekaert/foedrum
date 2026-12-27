@@ -215,6 +215,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
 - A changed `notify` or `quietHours` of `.foedrum/local.jsonc` counts at once, also for what serve already holds ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
 - The intake starts afresh with new settings, so a line it says once, such as why an order waits, can be said again, and the quiet wait before a [later round](../intake/open-pull-requests.md) of a reviewed pull request starts again.
 - What `foedrum doctor` found of the machine at the start, and Foedrum's own [defaults](defaults.md), stay as serve started with them.
+  The answer of `claude auth status` and the limits and refused keys [read from the event log](../engine/usage-window.md) are among them: a switch of agent asks no login again, and says nothing of what the new agent's attempts recorded.
 - Each change is one line: `agent claude_sub -> claude_api`, `recipe stout changed`, `models.jsonc: claude_sub env changed`.
   Of an agent's `settings` no value is said, nor the `notify` command (`notify changed`), and a line that looks like it holds a secret says none either.
 - `brewery`, `githubApi`, the work root, `keepAwake`, and the repositories (which ones, and each one's `source`, `base`, `alias` and clone) need a restart.
@@ -234,6 +235,9 @@ A headless run is held to that model: a main-thread message from another one sto
 An agent may also name `settings`, which the runner adds to every attempt's own settings as written: an `apiKeyHelper` (the command line of the engineer's script) and an `env`, of variables the brewer's runner neither forces nor sets (no `PATH`, no `TEMP`, no `DISABLE_AUTOUPDATER`, no GitHub token, no `ANTHROPIC_MODEL`, [how a brewer runs](how-a-brewer-runs.md)).
 Foedrum stores no key, reads none and checks nothing about billing.
 [The Barkeeper's session](../humans/barkeeper.md) takes the `settings` of its agent into its own settings file too.
+The effort words and the shape of `settings` belong to the block's `kind`: `claude`'s are the words and keys above.
+The schema can hold a second kind's beside them, refusing a GitHub token in its `env` whatever its own shape takes (`modelsConfigWith`, which only a test calls yet).
+Doctor and serve's setup ask `claude auth status` for the agent in use ([isolation](../platform/isolation.md), [ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)), unless its `settings` name an `apiKeyHelper` or an `env` variable that counts as a login, as below.
 An agent with no `settings` runs on claude's own login, and `settings` are how a Brewery gives its brewers another login or a gateway: the `ANTHROPIC_*` variables of the machine are ignored, and `foedrum doctor` names them ([ADR 0688a](../../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).
 An `apiKeyHelper` is the recommended login, since its key is no variable of claude's environment and stands in no file Foedrum writes.
 A login in an agent's `env` stays readable by its brewers' commands where no sandbox hides it, and is committed with models.jsonc, so `foedrum doctor` warns of it and points to an `apiKeyHelper`.
@@ -307,4 +311,4 @@ A message on the desktop (`msg` is not part of every Windows edition):
 When serve sends a message, and what a command that fails or hangs leaves behind, are in [drivers](../engine/drivers.md).
 `foedrum notify --test` sends an example at once, and `foedrum doctor` says whether the setting is there.
 
-**Code, levels and efforts:** every brewer step names a model level and an effort, a brewer file neither; `ModelLevel`, `Effort` and `ClaudeEffort` in `src/schemas/models.ts`, `modelOf`/`effortOf` in `src/brewers/attempt-session.ts`, the merge in `mergedModels` (`src/cli/serve-config.ts`) ([ADR 0397](../../adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md))
+**Code, levels and efforts:** every brewer step names a model level and an effort, a brewer file neither; `ModelLevel` and `Effort` in `src/schemas/models.ts`, `ClaudeEffort`, `CLAUDE_KIND` and `loginNames` in `src/brewers/claude/kind.ts`, `modelOf`/`effortOf` in `src/brewers/attempt-session.ts`, the merge in `mergedModels` (`src/cli/serve-config.ts`) ([ADR 0397](../../adr/0397-recipe-steps-name-a-model-level-and-an-effort-of-foedrum-s-own-which-models-jsonc-translates-for-the-agent.md))

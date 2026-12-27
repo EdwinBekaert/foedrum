@@ -4,6 +4,8 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
+import { brewerBaseEnv } from '../engine/brewer-env.ts';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
 import { namesDnsHost, pastaUpstream } from '../platform/check-sandbox.ts';
 import type { DenylistState } from '../platform/denylist.ts';
@@ -13,6 +15,7 @@ import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
 import { readJsonc } from '../schemas/read.ts';
+import { agentAsksLogin } from './agent-in-use.ts';
 import {
   type CommandRun,
   type DenylistFact,
@@ -71,6 +74,11 @@ export interface DoctorShell {
   houseYeast?: () => Promise<DoctorHouseYeast>;
   /** The models the Brewery's brewer attempts reported, from its event log. */
   tasting?: () => TastingFact;
+  /**
+   * Whether claude is asked for its own login, which it is not for an agent that logs in itself or
+   * when no agent is known; default what the files `cwd` holds say.
+   */
+  askLogin?: boolean;
 }
 
 // The list's state without its text: doctor never prints a word of it.
@@ -143,6 +151,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   } catch {
     notify = 'unreadable';
   }
+  const brewery = shell.readBrewery?.();
   const host = shell.githubHost ?? githubHostOfConfig(config);
   // A command doctor runs besides a version command: its exit code and what it printed, why the
   // runner killed it first. `undefined` when its program is not on PATH.
@@ -187,6 +196,21 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       ).map(ask),
     ]);
   const [login, credentials] = await asking;
+  // Only the exit code is kept: what claude prints names the person's account. The brewers' own
+  // environment, so a key exported here is no login of the agent.
+  const claudeLogin = async (): Promise<CommandRun | undefined> => {
+    const asks =
+      shell.askLogin ?? agentAsksLogin(config, models, brewery?.defaults?.models, modelsUnreadable);
+    if (claude === undefined || !asks) return undefined;
+    const env = brewerBaseEnv(shell.env ?? process.env, shell.platform);
+    const { exitCode } = await exec(claude.path, LOGIN_CHECK_ARGS, {
+      cwd,
+      timeoutMs: VERSION_TIMEOUT_MS,
+      env,
+    });
+    return { exitCode, output: '' };
+  };
+  const claudeLoginRun = await claudeLogin();
   // Behind the stub pasta is given the upstream server only if its own help names the option.
   const pastaDnsHost =
     pasta !== undefined && pastaUpstream(resolvConf, systemdResolvConf) !== undefined
@@ -217,6 +241,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       'agent-browser': agentBrowser,
     },
     github: { host, login, credentials },
+    ...(claudeLoginRun === undefined ? {} : { login: claudeLoginRun }),
     // Found on PATH, never run: starting it would hold the machine awake.
     keepAwake: awakeMechanism({
       platform: shell.platform,
@@ -232,7 +257,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(pastaDnsHost === undefined ? {} : { pastaDnsHost }),
     ...(config === undefined ? {} : { config }),
     ...(configUnreadable === undefined ? {} : { configUnreadable }),
-    ...(shell.readBrewery === undefined ? {} : { brewery: shell.readBrewery() }),
+    ...(brewery === undefined ? {} : { brewery }),
     ...(shell.denylist === undefined ? {} : { denylist: denylistFact(shell.denylist()) }),
     ...(systemMap === undefined ? {} : { systemMap }),
     ...(houseYeast === undefined ? {} : { houseYeast }),

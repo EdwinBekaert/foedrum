@@ -181,7 +181,7 @@ describe('foedrum resume (ADR 0126)', () => {
     finish('24-1', 'implement', false);
     start('26-1', 'plan', S5, commit('6'));
     // 28-1's log names a session id that is no UUID (a state branch edited by hand).
-    start('28-1', 'plan', '../../x', commit('7'));
+    start('28-1', 'plan', 'not-a-uuid', commit('7'));
     finish('28-1', 'plan', false);
     issue({ kind: 'cancel', batchId: '26-1', by: 'ada', via: 'terminal' });
   });
@@ -1433,7 +1433,7 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.deepEqual(
       result,
       refused(
-        'attempt plan#1 of batch 28-1 records the session id "../../x", which is no session id',
+        'attempt plan#1 of batch 28-1 records the session id "not-a-uuid", which is no session id',
       ),
     );
     nothingOpened();

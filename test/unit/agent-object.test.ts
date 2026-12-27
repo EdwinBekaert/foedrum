@@ -443,6 +443,8 @@ const watched = (agent: AgentProgram, asked: string[]): AgentProgram => ({
   get sessionVariables() {
     return agent.sessionVariables;
   },
+  canServe: (model, facts) => agent.canServe(model, facts),
+  cannot: () => agent.cannot(),
 });
 
 describe("claude's agent object", () => {

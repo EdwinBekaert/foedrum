@@ -505,7 +505,7 @@
           "properties": {
             "id": {
               "type": "string",
-              "pattern": "\\S"
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$"
             },
             "agent": {
               "type": "string",
@@ -513,7 +513,7 @@
             },
             "resumes": {
               "type": "string",
-              "pattern": "\\S"
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$"
             },
             "worktree": {
               "type": "string",
@@ -7592,7 +7592,7 @@
         },
         "sessionId": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$"
         }
       },
       "required": [

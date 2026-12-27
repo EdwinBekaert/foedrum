@@ -302,7 +302,8 @@ describe('a session id the agent picks, in a headless run', () => {
       resumes: LATE_ID,
       worktree: first?.worktree,
     });
-    assert.deepStrictEqual(b.recorded()[0], lateEvent(brew));
+    // The retry, whose id is recorded on its start, records none of its own.
+    assert.deepStrictEqual(b.recorded(), [lateEvent(brew)]);
     const ofFirst = b
       .events()
       .filter((event) => 'attempt' in event && event.attempt === 1)
@@ -496,6 +497,36 @@ describe('a session id the agent picks, in a session with the engineer', () => {
       resumes: LATE_ID,
       worktree: first?.worktree,
     });
+  });
+
+  it('asks for no id again in a resumed session whose id is recorded, and records no second one', async (t) => {
+    const b = brewery(t);
+    b.order('porter');
+    let askedBefore = 0;
+    const { runner } = b.interactive(
+      [
+        async ({ cwd, stayOpen }) => {
+          b.agent.records.push({ id: LATE_ID, cwd, startedAt: after(openedAt, 1000) });
+          await stayOpen(talk);
+        },
+        async ({ cwd, stayOpen }) => {
+          askedBefore = b.agent.asked.length;
+          // A record a resumed session's watch would take for its own.
+          b.agent.records.push({ id: SECOND_ID, cwd, startedAt: after(openedAt, 60 * minute) });
+          await stayOpen({ ...talk, attempt: 2 });
+        },
+      ],
+      ['missing', 'valid'],
+    );
+    const driver = await b.open(runner, { sessions: true, resumes: () => true });
+    await b.until(driver, stuck(driver), 'waited for a person');
+    b.retry();
+    await b.until(driver, () => b.finishes().length === 2, 'finished the retry');
+
+    assert.deepStrictEqual(b.agent.opened[1]?.session, { kind: 'resume', id: LATE_ID });
+    assert.ok(askedBefore > 0, 'the first session never asked');
+    assert.equal(b.agent.asked.length, askedBefore);
+    assert.deepStrictEqual(b.recorded(), [lateEvent(talk)]);
   });
 
   for (const [what, id] of [

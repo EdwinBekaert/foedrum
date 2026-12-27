@@ -513,6 +513,51 @@ describe('Event', () => {
     });
   });
 
+  // A session id names a folder and stands on the command line that resumes its session.
+  describe('a session id is one path segment', () => {
+    const uuid = '0F8E2C1A-7B3D-4E5F-9A6B-1C2D3E4F5A6B';
+    const started = (ids: Record<string, string>) =>
+      eventBuilders['step.started']({ session: { ...session, ...ids } });
+    const recorded = (sessionId: string) => attemptSessionEvent({ sessionId });
+
+    const places: [string, (id: string) => unknown, string[]][] = [
+      ['the id of step.started', (id) => started({ id }), ['session', 'id']],
+      ['the resumes of step.started', (resumes) => started({ resumes }), ['session', 'resumes']],
+      ['the sessionId of attempt.session', recorded, ['sessionId']],
+    ];
+    for (const [where, event, path] of places) {
+      it(`refuses ../x as ${where}, and takes a UUID of claude's in either case`, () => {
+        accepts(Event, event(uuid));
+        accepts(Event, event(uuid.toLowerCase()));
+        rejectsAt(Event, event('../x'), path);
+      });
+    }
+
+    // One schema checks all three, so each way out of the segment is shown on one of them.
+    const unsafe: [string, string][] = [
+      ['the folder itself', '.'],
+      ['the folder above', '..'],
+      ['a path with a slash', 'a/b'],
+      ['a path with a backslash', 'a\\b'],
+      ['an option of the command line', '--dangerously-skip-permissions'],
+      ['two words of the command line', 'a b'],
+      ['an id with a shell operator', 'a&b'],
+      ['an id with a line feed', 'a\nb'],
+      ['an id whose trailing dot Windows drops', 'other-7.'],
+      ['a name longer than a file system holds', 'a'.repeat(256)],
+    ];
+    for (const [what, id] of unsafe) {
+      it(`refuses as a session id ${what}`, () => {
+        accepts(Event, recorded(uuid));
+        rejectsAt(Event, recorded(id), ['sessionId']);
+      });
+    }
+
+    it('takes a session id as long as any path-safe id, of 64 characters: regression test', () => {
+      accepts(Event, recorded(`other-${'7'.repeat(58)}`));
+    });
+  });
+
   describe('proof.chosen records the proposal a prove attempt proves and its source (ADR 1192e)', () => {
     it('holds the attempt, the proposal and the source as required', () => {
       accepts(Event, proofChosen);

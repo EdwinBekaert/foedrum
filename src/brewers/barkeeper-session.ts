@@ -9,8 +9,8 @@ import { FOEDRUM_DEFAULTS } from '../engine/brewery-files.ts';
 import { withoutGitHubTokens } from '../platform/env.ts';
 import { shellWord } from '../platform/new-window.ts';
 import { AgentSettings } from '../schemas/attempt-settings.ts';
-import type { ClaudeEffort } from '../schemas/models.ts';
 import { mcpOnly } from '../schemas/primitives.ts';
+import type { ClaudeEffort } from './claude/kind.ts';
 
 /** The variables every session has, whatever the environment or the agent's settings say. */
 const FORCED = {

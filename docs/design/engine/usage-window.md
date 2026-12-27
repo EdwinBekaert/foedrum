@@ -16,7 +16,10 @@ flowchart LR
 - claude's reader takes the three weekly limits (`weekly`, `Opus`, `Sonnet`) as a `window` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md), [ADR 2118](../../adr/2118-foedrum-looks-only-for-weekly-usage-windows.md)).
   The summary names the limit and its reset as claude wrote it, and what the engineer does: `claude hit its <limit> limit, which resets <reset>: no request goes through until then, so switch the agent or wait, then retry the step`; another agent's names its own program.
 - `step.finished` records the fact as `outOfTokens`, beside the blocked outcome; nothing reads it back to hold or wait.
-- The 5-hour window is not read, by either name claude gives it (`session limit`, `5-hour limit`): its attempt fails as any other, and the step's retries apply.
+- The 5-hour window is not read, by either name claude gives it (`session limit`, `5-hour limit`): its attempt fails as any other, and the step's retries apply; doctor says so under what claude cannot do: while the 5-hour limit holds, doctor and serve's start may still say claude can serve ([ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)).
+- Doctor and serve's start read from the event log the limits and refused keys an agent's attempts recorded, by the agent's name, and tell each that still holds with when it was, a usage window's with the reset as the agent wrote it, on one line; it refuses no start.
+  An Opus or Sonnet limit holds for the levels that run on that family, and goes once a later attempt of that agent on a model of the family records output tokens; a weekly, spend or credit limit and a refused key hold for every model and go after any later attempt of the agent that records output tokens.
+  Nothing else clears one: a reset that has passed does not, since none is read, and neither does a later attempt's recorded version and model, which claude reports before any reply.
 - `finish` records an end blocked on the environment as it does for a spend limit ([ADR 0129](../../adr/0129-a-spend-limit-or-a-too-low-credit-balance-blocks-on-the-environment.md)): `step.finished` with the blocked outcome and `outOfTokens`, then `batch.stuck`.
   The Stuck options are the usual ones for a blocked batch: `retry`, `skip`, `recipe`, `rewind` and `cancel`.
 - Nothing is held: another batch's brewer starts at once, also on the same limit, and meets it itself.
@@ -25,3 +28,5 @@ flowchart LR
   Whether another login finds that session is claude's, not tested here; an attempt that cannot resume ends as ADR 0117 says, and the next one starts a fresh session.
 - The status comment and `foedrum status` show the Stuck batch with its summary, as for any blocked batch, and no line of their own.
 - The usage window's two events, its fold, the supervisor's reopen and the driver's hold of ADR 0206 and ADR 0215 are gone.
+
+**Code, what is remembered of an agent:** `rememberedByAgent` (`src/engine/agent-memory.ts`), read by `readTasting` (`src/cli/doctor-main.ts`), and the reason's wording and which model it holds for in `claudeCanServe` (`src/brewers/claude/serving.ts`)

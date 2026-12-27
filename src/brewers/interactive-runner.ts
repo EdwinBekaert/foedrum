@@ -42,6 +42,7 @@ import {
   scannedIfDone,
   setAsideOutDocFile,
   setUpFor,
+  usableSessionId,
   waitFor,
   writeRunFiles,
   writeSystemPromptFile,
@@ -116,7 +117,7 @@ const ASK_ID_MS = 5000;
 
 /**
  * Asks an agent that picks its own session ids for the one of the session `opened`, every
- * `ASK_ID_MS` until it gives one it takes, which is then recorded. `close` stops the asking and
+ * `ASK_ID_MS` until it gives a usable one, which is then recorded. `close` stops the asking and
  * asks once more. The session is the engineer's: nothing here closes or fails it.
  */
 const watchSessionId = (
@@ -130,7 +131,7 @@ const watchSessionId = (
     if (found) return;
     try {
       const id = agent.sessionId?.(opened);
-      if (id === undefined || !agent.takesSessionId(id)) return;
+      if (id === undefined || !usableSessionId(agent, id)) return;
       record?.(id);
       found = true;
     } catch {
