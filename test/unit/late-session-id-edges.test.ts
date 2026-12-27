@@ -192,8 +192,9 @@ describe('a headless run of a late-id agent', () => {
       record: (id) => recorded.push(id),
     });
     assert.deepStrictEqual({ recorded, starts }, { recorded: [], starts: [['run']] });
-    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
-    assert.match(end.ending.reason, /^blocked \(environment\): /);
+    assert.ok(end.ending.kind === 'blocked', JSON.stringify(end.ending));
+    assert.equal(end.ending.blockerKind, 'environment');
+    assert.match(end.ending.summary, /gave a session id it does not take$/);
   });
 });
 
