@@ -319,7 +319,9 @@ describe('createAttemptPlans: the inputs of a held step', () => {
   const unreadLine = `Rules of ${SITE} are left out`;
 
   it('name no other repository whose own rules could not be read', async () => {
-    assertLacks(await promptOf(HOLDS, 'b1', unreadRules), unreadLine, SITE);
+    const prompt = await promptOf(HOLDS, 'b1', unreadRules);
+    assertHolds(prompt, 'The app speaks JSON.');
+    assertLacks(prompt, unreadLine, SITE);
   });
 
   it('name it for a batch that is not held: regression test', async () => {
@@ -506,8 +508,11 @@ describe('createAttemptPlans: a prove attempt of a project brewer', () => {
       worktree: { repo: APP, path: WORKTREE, branch: 'foedrum/12-1/prove/1', commit: HEAD },
     }),
   ];
-  const proved = async (lookups: Lookup[] = []) => {
-    const shelf = brewersWith({ brewers: [scribe] }, brewery);
+  const proved = async (
+    lookups: Lookup[] = [],
+    files: Partial<ProjectFiles> = { brewers: [scribe] },
+  ) => {
+    const shelf = brewersWith(files, brewery);
     const brewers = { ...shelf, ...recordedBrewers(shelf, lookups) };
     return planned(plansOver(events, brewers), PROVE.stepId, PROVE.batchId);
   };
@@ -530,5 +535,9 @@ describe('createAttemptPlans: a prove attempt of a project brewer', () => {
       attemptSettings(permissions).permissions.blockReadsOutsideWorkingDirectories,
       true,
     );
+  });
+
+  it('gets the whole list when its source used no file of the project: regression test', async () => {
+    assertHolds((await proved([], IDLE)).prompt, appLine, siteLine);
   });
 });

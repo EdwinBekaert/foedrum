@@ -143,9 +143,10 @@ describe("createAttemptPlans: a project's brewer", () => {
     return attemptSettings(plan.permissions);
   };
 
-  it('has reads outside its worktree blocked where no sandbox runs', async () => {
+  it('has reads outside its worktree blocked where no sandbox runs, and no folder added', async () => {
     const settings = await settingsOf(startedOn('mild', 'only'));
     assert.equal(settings.permissions.blockReadsOutsideWorkingDirectories, true);
+    assert.equal(settings.permissions.additionalDirectories, undefined);
   });
 
   it('keeps that block in the session a retry resumes', async () => {
@@ -177,6 +178,8 @@ describe("createAttemptPlans: a project's brewer", () => {
     assert.deepStrictEqual(settings.sandbox?.filesystem?.allowRead, [
       '/home/ada/.nvm/versions/node/v24',
     ]);
+    assert.ok(!('allowWrite' in (settings.sandbox?.filesystem ?? {})));
+    assert.equal(settings.permissions.additionalDirectories, undefined);
   });
 
   it('gets no file that a link leads out of its worktree: regression test', async () => {
