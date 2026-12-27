@@ -19,7 +19,7 @@ import { batchesOf } from './bump-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { RecordedEvent } from './decide.ts';
 import { type Batch, type State, sameHeadChecks } from './fold.ts';
-import { openOf } from './pull-request.ts';
+import { openedPullRequest, openOf } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
 
 /**
@@ -68,6 +68,11 @@ export interface CheckReadOptions {
    * job whose first failed step comes before it never ran the tests. None by default.
    */
   testStep?: (repo: string) => string | undefined;
+  /**
+   * Keep reading the checks of the pull request the ledger opened once someone else pushed to it,
+   * for a verdict on their head. None of its log text is read. Off by default.
+   */
+  followsHandPushes?: boolean;
 }
 
 /** Whether a check that finished with `conclusion` passed. */
@@ -211,6 +216,14 @@ const claimedOpenOf = (state: State, batch: Batch): string | undefined => {
   return latest === batch && batch.pullRequestEnds?.[url] === undefined ? url : undefined;
 };
 
+/** The open pull request the ledger of `batch`, on tap, opened, whoever pushed to it last. */
+const tappedOpenOf = (state: State, batch: Batch): string | undefined => {
+  const url = openedPullRequest(state, batch.id);
+  return batch.lane.kind === 'on_tap' && url !== undefined && !batch.pullRequestEnds?.[url]
+    ? url
+    : undefined;
+};
+
 /** One pass: reads the checks on the head of every open pull request, and records what changed. */
 export const recordChecks = async (
   options: CheckReadOptions,
@@ -235,7 +248,8 @@ export const recordChecks = async (
     const state = log.state();
     const batch = state.batches.get(batchId);
     const opened = batch && openOf(state, batch)?.url;
-    const url = opened ?? (batch && claimedOpenOf(state, batch));
+    const theirs = batch && options.followsHandPushes && tappedOpenOf(state, batch);
+    const url = opened ?? (theirs || (batch && claimedOpenOf(state, batch)));
     if (batch === undefined || url === undefined) continue;
     const latest = batch.pullRequestChecks?.[url];
     let head: string;
@@ -262,7 +276,8 @@ export const recordChecks = async (
       const checks = kept(finished);
       if (before?.kind === 'finished' && sameHeadChecks(before, checks)) continue;
       // Only a record about to be written reads a log, so an unchanged one never reads it again.
-      // A claimed pull request's author wrote its workflow, so none of its log text is read.
+      // A claimed pull request's author wrote its workflow, and someone else pushed one the batch
+      // no longer follows, so none of their log text is read.
       const logged =
         opened === undefined
           ? checks.checks.map(({ job, ...check }) => check)

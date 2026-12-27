@@ -372,26 +372,28 @@ export const runCli = async (argv: readonly string[], context: CliContext): Prom
   return { exitCode, stdout: printable(stdout), stderr: printable(stderr) };
 };
 
-// The words of a rewind that are its commits: after its issue and step, and no option's value.
-const rewindCommitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
-  if (name !== 'rewind') return new Set();
-  const { positionals } = parseArgs({
+// The words that name a commit: a rewind's, after its issue and step and no option's value, and
+// the head a verdict is given on.
+const commitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
+  if (name !== 'rewind' && name !== 'ready') return new Set();
+  const { positionals, values } = parseArgs({
     args: rest,
-    options: { note: { type: 'string' }, reason: { type: 'string' } },
+    options: { note: { type: 'string' }, reason: { type: 'string' }, head: { type: 'string' } },
     allowPositionals: true,
     strict: false,
   });
+  if (name === 'ready') return new Set([`${values.head}`, `--head=${values.head}`]);
   return new Set(positionals.slice(2).filter((word) => RepoCommit.safeParse(word).success));
 };
 
 /**
  * Whether a word of the Barkeeper's command looks like a secret, which would reach the log. The
- * hash in a commit of a rewind is none.
+ * hash of a commit the command names is none.
  */
 const holdsSecret = (argv: readonly string[]): boolean => {
-  const commits = rewindCommitWords(argv);
+  const commits = commitWords(argv);
   return argv.some(
-    (word) => findSecrets(word, (sha) => commits.has(word) && word.endsWith(`=${sha}`)).length > 0,
+    (word) => findSecrets(word, (sha) => commits.has(word) && word.endsWith(sha)).length > 0,
   );
 };
 

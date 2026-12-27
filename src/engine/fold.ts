@@ -44,6 +44,7 @@ import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
 import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
 import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
+import type { ReviewEnd } from '../schemas/review.ts';
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import { type EffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
@@ -977,6 +978,10 @@ export interface Batch {
    * head of the Brewery's in its repository, by the other's URL; absent while none was.
    */
   pairChecks?: Readonly<Record<string, PairCheck>>;
+  /** The verdicts on heads of its pull requests, in the order given; absent while none was. */
+  verdicts?: readonly Verdict[];
+  /** The reviews asked of its pull requests, in the order asked; absent while none was. */
+  headReviews?: readonly HeadReview[];
   /**
    * The failed head of a pull request that a person's skip of a batch Stuck on its checks left as
    * it is: nothing sends the batch back for it again. Absent while no skip did.
@@ -1009,6 +1014,29 @@ export interface Approval {
   by: string;
   via: Surface;
   at: string;
+}
+
+/** A verdict that a head of a pull request is ready to merge, as it was given. */
+export interface Verdict {
+  pullRequest: string;
+  head: string;
+  /** The name it is posted under. */
+  name: string;
+  reviewed: string;
+  leftOut?: string;
+  /** A review of every file of its head, asked for after it, ended it. */
+  ended?: true;
+}
+
+/** A review asked of a head of a pull request, and how serve's session of it went. */
+export interface HeadReview {
+  pullRequest: string;
+  head: string;
+  /** The files it is of; every changed file without it. */
+  files?: readonly string[];
+  /** Serve started its session, which is never started again. */
+  started?: true;
+  end?: ReviewEnd;
 }
 
 /** The checks of a finished record as one text, the same in whatever order they were read. */
@@ -2225,6 +2253,51 @@ function apply(state: State, event: Event): State {
         pairChecks: { ...batch.pairChecks, [other]: check },
       }));
     }
+    case 'pull_request.verdict_given': {
+      const { batchId, pullRequest, head, name, reviewed, leftOut } = event;
+      const verdict: Verdict = {
+        pullRequest,
+        head,
+        name,
+        reviewed,
+        ...(leftOut === undefined ? {} : { leftOut }),
+      };
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        verdicts: [...(batch.verdicts ?? []), verdict],
+      }));
+    }
+    case 'pull_request.review_asked': {
+      const { batchId, pullRequest, head, files } = event;
+      const asked: HeadReview = { pullRequest, head, ...(files === undefined ? {} : { files }) };
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        headReviews: [...(batch.headReviews ?? []), asked],
+        // A review of every file asks for a new verdict on the head.
+        ...(files !== undefined || batch.verdicts === undefined
+          ? {}
+          : {
+              verdicts: batch.verdicts.map((verdict) =>
+                verdict.pullRequest === pullRequest && verdict.head === head
+                  ? { ...verdict, ended: true as const }
+                  : verdict,
+              ),
+            }),
+      }));
+    }
+    case 'pull_request.review_started':
+      return updateReview(state, event.batchId, event.review, (review) => {
+        if (review.started)
+          throw reject(`review ${event.review} of ${event.batchId} already started`);
+        return { ...review, started: true };
+      });
+    case 'pull_request.review_ended':
+      return updateReview(state, event.batchId, event.review, (review) => {
+        if (!review.started || review.end !== undefined) {
+          throw reject(`review ${event.review} of ${event.batchId} does not run`);
+        }
+        return { ...review, end: event.end };
+      });
     case 'pull_request.checks_pending': {
       const { batchId, pullRequest, head, since } = event;
       return updateBatch(state, batchId, (batch) => ({
@@ -2763,6 +2836,20 @@ function skipping(batch: Batch, stepId: string, skipped: boolean, note?: string)
     ...(steps.size === 0 ? {} : { skipped: steps }),
     ...(notes.size === 0 ? {} : { skipNotes: notes }),
   };
+}
+
+/** `update` applied to the `n`th review asked of the batch, counted from 1. */
+function updateReview(
+  state: State,
+  batchId: string,
+  n: number,
+  update: (review: HeadReview) => HeadReview,
+): State {
+  return updateBatch(state, batchId, (batch) => {
+    const found = batch.headReviews?.[n - 1];
+    if (found === undefined) throw reject(`batch ${batchId} has no review ${n}`);
+    return { ...batch, headReviews: batch.headReviews?.with(n - 1, update(found)) ?? [] };
+  });
 }
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {

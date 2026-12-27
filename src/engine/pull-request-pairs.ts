@@ -140,6 +140,37 @@ export interface PairConflict {
 const repoOf = (state: State, batch: Batch): string | undefined =>
   batch.repo ?? state.subOrders.get(batch.issue)?.repo;
 
+/** The other open pull requests of the repository `batch` writes in. */
+const othersOpen = (state: State, batch: Batch): Open[] => {
+  const repo = repoOf(state, batch);
+  return [...state.batches.values()].flatMap((each) => {
+    if (each.id === batch.id) return [];
+    const other = repoOf(state, each);
+    const same = repo === undefined || other === undefined || sameRepo(repo, other);
+    const found = same ? openIn(state, each.id) : undefined;
+    return found === undefined ? [] : [found];
+  });
+};
+
+/**
+ * How the head `head` of the pull request of `batch` merges with each other open one of its
+ * repository: the files they conflict in, none when clean; `checked` false while the pair checks
+ * have no record of these two heads.
+ */
+export const pairsWith = (
+  state: State,
+  batch: Batch,
+  head: string,
+): { other: string; checked: boolean; conflicts?: readonly string[] }[] =>
+  othersOpen(state, batch).map(({ url, head: otherHead }) => {
+    const found = batch.pairChecks?.[url];
+    if (found?.head !== head || found.otherHead !== otherHead) {
+      return { other: url, checked: false };
+    }
+    const { conflicts } = found;
+    return { other: url, checked: true, ...(conflicts === undefined ? {} : { conflicts }) };
+  });
+
 /**
  * What the pair checks of the open pull request of `batch` say now: the other open pull requests
  * of its repository it conflicts with, and whether every other one was checked clean. A record
@@ -151,14 +182,7 @@ export const pairsOf = (
 ): { conflicts: PairConflict[]; clean: boolean } => {
   const open = openIn(state, batch.id);
   if (open === undefined) return { conflicts: [], clean: false };
-  const repo = repoOf(state, batch);
-  const others = [...state.batches.values()].flatMap((each) => {
-    if (each.id === batch.id) return [];
-    const other = repoOf(state, each);
-    const same = repo === undefined || other === undefined || sameRepo(repo, other);
-    const found = same ? openIn(state, each.id) : undefined;
-    return found === undefined ? [] : [found];
-  });
+  const others = othersOpen(state, batch);
   const conflicts: PairConflict[] = [];
   let checked = 0;
   for (const other of others) {

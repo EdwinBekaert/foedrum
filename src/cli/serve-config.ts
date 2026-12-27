@@ -763,6 +763,10 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       ...(config.checkConcurrency === undefined
         ? {}
         : { checkConcurrency: config.checkConcurrency }),
+      barkeeperDecidesReady: config.barkeeperDecidesReady !== false,
+      ...(config.reviewConcurrency === undefined
+        ? {}
+        : { reviewConcurrency: config.reviewConcurrency }),
     },
   };
 };

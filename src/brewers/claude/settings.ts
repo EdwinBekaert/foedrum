@@ -81,10 +81,12 @@ export function claudeSettings(
     toolchain = {},
     agentSettings = {},
     additionalDirectories,
+    reads = [],
   }: Omit<AttemptPermissions, 'allow' | 'deny'>,
   rules: AgentPermissions,
 ): AttemptSettings {
-  const allowRead = toolchainReads(toolchain);
+  const toolchainFolders = toolchainReads(toolchain);
+  const allowRead = [...toolchainFolders, ...reads];
   // Parsed apart, so an agent's key never takes the place of one the runner writes.
   const login = validSettings(AgentSettings, agentSettings);
   const hidden = Object.keys(login.env ?? {});
@@ -121,7 +123,7 @@ export function claudeSettings(
                 }
               : {}),
             ...(allowRead.length > 0
-              ? { filesystem: { allowRead, denyRead: allowRead.flatMap(npmConfigsIn) } }
+              ? { filesystem: { allowRead, denyRead: toolchainFolders.flatMap(npmConfigsIn) } }
               : {}),
           },
         }

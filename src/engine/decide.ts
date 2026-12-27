@@ -312,6 +312,10 @@ export type RecordedEvent = Extract<
       | 'pull_request.checks_pending'
       | 'pull_request.checks_finished'
       | 'pull_request.reviews_read'
+      | 'pull_request.verdict_given'
+      | 'pull_request.review_asked'
+      | 'pull_request.review_started'
+      | 'pull_request.review_ended'
       | 'effect.applied';
   }
 >;

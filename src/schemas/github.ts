@@ -342,6 +342,12 @@ export const GitHubComment = z.object({
   node_id: z.string().min(1).optional(),
 });
 
+/** `GET /repos/{owner}/{repo}/pulls/{n}` as a review reads it. */
+export const GitHubReviewedPullRequest = z.object({
+  title: z.string().optional(),
+  body: z.string().nullable().optional(),
+});
+
 /** A comment as an order reads it: GitHub gives all of these, and none may go missing. */
 export const GitHubOrderComment = GitHubComment.extend({
   body: z.string(),

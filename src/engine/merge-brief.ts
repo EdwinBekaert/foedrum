@@ -147,7 +147,7 @@ export const briefLine = (state: State, batch: Batch, recipes?: Recipes): BriefL
  * else's (`moved`), or gone. A push that pushed nothing (`empty`, `refused`, `held`, or one the
  * remote `rejected`) left it where the one before did.
  */
-const latestMove = (state: State, batchId: string): PushResult | undefined =>
+export const latestMove = (state: State, batchId: string): PushResult | undefined =>
   recordedPushes(state, batchId)
     .flatMap((recorded) => {
       const parsed = PushResult.safeParse(recorded);

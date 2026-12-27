@@ -90,6 +90,7 @@ import { AUDITS_BRANCH, findingsPathOf, stocktakePlan } from '../engine/stocktak
 import { stocktakeActions } from '../engine/stocktake-actions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { testRunOwner, testRunsHeld } from '../engine/test-run-slots.ts';
+import { verdictEffects } from '../engine/verdict-post.ts';
 import { githubChecksRerun } from '../github/checks.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
@@ -117,6 +118,7 @@ import { messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../schemas/runner-env.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
@@ -571,6 +573,25 @@ export const wireDriver = async (
       redProof: (recipe, asked) => setup.checks.redProof(recipe, asked)?.id,
       login,
       proofUrl,
+      // Set, a brief waits for a verdict; it names the pull request as `foedrum ready` takes it.
+      ...(setup.barkeeperDecidesReady
+        ? {
+            awaitsVerdict: (url: string) => {
+              const { repo, number } = pullRequestOf(url);
+              const alias = repositoryNamed(repo)?.alias;
+              return alias === undefined ? url : `${alias}#${number}`;
+            },
+          }
+        : {}),
+    });
+    const named = [...repositories.map(({ repo }) => repo), setup.brewery];
+    // The message of each verdict, which names a repository only where its readers may know it.
+    const verdicts = verdictEffects({
+      host: { find: comments.find, create: comments.create },
+      recipes: setup.recipes,
+      repositories,
+      visibility: repositoryVisibilities(client, named),
+      named,
     });
     // A claimed pull request's guest brief, posted on it once a person answers post.
     const guestBriefs = guestBriefEffects({
@@ -650,11 +671,14 @@ export const wireDriver = async (
       labels,
       recipeLabels,
       conflicts,
+      // Before the briefs: a failed effect ends the batch's pass, and a brief that cannot be hidden
+      // or posted must not keep a pull request ready on a head with no verdict.
+      drafts,
+      verdicts,
       briefs,
       guestBriefs,
       replies,
       reruns,
-      drafts,
       siblings,
       closes,
       ...(setup.intake.repositories.length > 0 || claimed
@@ -682,6 +706,7 @@ export const wireDriver = async (
       writerOf: (recipe, asked) => writingBrewerOf(setup.recipes, setup.brewers, recipe, asked),
       // The lens text of a mixed change, which a person may have evaluated in an issue of its own.
       evaluationRecipe: setup.evaluationRecipe,
+      awaitsVerdict: setup.barkeeperDecidesReady === true,
       evaluation: evaluationHost({
         recipe: setup.evaluationRecipe,
         state: () => state(),

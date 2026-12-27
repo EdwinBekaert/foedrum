@@ -205,6 +205,8 @@ export interface IntakeOptions {
    * checks it records read as `testStep` of `recordChecks`; none by default.
    */
   checkTestStep?: (repo: string) => string | undefined;
+  /** As `followsHandPushes` of `recordChecks`. */
+  followsHandPushes?: boolean | undefined;
   /**
    * What reads the reviews of each open pull request, which each pass records when those of
    * someone in `authors` that ask for changes change; none by default.
@@ -1061,6 +1063,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
           clock,
           failed,
           ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
+          followsHandPushes: options.followsHandPushes === true,
         },
         signal,
       );

@@ -77,6 +77,8 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
+import { reviewShown } from '../engine/review-show.ts';
+import { presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
 import {
   askedFor,
@@ -88,6 +90,7 @@ import { batchOf } from '../engine/state-branch.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
+import { LONGEST_SAID } from '../engine/verdict-post.ts';
 import { worktreeClaims } from '../engine/worktree-claims.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -112,6 +115,7 @@ import {
   givenName,
   HandoverCommand,
   InitCommand,
+  issueNamed,
   LabelCommand,
   LauterCommand,
   LensesCommand,
@@ -125,10 +129,12 @@ import {
   PicksCommand,
   PrCommand,
   RankCommand,
+  ReadyCommand,
   RecipeCommand,
   ReplayCommand,
   ResumeCommand,
   RetryCommand,
+  ReviewCommand,
   RevokeCommand,
   RewindCommand,
   SendBackCommand,
@@ -706,6 +712,10 @@ const onIssues = async (
   }
 };
 
+/** Why `ready` and `review` are not the plugin's. */
+const VERDICT_SURFACES =
+  'From a session a person reviews the pull request on GitHub; this is for the Barkeeper, an assistant and a terminal';
+
 /** Why the issue commands are the terminal's. */
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
@@ -728,23 +738,147 @@ const sendBack = async (
     'send-back',
     context,
     (state, issued) => {
-      const opened = [...state().batches.keys()].flatMap((batchId) => {
-        const url = openedPullRequest(state(), batchId);
-        if (url === undefined) return [];
-        const found = pullRequestOf(url);
-        const named = found.number === target.issue && sameRepo(found.repo, place.host);
-        return named ? [{ batchId, url }] : [];
-      });
-      // The latest batch that opened it holds it now.
-      const latest = opened.at(-1);
+      const latest = latestOpener(state(), place.host, target.issue);
       if (latest === undefined) {
         return { refused: `${givenName(target)} is no pull request the Brewery opened` };
       }
-      const { batchId, url } = latest;
-      return { kind: 'send-back', ...issued(batchId), pullRequest: url, note: text };
+      const { batch, url } = latest;
+      return { kind: 'send-back', ...issued(batch.id), pullRequest: url, note: text };
     },
     true,
   );
+};
+
+/** The latest batch that opened the pull request `<repo>#<number>`, which holds it now. */
+const latestOpener = (
+  state: State,
+  repo: string,
+  number: number,
+): { batch: Batch; url: string; head: string } | undefined =>
+  [...state.batches.values()]
+    .flatMap((batch) => {
+      const url = openedPullRequest(state, batch.id);
+      if (url === undefined) return [];
+      const at = pullRequestOf(url);
+      const head = presentHead(state, batch, url);
+      const named = at.number === number && sameRepo(at.repo, repo);
+      return named && head !== undefined ? [{ batch, url, head }] : [];
+    })
+    .at(-1);
+
+/** The pull request `given` names, `<alias>#<n>` or its URL, among those the Brewery opened. */
+const openedAs = (
+  state: State,
+  given: string,
+  config: BreweryConfig,
+): { batch: Batch; url: string; head: string } | { refused: string } => {
+  const target = issueNamed(given);
+  let at: { repo: string; number: number };
+  if (target === undefined) at = pullRequestOf(given);
+  else {
+    const place = placeOf(target.alias, config);
+    if ('refused' in place) return place;
+    at = { repo: place.host, number: target.issue };
+  }
+  const found = latestOpener(state, at.repo, at.number);
+  return found ?? { refused: `${given} is no pull request the Brewery opened` };
+};
+
+/** As `openedAs`, for a command that only an open pull request takes. */
+const openAs = (
+  state: State,
+  given: string,
+  config: BreweryConfig,
+): ReturnType<typeof openedAs> => {
+  const found = openedAs(state, given, config);
+  if ('refused' in found) return found;
+  const ended = found.batch.pullRequestEnds?.[found.url];
+  return ended === undefined ? found : { refused: `${given} was ${ended} already` };
+};
+
+/** The verdict `foedrum ready` records on the head of a pull request. */
+const giveVerdict = async (input: ReadyCommand, context: CliContext): Promise<CliResult> => {
+  const { 'pull-request': given, head, reviewed, 'left-out': leftOut, as } = input;
+  const config = context.config();
+  if (config.barkeeperDecidesReady === false) {
+    return failed(
+      'ready',
+      'foedrum.jsonc sets barkeeperDecidesReady to false: serve marks a pull request ready once its checks pass, and takes no verdict',
+    );
+  }
+  // As a note is read: without the lines that look like a secret, which the log would keep.
+  const said = readNote(reviewed);
+  if (!said.hasWords) return failed('ready', 'give --reviewed <what> you reviewed');
+  const left = leftOut === undefined ? '' : readNote(leftOut).text;
+  if (Math.max(said.text.length, left.length) > LONGEST_SAID) {
+    return failed('ready', `--reviewed and --left-out take at most ${LONGEST_SAID} characters`);
+  }
+  return writeBrewery('ready', context, async (log) => {
+    const found = openAs(log.state(), given, config);
+    if ('refused' in found) return failed('ready', found.refused);
+    const { batch, url } = found;
+    if (head !== found.head) {
+      return failed('ready', `${given} has another head now, ${found.head}: review that one`);
+    }
+    const event = {
+      type: 'pull_request.verdict_given' as const,
+      batchId: batch.id,
+      pullRequest: url,
+      head,
+      name: as ?? 'Barkeeper',
+      reviewed: said.text,
+      ...(left.trim() === '' ? {} : { leftOut: left }),
+      by: context.user(),
+      via: context.surface,
+      at: context.now().toISOString(),
+    };
+    const decision = log.issue({ kind: 'record', event }, context.now());
+    if (decision.kind === 'refused') return failed('ready', decision.reason);
+    return done(
+      `${given} has a verdict on ${head.slice(0, 8)}: once every check on it passed, foedrum serve marks it ready and posts the verdict\n`,
+    );
+  });
+};
+
+/** `foedrum review`: asks for a review of the present head, or shows the reviews of it. */
+const askReview = async (input: ReviewCommand, context: CliContext): Promise<CliResult> => {
+  const { 'pull-request': given, paths, show } = input;
+  const config = context.config();
+  if (show) {
+    return readBrewery('review', context, (_events, state) => {
+      const found = openedAs(state, given, config);
+      return 'refused' in found
+        ? failed('review', found.refused)
+        : done(reviewShown(state, found.batch, found.url));
+    });
+  }
+  const { isolation } = diagnose(await context.gatherDoctorFacts());
+  if (isolation.level !== 'sandboxed') {
+    return failed(
+      'review',
+      `a review runs the pull request's code, which needs a sandbox: ${isolation.why}. A verdict can still be given with foedrum ready, and says that nothing was run`,
+    );
+  }
+  return writeBrewery('review', context, async (log) => {
+    const found = openAs(log.state(), given, config);
+    if ('refused' in found) return failed('review', found.refused);
+    const { batch, url, head } = found;
+    const event = {
+      type: 'pull_request.review_asked' as const,
+      batchId: batch.id,
+      pullRequest: url,
+      head,
+      ...(paths.length === 0 ? {} : { files: paths }),
+      by: context.user(),
+      via: context.surface,
+      at: context.now().toISOString(),
+    };
+    const decision = log.issue({ kind: 'record', event }, context.now());
+    if (decision.kind === 'refused') return failed('review', decision.reason);
+    return done(
+      `asked for a review of ${given} at ${head.slice(0, 8)}; foedrum serve runs it: read it with foedrum review ${given} --show\n`,
+    );
+  });
 };
 
 /** What `foedrum order <alias>#<n>` claims in, from foedrum.jsonc, or why it cannot. */
@@ -2504,6 +2638,30 @@ export const commands: readonly RegisteredCommand[] = [
     schema: SendBackCommand,
     handler: async ({ 'pull-request': pullRequest, note }, context) =>
       sendBack(pullRequest, note, context),
+  }),
+  define({
+    name: 'ready',
+    summary:
+      'Give the verdict that the head of a pull request the Brewery opened is ready to merge',
+    changesState: true,
+    positionals: ['pull-request'],
+    options: { head: 'sha', reviewed: 'what', 'left-out': 'what and why', as: 'name' },
+    synopsis: '--head <sha> --reviewed <what>',
+    terminalOnly: VERDICT_SURFACES,
+    schema: ReadyCommand,
+    handler: async (input, context) => giveVerdict(input, context),
+  }),
+  define({
+    name: 'review',
+    summary: 'Ask for a review of a pull request the Brewery opened; with --show read it',
+    changesState: true,
+    positionals: ['pull-request'],
+    rest: 'paths',
+    restOptional: true,
+    flags: ['files', 'show'],
+    terminalOnly: VERDICT_SURFACES,
+    schema: ReviewCommand,
+    handler: async (input, context) => askReview(input, context),
   }),
   define({
     name: 'barkeeper',

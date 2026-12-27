@@ -1,0 +1,59 @@
+// The record of a review of a pull request: what its session answers, as claude is held to it and
+// Foedrum reads it, and what the log keeps of how the review ended, which says beside each file and
+// command whether the session's own events show it.
+
+import { z } from './zod.ts';
+
+/** The session's answer. Model output: nothing of it is shown before it is filtered. */
+export type ReviewAnswer = z.infer<typeof ReviewAnswer>;
+export const ReviewAnswer = z.object({
+  items: z.array(z.object({ item: z.string(), found: z.string() })),
+  files: z.array(
+    z.object({ path: z.string(), read: z.boolean(), why: z.string().exactOptional() }),
+  ),
+  runs: z.array(z.object({ command: z.string(), result: z.string() })),
+  problems: z.array(
+    z.object({
+      number: z.int(),
+      path: z.string(),
+      line: z.int().exactOptional(),
+      what: z.string(),
+      evidence: z.string(),
+    }),
+  ),
+  notDone: z.array(z.object({ what: z.string(), why: z.string() })),
+  rules: z.array(z.object({ rule: z.string(), main: z.string(), branch: z.string() })),
+});
+
+/** The most changed files, and record lines of one list, that the log keeps of a review. */
+export const MOST_REVIEW_FILES = 3_000;
+export const MOST_REVIEW_LINES = 200;
+
+const notShown = z.literal(true).exactOptional();
+
+export const ReviewEnd = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('failed'), reason: z.string() }),
+  z.strictObject({
+    kind: z.literal('done'),
+    changed: z.array(z.string()).max(MOST_REVIEW_FILES),
+    /** How many more files the pull request changes than `changed` names. */
+    more: z.int().positive().exactOptional(),
+    /** The changed files the record says it read and the events show it read. */
+    read: z.array(z.string()).max(MOST_REVIEW_FILES),
+    items: z.array(ReviewAnswer.shape.items.element).max(MOST_REVIEW_LINES),
+    files: z.array(ReviewAnswer.shape.files.element.extend({ notShown })).max(MOST_REVIEW_FILES),
+    runs: z.array(ReviewAnswer.shape.runs.element.extend({ notShown })).max(MOST_REVIEW_LINES),
+    problems: z.array(ReviewAnswer.shape.problems.element).max(MOST_REVIEW_LINES),
+    notDone: z.array(ReviewAnswer.shape.notDone.element).max(MOST_REVIEW_LINES),
+    rules: z
+      .array(
+        ReviewAnswer.shape.rules.element.extend({
+          mainNotShown: notShown,
+          branchNotShown: notShown,
+        }),
+      )
+      .max(MOST_REVIEW_LINES),
+  }),
+]);
+export type ReviewEnd = z.infer<typeof ReviewEnd>;
+export type ReviewDone = Extract<ReviewEnd, { kind: 'done' }>;

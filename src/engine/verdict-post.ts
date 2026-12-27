@@ -1,0 +1,196 @@
+// The message of a verdict on a pull request: one comment through the ledger per verdict,
+// `[batch, "verdict.<n>"]`, once its head is checked: who found it ready, what was reviewed, and
+// what the recorded reviews of that head show (docs/design/humans/github.md). Every text in it was
+// read for secrets as it was recorded.
+
+import { pullRequestOf } from '../schemas/events.ts';
+import type { ReviewDone } from '../schemas/review.ts';
+import type { BatchEffectKey } from '../schemas/store.ts';
+import { commentId, markedComment } from './claim-effects.ts';
+import { cutForComment } from './comment-revisions.ts';
+import { code } from './comment-text.ts';
+import type { DriverEffects } from './driver.ts';
+import { effectKey } from './effect-key.ts';
+import type { EffectTarget } from './effects.ts';
+import type { Batch, Verdict } from './fold.ts';
+import type { MergeBriefHost } from './merge-brief-post.ts';
+import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
+import type { Recipes } from './recipes.ts';
+import { checkedHead, verdictOn } from './review-verdict.ts';
+import { type Repositories, recipesFor } from './shelf.ts';
+import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
+
+/** The most unread files and commands a message names, and the longest of one. */
+const MOST_UNREAD = 30;
+const MOST_RUN = 20;
+const LONGEST = 200;
+/** The longest what a person says was reviewed or left out is shown. */
+export const LONGEST_SAID = 2_000;
+
+/** Whether a message may hold `text`, by the repositories it names. */
+type May = (text: string) => boolean;
+
+/** `text` in a code span, on one line and cut: GitHub acts on nothing in one. */
+const span = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').replaceAll('`', "'").trim();
+  return code(line.length > LONGEST ? `${line.slice(0, LONGEST)}…` : line);
+};
+
+/** The first `most` of `shown` in one line, and how many more of `total`. */
+const listed = (shown: readonly string[], most: number, total: number): string => {
+  const first = shown.slice(0, most);
+  const more = total - first.length;
+  return [...first, ...(more > 0 ? [`and ${more} more`] : [])].join(', ');
+};
+
+/** The reviews of `head` of `url` that ended with a record, in the order asked. */
+export const reviewsDone = (
+  batch: Batch,
+  url: string,
+  head: string,
+): (ReviewDone & { named: boolean })[] =>
+  (batch.headReviews ?? []).flatMap((review) =>
+    review.pullRequest === url && review.head === head && review.end?.kind === 'done'
+      ? [{ ...review.end, named: review.files !== undefined }]
+      : [],
+  );
+
+/** The commands `reviews` ran by their events, once each. */
+const commandsRun = (reviews: readonly ReviewDone[]): string[] => [
+  ...new Set(
+    reviews.flatMap(({ runs, rules }) => [
+      ...runs.flatMap(({ command, notShown }) => (notShown ? [] : [command])),
+      ...rules.flatMap(({ main, mainNotShown, branch, branchNotShown }) => [
+        ...(mainNotShown ? [] : [main]),
+        ...(branchNotShown ? [] : [branch]),
+      ]),
+    ]),
+  ),
+];
+
+/** What the recorded reviews of a head show: how many changed files were read, and what was run. */
+const shownLines = (reviews: ReturnType<typeof reviewsDone>, may: May): string[] => {
+  const latest = reviews.at(-1);
+  if (latest === undefined) {
+    return [
+      '- No review of this head is recorded, so no changed file is shown as read, and nothing was run.',
+    ];
+  }
+  const read = new Set(reviews.flatMap((review) => review.read));
+  const total = latest.changed.length + (latest.more ?? 0);
+  const count = latest.changed.filter((path) => read.has(path)).length;
+  const unread = latest.changed.filter((path) => !read.has(path));
+  // Why a file was not read, as the latest review that says so has it.
+  const why = new Map(
+    reviews.flatMap(({ files }) =>
+      files.flatMap((file) => (file.why === undefined ? [] : [[file.path, file.why] as const])),
+    ),
+  );
+  const named = unread.filter((path) => may(`${path} ${why.get(path) ?? ''}`));
+  const unreadShown = named.map((path) => {
+    const said = why.get(path);
+    return said === undefined ? span(path) : `${span(path)} (${plainWithin(said, LONGEST)})`;
+  });
+  const ran = commandsRun(reviews);
+  const commands = ran.filter(may).map(span);
+  return [
+    `- ${count} of ${total} changed files read.${reviews.every((review) => review.named) ? ' The reviews were of named files only.' : ''}`,
+    ran.length === 0 ? '- Nothing was run.' : `- Ran: ${listed(commands, MOST_RUN, ran.length)}`,
+    ...(total === count ? [] : [`- Not read: ${listed(unreadShown, MOST_UNREAD, total - count)}`]),
+  ];
+};
+
+/** The message of `verdict`, on the pull request of `batch` it was given on. */
+export const verdictText = (batch: Batch, verdict: Verdict, may: May): string => {
+  const said = (text: string): string =>
+    may(text)
+      ? plainWithin(withoutClosingKeywords(text), LONGEST_SAID)
+      : '[left out: it names a repository this pull request may not name]';
+  const { pullRequest, head, name, reviewed, leftOut } = verdict;
+  return cutForComment(
+    [
+      `${said(name)}: ready to merge`,
+      '',
+      `Reviewed: ${said(reviewed)}`,
+      ...(leftOut === undefined ? [] : [`Not reviewed: ${said(leftOut)}`]),
+      '',
+      `**What the recorded reviews of ${code(head.slice(0, 8))} show**`,
+      ...shownLines(reviewsDone(batch, pullRequest, head), may),
+    ].join('\n'),
+  );
+};
+
+export interface VerdictEffectsOptions {
+  host: Pick<MergeBriefHost, 'find' | 'create'>;
+  recipes: Recipes;
+  repositories?: Repositories | undefined;
+  /** Who can read each of `named`, read as a message is written. */
+  visibility: { of: VisibilityOf; read(signal?: AbortSignal): Promise<void> };
+  /** The Brewery's repositories, `owner/name`, which a message names only where `mayName` does. */
+  named: readonly string[];
+}
+
+/** A message that is due: its batch and verdict, and where it goes. */
+interface DueVerdict {
+  batch: Batch;
+  verdict: Verdict;
+  repo: string;
+  number: number;
+}
+
+/**
+ * The message of each verdict that stands, for the driver: due once its head is checked, found
+ * among the Brewery's own comments by its marker, else posted.
+ */
+export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects => {
+  const { host, recipes, visibility, named } = options;
+  // The message behind each key `due` gave; the driver asks `due` before it applies a key.
+  const dues = new Map<string, DueVerdict>();
+  const dueFor = (key: string): DueVerdict => {
+    const due = dues.get(key);
+    if (due === undefined) throw new Error(`No verdict ${key} is due`);
+    return due;
+  };
+  const target: EffectTarget = {
+    find: async (key, signal) => {
+      const { repo, number } = dueFor(key);
+      const found = await host.find(repo, number, markedComment('', key, '\n'), signal);
+      return found === undefined ? undefined : { result: { comment: commentId(found.id) } };
+    },
+    apply: async (key, signal) => {
+      const { batch, verdict, repo, number } = dueFor(key);
+      await visibility.read(signal);
+      const own = repo.toLowerCase();
+      const may: May = (text) =>
+        named.every(
+          (other) =>
+            other.toLowerCase() === own ||
+            !text.toLowerCase().includes(other.toLowerCase()) ||
+            mayName(visibility.of, repo, other),
+        );
+      const body = markedComment(verdictText(batch, verdict, may), key);
+      return { comment: commentId(await host.create(repo, number, body, signal)) };
+    },
+  };
+  return {
+    due: (state, batchId) => {
+      const batch = state.batches.get(batchId);
+      if (batch?.verdicts === undefined) return [];
+      const bound = recipesFor(recipes, state, batchId, options.repositories);
+      return batch.verdicts.flatMap((verdict, i): BatchEffectKey[] => {
+        const key = { batchId, effect: `verdict.${i + 1}` };
+        const encoded = effectKey.encode(key);
+        const { pullRequest, head } = verdict;
+        const waits =
+          !state.effects.has(encoded) &&
+          batch.pullRequestEnds?.[pullRequest] === undefined &&
+          verdictOn(batch, pullRequest, head) === verdict &&
+          checkedHead(state, batch, pullRequest, bound) === head;
+        if (!waits) return [];
+        dues.set(encoded, { batch, verdict, ...pullRequestOf(pullRequest) });
+        return [key];
+      });
+    },
+    target,
+  };
+};

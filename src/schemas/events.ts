@@ -16,6 +16,7 @@ import {
 } from './out-doc.ts';
 import { CheckName, RelativePath } from './primitives.ts';
 import { RecipeType } from './recipe.ts';
+import { MOST_REVIEW_FILES, ReviewEnd } from './review.ts';
 import { InfectionVerdict, NonEmpty, Question, StepOutcome } from './step-outcome.ts';
 import { CommitSha, EffectKeyText, MAX_CONFLICTS, ScanFinding } from './store.ts';
 import { SystemMapEntry } from './system-map.ts';
@@ -1604,6 +1605,47 @@ export const Event = z.discriminatedUnion('type', [
     pullRequest: PullRequestUrl,
     head: CommitSha,
     never: z.array(HeadCheck.shape.name).min(1).max(MAX_HEAD_CHECKS).optional(),
+  }),
+  // A verdict that the `head` of an open pull request is ready to merge: the name it is posted
+  // under, and what was reviewed and left out. It says nothing of another head.
+  z.strictObject({
+    type: z.literal('pull_request.verdict_given'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    head: CommitSha,
+    name: NonEmpty,
+    reviewed: NonEmpty,
+    leftOut: NonEmpty.exactOptional(),
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // A review asked of the `head` of an open pull request: of `files`, or of every changed file. One
+  // of every file ends the verdicts given on that head before it.
+  z.strictObject({
+    type: z.literal('pull_request.review_asked'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    head: CommitSha,
+    files: z.array(NonEmpty).min(1).max(MOST_REVIEW_FILES).exactOptional(),
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // serve started the batch's `review`th asked review, counted from 1, and how it ended. One
+  // started with no end is one serve did not outlive, which is not started again.
+  z.strictObject({
+    type: z.literal('pull_request.review_started'),
+    batchId: BatchId,
+    review: z.int().positive(),
+    at: Timestamp,
+  }),
+  z.strictObject({
+    type: z.literal('pull_request.review_ended'),
+    batchId: BatchId,
+    review: z.int().positive(),
+    end: ReviewEnd,
+    at: Timestamp,
   }),
   // A person handed the Barkeeper the right of `kind`, or took it back: it holds for the whole
   // Brewery from the Barkeeper's next command.

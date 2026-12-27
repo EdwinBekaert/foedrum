@@ -1054,10 +1054,16 @@ const nextLines = (
   ];
 };
 
+/** What the status comment says of a pull request whose merge brief is current. */
+const briefedAs = (wait: Unready | undefined): string => {
+  if (wait === 'draft') return 'is a draft a person holds, with a merge brief';
+  return wait === 'verdict' ? "waits for the Barkeeper's review" : 'is ready to merge';
+};
+
 /**
  * What the person does with each open pull request: mark ready one that waits only for that; review
- * and merge those whose merge brief is current, which are ready for review; wait for the brief of
- * the one Foedrum follows
+ * and merge those whose merge brief is current, which are ready for review; wait for the verdict of
+ * one that waits for it, and for the brief of the one Foedrum follows
  * (`openOf`); and, of one it follows no more (someone else pushed to it, or its own latest push
  * pushed nothing), what it waits for, else merge it without a brief, and mark it ready unless the
  * ledger `opened` it: of that one `waits` would say it is a draft.
@@ -1070,12 +1076,14 @@ const pullRequestsNext = (
   opened: string | undefined,
 ): string => {
   const drafted = (url: string): boolean => waits.get(url) === 'draft';
+  const unsaid = (url: string): boolean => waits.get(url) === 'verdict';
   const briefed = urls.filter(
-    (url) => !drafted(url) && brief?.pullRequest === url && 'comment' in brief,
+    (url) => !drafted(url) && !unsaid(url) && brief?.pullRequest === url && 'comment' in brief,
   );
   const others = urls.flatMap((url) => {
     if (briefed.includes(url)) return [];
     if (drafted(url)) return [`mark ${link(url)} ready yourself, then merge it: it is a draft`];
+    if (unsaid(url)) return [`wait for the Barkeeper's review of ${link(url)}`];
     if (open?.url === url) {
       return [
         `wait for ${link(url)}'s merge brief: it comes once ${code('foedrum serve')} reads its checks passed on ${code(shortSha(open.head))}`,
@@ -1957,7 +1965,7 @@ export const renderStatus = (
               ...(brief === undefined || !('comment' in brief)
                 ? []
                 : [
-                    `- ${link(brief.pullRequest)} ${waits.get(brief.pullRequest) === 'draft' ? 'is a draft a person holds, with a merge brief' : 'is ready to merge'} on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
+                    `- ${link(brief.pullRequest)} ${briefedAs(waits.get(brief.pullRequest))} on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
                   ]),
               // An open pull request with no current brief, or one that no longer holds.
               ...(brief === undefined || 'comment' in brief

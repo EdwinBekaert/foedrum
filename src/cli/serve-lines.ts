@@ -461,6 +461,10 @@ const commandLine = (
     case 'pull_request.checks_finished':
     case 'pull_request.reviews_read':
     case 'pull_request.checks_rerun':
+    case 'pull_request.verdict_given':
+    case 'pull_request.review_asked':
+    case 'pull_request.review_started':
+    case 'pull_request.review_ended':
       return undefined;
     default: {
       const unhandled: never = event;

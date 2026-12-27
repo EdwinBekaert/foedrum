@@ -1,0 +1,54 @@
+// Whether a pull request waits for a verdict. While the Barkeeper decides what is ready, checks
+// that passed make no pull request ready by themselves: its present head also needs a verdict.
+// Pure.
+
+import type { Batch, State, Verdict } from './fold.ts';
+import { everyCheckPassed, latestBrief, latestMove, readyOf } from './merge-brief.ts';
+import { headNotPushed } from './pull-request.ts';
+import type { Recipes } from './recipes.ts';
+
+/**
+ * The head of `url` as the log has it: that of the latest checks read, when someone else pushed
+ * it, else the one the batch's latest push left the branch at.
+ */
+export const presentHead = (state: State, batch: Batch, url: string): string | undefined => {
+  const checked = batch.pullRequestChecks?.[url];
+  if (checked !== undefined && headNotPushed(state, batch, url)) return checked.head;
+  const moved = latestMove(state, batch.id);
+  return moved?.moved ?? moved?.commit;
+};
+
+/** The verdict that stands on `head` of `url`: the latest given that no whole review ended. */
+export const verdictOn = (batch: Batch, url: string, head: string): Verdict | undefined =>
+  batch.verdicts?.findLast(
+    (each) => each.pullRequest === url && each.head === head && each.ended !== true,
+  );
+
+/**
+ * Whether `url` waits for verdicts: its latest merge brief was posted while the Barkeeper decides;
+ * with no brief, as after a push by hand, a verdict was given on it.
+ */
+export const awaitsVerdict = (state: State, batch: Batch, url: string): boolean => {
+  const { latest } = latestBrief(state, batch.id);
+  return latest === undefined
+    ? batch.verdicts?.some((each) => each.pullRequest === url) === true
+    : latest.awaitsVerdict === true;
+};
+
+/**
+ * The head of `url` that only a verdict may still be missing from: the one whose checks make it
+ * ready to merge, else one someone else pushed whose every check passed. Not by its merge brief: a
+ * brief that cannot be posted holds no verdict back.
+ */
+export const checkedHead = (
+  state: State,
+  batch: Batch,
+  url: string,
+  recipes?: Recipes,
+): string | undefined => {
+  const ready = readyOf(state, batch, recipes);
+  if (ready?.pullRequest === url) return ready.head;
+  const checked = batch.pullRequestChecks?.[url];
+  if (checked?.kind !== 'finished' || !headNotPushed(state, batch, url)) return undefined;
+  return everyCheckPassed(checked.checks) ? checked.head : undefined;
+};
