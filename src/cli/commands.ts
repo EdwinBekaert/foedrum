@@ -159,7 +159,7 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
-import { newestDecisions, newestNotes, overviewOf } from './overview.ts';
+import { MOST_NOTES, newestDecisions, newestNotes, overviewOf } from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -2512,7 +2512,7 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'note',
-    summary: "Keep a note of the Barkeeper's, or without a text print the newest 30",
+    summary: `Keep a note of the Barkeeper's, or without a text print the newest ${MOST_NOTES}`,
     changesState: true,
     positionals: [],
     optional: ['text'],
@@ -2523,8 +2523,7 @@ export const commands: readonly RegisteredCommand[] = [
         return failed('note', "only the Barkeeper's session keeps and reads notes");
       }
       if (text === undefined) {
-        const show = (events: readonly StoredEvent[]) => done(formatNotes(events));
-        return readBrewery('note', context, show, done(NO_NOTES));
+        return readBrewery('note', context, (events) => done(formatNotes(events)), done(NO_NOTES));
       }
       if (text.length > MOST_NOTE_LENGTH) {
         return failed(

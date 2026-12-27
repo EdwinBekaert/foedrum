@@ -22,7 +22,7 @@ export const newestDecisions = (events: readonly StoredEvent[]) =>
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
 // The notes only grow, and each later session reads them.
-const MOST_NOTES = 30;
+export const MOST_NOTES = 30;
 
 /** The newest notes of the Barkeeper, the newest first; of two of one time the later in the log. */
 export const newestNotes = (events: readonly StoredEvent[]) =>
