@@ -200,8 +200,8 @@ export interface DriverOptions {
    * brewer of the attempt's step.
    */
   resumes?: (attempt: AttemptRef) => boolean;
-  /** The id of a new session; default `randomUUID`. */
-  sessionId?: () => string;
+  /** The id of a new session, none for an agent that picks its own; default `randomUUID`. */
+  sessionId?: () => string | undefined;
   /**
    * The agent every brewer attempt runs on, as foedrum.jsonc names it, recorded on the session of
    * each attempt, one that resumes an older session included; default `claude_sub`.
@@ -809,6 +809,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return true;
   };
 
+  /** Records the id an agent that picks its own gave for the session of `ref`. */
+  const recordSession =
+    (ref: AttemptRef) =>
+    (sessionId: string): void => {
+      const at = clock().toISOString();
+      issue({ kind: 'record', event: { type: 'attempt.session', ...ref, at, sessionId } });
+    };
+
   const cleaning = createDriverCleanup({
     store,
     state: log.state,
@@ -1111,7 +1119,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         // A brewer's preparation reads GitHub too; any other step has all it needs of it now.
         if (brews(ref)) waits.tried(batch.id, key);
         else waits.over(batch.id);
-        run = runner.start({ ref, limits: attempts.limitsOf(ref) });
+        const limits = attempts.limitsOf(ref);
+        run = runner.start({ ref, limits, recordSession: recordSession(ref) });
       } catch (error) {
         // One that has not started is the batch's failure, tried again next drive.
         if (attemptOf(log.state(), ref)?.phase !== 'started') throw error;

@@ -104,7 +104,8 @@ const shrinkBudget = 400;
 export const holdsInScenarios = async (invariant: Invariant): Promise<void> => {
   for (let seed = firstSeed; seed < firstSeed + runCount(scenarioRuns); seed++) {
     const scenario: Scenario = { moves: [], plays: [] };
-    const failed = await trial(recording(generateScenario(seed, 40, true), scenario), invariant);
+    const source = recording(generateScenario(seed, 40, true, true), scenario);
+    const failed = await trial(source, invariant);
     if (failed !== undefined) throw await reported(seed, scenario, invariant, failed);
   }
 };
@@ -142,7 +143,7 @@ const brokenInScenarios = async (
     const holding = Object.entries(invariants).filter(([name]) => !broken.has(name));
     if (holding.length === 0) break;
     const scenario: Scenario = { moves: [], plays: [] };
-    const source = recording(generateScenario(seed, 40, true), scenario);
+    const source = recording(generateScenario(seed, 40, true, true), scenario);
     for (const [name, failed] of await trialEach(source, holding)) {
       const invariant = invariants[name] ?? {};
       broken.set(name, await reported(seed, scenario, invariant, failed, name));
@@ -191,7 +192,7 @@ export const trialEach = async (
   invariants: readonly (readonly [string, Invariant])[],
 ): Promise<Map<string, Failure>> => {
   const failures = new Map<string, Failure>();
-  const engine = openEngine((attempt) => source.play(attempt));
+  const engine = openEngine((attempt) => source.play(attempt), { lateIds: true });
   const holding = () => invariants.filter(([name]) => !failures.has(name));
   // Each invariant's failure gets an error of its own, as its report is added to the message: an
   // error of the play, or one an invariant shares, would otherwise carry every invariant's report.

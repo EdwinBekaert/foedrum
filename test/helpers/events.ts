@@ -60,6 +60,25 @@ export const attemptReadEvent = (overrides: Record<string, unknown> = {}): Attem
 
 const attemptReadBuilder = { 'attempt.read': attemptReadEvent };
 
+/**
+ * An attempt.session event: the session id an agent that picks its own gave for a started attempt.
+ * Typed as it is, so the typecheck passes before and after the union holds the event.
+ */
+export const attemptSessionEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'attempt.session'> =>
+  ({
+    type: 'attempt.session',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    at,
+    sessionId: 'other-7',
+    ...overrides,
+  }) as unknown as EventNamed<'attempt.session'>;
+
+const attemptSessionBuilder = { 'attempt.session': attemptSessionEvent };
+
 type ProofChosenOf = Extract<Event, { type: 'proof.chosen' }>;
 /** The proof.chosen event; any Event while the union does not hold it yet. */
 type ProofChosen = [ProofChosenOf] extends [never] ? Event : ProofChosenOf;
@@ -245,6 +264,7 @@ const notedBuilder = { 'barkeeper.noted': barkeeperNotedEvent };
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
+  ...attemptSessionBuilder,
   ...proofChosenBuilder,
   ...proofApprovedBuilder,
   ...rightBuilders,

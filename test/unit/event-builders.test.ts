@@ -109,6 +109,16 @@ const pickOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of attempt.session, spread in the same way.
+const attemptSessionOverrides = {
+  'attempt.session': {
+    batchId: 'b-over',
+    stepId: 'taste',
+    attempt: 2,
+    at: '2031-01-02T03:04:05.000Z',
+    sessionId: 'other-4242',
+  },
+};
 // The overrides of a note of the Barkeeper, spread in the same way.
 const notedOverrides = {
   'barkeeper.noted': {
@@ -120,6 +130,7 @@ const notedOverrides = {
 const overrides: OverrideTable = {
   ...notedOverrides,
   ...attemptReadOverrides,
+  ...attemptSessionOverrides,
   ...proofChosenOverrides,
   ...proofApprovedOverrides,
   ...rightOverrides,

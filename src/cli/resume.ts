@@ -24,6 +24,7 @@ import {
   attemptRecipeOf,
   type Batch,
   brewerRefOf,
+  type FoldedSession,
   fold,
   foldedBatch,
   latestAttempt,
@@ -37,7 +38,7 @@ import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
-import type { CheckoutRef, SessionRef, WorktreeRef } from '../schemas/events.ts';
+import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import type { CliResult } from './run.ts';
@@ -133,15 +134,16 @@ export const terminalEnv = (
 };
 
 /**
- * The attempt resume opens: its session and the worktree it ran in, or a Brewery order's checkouts
- * of every repository.
+ * The attempt resume opens: its session's id, the session as recorded and the worktree it ran in,
+ * or a Brewery order's checkouts of every repository.
  */
-type Target = { ref: AttemptRef; session: SessionRef } & (
+type Target = { ref: AttemptRef; session: string; recorded: FoldedSession } & (
   | { worktree: WorktreeRef }
   | { checkouts: readonly CheckoutRef[] }
 );
 
-type Refused = { refused: string };
+/** `noId`: it ran a brewer whose agent gave no session id, so no earlier attempt stands in for it. */
+type Refused = { refused: string; noId?: true };
 
 const labelOf = ({ stepId, attempt }: AttemptRef): string => `${stepId}#${attempt}`;
 
@@ -153,12 +155,15 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
     return { refused: `batch ${ref.batchId} has no attempt ${labelOf(ref)}` };
   }
   if (attempt.phase !== 'finished') return { refused: `${named} has not finished` };
-  const { session, worktree, checkouts } = attempt;
-  if (session !== undefined && checkouts !== undefined) return { ref, session, checkouts };
-  if (session === undefined || worktree === undefined) {
-    return { refused: `${named} ran no brewer: it has no session` };
+  const { session: recorded, worktree, checkouts } = attempt;
+  const noBrewer = { refused: `${named} ran no brewer: it has no session` };
+  if (recorded === undefined) return noBrewer;
+  const { id: session } = recorded;
+  if (session === undefined) {
+    return { refused: `${named} has no session id: its agent gave none`, noId: true };
   }
-  return { ref, session, worktree };
+  if (checkouts !== undefined) return { ref, session, recorded, checkouts };
+  return worktree === undefined ? noBrewer : { ref, session, recorded, worktree };
 };
 
 /**
@@ -248,7 +253,9 @@ const runningTarget = (
     }
     const ref = { batchId, stepId: step.id, attempt: latest.attempt };
     if (latest.phase === 'started' && latest.session !== undefined) {
-      return { running: true, ref, session: latest.session.id };
+      const { id } = latest.session;
+      if (id !== undefined) return { running: true, ref, session: id };
+      why ??= `${labelOf(ref)} of batch ${batchId} has no session id yet: its agent has given none`;
     }
     if (latest.phase !== 'scheduled') continue;
     const resumption = resumeOf(batch, ref);
@@ -298,7 +305,7 @@ const targetOf = (
   );
   for (const ref of starts.reverse()) {
     const target = finishedTarget(state, ref);
-    if (!('refused' in target)) return target;
+    if (!('refused' in target) || target.noId) return target;
   }
   const of = stepId === undefined ? '' : ` of step ${stepId}`;
   return { refused: `batch ${batchId} has no finished attempt${of} that ran a brewer` };
@@ -342,8 +349,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       const called = calledAs(state, foldedBatch(state, target.ref.batchId));
       return failed(openLine(target, store.currentLeases(shell.now()), called));
     }
-    const { ref } = target;
-    const session = 'running' in target ? target.session : target.session.id;
+    const { ref, session } = target;
     const { batchId } = ref;
     const label = `${batchId} ${labelOf(ref)}`;
     // From the log, so checked before it names a file or reaches the agent's command line.
@@ -452,7 +458,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     };
     const stop = shell.heartbeat(defaultLeaseMs / 3, renew);
     try {
-      const scratch = scoutFolderOf(found.brewer.output.schema, session);
+      const scratch = scoutFolderOf(found.brewer.output.schema, batchId, target.recorded);
       // The system may have cleared its temporary folder since the attempt ran.
       if (scratch !== undefined) mkdirSync(scratch, { recursive: true });
       const folder =

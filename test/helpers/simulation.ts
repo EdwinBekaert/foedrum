@@ -84,7 +84,11 @@ export interface Engine {
   close(): void;
 }
 
-export const openEngine = (plays: (attempt: AttemptRef) => Play): Engine => {
+/** An engine that plays `plays`; `lateIds` as createBrewing takes it. */
+export const openEngine = (
+  plays: (attempt: AttemptRef) => Play,
+  { lateIds = false }: { lateIds?: boolean } = {},
+): Engine => {
   const store = openSqliteEventStore(':memory:');
   let now = t0;
   let next = plays;
@@ -97,6 +101,7 @@ export const openEngine = (plays: (attempt: AttemptRef) => Play): Engine => {
     limits: () => ({ ...defaultLimits, ...scenarioLimits }),
     reminderMs,
     routingMs,
+    lateIds,
   });
   return {
     store,

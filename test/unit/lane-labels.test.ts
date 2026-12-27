@@ -24,6 +24,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { learnedBatch } from '../helpers/learned-batch.ts';
 import {
   checksFinished,
   checksPending,
@@ -33,6 +34,7 @@ import {
   readyOnTap,
   theirHead,
 } from '../helpers/open-pull-request.ts';
+import { endedAs } from '../helpers/pull-request-ledger.ts';
 
 const at = '2026-10-23T09:00:00.000Z';
 const brewery = 'alice/brewery';
@@ -188,6 +190,20 @@ describe('laneLabel', () => {
     const lane: Lane = { kind: 'on_tap', pullRequests: [pr] };
     assert.equal(laneLabel(batch(lane, { pullRequestEnds: { [pr]: 'merged' } })), undefined);
     assert.equal(laneLabel(batch(lane, { pullRequestEnds: { [pr]: 'closed' } })), undefined);
+  });
+
+  it('a learning batch on tap is labelled foedrum:awaiting-merge until every pull request its write step opened ended', () => {
+    const other = 'https://github.com/alice/lib/pull/3';
+    const events = learnedBatch('7-1', 7, [pr, other]);
+    const labelAfter = (...more: Event[]) => {
+      const learned = fold([...events, ...more]).batches.get('7-1') ?? assert.fail('no batch');
+      return laneLabel(learned);
+    };
+    const merged = endedAs('7-1', pr, 'merged', at);
+    assert.equal(labelAfter(), 'foedrum:awaiting-merge');
+    // One of its two merged: the other still waits for the person.
+    assert.equal(labelAfter(merged), 'foedrum:awaiting-merge');
+    assert.equal(labelAfter(merged, endedAs('7-1', other, 'closed', at)), undefined);
   });
 
   it('a split order on tap labels its issue foedrum:sub-orders', () => {

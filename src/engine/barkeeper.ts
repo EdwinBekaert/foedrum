@@ -38,7 +38,7 @@ const classed = (of: BarkeeperClass, names: string) =>
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ...classed(
     'reading',
-    'doctor status stuck brewers lenses handover decisions picks replay barkeeper',
+    'doctor status show stuck brewers lenses handover decisions picks replay barkeeper',
   ),
   ...classed('memory', 'note'),
   // The setting that makes it the one to decide what is ready gives these, so no right does.

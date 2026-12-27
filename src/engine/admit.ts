@@ -207,6 +207,9 @@ function rule(state: State, event: Event): string | undefined {
     // decide refuses a record of what is no sub-order, or merged or dropped already.
     case 'sub_order.merged':
     case 'sub_order.dropped':
+    // A fact of a session already under way, which a retry needs whatever the lane; the fold takes
+    // it for a started attempt only.
+    case 'attempt.session':
     // decide records it with the step.finished that follows it, which has the lane rules.
     case 'attempt.read':
     // decide records it right after the step.scheduled it names, which has the lane rules.

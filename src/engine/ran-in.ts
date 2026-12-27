@@ -33,5 +33,5 @@ export function ranIn(
   if (attempt.phase === 'scheduled') return undefined;
   const { worktree, session } = attempt;
   if (worktree !== undefined) return { attempt: attempt.attempt, worktree };
-  return session?.resumes === undefined ? undefined : worktreeOf(step, session.id);
+  return session?.resumes === undefined ? undefined : worktreeOf(step, session.resumes);
 }

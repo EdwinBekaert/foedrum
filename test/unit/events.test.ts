@@ -19,6 +19,7 @@ import {
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import {
   attemptReadEvent,
+  attemptSessionEvent,
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
   barkeeperNotedEvent,
@@ -72,6 +73,8 @@ const attemptRead = attemptReadEvent({
   rules: [{ id: 'waits', digest: digest('6') }],
 });
 const attemptReadValid = { 'attempt.read': attemptRead };
+// The id a session got after its start, spread into `valid` as the digests are.
+const attemptSessionValid = { 'attempt.session': attemptSessionEvent() };
 
 // The proposal a prove attempt proves, and the attempt of an earlier batch it runs again,
 // spread into `valid` as the digests are.
@@ -136,6 +139,7 @@ const notedValid = {
 // (test/unit/order-secret-events.test.ts).
 const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...attemptReadValid,
+  ...attemptSessionValid,
   ...proofChosenValid,
   ...proofApprovedValid,
   ...decidedValid,
@@ -522,6 +526,18 @@ describe('Event', () => {
         comments: [{ repo: 'acme/web', issue: 0, id: 502, digest: digest('5') }],
       });
       rejects(Event, { ...attemptRead, rules: [{ digest: digest('6') }] });
+    });
+  });
+
+  describe('attempt.session records the id an agent that picks its own gave after the start', () => {
+    it('holds the attempt, when it was recorded and the id as required, and no other field', () => {
+      const given = attemptSessionEvent();
+      accepts(Event, given);
+      for (const key of ['batchId', 'stepId', 'attempt', 'at', 'sessionId']) {
+        rejectsAt(Event, without(given, key), [key]);
+      }
+      rejectsAt(Event, { ...given, sessionId: '' }, ['sessionId']);
+      rejects(Event, { ...given, extra: true });
     });
   });
 

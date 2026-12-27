@@ -30,6 +30,7 @@ export interface AttemptPlan {
   prompt: BrewerPrompt;
   /** Each input of the prompt and its size in characters, in the prompt's order. */
   inputSizes?: readonly InputSize[];
+  /** A new session's id is empty for an agent that picks its own, until the agent gives it. */
   call: Omit<ClaudeCall, 'settingsFile'>;
   /**
    * The level the call's model is named for and the agent that names it, which a refused or a
@@ -146,7 +147,10 @@ export interface SessionOpening {
   rules?: AttemptSystemPrompt | undefined;
   /** The session's first message, one line of the engine's own. */
   firstMessage?: string | undefined;
-  /** A session that starts with the id the runner chose, or one that goes on. */
+  /**
+   * A session that starts with the id the runner chose, or one that goes on. The id of a new one is
+   * empty for an agent that picks its own.
+   */
   session: ClaudeSession;
   /** The attempt's settings file. */
   settingsFile: string;
@@ -198,6 +202,12 @@ export interface AgentProgram {
   read(asked: OutputAsk, startedAt: Date): OutputReader;
   /** A session with the engineer, in the foreground: a new one, or one that goes on. */
   openSession(opening: SessionOpening): AgentSession;
+  /**
+   * Only an agent that picks its own session ids has it, so that a new session of it starts with
+   * none: the id of the session with the engineer that was opened in `cwd` at `startedAt`, once the
+   * program keeps one.
+   */
+  sessionId?(opened: { cwd: string; startedAt: Date }): string | undefined;
   /** Whether `id` is a session id the program takes. */
   takesSessionId(id: string): boolean;
   /** Whether the program keeps the session `id` on this machine. */

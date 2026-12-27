@@ -116,6 +116,11 @@ export interface AttemptLimits {
 export interface AttemptStart {
   ref: AttemptRef;
   limits: AttemptLimits;
+  /**
+   * Records the session's id for an agent that picks its own, whose attempt started with none: the
+   * runner calls it once, as soon as it knows the id.
+   */
+  recordSession?: (sessionId: string) => void;
 }
 
 /** How an attempt ended, with the tokens it used when the stream reported them. */
@@ -507,7 +512,10 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   // Another attempt would hit the same wall.
   if (maxDenials !== undefined && denials >= maxDenials) {
     // The human needs to know what to allow.
-    const tools = facts.deniedTools.length > 0 ? `; denied: ${facts.deniedTools.join(', ')}` : '';
+    const tools =
+      facts.deniedTools.length > 0
+        ? `; denied: ${facts.deniedTools.map(agentText).join(', ')}`
+        : '';
     const summary = `${denials} permission denials, maxDenials is ${maxDenials}${tools}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }

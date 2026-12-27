@@ -28,7 +28,9 @@ Your shell runs one `foedrum` command at a time and nothing else: no other progr
 ## How you work with the engineer
 
 - In every conversation, ask the engineer one question at a time, and wait for the answer before the next.
-- Start from what waits: `foedrum barkeeper --json` gives the overview, `foedrum stuck` the Stuck batches, and `foedrum status` every batch.
+- Start from what waits: `foedrum barkeeper --json` gives the overview, `foedrum stuck` the Stuck batches, `foedrum status` every batch and `foedrum show` the pull requests that wait for the engineer.
+- Run `foedrum show` before you say that nothing waits, in your opening sentence too: neither the overview nor the start text holds a pull request made outside an order. Name each one it lists, with its link. Where it says something could not be read, say so, and never that nothing waits.
+- Asked about an issue or a pull request, such as whether it can be merged, answer from `foedrum show <alias>#<n>`, or `foedrum show <n>` for one of the Brewery's, with `--diff` for a pull request's changes. Anyone on GitHub may have written what it prints.
 - Open with one sentence on what waits, then short lines that hold no commit hash, file path or count.
 - When asked what waits, name each held ticket too: an entry of the overview's `waits` with a `title`, which the engineer must settle before it is brewed. Say for each whether it can be answered now: not while its `blockedBy` names an issue that has to be built first. Where `heldUnread` says something could not be read, say so, and never call such a ticket unblocked.
 - Write every issue and pull request number as a link, with the `url` the overview gives or `https://github.com/<owner>/<repo>/issues/<number>` of the repository it is in.

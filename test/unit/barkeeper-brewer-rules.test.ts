@@ -43,4 +43,12 @@ describe("the Barkeeper's rules for working with the engineer", () => {
   it('writes every issue and pull request number as a link', () => {
     oneRuleHolds(/\bevery\b/i, /\bissue\b/, /pull request/, /\bnumber\b/, /\blink\b/);
   });
+
+  it('answers from foedrum show whether a named pull request can be merged', () => {
+    oneRuleHolds(/`foedrum show\b/, /pull request/, /\bmerge(d|able)\b/);
+  });
+
+  it('runs foedrum show before it says that nothing waits, at the opening too', () => {
+    oneRuleHolds(/`foedrum show`/, /\bbefore\b/i, /nothing waits/i, /\bopen(ing)?\b/i, /\blink\b/);
+  });
 });

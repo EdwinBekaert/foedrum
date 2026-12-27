@@ -41,6 +41,9 @@ export interface HeldRead {
   unread: string[];
 }
 
+/** How many tickets' blockers are read at once: each read is a `gh` process. */
+const BLOCKER_READS = 10;
+
 export const readHeldTickets = async ({ config, queue }: HeldSource): Promise<HeldRead> => {
   const held: HeldTicket[] = [];
   const unread: string[] = [];
@@ -50,20 +53,28 @@ export const readHeldTickets = async ({ config, queue }: HeldSource): Promise<He
     if (brewery === undefined) throw new Error('foedrum.jsonc names no brewery');
     const { tracker } = queue(settings);
     // Every open issue: a label GitHub spells in another case holds its ticket too.
-    for (const issue of await tracker.issues(brewery)) {
-      const { number, title, notReady, labels, pullRequest, blockedBy } = issue;
-      if (pullRequest || !labels.some((label) => same(label, NEEDS_REFINEMENT))) continue;
+    const tickets = (await tracker.issues(brewery)).filter(
+      ({ pullRequest, labels }) =>
+        !pullRequest && labels.some((label) => same(label, NEEDS_REFINEMENT)),
+    );
+    const read = async ({ number, title, notReady, blockedBy }: (typeof tickets)[number]) => {
       const ticket = { number, title, url: issueUrl(brewery, number), notReady, questions: [] };
       try {
         const blockers = blockedBy === 0 ? [] : await tracker.blockers(brewery, number);
-        const open = blockers.filter(({ state }) => state === 'open');
-        held.push({
-          ...ticket,
-          blockedBy: open.map((on) => ({ number: on.number, url: issueUrl(on.repo, on.number) })),
-        });
+        const open = blockers
+          .filter(({ state }) => state === 'open')
+          .map((on) => ({ number: on.number, url: issueUrl(on.repo, on.number) }));
+        return { ticket: { ...ticket, blockedBy: open } };
       } catch (error) {
+        return { ticket, why: `the blockers of ${brewery}#${number}: ${messageOf(error)}` };
+      }
+    };
+    for (let at = 0; at < tickets.length; at += BLOCKER_READS) {
+      for (const { ticket, why } of await Promise.all(
+        tickets.slice(at, at + BLOCKER_READS).map(read),
+      )) {
         held.push(ticket);
-        unread.push(`the blockers of ${brewery}#${number}: ${messageOf(error)}`);
+        if (why !== undefined) unread.push(why);
       }
     }
   } catch (error) {

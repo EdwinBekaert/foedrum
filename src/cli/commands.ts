@@ -138,6 +138,7 @@ import {
   RevokeCommand,
   RewindCommand,
   SendBackCommand,
+  ShowCommand,
   SkipCommand,
   StatusCommand,
   StopCommand,
@@ -185,6 +186,7 @@ import {
 } from './serve-config.ts';
 import { behindOrNothing, notRunningLine, scheduleLinesOrNothing } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
+import { oneText, waitingOn, waitingText } from './show.ts';
 import {
   byName,
   describeLane,
@@ -1474,6 +1476,42 @@ const changeRights = async (
   });
 };
 
+/** `foedrum show`: it only reads GitHub and the store. */
+const show = async (
+  target: OrderTarget | undefined,
+  diff: boolean,
+  context: CliContext,
+): Promise<CliResult> => {
+  const config = context.config();
+  const reads = context.showReads?.(config);
+  if (reads === undefined) return failed('show', 'nothing here reaches GitHub');
+  if (target === undefined) {
+    if (diff)
+      return failed('show', "--diff shows one pull request's diff: give the pull request's number");
+    // The Brewery's own repository and each it names, once each.
+    const repos = new Map(
+      [config.brewery, ...Object.keys(config.repositories)]
+        .filter((repo) => repo !== undefined)
+        .map((repo) => [repo.toLowerCase(), repo]),
+    );
+    const found = await waitingOn(reads, [...repos.values()]);
+    // The store is read after GitHub, so a batch that opened one of these meanwhile is seen.
+    return readBrewery(
+      'show',
+      context,
+      (_events, state) => done(waitingText(found, state)),
+      done(waitingText(found, emptyState)),
+    );
+  }
+  const place = placeOf(target.alias, config);
+  if ('refused' in place) return failed('show', place.refused);
+  try {
+    return done(await oneText(reads, place.host, target.issue, diff));
+  } catch (error) {
+    return failed('show', `cannot read ${place.host}#${target.issue}: ${messageOf(error)}`);
+  }
+};
+
 /** Why a decision on a Stuck batch is the terminal's. */
 const STUCK_DECISION =
   "A person's decision among the options /foedrum:stuck lists, run as foedrum <option> <issue>";
@@ -1601,6 +1639,18 @@ export const commands: readonly RegisteredCommand[] = [
         done('No batches yet.\n'),
       );
     },
+  }),
+  define({
+    name: 'show',
+    summary:
+      'Show an issue or pull request from GitHub (--diff: with its diff); without a number, the pull requests that wait',
+    changesState: false,
+    positionals: [],
+    optional: ['number'],
+    flags: ['diff'],
+    terminalOnly: "Prints for the Barkeeper what GitHub's own pages show the engineer",
+    schema: ShowCommand,
+    handler: async ({ number, diff }, context) => show(number, diff === true, context),
   }),
   define({
     name: 'stuck',

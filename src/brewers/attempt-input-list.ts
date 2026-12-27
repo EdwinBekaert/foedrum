@@ -738,7 +738,8 @@ export function createInputsFor(
           found.brewer.guards.includes('docsOnly'),
           docsTakeOf(found),
           (id, { attempt, session }) =>
-            session && scoutFolderOf(stepBrewer(id, attempt)?.brewer.output.schema, session.id),
+            session &&
+            scoutFolderOf(stepBrewer(id, attempt)?.brewer.output.schema, batch.id, session),
         ));
     if (route !== undefined) {
       const { outDoc } = route;
