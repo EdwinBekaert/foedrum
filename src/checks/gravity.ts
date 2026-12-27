@@ -142,8 +142,11 @@ export const namesTestFile = (path: string): boolean => {
   return TEST_NAME.test(name) && !DATA_NAME.test(name);
 };
 
-/** A helper's file name, or one a runner takes for the setup of a folder (`conftest.py`, `__init__.py`). */
-const SUPPORT_NAME = /^(?:helpers?|conftest|__init__)(?:\.[^.]+)?$/i;
+/**
+ * A helper's file name, or one a runner or an engine takes for the setup of a folder (`conftest.py`,
+ * `__init__.py`, `Application.cfc`).
+ */
+const SUPPORT_NAME = /^(?:(?:helpers?|conftest|__init__)(?:\.[^.]+)?|application\.cfc)$/i;
 
 /** A folder of helpers, fixtures or mocks, which holds no test. */
 const SUPPORT_FOLDER = /(?:^|\/)(?:helpers|fixtures|__fixtures__|__mocks__)\//i;
