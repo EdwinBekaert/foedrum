@@ -1,7 +1,11 @@
 // The seam a review of a pull request runs behind: serve asks it for one review of a head, and it
 // answers with what the session recorded and the stream of what the session did.
 
+import type { ReviewPromptInput } from '../brewers/review-session.ts';
+
 export interface ReviewRequest {
+  /** The texts serve read of the order and its pull request, which reach the session as data. */
+  inputs: ReviewPromptInput;
   batchId: string;
   pullRequest: string;
   head: string;

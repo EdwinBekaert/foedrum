@@ -90,6 +90,11 @@ export interface ServeShellOptions {
    * command, so no sandbox; default `execProcess`.
    */
   notify?: ExecProcess;
+  /**
+   * The process runner the claude of a pull request's review runs through, which reaches the API
+   * and so is no sandbox: claude's own holds its commands; default `execProcess`.
+   */
+  review?: ExecProcess;
 }
 
 /** Where a process listens for signals: `process` itself. */

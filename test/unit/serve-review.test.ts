@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { MergeTreeResult } from '../../src/engine/base-check.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { ReviewRequest, ReviewResult } from '../../src/engine/review-session.ts';
 import { BARKEEPER } from '../helpers/barkeeper.ts';
@@ -23,6 +24,8 @@ import {
 import { t0 } from '../helpers/serve-fixture.ts';
 
 const CHANGED = ['src/price.js', 'src/receipt.js'];
+/** How a record says it was asked for some files alone. */
+const NAMED_ONLY = /named files only|only (the )?named files/i;
 
 /** The captured stream with `change` made to each of its content blocks. */
 const streamWith = (change: (block: Record<string, unknown>) => void): string =>
@@ -123,11 +126,39 @@ describe('a review session of a pull request', () => {
 
     assert.deepEqual(asked[0]?.files, ['src/price.js']);
     const shown = await w.show();
-    assert.match(shown, /only|named files/i);
+    assert.match(shown, NAMED_ONLY);
     assert.ok(shown.includes('src/price.js'), shown);
     const verdict = await verdictOn();
     assert.match(verdict, /1 of (the )?2 changed files/);
     assert.ok(verdict.includes('src/receipt.js'), verdict);
+  });
+
+  it('the record of a whole review does not say it covered named files only', async () => {
+    await reviewedWith(reviewDone());
+    const shown = await w.show();
+    assert.ok(shown.includes('src/price.js'), shown);
+    assert.doesNotMatch(shown, NAMED_ONLY);
+  });
+
+  it('serve hands a review the issue, the pull request text, its comments and the brief', async () => {
+    const { asked, reviewSession } = fakeReviews();
+    await w.serve();
+    const pull = w.f.api.pulls[0] ?? assert.fail('no pull request');
+    pull.body = `${pull.body}\n\nPulled from the tap by hand.`;
+    const key = `acme/web#${w.number()}`;
+    w.f.api.comments.set(key, [
+      ...(w.f.api.comments.get(key) ?? []),
+      { id: 9000, author: 'ann', body: 'Mind the rounding of cents.' },
+    ]);
+    await w.review();
+    await w.serve({ reviewSession });
+
+    const inputs = asked[0]?.inputs;
+    assert.ok(inputs, lines());
+    assert.match(inputs.issue, /Add a --json flag\./);
+    assert.match(inputs.pullRequest, /Pulled from the tap by hand\./);
+    assert.match(inputs.comments.join('\n'), /Mind the rounding of cents\./);
+    assert.match(inputs.brief, /Checks passed, waits for the Barkeeper's review/);
   });
 
   it('a review takes every file named after --files', async () => {
@@ -331,7 +362,7 @@ describe('a review session of a pull request', () => {
     const record = reviewRecord({
       problems: [
         {
-          number: 1,
+          number: 7,
           path: 'src/price.js',
           line: 8,
           what: 'an order of exactly 100 euro pays full price',
@@ -342,9 +373,11 @@ describe('a review session of a pull request', () => {
     await reviewedWith(reviewDone(record));
 
     const shown = await w.show();
-    for (const part of ['src/price.js', '8', 'exactly 100 euro', 'sum > 100']) {
+    for (const part of ['exactly 100 euro', 'sum > 100']) {
       assert.ok(shown.includes(part), `${part} in:\n${shown}`);
     }
+    // The number of the problem stands with its place, as a word of its own.
+    assert.match(linesOf(shown, 'src/price.js:8').join('\n'), /(?<![\w.:/-])7(?![\w:/-])/);
     await verdictOn();
     assert.equal(w.draft(), false, lines());
   });
@@ -355,6 +388,101 @@ describe('a review session of a pull request', () => {
 
     const other = new RegExp(`(pull/|web#)${w.number(1)}\\b`);
     assert.match(linesOf(await w.show(), other).join('\n'), /not checked/i);
+  });
+
+  /**
+   * What `--show` prints after serve checked both open pull requests against main and each other,
+   * the merge with main answering `main` and the merge of the two heads `pair`.
+   */
+  const shownAfterMerges = async (
+    main: MergeTreeResult,
+    pair: MergeTreeResult,
+  ): Promise<string> => {
+    const mainTips = ['b'.repeat(40), 'f'.repeat(40)];
+    const mergeTree = () => async (_head: string, other: string) =>
+      mainTips.includes(other) ? main : pair;
+    w.order(13);
+    await w.serve({ mergeTree }, { base: true });
+    w.moveBase();
+    await w.serve({ mergeTree }, { base: true });
+    await w.review();
+    await w.serve({ mergeTree, reviewSession: async () => reviewDone() }, { base: true });
+    return w.show();
+  };
+  /** The lines that say how the head merges with main. */
+  const mainLines = (shown: string): string =>
+    linesOf(shown, /^(?=.*\bmain\b)(?=.*(clean|conflict|not checked))/i).join('\n');
+  /** The lines that say how the head merges with the other open pull request. */
+  const otherLines = (shown: string): string =>
+    linesOf(
+      shown,
+      new RegExp(
+        `^(?=.*((pull/|web#)${w.number(1)}\\b|other open pull request))(?=.*(clean|conflict|not checked))`,
+        'i',
+      ),
+    ).join('\n');
+
+  it('the record shows a clean merge with main and with the other open pull requests', async () => {
+    const shown = await shownAfterMerges({ kind: 'clean' }, { kind: 'clean' });
+    for (const found of [mainLines(shown), otherLines(shown)]) {
+      assert.match(found, /clean/i);
+      assert.doesNotMatch(found, /not checked|conflicts? (with|in)\b/i);
+    }
+  });
+
+  it('the record shows a conflict with main and with the other open pull requests', async () => {
+    const shown = await shownAfterMerges(
+      { kind: 'conflicts', files: ['src/config.js'] },
+      { kind: 'conflicts', files: ['src/routes.js'] },
+    );
+    assert.match(mainLines(shown), /conflict[^\n]*src\/config\.js/i);
+    assert.match(otherLines(shown), /conflict[^\n]*src\/routes\.js/i);
+  });
+
+  it('the record shows each item of the issue and what was not reviewed or not run', async () => {
+    const record = reviewRecord({
+      items: [
+        { item: 'a discount from 100 euro', found: 'built for more than 100 euro only' },
+        { item: 'the discount on the receipt', found: 'missing from the receipt' },
+      ],
+      notDone: [{ what: 'the end-to-end suite', why: 'it needs the network' }],
+    });
+    await reviewedWith(reviewDone(record));
+
+    const shown = await w.show();
+    for (const { item, found } of record.items) {
+      assert.ok(shown.includes(item), `${item} in:\n${shown}`);
+      assert.ok(shown.includes(found), `${found} in:\n${shown}`);
+    }
+    assert.match(shown, /the end-to-end suite[\s\S]*it needs the network/);
+  });
+
+  it('the record names each changed rule with the case run on main and on the branch', async () => {
+    const record = reviewRecord({
+      rules: [
+        {
+          rule: 'an order of 100 euro gets the discount',
+          main: 'node case.js main',
+          branch: 'node case.js branch',
+        },
+      ],
+    });
+    await reviewedWith(reviewDone(record));
+
+    const shown = await w.show();
+    for (const part of [
+      'an order of 100 euro gets the discount',
+      'node case.js main',
+      'node case.js branch',
+    ]) {
+      assert.ok(shown.includes(part), `${part} in:\n${shown}`);
+    }
+    assert.doesNotMatch(shown, /no rule changed/i);
+  });
+
+  it('a record with no changed rule says that no rule changed', async () => {
+    await reviewedWith(reviewDone());
+    assert.match(await w.show(), /no rule changed/i);
   });
 
   it('a failed review is recorded with its reason and not started again', async () => {
@@ -504,5 +632,14 @@ describe('a review session of a pull request', () => {
     const verdict = await verdictOn();
     assert.ok(verdict.includes('git diff --stat HEAD~1 HEAD'), verdict);
     assert.doesNotMatch(verdict, /acme\/brewery/i);
+  });
+
+  it('a private repository the record names is named on a private pull request', async () => {
+    w.visibility('acme/web', 'private');
+    const command = 'gh issue view 12 -R acme/brewery';
+    const record = reviewRecord({ runs: [{ command, result: 'read' }] });
+    await reviewedWith(reviewDone(record, CHANGED, streamRunning(command)));
+
+    assert.match(await verdictOn(), /acme\/brewery/i);
   });
 });

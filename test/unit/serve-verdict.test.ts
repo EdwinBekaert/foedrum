@@ -206,7 +206,7 @@ describe('the verdict that a pull request is ready to merge', () => {
     assert.equal(w.draft(), false, lines());
 
     const next = 'd'.repeat(40);
-    w.pushAgain(next);
+    w.pushAgain(next, { mergingMain: true });
     await w.serve();
     assert.equal(w.draft(), true, lines());
     assert.equal(w.verdicts().length, 1, w.comments().join('\n'));
@@ -216,6 +216,26 @@ describe('the verdict that a pull request is ready to merge', () => {
     assert.equal(w.draft(), false, lines());
     assert.equal(w.verdicts().length, 2, w.comments().join('\n'));
     assert.match(w.verdicts().at(-1) ?? '', /only the merge of main/);
+  });
+
+  it('a pull request a person turns back into a draft after the verdict stays one', async () => {
+    const { exec } = notified();
+    await w.serve({ notify: exec });
+    ok(await w.ready());
+    await w.serve({ notify: exec });
+    assert.equal(w.draft(), false, lines());
+
+    const pull = w.f.api.pulls[0] ?? assert.fail('no pull request');
+    pull.draft = true;
+    await w.serve({ notify: exec });
+    await w.serve({ notify: exec });
+
+    assert.equal(w.draft(), true, lines());
+    assert.ok(!w.labels().includes(AWAITING_MERGE), `${w.labels()}`);
+    assert.doesNotMatch(w.status(), /is ready to merge/);
+    const status = await w.cli(['status']);
+    ok(status);
+    assert.doesNotMatch(status.stdout, /merge a pull request/);
   });
 
   it('a head pushed by hand after the verdict turns the pull request back into a draft', async () => {

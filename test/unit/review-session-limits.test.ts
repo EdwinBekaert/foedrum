@@ -43,6 +43,12 @@ describe('the claude session of a review', () => {
       settings.permissions;
     assert.equal(blockReadsOutsideWorkingDirectories, true);
     assert.equal(additionalDirectories, undefined);
+    // In `dontAsk` a tool with no allow rule is refused: the session must be able to read and run.
+    assert.ok(allow.includes('Read(./**)'), `${allow}`);
+    assert.ok(
+      allow.some((rule) => rule === 'Bash' || rule.startsWith('Bash(')),
+      `${allow}`,
+    );
     assert.deepEqual(
       allow.filter((rule) => /^(Web|Edit|Write|NotebookEdit|Agent|Task|Skill|mcp__)/.test(rule)),
       [],

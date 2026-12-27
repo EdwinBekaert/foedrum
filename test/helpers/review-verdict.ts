@@ -78,6 +78,8 @@ export const verdictBrewery = () => {
   let moved: string | undefined;
   let remote: string | undefined;
   let baseTip = 'b'.repeat(40);
+  /** Who can read each repository; the fake GitHub reads it at each request. */
+  const visibilities: Record<string, 'private' | 'public'> = {};
 
   /** What the test changes: the checks GitHub lists, and the foedrum.jsonc fields the CLI reads. */
   const state: { checks: Checks; fields: Record<string, unknown> } = {
@@ -157,8 +159,16 @@ export const verdictBrewery = () => {
     moveBase: (): void => {
       baseTip = 'f'.repeat(40);
     },
-    /** The batch pushes a new head, as after a fix round. */
-    pushAgain: (head: string, batchId = '12-1'): void => {
+    /** Makes the repository `repo` public or private. */
+    visibility: (repo: string, visibility: 'private' | 'public'): void => {
+      visibilities[repo] = visibility;
+    },
+    /**
+     * The batch pushes a new head, as after a fix round. With `mergingMain`, that head is the merge
+     * of main the ledger records for an attempt.
+     */
+    pushAgain: (head: string, { mergingMain = false } = {}): void => {
+      const batchId = '12-1';
       const first = f.store
         .eventsAfter(0)
         .map(({ event }) => event)
@@ -167,6 +177,14 @@ export const verdictBrewery = () => {
             event.type === 'effect.applied' && event.key === JSON.stringify([batchId, 'push']),
         );
       assert.ok(first?.type === 'effect.applied', 'no push to follow');
+      if (mergingMain) {
+        append(f.store, [
+          eventBuilders['effect.applied']({
+            key: JSON.stringify([batchId, 'brew', 1, 'merge_base']),
+            result: { base: 'f'.repeat(40), merged: head },
+          }),
+        ]);
+      }
       append(f.store, [
         eventBuilders['effect.applied']({
           key: JSON.stringify([batchId, 'push.2']),
@@ -273,6 +291,7 @@ export const verdictBrewery = () => {
     baseTip = 'b'.repeat(40);
     state.checks = 'passed';
     state.fields = {};
+    Object.assign(visibilities, { 'acme/brewery': 'private', 'acme/web': 'public' });
     f.setup = webSetup(f.dir.path);
     f.api = fakeGitHubApi({
       login: 'ann',
@@ -286,7 +305,7 @@ export const verdictBrewery = () => {
         })),
         'acme/web': [],
       },
-      visibilities: { 'acme/brewery': 'private', 'acme/web': 'public' },
+      visibilities,
     });
   });
 
