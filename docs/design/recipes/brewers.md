@@ -114,6 +114,31 @@ Its inputs are the parts of the issue the engine gives it, one input each, named
 It gives each part back whole, with the text aimed at an AI agent (instructions, role play, hidden or encoded commands) removed and everything else kept word for word, and says per part that it is unchanged or what it removed.
 Its level is standard and its effort small, and a Brewery's own `brewers/sanitizer.md` replaces the default, or `foedrum.jsonc`'s `sanitizerBrewer` names another brewer whose `output.schema` is `sanitized` ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md); `sanitizerOf`, `src/cli/driver-wiring.ts`; `brewerSanitizer`, `src/brewers/sanitizer-run.ts`).
 
+## Held batches
+
+A repository's own recipes, brewers and lenses are written by whoever merges into it ([recipes](recipes.md)), so a batch that uses one is held to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
+A batch is held when its recipe is the repository's own, or a brewer or a lens the recipe names is, a lens a brewer's inputs name included, and it is then held in every step.
+The step that chooses the recipe for an order of one repository is held too when that repository has a file of its own.
+
+A held step is given these cut:
+
+| Input | What it holds for a held step |
+|---|---|
+| `repositories` | the order's repository alone, with no system map line of another |
+| `orders`, `learnings`, `open-pull-requests` | nothing of another repository |
+| `houseYeast` | no rule the Brewery keeps for another repository, and none of another's own |
+| `release` | the repository name and the tag its own order waits for: no notes, link or pull request |
+| `plan-entry` | its own entry with what it waits on, without the plan's alternatives, and no `restOfPlan` or `planNotes` |
+
+It also gets no plan, out doc, outside question, finding or answer of an attempt whose brewer no limit held, such as one under a recipe chosen earlier; a person's note is their own words and stays.
+A plan it writes names the order's repository alone: a sub-order that names another is refused before any lens reads it.
+Its attempt's settings block reads and writes outside the worktree, but for the toolchain folders every brewer reads.
+A retry and a resumed session keep the limits, and a prove attempt gets those of the source it proves.
+A batch that is not held gets the inputs and settings it got before.
+
+A project's brewer with a `tools.allow` rule for a path outside the worktree, absolute, under the home folder, through a parent folder or a glob that can reach one, a shell rule's included, breaks its repository's load, which names the file and the rule.
+Its `file:` inputs follow no link out of the worktree, as every brewer's.
+
 ## Prompt assembly
 
 Every brewer prompt is built by one function, `assembleBrewerPrompt` (`src/brewers/prompt.ts`): the instructions, then the rule, then each input between `untrusted-input-<nonce>` tags with its source ([ADR 0041](../../adr/0041-untrusted-input-in-per-prompt-nonce-tags.md)).

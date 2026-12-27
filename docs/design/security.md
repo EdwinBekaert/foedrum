@@ -46,6 +46,19 @@ flowchart LR
 GitHub — the maintainer's `gh` login (`gh auth login`, kept in the OS keyring), for the API through `gh api` and for git pushes with `gh` as git's credential helper (`gh auth setup-git`); `foedrum doctor` checks both, and Foedrum never holds a token ([ADR 0073](../adr/0073-github-only-through-gh-s-own-login.md)).
 A GitHub App comes later, as a second kind of `gh` login.
 
+## A repository's own files
+
+A repository's recipes, brewers and lenses under `.foedrum/` are written by whoever merges into it, who need not be whoever runs the Brewery ([ADR 2269c](../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
+This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)):
+
+- They are read from git's objects at one commit, never from a worktree, and a link or a submodule there is refused.
+- A recipe of theirs reaches no further than a pull request for its own order ([recipes](recipes/recipes.md)).
+- A brewer of theirs with an allow rule for a path outside the worktree is broken, and a `file:` input follows no link out of it.
+- A batch that uses one is [held](recipes/brewers.md#held-batches): its inputs and plans hold nothing of another repository, and its attempts' settings block reads and writes outside the worktree, but for the toolchain folders every brewer reads.
+
+With no OS sandbox, the shell of a project's brewer has the engineer's rights, as any brewer's: what it may run can read and write what the engineer can, another repository's checkout included.
+This rests on the row "A brewer reaching outside its worktree" of the [trust boundaries](../trust-boundaries.md).
+
 ## The Barkeeper
 
 The Barkeeper is an assistant that runs `foedrum` with `FOEDRUM_SURFACE=barkeeper` set, with the rights the engineer hands it ([the Barkeeper](humans/commands.md#the-barkeeper), [ADR 2226a](../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
@@ -103,6 +116,9 @@ The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` a
 
 The holes the table above and the [trust boundaries](../trust-boundaries.md) leave open, each where it is described:
 
+- With no OS sandbox, the shell of a project's brewer has the engineer's rights (a repository's own files, above).
+- A rule of a project's brewer is read as it is written, so a path an allowed command builds or reaches by itself is not found (a repository's own files, above).
+- A Brewery's planner in a batch that is not held reads a repository's own recipes, with their guidance, in its `recipes` input (a repository's own files, above).
 - A session of the Barkeeper with `FOEDRUM_SURFACE` unset has every right (the Barkeeper, above).
 - A session of the Barkeeper that types `foedrum once` without asking the engineer passes its rights and what a person decided (the Barkeeper, above).
 - `nipper` takes an issue the Barkeeper filed through `gh` itself for one the engineer wrote (the Barkeeper, above).
