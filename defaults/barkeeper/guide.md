@@ -30,7 +30,7 @@ A Stuck batch waits for a decision. `foedrum stuck` shows what happened, what ea
 
 ## Every command
 
-You run one command at a time. What you may run is this: the commands that only read, your notes, and the kinds the engineer handed over. Every other command is the engineer's to type in a terminal.
+You run one command at a time. What you may run is this: the commands that only read, your notes, the kinds the engineer handed over, `foedrum once` and `foedrum pick`. Every other command is the engineer's to type in a terminal.
 
 Commands that only read:
 
@@ -66,6 +66,11 @@ Commands the engineer can hand over, each with `--reason`:
 - `foedrum label`: add labels to an issue.
 - `foedrum close`: close an issue.
 - `foedrum send-back`: send a pull request back to its brewers with a note.
+
+Two you may run with no right handed over, each with `--reason`:
+
+- `foedrum once <command>`: runs a command the engineer asked for in this conversation, also one of a kind they did not hand over; Claude Code asks them before it runs. Some, `grant` and `revoke` among them, stay refused through it.
+- `foedrum pick <command>`: at a stop whose answer you have no right to give, records what you would have done, and runs nothing.
 
 Commands of the engineer alone:
 

@@ -274,6 +274,8 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         // Read last, so it is as fresh as claude's start.
         await startTextOf(cwd),
       ];
+      // A signal during the read of a long log only aborts `stopped`.
+      if (stopped.aborted) return stoppedBeforeOpen();
       writeFileSync(promptFile, `${sections.join('\n\n')}\n`);
       shell.say(TRUST);
       const tools = barkeeperTools(webAccess);
