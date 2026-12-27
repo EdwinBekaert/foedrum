@@ -14,7 +14,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { AttemptEffectKey } from '../../src/schemas/store.ts';
 import { human, seededRandom } from '../helpers/event-sequences.ts';
 import { eventBuilders } from '../helpers/events.ts';
-import { forEachSeed, invariantsInScenarios } from '../helpers/property.ts';
+import { forEachSeed, holdsInScenarios, invariantsInScenarios } from '../helpers/property.ts';
 import {
   type Engine,
   farFuture,
@@ -368,6 +368,19 @@ const holds = invariantsInScenarios({
       );
     },
   },
+});
+
+// The invariants below see a session id recorded after a start only when the log takes its event.
+it('records session ids of attempts under way in the scenarios the invariants play', async () => {
+  let recorded = 0;
+  await holdsInScenarios({
+    atEnd: (engine) => {
+      recorded += engine.store
+        .eventsAfter(0)
+        .filter(({ event }) => (event.type as string) === 'attempt.session').length;
+    },
+  });
+  assert.ok(recorded > 0, 'no scenario recorded attempt.session');
 });
 
 it('I1: every non-terminal batch has exactly one pending action with a deadline', () =>

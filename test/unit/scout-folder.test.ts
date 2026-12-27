@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/resume.ts';
@@ -17,8 +17,9 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { attemptSessionEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { lateSession } from '../helpers/late-id-agent.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { claudeOnDisk } from '../helpers/session-agent.ts';
@@ -106,6 +107,97 @@ describe("the folder of a Hop scout's attempt", () => {
       assert.equal(cwd, folderOf(session));
       assert.ok(made.includes(folderOf(session)), made.join('\n'));
     }
+  });
+
+  it('is one of its own in the temp folder for an attempt with no session id yet, and read there once it has one', async () => {
+    const reading = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/pale.jsonc',
+          text: recipeText('pale', [
+            brewerStep('scout', 'hop-scout'),
+            brewerStep('brew', 'brewmaster'),
+          ]),
+        },
+      ],
+      brewers: [
+        {
+          path: 'brewers/brewmaster.md',
+          text: brewerText('brewmaster', { inputs: [{ name: 'scouted', from: 'step:scout' }] }),
+        },
+        {
+          path: 'brewers/hop-scout.md',
+          text: brewerText('hop-scout', { output: { doc: 'hop-scout.md', schema: 'scouting' } }),
+        },
+      ],
+    });
+    assert.ok(reading.valid, reading.valid ? '' : reading.problems.join('\n'));
+    /** A batch whose scout runs a session that has no id yet. */
+    const scouting = (batchId: string): Event[] => {
+      const scout = { batchId, stepId: 'scout', attempt: 1 };
+      return [
+        eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+        recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'label' }),
+        eventBuilders['step.scheduled']({ ...scout, deadlineAt }),
+        eventBuilders['step.started']({
+          ...scout,
+          at,
+          session: lateSession(worktreeOf('scout')),
+          worktree: {
+            repo: 'zephyrco/ledger',
+            path: worktreeOf('scout'),
+            branch: `foedrum/${batchId}/scout/1`,
+            commit: 'c'.repeat(40),
+          },
+        }),
+      ];
+    };
+    const events = [...scouting('12-1'), ...scouting('13-1')];
+    const made: string[] = [];
+    const read: string[] = [];
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: reading.brewers,
+      models,
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      git: async () => ({ code: 0, stdout: '', stderr: '' }),
+      sandbox: false,
+      workRoot,
+      env: { base: {}, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Keep the live lines in place.',
+      orderComments: async () => [],
+      files: {
+        read: (path) => {
+          read.push(path);
+          return { kind: 'text', text: '---\n{ "status": "done" }\n---\nLooked up.\n' };
+        },
+        makeFolder: (path) => made.push(path),
+      },
+      repositories: [{ repo: 'zephyrco/ledger', base: 'origin/main' }],
+    });
+    const limits = { outDoc: { file: 'out.md', schema: OutDocFrontmatter } };
+
+    const first = await plans.plan({ ref: ref('scout'), limits });
+    const second = await plans.plan({ ref: { ...ref('scout'), batchId: '13-1' }, limits });
+    assert.notEqual(first.cwd, second.cwd);
+    for (const { cwd } of [first, second]) {
+      assert.equal(dirname(cwd), tmpdir());
+      assert.ok(made.includes(cwd), made.join('\n'));
+    }
+
+    events.push(
+      attemptSessionEvent({ ...ref('scout'), sessionId: 'other-7' }),
+      eventBuilders['step.finished']({
+        ...ref('scout'),
+        at,
+        outcome: { kind: 'succeeded', output: { status: 'done' } },
+      }),
+      ...running('brew', randomUUID()),
+    );
+    await plans.plan({ ref: ref('brew'), limits });
+    assert.deepEqual(read, [join(first.cwd, 'hop-scout.md')]);
   });
 
   it('leaves another brewer in its worktree', async () => {

@@ -25,6 +25,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
+  attemptSessionEvent,
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
   barkeeperPickedEvent,
@@ -101,6 +102,10 @@ describe('logPathOf', () => {
   const attemptReadPlaced: { 'attempt.read': [Event, string] } = {
     'attempt.read': [attemptReadEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
   };
+  // The id a session got after its start goes with its batch too, spread in the same way.
+  const attemptSessionPlaced: { 'attempt.session': [Event, string] } = {
+    'attempt.session': [attemptSessionEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   // A proof's choice goes with its batch too, spread in the same way.
   const proofChosenPlaced: { 'proof.chosen': [Event, string] } = {
     'proof.chosen': [proofChosenEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
@@ -135,6 +140,7 @@ describe('logPathOf', () => {
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...picksPlaced,
     ...attemptReadPlaced,
+    ...attemptSessionPlaced,
     ...proofChosenPlaced,
     ...proofApprovedPlaced,
     ...rightsPlaced,

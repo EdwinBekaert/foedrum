@@ -48,13 +48,17 @@ const chaos = async <T>(
   // A database of its own: a run that found another's events would not start from scratch.
   const path =
     store === 'memory' ? ':memory:' : join(dir.path, `run-${++runs}-seed-${seed}.sqlite`);
-  const source = replay ? replaying(scenario) : recording(generateScenario(seed), scenario);
+  // With session ids recorded after a start, which every restart must read back.
+  const source = replay
+    ? replaying(scenario)
+    : recording(generateScenario(seed, 40, false, true), scenario);
   const host = fakeCodeHost();
   const engine = await openChaosEngine(
     path,
     (attempt) => source.play(attempt),
     killPlan(seed),
     host,
+    { lateIds: true },
   );
   try {
     const run: ChaosRun = { engine, host, scenario, moves: [] };
@@ -128,6 +132,7 @@ describe('chaos runs', () => {
       'an attempt of the killed run lost and retried',
       'a kill mid-group retried only the children that had not ended',
       'an attempt lost and retried though its deadline passed while the engine was down',
+      'a session id recorded after its start',
     ];
     const seen = new Set<string>();
     // Fixed seeds, so what the harness reaches does not depend on FOEDRUM_SEED: the first ones
@@ -142,6 +147,9 @@ describe('chaos runs', () => {
         // A restart expires the killed run's leases at once, so the reason names its time.
         const restarted = engine.restarts.map((at) => `expired at ${at.toISOString()}`);
         const events = engine.events();
+        if (events.some((event) => (event.type as string) === 'attempt.session')) {
+          seen.add('a session id recorded after its start');
+        }
         for (const [at, event] of events.entries()) {
           if (event.type !== 'step.finished' || event.outcome.kind !== 'failed') continue;
           const { reason } = event.outcome;
