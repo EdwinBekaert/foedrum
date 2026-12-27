@@ -149,6 +149,17 @@ describe("createAttemptPlans: a project's brewer", () => {
     assert.equal(settings.permissions.additionalDirectories, undefined);
   });
 
+  it('has its edit tool scoped to its worktree where no sandbox runs: regression test', async () => {
+    const file = brewerFile('cooper', { tools: { allow: ['edit'] } });
+    const plans = plansOver(startedOn('mild', 'only'), brewersOf(file));
+    const settings = attemptSettings((await planned(plans, 'only')).permissions);
+    assert.equal(settings.sandbox, undefined);
+    assert.deepStrictEqual(
+      settings.permissions.allow.filter((rule) => rule.startsWith('Edit')),
+      ['Edit(./**)'],
+    );
+  });
+
   it('keeps that block in the session a retry resumes', async () => {
     const reason = 'claude crashed';
     const events: Event[] = [
