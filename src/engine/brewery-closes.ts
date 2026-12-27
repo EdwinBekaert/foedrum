@@ -8,7 +8,7 @@
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
-import { learnedPullRequests } from './approved-plan.ts';
+import { followedPullRequests } from './approved-plan.ts';
 import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { latestBatch, latestOf } from './claim-orders.ts';
@@ -114,8 +114,7 @@ const dueClose = (state: State, batch: Batch, recipes?: Recipes): DueClose | und
     recipe !== undefined &&
     learns(recipe) &&
     lane.kind === 'on_tap' &&
-    lane.pullRequests.length === 0 &&
-    learnedPullRequests(batch).length === 0
+    followedPullRequests(batch).length === 0
   ) {
     return { issue, body: `${titled} ended; Foedrum closes this learning issue.` };
   }

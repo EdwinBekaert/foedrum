@@ -5,7 +5,7 @@ import { basename } from 'node:path';
 import { z } from '../schemas/zod.ts';
 
 /** What the line shows; a field claude gives no value for is absent. */
-export interface StatusLineFields {
+interface StatusLineFields {
   model?: string;
   effort?: string;
   /** Percent of the context window used. */
