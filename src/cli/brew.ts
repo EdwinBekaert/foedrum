@@ -76,8 +76,9 @@ export interface BrewRequest {
   /** `foedrum lauter <issue>`: the batch whose plan a session corrects, taking it over. */
   lauter?: string;
   /**
-   * Why it opens no interactive step's session, when it does not: it runs inside Claude
-   * Code, or its stdin is no terminal. Its driver then parks such a step's attempt.
+   * Why it opens no interactive step's session, when it does not: it runs inside an agent's
+   * session (`claude-code`), or its stdin is no terminal. Its driver then parks such a step's
+   * attempt.
    */
   noSessions?: 'claude-code' | 'no-terminal';
 }

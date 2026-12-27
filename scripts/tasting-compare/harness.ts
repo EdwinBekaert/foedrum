@@ -15,9 +15,9 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeConfigDir } from '../../src/brewers/claude/sessions.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { liveTerminal, type TerminalStream } from '../../src/cli/live-terminal.ts';
-import { claudeConfigDir } from '../../src/cli/resume.ts';
 import type { LiveTerminal, ServeShell } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';

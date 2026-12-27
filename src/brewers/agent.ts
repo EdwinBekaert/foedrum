@@ -1,6 +1,7 @@
-// An agent program as the headless runner drives it: the object each kind of agent has. It builds
-// what a run is started with and reads what the program writes; the runner does the rest. The rules
-// are docs/design/recipes/how-a-brewer-runs.md's.
+// An agent program as Foedrum drives it: the object each kind of agent has. It builds what a run or
+// a session is started with, reads what the program writes and knows its sessions; the runners do
+// the rest. The rules are docs/design/recipes/how-a-brewer-runs.md's and, for sessions,
+// docs/design/recipes/interactive-steps.md's.
 
 import type { SetupRun } from '../checks/setup.ts';
 import type { Env } from '../engine/brewer-env.ts';
@@ -150,11 +151,11 @@ export interface SessionOpening {
   /** The attempt's settings file. */
   settingsFile: string;
   /** The environment the runner built for the session. */
-  env: NodeJS.ProcessEnv;
+  env: Readonly<Record<string, string>>;
 }
 
 /** What a session with the engineer is started with, and the files written for it first. */
-export type AgentSession = Omit<AgentRun, 'stdin'>;
+export type AgentSession = Omit<AgentRun, 'stdin' | 'env'> & Pick<SessionOpening, 'env'>;
 
 /** What of this machine an agent reads to find a session it keeps. */
 export interface SessionMachine {

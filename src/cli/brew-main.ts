@@ -1,10 +1,11 @@
 // `foedrum brew` on the real machine: runBrew (brew.ts) on serve's shell (serve-shell.ts) with the
-// real git until the batch stops or a stop signal. On a terminal outside Claude Code, an
+// real git until the batch stops or a stop signal. On a terminal outside an agent's session, an
 // interactive step's session opens in the foreground. cli-main.ts loads it; the rules are
 // docs/design/humans/brew.md's.
 
 import { existsSync } from 'node:fs';
 import type { AgentProgram } from '../brewers/agent.ts';
+import { allSessionVariables, keepsTerminal } from '../brewers/agents.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
@@ -14,7 +15,7 @@ import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
-import { environmentVariable, resolveExecutable } from '../platform/executables.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow, type WindowFacts } from '../platform/new-window.ts';
 import { foregroundProcess, type LaunchProcess, launchProcess } from '../platform/processes.ts';
 import type {
@@ -38,15 +39,15 @@ import { listenWhileServing, serveShell } from './serve-shell.ts';
 import { readFolded, type WaitMark } from './wait-mark.ts';
 
 /**
- * Why brew opens no interactive step's session here: claude needs the terminal, which a
- * Claude Code session keeps, and stdin must be one.
+ * Why brew opens no interactive step's session here: a session needs the terminal, which an
+ * agent's session this runs inside keeps (`claude-code`), and stdin must be one.
  */
 export const noSessionsOf = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
   stdinIsTTY: boolean,
 ): BrewRequest['noSessions'] => {
-  if (environmentVariable(env, 'CLAUDE_CODE_CHILD_SESSION', platform) === '1') return 'claude-code';
+  if (keepsTerminal(env, platform)) return 'claude-code';
   return stdinIsTTY ? undefined : 'no-terminal';
 };
 
@@ -165,18 +166,14 @@ export interface NewWindowDeps extends WindowFacts {
   exec: LaunchProcess;
 }
 
-/** The variables that tell a brew it runs inside a Claude Code session (noSessionsOf, brewOwner). */
-const SESSION_VARIABLES = ['CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ID'];
-
-/** `env` for a new window: what it runs there finds no Claude Code session and opens one. */
+/** `env` for a new window: what it runs there finds no agent's session and opens one. */
 export const outsideSession = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
 ): Record<string, string | undefined> => {
   const key = envNameKey(platform);
-  return Object.fromEntries(
-    Object.entries(env).filter(([name]) => !SESSION_VARIABLES.includes(key(name))),
-  );
+  const variables = allSessionVariables();
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !variables.includes(key(name))));
 };
 
 /** The real machine's: this process's node, program and platform, and its PATH. */
@@ -194,7 +191,7 @@ export const thisMachine = (env: Readonly<Record<string, string | undefined>>): 
 
 /**
  * Opens a new terminal window that runs `foedrum brew <issue> --take` with this node and program,
- * for the plugin's session, which cannot hand its terminal to claude. Where none can
+ * for the plugin's session, which cannot hand its terminal to another. Where none can
  * open, it says the line to run in a terminal (exit 5).
  */
 export const brewInNewWindow = async (
@@ -203,7 +200,7 @@ export const brewInNewWindow = async (
   owner: string,
   deps: NewWindowDeps,
   /** The agent whose session the window opens. */
-  _agent: AgentProgram = claudeAgent,
+  agent: AgentProgram = claudeAgent,
 ): Promise<CliResult> => {
   const { alias, issue } = input.issue;
   const target = `${alias === undefined ? '' : `${alias}#`}${issue}`;
@@ -215,7 +212,7 @@ export const brewInNewWindow = async (
   const opened = await openInNewWindow(deps, line, deps.exec);
   if (opened.kind === 'opened') {
     // The launcher returned: the window shows whether it opened.
-    const said = `foedrum brew: asked for a new window that runs ${shown}; leave its claude session there with Ctrl+D twice when the step is done, then check the batch with foedrum status. If no window opened, run that command in a terminal`;
+    const said = `foedrum brew: asked for a new window that runs ${shown}; leave its ${agent.name} session there with Ctrl+D twice when the step is done, then check the batch with foedrum status. If no window opened, run that command in a terminal`;
     return { exitCode: 0, stdout: `${said}\n`, stderr: '' };
   }
   const said = `foedrum brew: no new window can open here (${opened.why}); run ${shown} in a terminal`;

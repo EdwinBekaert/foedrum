@@ -1,12 +1,18 @@
-// claude as an agent object: its command line, settings file, login and stream. The rules are
-// docs/design/recipes/how-a-brewer-runs.md's.
+// claude as an agent object: its command line, settings file, login, stream and sessions. The rules
+// are docs/design/recipes/how-a-brewer-runs.md's.
 
 import type { AgentProgram, AgentRun, AttemptPlan } from '../agent.ts';
-import { type ClaudeSession, claudeArgs } from '../claude-command.ts';
+import { type ClaudeSession, claudeArgs, isSessionId } from '../claude-command.ts';
 import { readClaudeStream } from '../claude-stream.ts';
 import type { BrewerPrompt } from '../prompt.ts';
 import { CLAUDE_LOGIN } from './login.ts';
 import { claudePermissions } from './permissions.ts';
+import {
+  CLAUDE_SESSION_VARIABLES,
+  hasClaudeSession,
+  insideClaudeSession,
+  openClaudeSession,
+} from './sessions.ts';
 import { claudeSettings } from './settings.ts';
 
 /** A login key the provider refused, as claude says it on stderr. */
@@ -56,19 +62,9 @@ export const claudeAgent: AgentProgram = {
   continueTask: (plan, message) =>
     runOf(plan, { kind: 'resume', id: plan.call.session.id }, message),
   read: readClaudeStream,
-  openSession: () => {
-    throw new Error('not implemented');
-  },
-  takesSessionId: () => {
-    throw new Error('not implemented');
-  },
-  hasSession: () => {
-    throw new Error('not implemented');
-  },
-  insideSession: () => {
-    throw new Error('not implemented');
-  },
-  get sessionVariables(): readonly string[] {
-    throw new Error('not implemented');
-  },
+  openSession: (opening) => openClaudeSession(opening, claudeAgent.permissions),
+  takesSessionId: isSessionId,
+  hasSession: hasClaudeSession,
+  insideSession: insideClaudeSession,
+  sessionVariables: CLAUDE_SESSION_VARIABLES,
 };

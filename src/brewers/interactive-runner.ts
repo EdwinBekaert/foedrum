@@ -1,5 +1,5 @@
 // The brewer runner of `foedrum resume` and `foedrum brew` on a terminal: an interactive step's
-// session, or with resume a resumed one, opens as the person's `claude` in the foreground with the
+// session, or with resume a resumed one, opens through the agent's object in the foreground with the
 // attempt's guards, and ends by the out doc it wrote, as every run does; every other attempt runs
 // headless. The rules are docs/design/recipes/interactive-steps.md's.
 
@@ -29,11 +29,9 @@ import {
 } from '../workspace/attempt-commits-git.ts';
 import { runGit } from '../workspace/git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
-import type { AgentProgram, AttemptPlan } from './agent.ts';
-import { attemptSettings, writeAttemptSettings } from './attempt-settings.ts';
+import type { AgentProgram, AgentSession, AttemptPlan } from './agent.ts';
+import { writeAttemptSettings } from './attempt-settings.ts';
 import { claudeAgent } from './claude/agent.ts';
-import type { AttemptSettings } from './claude/permissions.ts';
-import { interactiveArgs, resumeArgs } from './claude-command.ts';
 import {
   brewerRunner,
   clearOutDocFile,
@@ -44,11 +42,12 @@ import {
   scannedIfDone,
   setAsideOutDocFile,
   setUpFor,
+  writeRunFiles,
   writeSystemPromptFile,
 } from './runner.ts';
 
 export interface InteractiveRunnerDeps {
-  /** The `claude` program to start. */
+  /** The agent's program to start. */
   claude: string;
   /** The object of the agent whose sessions open here. */
   agent: AgentProgram;
@@ -72,12 +71,13 @@ export interface InteractiveRunnerDeps {
     cwd: string,
     env: Readonly<Record<string, string>>,
   ) => Promise<number>;
-  /** The variables a terminal program reads to draw itself, which claude gets besides the brewer's. */
+  /** The variables a terminal program reads to draw itself, which a session gets besides the brewer's. */
   terminalEnv: Readonly<Record<string, string>>;
   /** How the platform reads a variable's name: in any case on Windows. */
   platform: NodeJS.Platform;
   files: {
-    writeSettings: (file: string, settings: AttemptSettings) => void;
+    /** Writes a session's settings, in the shape its agent built them. */
+    writeSettings: (file: string, settings: object) => void;
     /** Writes the attempt's system prompt file. */
     writeSystemPrompt: (file: string, text: string) => void;
     /** Writes an interactive step's prompt file. */
@@ -101,7 +101,7 @@ export interface InteractiveRunnerDeps {
   /** Reads which paths of a done plan exist at a commit in a repository's clone. */
   touches: ReadPaths;
   now: () => Date;
-  /** Writes a line to the terminal, before claude has it. */
+  /** Writes a line to the terminal, before the session has it. */
   say: (line: string) => void;
 }
 
@@ -146,7 +146,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
 
     const run = async (): Promise<AttemptEnd> => {
       let plan: AttemptPlan;
-      let args: string[];
+      let session: AgentSession;
       try {
         plan = await deps.plan(attempt);
         // By the step: an interactive step's session opens; a resumed one only in resume's runner.
@@ -167,10 +167,34 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
           ...(commentsHeard === undefined ? {} : { commentsHeard }),
         };
         if (stopped) return cancelled();
-        deps.files.writeSettings(plan.settingsFile, attemptSettings(plan.permissions));
-        const { systemPrompt } = plan;
-        if (systemPrompt !== undefined)
-          deps.files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
+        const { model, effort, session: asked } = plan.call;
+        // A resumed session's id is from the log: checked before anything is written or started.
+        if (!deps.agent.takesSessionId(asked.id)) {
+          throw new Error(`${deps.agent.name} takes no session id ${JSON.stringify(asked.id)}`);
+        }
+        session = deps.agent.openSession({
+          cwd: plan.cwd,
+          model,
+          effort,
+          rights: plan.permissions,
+          rules: plan.systemPrompt,
+          firstMessage: interactive?.firstMessage,
+          session: asked,
+          settingsFile: plan.settingsFile,
+          // The terminal's own variables under the attempt's environment, its forced variables
+          // included, by name as the platform reads it.
+          env: buildBrewerEnv({
+            base: deps.terminalEnv,
+            brewer: Object.fromEntries(
+              Object.entries(plan.env).flatMap(([name, value]) =>
+                value === undefined ? [] : [[name, value]],
+              ),
+            ),
+            forced: {},
+            platform: deps.platform,
+          }),
+        });
+        writeRunFiles(deps.files, session);
         // The whole prompt, inputs in their nonce tags, which the first message points at.
         if (interactive !== undefined) deps.files.writePrompt(interactive.file, plan.prompt);
         // A new interactive session too: its worktree may hold the out doc of an attempt before.
@@ -188,22 +212,6 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
             deps.say(`foedrum brew: the session lost before this one left its out doc in ${left}`);
           }
         }
-        const { model, effort, tools, session } = plan.call;
-        const call = {
-          model,
-          effort,
-          settingsFile: plan.settingsFile,
-          tools,
-          sessionId: session.id,
-          appendSystemPromptFile: systemPrompt?.file,
-        };
-        // A session that already exists, an interactive step's too, opens with --resume.
-        args =
-          interactive === undefined
-            ? resumeArgs(call)
-            : session.kind === 'resume'
-              ? resumeArgs({ ...call, firstMessage: interactive.firstMessage })
-              : interactiveArgs({ ...call, firstMessage: interactive.firstMessage });
       } catch (error) {
         return unstartable(error);
       }
@@ -236,24 +244,12 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
               `work the step through with the session, have it write ${doc} as the brewer's instructions say`,
             ];
       deps.say(
-        `foedrum ${command}: opening session ${plan.call.session.id} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave claude; the batch goes on from its next step`,
+        `foedrum ${command}: opening session ${plan.call.session.id} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave ${deps.agent.name}; the batch goes on from its next step`,
       );
-      // The terminal's own variables under the attempt's environment, its forced variables
-      // included, by name as the platform reads it.
-      const env = buildBrewerEnv({
-        base: deps.terminalEnv,
-        brewer: Object.fromEntries(
-          Object.entries(plan.env).flatMap(([name, value]) =>
-            value === undefined ? [] : [[name, value]],
-          ),
-        ),
-        forced: {},
-        platform: deps.platform,
-      });
       open.add(key);
       let code: number;
       try {
-        code = await deps.foreground(deps.claude, args, plan.cwd, env);
+        code = await deps.foreground(deps.claude, session.args, plan.cwd, session.env);
       } catch (error) {
         return { ...unstartable(error), ...readings };
       } finally {

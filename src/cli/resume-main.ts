@@ -1,6 +1,6 @@
 // `foedrum resume` on the real machine: serve's setup of the Brewery in the working
-// directory, its worktrees, the session's transcript under Claude Code's config directory, and
-// claude in the foreground with the terminal. main.ts runs it through the command layer; the logic
+// directory, its worktrees, the disk claude's object finds a session on, and claude in the
+// foreground with the terminal. main.ts runs it through the command layer; the logic
 // is resume.ts's, tested with fakes.
 
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
@@ -11,7 +11,6 @@ import { claudeAgent } from '../brewers/claude/agent.ts';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import { writeSystemPromptFile } from '../brewers/runner.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
-import { environmentVariable } from '../platform/executables.ts';
 import { foregroundProcess } from '../platform/processes.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { Surface } from '../schemas/events.ts';
@@ -19,7 +18,7 @@ import { ownRemote } from '../workspace/attempt-worktrees.ts';
 import { openAttemptWorktrees, worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { runGit } from '../workspace/git.ts';
 import { foregroundGate } from './foreground-gate.ts';
-import { claudeConfigDir, runResume, sessionFoundIn, terminalEnv } from './resume.ts';
+import { runResume, terminalEnv } from './resume.ts';
 import { runResumeRunning } from './resume-running.ts';
 import type { CliResult } from './run.ts';
 import { readServeSetup, type StartOptions, serveSetupIn } from './serve-main.ts';
@@ -112,21 +111,12 @@ export const resumeFromCheckout = async (
     },
     agent: claudeAgent,
     disk: { home: homedir(), folders, exists: existsSync },
-    sessionFound: (id) =>
-      sessionFoundIn(claudeConfigDir(process.env, process.platform, homedir()), id, {
-        folders,
-        exists: existsSync,
-      }),
     writeSettings: (file, settings) => {
       mkdirSync(dirname(file), { recursive: true });
       writeAttemptSettings(file, settings);
     },
     writeSystemPrompt: writeSystemPromptFile,
-    terminal: {
-      claudeCode:
-        environmentVariable(process.env, 'CLAUDE_CODE_CHILD_SESSION', process.platform) === '1',
-      tty: process.stdin.isTTY === true,
-    },
+    terminal: { tty: process.stdin.isTTY === true },
     env: process.env,
     platform: process.platform,
     claude: async (program, args, folder, env) => {

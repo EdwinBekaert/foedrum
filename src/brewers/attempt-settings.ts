@@ -45,6 +45,6 @@ export const attemptSettings = (permissions: AttemptPermissions): AttemptSetting
   claudeSettings(permissions, claudeAgent.permissions(permissions));
 
 /** Writes the settings as JSON once they pass the schema; throws, writing nothing, otherwise. */
-export function writeAttemptSettings(file: string, settings: AttemptSettings): void {
+export function writeAttemptSettings(file: string, settings: object): void {
   writeFileSync(file, `${JSON.stringify(validSettings(AttemptSettings, settings), null, 2)}\n`);
 }
