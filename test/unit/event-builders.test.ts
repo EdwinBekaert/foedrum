@@ -109,7 +109,16 @@ const pickOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of a note of the Barkeeper, spread in the same way.
+const notedOverrides = {
+  'barkeeper.noted': {
+    text: 'ask about the release',
+    by: 'grace',
+    at: '2031-01-02T03:04:05.000Z',
+  },
+};
 const overrides: OverrideTable = {
+  ...notedOverrides,
   ...attemptReadOverrides,
   ...proofChosenOverrides,
   ...proofApprovedOverrides,

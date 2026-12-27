@@ -2352,9 +2352,10 @@ function apply(state: State, event: Event): State {
       if (event.batchId !== undefined) batchOf(state, event.batchId);
       return { ...state, refusals: put(state.refusals ?? new Map(), refusalKey(event), true) };
     }
-    // Records for the engineer: the command's other events say what it did.
+    // Records for the engineer and the Barkeeper, which change no batch.
     case 'barkeeper.decided':
     case 'barkeeper.compared':
+    case 'barkeeper.noted':
       return state;
     case 'barkeeper.picked': {
       const { batchId, kind, command, answer, reason } = event;

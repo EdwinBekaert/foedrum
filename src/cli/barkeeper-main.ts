@@ -10,8 +10,11 @@ import {
   barkeeperEnv,
   barkeeperSettings,
   barkeeperTools,
+  SHIPPED_DOCS,
 } from '../brewers/barkeeper-session.ts';
-import { loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
+import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
+import { emptyState } from '../engine/fold.ts';
+import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow } from '../platform/new-window.ts';
 import {
@@ -31,6 +34,7 @@ import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf } from '../schemas/models.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
+import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
 import { done, failed } from './commands.ts';
 import { oneLine, printable } from './printable.ts';
@@ -42,10 +46,12 @@ import {
   baseRef,
   mergedModels,
   readBreweryConfig,
+  storePath,
   undefinedAgent,
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';
+import { readFolded } from './wait-mark.ts';
 
 /** What of this machine the Barkeeper's session opens on, where a test gives fakes. */
 export interface BarkeeperShell {
@@ -168,6 +174,20 @@ const claudeRefusal = async (
   return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
 };
 
+/** The start text from the Brewery's event log; one with no store yet holds nothing. */
+const startTextOf = async (cwd: string): Promise<string> => {
+  const path = storePath(cwd);
+  if (!existsSync(path)) return startText([], emptyState);
+  // Closed before claude opens, whose commands write to it.
+  const store = openSqliteEventStore(path, { readOnly: true });
+  try {
+    const { events, state } = await readFolded(undefined, store);
+    return startText(events, state);
+  } finally {
+    store.close();
+  }
+};
+
 /**
  * Runs `foedrum barkeeper` in the Brewery checkout `cwd`: the checkouts, claude in the foreground
  * until the engineer ends it, and the checkouts removed.
@@ -245,7 +265,18 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
       const promptFile = join(folder.path, 'prompt.md');
       const listed = checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('');
-      writeFileSync(promptFile, `${instructions}\n\n## Checkouts\n\n${listed}`);
+      const guide = readFileSync(join(FOEDRUM_DEFAULTS, 'barkeeper', 'guide.md'), 'utf8');
+      const sections = [
+        instructions,
+        guide.trim(),
+        `## Shipped docs\n\nThe folder ${SHIPPED_DOCS} holds Foedrum's design pages, its glossary and its architecture page.`,
+        `## Checkouts\n\n${listed}`,
+        // Read last, so it is as fresh as claude's start.
+        await startTextOf(cwd),
+      ];
+      // A signal during the read of a long log only aborts `stopped`.
+      if (stopped.aborted) return stoppedBeforeOpen();
+      writeFileSync(promptFile, `${sections.join('\n\n')}\n`);
       shell.say(TRUST);
       const tools = barkeeperTools(webAccess);
       const args = barkeeperArgs({ model, effort, tools, settingsFile, promptFile });

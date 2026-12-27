@@ -31,6 +31,9 @@ describe('the shipped package', () => {
     assert.deepStrictEqual(files, [
       'dist/',
       'defaults/',
+      'docs/architecture.md',
+      'docs/design/',
+      'docs/glossary.md',
       'schemas/',
       'src/platform/job-object.ps1',
     ]);

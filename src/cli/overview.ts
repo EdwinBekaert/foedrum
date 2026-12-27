@@ -27,8 +27,19 @@ export const newestDecisions = (events: readonly StoredEvent[]) =>
     .flatMap(({ event }) => (event.type === 'barkeeper.decided' ? [event] : []))
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
+// The notes only grow, and each later session reads them.
+export const MOST_NOTES = 30;
+
+/** The newest notes of the Barkeeper, the newest first; of two of one time the later in the log. */
+export const newestNotes = (events: readonly StoredEvent[]) =>
+  events
+    .flatMap(({ event }) => (event.type === 'barkeeper.noted' ? [event] : []))
+    .reverse()
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, MOST_NOTES);
+
 // The log only grows, and the side view reads the overview at each refresh.
-const MOST_DECIDED = 20;
+export const MOST_DECIDED = 20;
 
 export const overviewOf = (events: readonly StoredEvent[], state: State) => {
   const batches = [...state.batches.values()];

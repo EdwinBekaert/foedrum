@@ -1696,6 +1696,14 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
+  // A note the Barkeeper keeps for its later sessions. It names no batch, so it changes none.
+  z.strictObject({
+    type: z.literal('barkeeper.noted'),
+    text: NonEmpty,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
   // The idempotency ledger for external side effects: each is applied at most once. `by` and `via`
   // say who gave a command on an issue; an effect the engine applies by itself has no giver.
   z.strictObject({

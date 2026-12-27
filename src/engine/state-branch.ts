@@ -57,6 +57,8 @@ export const batchOf = (event: Event): string | undefined => {
     case 'barkeeper.decided':
     // So does a pick's comparison, which the count reads; the pick itself goes with its batch.
     case 'barkeeper.compared':
+    // A note names no batch: a later session reads it.
+    case 'barkeeper.noted':
     // What it ends may be a rank or a continue, which name no batch either.
     case 'order.ended':
       return undefined;

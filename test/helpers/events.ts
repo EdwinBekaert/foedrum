@@ -224,6 +224,24 @@ const pickBuilders = {
   'barkeeper.compared': barkeeperComparedEvent,
 };
 
+/**
+ * A barkeeper.noted event: a note the Barkeeper keeps for its later sessions. Typed as it is, so
+ * the typecheck passes before and after the union holds the event.
+ */
+export const barkeeperNotedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'barkeeper.noted'> =>
+  ({
+    type: 'barkeeper.noted',
+    text: 'the nightly runner is down',
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'barkeeper.noted'>;
+
+const notedBuilder = { 'barkeeper.noted': barkeeperNotedEvent };
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
@@ -232,6 +250,7 @@ export const eventBuilders: EventBuilders = {
   ...rightBuilders,
   ...decidedBuilder,
   ...pickBuilders,
+  ...notedBuilder,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',

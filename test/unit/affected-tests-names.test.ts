@@ -172,7 +172,7 @@ describe('affectedTests, a changed file that tests read by path (#1819)', () => 
     assert.deepEqual(affected, { kind: 'some', files: [] });
   });
 
-  it('reaches no importer of a src file that cites a changed page, as the package ships no docs', () => {
+  it('reaches no importer of a src file that cites a changed page, as no src file reads a page', () => {
     const affected = affectedTests(
       ['docs/design/security.md', 'README.md'],
       texts({

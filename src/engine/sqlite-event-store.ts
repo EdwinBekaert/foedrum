@@ -450,6 +450,7 @@ export const openSqliteEventStore = (
       case 'barkeeper.decided':
       case 'barkeeper.picked':
       case 'barkeeper.compared':
+      case 'barkeeper.noted':
       case 'order.ended':
         return;
       default: {

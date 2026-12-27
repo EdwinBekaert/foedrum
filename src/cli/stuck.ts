@@ -85,6 +85,16 @@ const verdictLines = (reason: StuckReason): string[] => {
     : [`  verdict: ${shown.verdict}`, ...shown.evidence.map((line) => `    ${oneLine(line)}`)];
 };
 
+/** A line for each batch marked failing that is not Stuck: one on tap, say. */
+export const markedFailing = (state: State): string[] =>
+  [...state.batches.values()].flatMap((batch) =>
+    batch.lane.kind === 'stuck'
+      ? []
+      : failingParts(batch).map(
+          (part) => `${batch.id}  ${orderName(state, batch)}  ${batch.lane.kind}: ${part}`,
+        ),
+  );
+
 /**
  * What `foedrum stuck` prints: each Stuck batch, in the order they were ordered, and at the end how
  * many kinds of past stops there are, or with `history` the stops themselves.
@@ -93,14 +103,7 @@ export const formatStuck = (state: State, history = false): string => {
   const stuck = [...state.batches.values()].flatMap((batch) =>
     batch.lane.kind === 'stuck' ? [{ batch, lane: batch.lane }] : [],
   );
-  // A batch marked failing that is not Stuck: on tap, say, which no other line here shows.
-  const marked = [...state.batches.values()].flatMap((batch) =>
-    batch.lane.kind === 'stuck'
-      ? []
-      : failingParts(batch).map(
-          (part) => `${batch.id}  ${orderName(state, batch)}  ${batch.lane.kind}: ${part}`,
-        ),
-  );
+  const marked = markedFailing(state);
   const also = marked.length === 0 ? [] : ['', ...marked];
   const counts = history ? stuckCounts(state) : stuckKinds(state);
   if (stuck.length === 0) return `${['No Stuck batches.', ...also, ...counts].join('\n')}\n`;

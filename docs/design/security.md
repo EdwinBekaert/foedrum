@@ -81,13 +81,21 @@ A [pick](humans/commands.md#what-the-barkeeper-would-have-done) is published too
 A command of the Barkeeper with a secret-shaped word in any argument or option is refused before anything runs, without repeating the word; only a rewind's commits pass.
 That check reads shapes, not meaning, so a private name or description in a reason is recorded as written.
 
+A note the Barkeeper keeps with [`foedrum note`](humans/commands.md#the-barkeepers-notes) is an event too, published to the state branch and so read by everyone who can read that branch.
+It needs no right, so steered text can make the Barkeeper write one; it is at most 300 characters, and one with a secret-shaped word is refused.
+The newest 30 notes reach the [start text](humans/barkeeper.md#what-it-knows-as-it-opens) of every later session, beside the Stuck stops, with what issues' authors and brewers wrote there, and the reasons of the Barkeeper's decisions.
+Foedrum puts all of these in tags named with a nonce made after the texts are read, so no text can close its tag, and says they are data.
+A tag does not stop a model from following what it holds: what then limits it are the rights and the hook.
+`foedrum note` prints the notes untagged, as every reading command prints what it reads ([ADR 1211b](../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).
+
 The variable only says whose command it is.
 A session of the Barkeeper in which `FOEDRUM_SURFACE` is unset is the terminal and has every right, and nothing in Foedrum detects it: whoever starts that session sets the variable, and a session that can change its own environment can clear it.
 Claude Code's permission rules are not a security boundary against that.
 
 In [the session `foedrum barkeeper` opens](humans/barkeeper.md), which sets the variable, a hook holds the Barkeeper's shell to one plain `foedrum` command, so steered text cannot run another program, join one on, set a variable or put a variable of the session into a reason.
 The hook refuses when it fails, which takes Claude Code 2.1.295, so the session [opens on no older one](humans/barkeeper.md#limits), and the settings' rules still decide on the command it lets pass.
-A read outside the Brewery and the checkouts is refused, not asked about, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied wherever they lie.
+A read outside the Brewery, the checkouts and the shipped docs is refused, not asked about, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied wherever they lie.
+The shipped docs are the `docs/` folder of the Foedrum that runs, which holds Foedrum's own pages and nothing of an issue or a brewer.
 The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
 The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` and [a few other variables](humans/barkeeper.md#its-environment), and gh's own login is in reach of every command it runs.
 
