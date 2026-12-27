@@ -36,13 +36,14 @@ The default brewer file tells it to keep one as a point comes up, and after the 
 The shell runs one plain `foedrum` command and nothing else, which a hook holds before each call.
 The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, none starting with `=`, all on one line.
 Any other command is refused, a joined, piped, redirected or substituted one among them, and so is `foedrum` started through `npx`, `node` or a path.
+A command over 10,000 characters is refused too, with a line that says to shorten it, since Claude Code cannot parse one that long and does not document what auto mode does with it ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)).
 It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once`.
 The hook refuses when it cannot read the call or passes its own time limit, and `onFailure: block` makes claude refuse when the hook does not start, crashes or passes claude's limit.
 
 The session has the shell, the read and search tools and, unless `webAccess` is false, web search and web fetch, each of which asks the engineer every time.
 It has no tool that edits a file, starts an agent or runs a skill, and loads no MCP server, bundled skill or user, project or local settings file.
 It runs in permission mode `auto` ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)), and without `--safe-mode`, which would turn the hook off.
-Auto mode loosens none of these limits: the hook runs before each call, an ask rule still asks the engineer, and a read outside the working directories is still refused.
+Auto mode loosens none of these limits: the hook runs before each call, an ask rule still asks the engineer, and a read outside the working directories is still refused; that the Barkeeper waits for a yes before a command of a kind already granted is a rule of its prompt alone, which no limit here enforces.
 Where claude has auto mode turned off, or the session's model does not support it, claude starts the session in its Manual mode instead, under the same limits.
 
 ## What it reads
