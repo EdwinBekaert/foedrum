@@ -3,8 +3,6 @@
 // and a run of the sanitizer asked for twice. Fakes only; no process starts.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { sanitizerOf } from '../../src/cli/driver-wiring.ts';
 import { projectLoader } from '../../src/cli/project-loader.ts';
@@ -15,6 +13,7 @@ import { projectReads, projectShelf } from '../../src/engine/project-shelf.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { commentPart, issuePart } from '../helpers/order-secrets.ts';
+import { defaultSanitizer } from '../helpers/project-serve.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { loadedFrom, stoutOff, twoRecipes } from '../helpers/shelf.ts';
@@ -100,10 +99,6 @@ describe('the loader of a repository whose files cannot be at hand', () => {
 
 describe('sanitizerOf', () => {
   const f = serveFixture();
-  const defaultFile = readFileSync(
-    join(import.meta.dirname, '..', '..', 'defaults', 'brewers', 'sanitizer.md'),
-    'utf8',
-  );
 
   it('runs one brewer file through one run, so its cooldown after a failure holds for the next ask', async () => {
     const inputs = serveInputs();
@@ -113,7 +108,7 @@ describe('sanitizerOf', () => {
         ...inputs.files,
         brewery: {
           ...inputs.files.brewery,
-          defaults: { brewers: [{ path: 'defaults/brewers/sanitizer.md', text: defaultFile }] },
+          defaults: { brewers: [defaultSanitizer] },
         },
       },
     });

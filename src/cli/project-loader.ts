@@ -2,7 +2,7 @@
 // into what the shelf of every setup answers from (docs/design/recipes/recipes.md). Run before the
 // engine decides anything for a batch, since a decision reads no file.
 
-import { type Batch, mapEntryKey, type State } from '../engine/fold.ts';
+import type { Batch, State } from '../engine/fold.ts';
 import { askedOf } from '../engine/shelf.ts';
 import { recordedStocktake } from '../engine/stocktake-record.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -65,27 +65,18 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
 
   return {
     readFor: async (state, signal) => {
-      // Each commit once, whichever batches work with it.
-      const wanted = new Map<string, { repo: string; commit: string; batchIds: string[] }>();
-      for (const batch of state.batches.values()) {
-        const own = wantedBy(state, batch);
-        if (own === undefined) continue;
-        const { repo, commit } = own;
-        const key = mapEntryKey(repo, commit);
-        const found = wanted.get(key) ?? { repo, commit, batchIds: [] };
-        found.batchIds.push(batch.id);
-        wanted.set(key, found);
-      }
       const unread = new Map<string, string>();
+      // Started together: the reader reads a commit once, whichever batches work with it.
       await Promise.all(
-        [...wanted.values()].map(async ({ repo, commit, batchIds }) => {
+        [...state.batches.values()].map(async (batch) => {
+          const own = wantedBy(state, batch);
+          if (own === undefined) return;
           try {
-            await pin(repo, commit, signal);
+            await pin(own.repo, own.commit, signal);
           } catch (error) {
             signal?.throwIfAborted();
             const why = firstLineOf(messageOf(error));
-            for (const id of batchIds)
-              unread.set(id, `its files at ${commit} cannot be read: ${why}`);
+            unread.set(batch.id, `its files at ${own.commit} cannot be read: ${why}`);
           }
         }),
       );
