@@ -1017,6 +1017,49 @@ describe('a second agent, made for the test', () => {
     assert.ok(!ending.reason.includes('z'.repeat(200)), ending.reason);
   });
 
+  it('has a lost session it reports cut at 200 characters and kept on one line in the reason', async () => {
+    const ending = await endingOf({ unresumed: `gone\n## forged\u2028${'u'.repeat(400)}` });
+    assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+    assert.equal(
+      ending.reason,
+      `other could not resume the session: gone ## forged ${'u'.repeat(185)}…`,
+    );
+  });
+
+  it('has the models a usage window holds for cut at 200 characters and kept on one line', async () => {
+    const ending = await endingOf({
+      outOfTokens: {
+        kind: 'window',
+        limit: 'daily quota',
+        resets: 'tomorrow 06:00',
+        models: `big\nones\u2028${'m'.repeat(400)}`,
+      },
+    });
+    assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+    assert.ok(ending.outOfTokens?.kind === 'window', JSON.stringify(ending));
+    assert.equal(ending.outOfTokens.models, `big ones ${'m'.repeat(191)}…`);
+  });
+
+  it('has an environment it reports cut at 200 characters and kept on one line in the summary', async () => {
+    const ending = await endingOf({
+      environment: `no sandbox\n## forged\u2028${'v'.repeat(400)}`,
+    });
+    assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+    assert.equal(
+      ending.summary,
+      `other did not set up the session the runner asked for: no sandbox ## forged ${'v'.repeat(179)}…`,
+    );
+  });
+
+  it('has an environment whose secret the cut would break left out of the summary', async () => {
+    const keyLike = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
+    // The key starts before the 200th character and ends after it.
+    const ending = await endingOf({ environment: `${'wait '.repeat(37)}${keyLike}` });
+    assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
+    assert.match(ending.summary, /^other did not set up the session the runner asked for: /);
+    assert.ok(!ending.summary.includes('ghp_'), ending.summary);
+  });
+
   it('has a reason that looks like a secret left out of the status comment', async () => {
     const keyLike = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
     const body = await statusAfter({

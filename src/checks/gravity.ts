@@ -142,8 +142,11 @@ export const namesTestFile = (path: string): boolean => {
   return TEST_NAME.test(name) && !DATA_NAME.test(name);
 };
 
-/** A helper's file name, or one a runner takes for the setup of a folder (`conftest.py`, `__init__.py`). */
-const SUPPORT_NAME = /^(?:helpers?|conftest|__init__)(?:\.[^.]+)?$/i;
+/**
+ * A helper's file name, or one a runner or an engine takes for the setup of a folder (`conftest.py`,
+ * `__init__.py`, `Application.cfc`).
+ */
+const SUPPORT_NAME = /^(?:(?:helpers?|conftest|__init__)(?:\.[^.]+)?|application\.cfc)$/i;
 
 /** A folder of helpers, fixtures or mocks, which holds no test. */
 const SUPPORT_FOLDER = /(?:^|\/)(?:helpers|fixtures|__fixtures__|__mocks__)\//i;
@@ -153,7 +156,7 @@ export const inSupportFolder = (path: string): boolean => SUPPORT_FOLDER.test(pa
 
 /** The extension of a file of code a test runner loads: any other file of a test area is data. */
 const CODE_NAME =
-  /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
+  /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1|cfc)$/i;
 
 /** Whether the file name of `path` is one of code a test runner loads. */
 export const isCodeFile = (path: string): boolean => CODE_NAME.test(fileName(path));
