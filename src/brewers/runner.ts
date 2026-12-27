@@ -390,6 +390,8 @@ interface AttemptRun {
   plan: AttemptPlan | undefined;
   /** The reader of the latest start of the agent. */
   reader: OutputReader | undefined;
+  /** Why the run was stopped over its session id, which the stream's reader does not say. */
+  refusedId?: string;
   // The stall limit judges the agent, so the repository's setup is progress while it runs, and
   // the agent's clock starts when it ends.
   settingUp: boolean;
@@ -523,6 +525,25 @@ const setUp = async (run: AttemptRun, plan: AttemptPlan): Promise<AttemptEnd | u
   return undefined;
 };
 
+/**
+ * For a plan with no session id, from an agent that picks its own: once `stream` gives one the agent
+ * takes, records it and puts it in the plan, which every later command line is built from. One it
+ * does not take stops the run before it reaches the log or a command line.
+ */
+const noteSessionId = (run: AttemptRun, plan: AttemptPlan, stream: OutputReader): void => {
+  const { deps, attempt, stopping } = run;
+  if (plan.call.session.id !== '') return;
+  const id = stream.facts().session?.sessionId;
+  if (id === undefined) return;
+  if (!deps.agent.takesSessionId(id)) {
+    run.refusedId = `${deps.agent.name} gave a session id it does not take`;
+    stopping.abort();
+    return;
+  }
+  attempt.recordSession?.(id);
+  plan.call.session = { ...plan.call.session, id };
+};
+
 /** One start of the agent, read by a reader of its own: the attempt's, or one that resumes it. */
 const startAgent = async (
   run: AttemptRun,
@@ -559,6 +580,7 @@ const startAgent = async (
     // A mismatched init or a denial at maxDenials stops the attempt at that line.
     onLine: (read) => {
       if (stream.read(read, deps.now()) === 'stop') stopping.abort();
+      noteSessionId(run, plan, stream);
     },
   });
   return { stream, result };
@@ -624,7 +646,7 @@ const settle = async (
   };
   // A stop while counting kills git: the attempt was stopped, git did not fail.
   if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
-  const environment = environmentOf(deps.agent.name, seen, exit, ran.stderr);
+  const environment = run.refusedId ?? environmentOf(deps.agent.name, seen, exit, ran.stderr);
   // Its stderr refusal of a key is that fact too.
   const keyRefused =
     seen.refusedKey === true ||
@@ -740,6 +762,8 @@ const sentBackOnce = async (
   failure: Ran,
 ): Promise<Settled> => {
   const { deps, stopping } = run;
+  // A session whose id never came cannot be resumed: the first end stands.
+  if (plan.call.session.id === '') return settled;
   // The session now holds what the attempts before it and its first run recorded.
   const sofar = [plan.earlier, first.facts.usage]
     .filter((recorded) => recorded !== undefined)

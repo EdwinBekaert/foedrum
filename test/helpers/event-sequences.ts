@@ -10,7 +10,7 @@ import type { Batch, Lane, State } from '../../src/engine/fold.ts';
 import type { Event, StuckOption, StuckReason, WaitCondition } from '../../src/schemas/events.ts';
 import type { BlockerKind } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
-import { eventBuilders, recipeChosenBy } from './events.ts';
+import { attemptSessionEvent, eventBuilders, recipeChosenBy } from './events.ts';
 import type { FakeRecipe } from './fake-recipes.ts';
 
 export interface Random {
@@ -44,6 +44,8 @@ export const seededRandom = (seed: number): Random => {
 interface SimStep {
   attempt: number;
   phase: 'scheduled' | 'started' | 'finished';
+  /** Its latest attempt started with no session id: its agent picks its own. */
+  picksId?: boolean;
 }
 
 interface SimBatch {
@@ -206,18 +208,39 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       if (found === undefined || found[2].phase !== 'scheduled') return undefined;
       const [batch, stepId, step] = found;
       step.phase = 'started';
-      const session = {
+      const known = {
         id: `s${nextId++}`,
         agent: 'claude_sub',
         ...(random.chance(0.3) ? { resumes: 's0' } : {}),
         worktree: `work/${batch.id}/${stepId}`,
       };
+      // An agent that picks its own id has none at the start.
+      step.picksId = random.chance(0.3);
+      const session = step.picksId
+        ? ({ agent: 'other_sub', worktree: known.worktree } as typeof known)
+        : known;
+      const ran = random.chance(0.7);
+      step.picksId &&= ran;
       return eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
         attempt: step.attempt,
-        ...(random.chance(0.7) ? { session } : {}),
+        ...(ran ? { session } : {}),
+      });
+    },
+    () => {
+      // Its id, once it is known; a second one of the same attempt may follow.
+      const found = withStep();
+      if (found === undefined || found[2].phase !== 'started' || !found[2].picksId) {
+        return undefined;
+      }
+      const [batch, stepId, step] = found;
+      return attemptSessionEvent({
+        batchId: batch.id,
+        stepId,
+        attempt: step.attempt,
+        sessionId: `other-${nextId++}`,
       });
     },
     () => {
@@ -469,13 +492,20 @@ const weighted = <T>(random: Random, choices: readonly (readonly [number, T])[])
  * answering, retrying, skipping, changing the recipe, rewinding and cancelling Stuck batches;
  * effects, some repeated and some of attempts that never existed; and the clock moving between
  * supervisor ticks, so deadlines pass, leases expire, attempts stall and reminders come due. With
- * `failing`, also a driver's failing mark and its recovery; off by default, so a scenario
- * a test pins by its seed stays as it is.
+ * `failing`, also a driver's failing mark and its recovery, and with `lateIds` a session id
+ * recorded for an attempt under way, as for an agent that picks its own; both off by default, so a
+ * scenario a test pins by its seed stays as it is.
  */
-export const generateScenario = (seed: number, length = 40, failing = false): MoveSource => {
+export const generateScenario = (
+  seed: number,
+  length = 40,
+  failing = false,
+  lateIds = false,
+): MoveSource => {
   const random = seededRandom(seed);
   const effectKeys: string[] = [];
   let moves = 0;
+  let nextLateId = 1;
   let nextIssue = 1;
   let nextSubOrder = 100;
 
@@ -621,6 +651,21 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
       live.filter((batch) => kinds.includes(batch.lane.kind));
     const unrouted = inLane('ordered', 'conditioning');
     const orders = live.filter((batch) => state.orders.has(batch.issue));
+    // The attempts under way whose session has no id yet.
+    const sessions = !lateIds
+      ? []
+      : live.flatMap((batch) =>
+          [...batch.steps].flatMap(([stepId, step]) =>
+            [...step.attempts.values()].flatMap((each) =>
+              each.phase === 'started' &&
+              each.session !== undefined &&
+              each.session.id === undefined &&
+              each.abandoned !== true
+                ? [{ batchId: batch.id, stepId, attempt: each.attempt }]
+                : [],
+            ),
+          ),
+        );
     const choice = weighted(random, [
       [batches.length < 2 ? 4 : batches.length < 6 ? 1 : 0.1, 'order'],
       [orders.length > 0 ? 0.4 : 0, 'decompose'],
@@ -629,6 +674,7 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
       [inLane('stuck').length > 0 ? 4 : 0, 'unstick'],
       [live.length > 0 ? 0.3 : 0, 'meddle'],
       [failing && batches.length > 0 ? 1.5 : 0, 'failing'],
+      [sessions.length > 0 ? 1.5 : 0, 'session'],
       [1, 'effect'],
       [4, 'tick'],
     ] as const);
@@ -671,6 +717,13 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
           since: '2026-10-15T12:00:00.000Z',
           reading: random.chance(0.6),
         });
+      }
+      case 'session': {
+        const event = attemptSessionEvent({
+          ...random.pick(sessions),
+          sessionId: `other-${nextLateId++}`,
+        });
+        return record(event as RecordedEvent);
       }
       case 'effect':
         return effect(state);

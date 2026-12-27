@@ -382,7 +382,7 @@ export function inputsOf({
     }
     const { doc } = output;
     // A Hop scout wrote its out doc in its session's own folder, not in its worktree.
-    const scratch = done?.session && scoutFolderOf(output.schema, done.session.id);
+    const scratch = done?.session && scoutFolderOf(output.schema, batch.id, done.session);
     const root = scratch ?? worktreeOf(done);
     if (root === undefined) return [];
     return {

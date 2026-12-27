@@ -349,12 +349,12 @@ const latestProof = (
  * began the session recorded no read, as a limit stop leaves it: what the session first read is unknown.
  */
 const readBy = (step: Step, ran: Finished): AttemptReads | undefined => {
-  const { read, session } = ran;
-  if (read === undefined || session?.resumes === undefined) return read;
+  const { read } = ran;
+  // A resumed session goes on under the id it resumes.
+  const resumed = ran.session?.resumes;
+  if (read === undefined || resumed === undefined) return read;
   const [began] = [...step.attempts.values()].flatMap((each) =>
-    each.phase !== 'scheduled' &&
-    each.session?.id === session.id &&
-    each.session.resumes === undefined
+    each.phase !== 'scheduled' && each.session?.id === resumed && each.session.resumes === undefined
       ? [each.read]
       : [],
   );
@@ -362,7 +362,7 @@ const readBy = (step: Step, ran: Finished): AttemptReads | undefined => {
   const earlier = [...step.attempts.values()].flatMap((each) =>
     each.phase === 'finished' &&
     each.attempt < ran.attempt &&
-    each.session?.id === session.id &&
+    each.session?.id === resumed &&
     each.read !== undefined
       ? [each.read]
       : [],

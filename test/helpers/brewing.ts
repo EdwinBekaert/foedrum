@@ -29,6 +29,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { AttemptWorktrees, CleanReport } from '../../src/workspace/attempt-worktrees-git.ts';
 import { eventBuilders } from './events.ts';
 import { fakeLock } from './fake-lock.ts';
+import { lateSession, takesLateStart } from './late-id-agent.ts';
 
 export interface BrewingOptions {
   store: EventStore;
@@ -47,6 +48,11 @@ export interface BrewingOptions {
   lock?: DriverLock;
   /** The attempt worktrees to clean and repair; without them, nothing is cleaned. */
   worktrees?: Pick<AttemptWorktrees, 'root' | 'clean'>;
+  /**
+   * Starts every other attempt with a session that has no id yet, as for an agent that picks its
+   * own, once the log takes such a start; every other start has no session.
+   */
+  lateIds?: boolean;
 }
 
 export const defaultLimits: AttemptLimits = {
@@ -65,8 +71,10 @@ export const createBrewing = (options: BrewingOptions) => {
     routingMs = 3_600_000,
     lock = fakeLock(),
     worktrees,
+    lateIds = false,
   } = options;
   const refusals: string[] = [];
+  let starts = 0;
   const notices: Notice[] = [];
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
   const ended: { ref: AttemptRef; end: AttemptEnd }[] = [];
@@ -133,8 +141,14 @@ export const createBrewing = (options: BrewingOptions) => {
     });
 
   /** Records the start of an attempt under its lease; false when it cannot start. */
-  const startAttempt = (ref: AttemptRef, key: string): boolean =>
-    command({ kind: 'record', event: eventBuilders['step.started'](ref) }, (tx) => lease(tx, key));
+  const startAttempt = (ref: AttemptRef, key: string): boolean => {
+    const late = lateIds && starts++ % 2 === 0 && takesLateStart();
+    const event = eventBuilders['step.started']({
+      ...ref,
+      ...(late ? { session: lateSession(`work/${ref.batchId}/${ref.stepId}`) } : {}),
+    });
+    return command({ kind: 'record', event }, (tx) => lease(tx, key));
+  };
 
   /**
    * Starts the scheduled attempts, finishes the ended ones and cleans the worktrees of batches that

@@ -47,6 +47,8 @@ There ([ADR 0051](../../adr/0051-chaos-runs-on-the-real-driver-with-two-drivers-
 
 ## The other kill tests
 
+- **Late session ids** (`test/chaos/kills.test.ts`, [ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)): the test that asserts what its seeds reach runs them with attempt worktrees and gives every other new session no id, as for an agent that picks its own.
+  A session id recorded after its start is among what those seeds must reach.
 - **Worktrees** (`test/chaos/worktrees.test.ts`, ADR 0084): the attempt worktrees run in an in-memory clone that decides through `planWorktree` and `planClean`, killed while it makes, records and cleans them.
   No attempt runs without its worktree, nothing of a live batch or a running attempt is removed, and nothing of an ended batch but its task tree's branch is left at rest.
 - **State branch** (`test/chaos/state-branch.test.ts`): it runs in memory too, with the pure core deciding and the store keeping the marker, killed while it writes the log and on both sides of the push.
