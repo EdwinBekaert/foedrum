@@ -832,12 +832,12 @@ describe('a second agent, made for the test', () => {
 
   it('has an environment it reports cut at 200 characters and kept on one line in the summary', async () => {
     const ending = await endingOf({
-      environment: `no sandbox\n## forged\u2028${'e'.repeat(400)}`,
+      environment: `no sandbox\n## forged\u2028${'v'.repeat(400)}`,
     });
     assert.ok(ending.kind === 'blocked', JSON.stringify(ending));
     assert.equal(
       ending.summary,
-      `other did not set up the session the runner asked for: no sandbox ## forged ${'e'.repeat(179)}…`,
+      `other did not set up the session the runner asked for: no sandbox ## forged ${'v'.repeat(179)}…`,
     );
   });
 
