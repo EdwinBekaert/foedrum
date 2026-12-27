@@ -392,6 +392,7 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'barkeeper.decided':
       case 'barkeeper.picked':
       case 'barkeeper.compared':
+      case 'barkeeper.noted':
       case 'order.ended':
         break;
       default:

@@ -128,6 +128,13 @@ export type DecisionsCommand = z.infer<typeof DecisionsCommand>;
 export const PicksCommand = z.strictObject({ command: z.literal('picks') });
 export type PicksCommand = z.infer<typeof PicksCommand>;
 
+/** `foedrum note`: a note of the Barkeeper to keep, or without a text the newest it kept. */
+export const NoteCommand = z.strictObject({
+  command: z.literal('note'),
+  text: NonEmpty.optional(),
+});
+export type NoteCommand = z.infer<typeof NoteCommand>;
+
 export const ReplayCommand = z.strictObject({ command: z.literal('replay'), issue: BatchOrIssue });
 export type ReplayCommand = z.infer<typeof ReplayCommand>;
 

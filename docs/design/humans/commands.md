@@ -126,9 +126,10 @@ Unset or empty, a command is the terminal's, or the plugin's with `--via plugin`
 The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
 `foedrum barkeeper` opens [its session](barkeeper.md), which sets the variable and holds its shell to `foedrum`.
 
-One table (`src/engine/barkeeper.ts`) reads each command as one of three:
+One table (`src/engine/barkeeper.ts`) reads each command as one of four:
 
 - **Reading**, which needs no right: `doctor`, `status`, `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay` and `barkeeper --json`; the bare `barkeeper`, which opens a session, is refused to it.
+- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes).
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close` and `send-back`.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
 
@@ -254,7 +255,7 @@ A line that looks like a secret is left out of what they post, and of the note `
 
 `foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions), `decided` (the Barkeeper's twenty newest decisions, the newest first), `moreDecided` (how many older ones `foedrum decisions` lists besides), `brewing`, `pullRequests` (the open ones) and `rights` (who handed each over and since when).
 It reads the event log alone, nothing of GitHub, and a Brewery with no event store has empty lists.
-Without `--json`, `foedrum barkeeper` opens [the Barkeeper's session](barkeeper.md).
+Without `--json`, `foedrum barkeeper` opens [the Barkeeper's session](barkeeper.md), whose start text is written from the same log.
 
 **Code, overview:** `src/cli/overview.ts`
 
@@ -294,6 +295,15 @@ A pause, a continue, `concurrency`, a `recipe` that orders an issue, `group`, `f
 
 `foedrum decisions` lists them, the newest first, one line each, and marks with `(differs)` one that did other than what was suggested; a rewind agrees with a suggested rewind when it goes to the same step, whatever its commits and note.
 It only reads, the Barkeeper needs no right for it, and it still lists a decision whose batch rack's archive forgot.
+
+### The Barkeeper's notes
+
+`foedrum note '<text>'` keeps a note of the Barkeeper's for its later sessions, and `foedrum note` without a text prints the newest 30, the newest first, one line each, one just kept included ([ADR 1211b](../../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).
+It needs no right and takes no `--reason`; it records `barkeeper.noted`, which changes no batch.
+From the terminal and the plugin it is refused with one line, with a text or without.
+A blank note, one over 300 characters and one with a secret-shaped word are refused, the last without repeating it.
+
+**Code, notes:** the `note` command (`src/cli/commands.ts`) and `newestNotes` (`src/cli/overview.ts`)
 
 ### What the Barkeeper would have done
 
