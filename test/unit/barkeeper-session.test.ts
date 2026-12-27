@@ -50,9 +50,9 @@ describe("the Barkeeper session's command line and tools", () => {
     assert.equal(resolve(start.cwd), resolve(barkeeper.brewery));
   });
 
-  it('is interactive, in permission mode default, with no flag that skips a prompt', async () => {
+  it('is interactive, in permission mode auto, with no flag that skips a prompt', async () => {
     const { args } = await session().open();
-    assert.equal(flagValue(args, '--permission-mode'), 'default');
+    assert.equal(flagValue(args, '--permission-mode'), 'auto');
     assert.equal(args.filter((arg) => arg.startsWith('--permission-mode')).length, 1);
     assert.ok(!args.some((arg) => arg.includes('dangerously-skip-permissions')), args.join(' '));
     assert.ok(!args.includes('--print') && !args.includes('-p'), args.join(' '));
