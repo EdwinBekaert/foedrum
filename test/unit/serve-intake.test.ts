@@ -23,7 +23,7 @@ import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
-import { assertAllAsked, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
+import { assertCommitAskedOnceChosen, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
 describe('runServe', () => {
@@ -244,7 +244,8 @@ describe('runServe', () => {
       assert.equal(ran, 0);
       assert.ok(routed(), f.lines.join('\n'));
       const ofStout = lookups.filter(({ of, name }) => of === 'recipe' && name === 'stout');
-      assertAllAsked(ofStout, { repo: 'acme/web' });
+      // The commit is the fake push's base, which the route records.
+      assertCommitAskedOnceChosen(ofStout, 'acme/web', 'b'.repeat(40));
     });
 
     it('records on a route the commit the remote has for the base of the repository', async () => {

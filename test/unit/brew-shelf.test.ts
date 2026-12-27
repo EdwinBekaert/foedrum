@@ -1,6 +1,6 @@
 // What `foedrum brew` and `foedrum mash` ask the Brewery's files with: the batch's repository with
-// every lookup. brew's loop, for the lookups it makes itself and those of the driver it wires; no
-// process starts.
+// every lookup, and its recorded commit once its recipe is chosen. brew's loop, for the lookups it
+// makes itself and those of the driver it wires; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -10,6 +10,7 @@ import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { behave } from '../helpers/fake-brewer-runner.ts';
 import {
   assertAllAsked,
+  assertCommitAskedOnceChosen,
   type Lookup,
   recordedBrewers,
   recordedChecks,
@@ -39,7 +40,8 @@ describe('runBrew: what it asks its recipes with', () => {
     );
     assert.equal(await runBrew(orderedWith(lookups), asks, request), 4, f.lines.join('\n'));
     assert.ok(lookups.some(({ of, name }) => of === 'turnedOff' && name === 'stout'));
-    assertAllAsked(lookups, { repo: 'acme/web' });
+    // The commit is the fake push's base, which the choice of the recipe records.
+    assertCommitAskedOnceChosen(lookups, 'acme/web', 'b'.repeat(40));
   });
 
   it('asks for mash-in with the one repository of its Brewery when foedrum mash looks for it', async () => {
