@@ -15,22 +15,30 @@ import { loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow } from '../platform/new-window.ts';
 import {
+  type ExecOptions,
   type ExecProcess,
+  type ExecResult,
+  execProcess,
   type ForegroundProcess,
   foregroundProcess,
   type LaunchProcess,
   launchProcess,
   stopOnSignals,
+  whyKilled,
 } from '../platform/processes.ts';
+import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
+import { agentOf } from '../schemas/models.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
 import { done, failed } from './commands.ts';
+import { oneLine, printable } from './printable.ts';
 import type { CliResult } from './run.ts';
 import {
   attemptClone,
+  barkeeperChoice,
+  barkeeperTurnedOff,
   baseRef,
   mergedModels,
   readBreweryConfig,
@@ -85,6 +93,8 @@ const said = (exitCode: number, line: string): CliResult => ({
   exitCode,
 });
 
+const stoppedBeforeOpen = (): CliResult => said(130, 'stopped before the session opened');
+
 const openWindow = async (
   cwd: string,
   run: BarkeeperRun,
@@ -110,24 +120,52 @@ const openWindow = async (
   );
 };
 
-// The `barkeeper` key of foedrum.jsonc, then the Brewery's agent and the session's own defaults.
 const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
   const problems: string[] = [];
   const agents = mergedModels(models, readBreweryFiles(cwd).defaults?.models, problems);
   if (agents === undefined) throw new Error(problems.join(' '));
-  const name = config.barkeeper?.agent ?? config.agent ?? DEFAULT_AGENT;
+  const { agent: name, brewer } = barkeeperChoice(config);
   const agent = agentOf(agents, name);
   if (agent === undefined) throw new Error(undefinedAgent(agents, name));
-  const brewer = {
-    name: 'barkeeper',
-    model: config.barkeeper?.model ?? 'strong',
-    effort: config.barkeeper?.effort ?? 'moderate',
-  } as const;
   return {
     model: modelOf(agent, brewer),
     effort: effortOf(agent, brewer),
     agentSettings: agent.settings,
   };
+};
+
+// Before it, a call the session's hook fails on goes on to the permission rules
+// (docs/design/humans/barkeeper.md, Limits).
+const CLAUDE_NEEDED = [2, 1, 295] as const;
+const VERSION_TIMEOUT_MS = 10_000;
+
+/** How a `claude --version` that gave no version went wrong; empty where it ended well. */
+const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string => {
+  const stopped = whyKilled(killed, VERSION_TIMEOUT_MS);
+  if (stopped !== undefined) return ` (${stopped})`;
+  if (exitCode === 0) return '';
+  const parts = [
+    signal === undefined ? '' : `ended by ${signal}`,
+    exitCode === null ? '' : `exit code ${exitCode}`,
+    oneLine(printable(stderr.trim())),
+  ];
+  return ` (${parts.filter((part) => part !== '').join(': ')})`;
+};
+
+/** Why the session cannot open on the `claude` found, or undefined when it can. */
+const claudeRefusal = async (
+  claude: string,
+  options: ExecOptions,
+  exec: ExecProcess,
+): Promise<string | undefined> => {
+  const run = await exec(claude, ['--version'], options);
+  const found = printedVersion({ exitCode: run.exitCode, output: run.stdout });
+  const needed = CLAUDE_NEEDED.join('.');
+  if (found === undefined) {
+    return `claude --version gave no version${whyNoVersion(run)}, and foedrum barkeeper needs ${needed} or later`;
+  }
+  if (!isBefore(found, CLAUDE_NEEDED)) return undefined;
+  return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
 };
 
 /**
@@ -157,6 +195,12 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
     local: readText('.foedrum', 'local.jsonc'),
   };
   const config = readBreweryConfig(files.config, cwd);
+  if (barkeeperTurnedOff(config)) {
+    return said(
+      1,
+      'foedrum.jsonc: turnedOff names the brewer barkeeper, so no session opens; take it out of turnedOff to open one',
+    );
+  }
   const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
   const workRoot = workRootOfFiles(files, shell.home);
   if (workRoot === undefined) {
@@ -164,6 +208,7 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   }
   const claude = resolve('claude');
   if (claude === undefined) return said(1, 'claude is not on the PATH');
+  const env = barkeeperEnv(run.env, shell.platform);
   const instructions = loadBrewery(cwd)
     .catalog.brewers.filter(({ name }) => name === 'barkeeper')
     .map((brewer) => brewer.instructions.trim())
@@ -174,17 +219,21 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
     base: baseRef(repository),
   }));
 
-  // Listened for from before the first checkout: with no listener a signal ends the process with
-  // the checkouts left.
+  // Listened for from before the first process starts: with no listener a signal ends this one,
+  // leaving claude's version read running or the checkouts on disk.
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
+    const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
+    const refusal = await claudeRefusal(claude, options, run.exec ?? execProcess);
+    if (stopped.aborted) return stoppedBeforeOpen();
+    if (refusal !== undefined) return said(1, refusal);
     const folder = await openSessionFolder(runGitWith(run.exec), workRoot, sources);
     try {
       const checkouts = await folder.addCheckouts(stopped, (line) =>
         shell.say(`foedrum barkeeper: ${line}`),
       );
-      if (stopped.aborted) return said(130, 'stopped before the session opened');
+      if (stopped.aborted) return stoppedBeforeOpen();
       const settingsFile = join(folder.path, 'settings.json');
       const webAccess = config.webAccess ?? true;
       const settings = barkeeperSettings({
@@ -200,7 +249,7 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       shell.say(TRUST);
       const tools = barkeeperTools(webAccess);
       const args = barkeeperArgs({ model, effort, tools, settingsFile, promptFile });
-      const exitCode = await shell.claude(claude, args, cwd, barkeeperEnv(run.env, shell.platform));
+      const exitCode = await shell.claude(claude, args, cwd, env);
       return { exitCode, stdout: '', stderr: '' };
     } finally {
       await folder.remove();

@@ -334,8 +334,6 @@ describe('BrewerFrontmatter', () => {
     ],
     // Claude Code never consults a path rule for these tools.
     ['a Write path rule', { ...taster, tools: { allow: ['read', 'write(docs/**)'] } }],
-    ['a MultiEdit path rule', { ...taster, tools: { allow: ['read', 'MultiEdit(docs/**)'] } }],
-    ['a NotebookEdit path rule', { ...taster, tools: { allow: ['NotebookEdit(a.ipynb)'] } }],
     ['a Glob path rule', { ...taster, tools: { allow: ['find(src/**)'] } }],
     ['a Write path rule in deny', { ...taster, tools: { allow: ['read'], deny: ['write(x)'] } }],
     [

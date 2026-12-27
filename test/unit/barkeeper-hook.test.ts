@@ -135,6 +135,14 @@ describe('which shell commands the hook lets pass', () => {
     ]);
   });
 
+  it('refuses an unquoted ~, which the shell expands to a home folder', async () => {
+    await refused([
+      'foedrum status ~',
+      'foedrum status ~root',
+      'foedrum retry 12 --reason ~/notes',
+    ]);
+  });
+
   it("refuses a word that starts with =, which zsh expands to a program's path", async () => {
     await refused(['foedrum status =ls', 'foedrum retry 12 --reason =ls']);
   });

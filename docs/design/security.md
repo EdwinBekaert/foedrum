@@ -86,7 +86,7 @@ A session of the Barkeeper in which `FOEDRUM_SURFACE` is unset is the terminal a
 Claude Code's permission rules are not a security boundary against that.
 
 In [the session `foedrum barkeeper` opens](humans/barkeeper.md), which sets the variable, a hook holds the Barkeeper's shell to one plain `foedrum` command, so steered text cannot run another program, join one on, set a variable or put a variable of the session into a reason.
-The hook refuses when it fails, and the settings' rules still decide on the command it lets pass.
+The hook refuses when it fails, which takes Claude Code 2.1.295, so the session [opens on no older one](humans/barkeeper.md#limits), and the settings' rules still decide on the command it lets pass.
 A read outside the Brewery and the checkouts is refused, not asked about, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied wherever they lie.
 The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
 The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` and [a few other variables](humans/barkeeper.md#its-environment), and gh's own login is in reach of every command it runs.
@@ -96,7 +96,6 @@ The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` a
 The holes the table above and the [trust boundaries](../trust-boundaries.md) leave open, each where it is described:
 
 - A session of the Barkeeper with `FOEDRUM_SURFACE` unset has every right (the Barkeeper, above).
-- On a Claude Code older than 2.1.295 a command the Barkeeper's hook fails on goes on to the permission rules, which let claude's read-only shell commands run without asking ([the session](humans/barkeeper.md#limits)).
 - A session of the Barkeeper that types `foedrum once` without asking the engineer passes its rights and what a person decided (the Barkeeper, above).
 - `nipper` takes an issue the Barkeeper filed through `gh` itself for one the engineer wrote (the Barkeeper, above).
 - A marked comment posted by the Foedrum of a colleague who is not in `users` reaches brewers as the colleague's own words (the Barkeeper, above).
