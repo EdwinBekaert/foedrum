@@ -2,8 +2,8 @@
 // test/fixtures/git/ (attempt-worktrees/ for the attempt worktree manager and changedPaths,
 // cleanup/ for the cleanup scripts, state-branch/ for the state branch's shell, commit-reads/ for
 // the shells that read a commit in the clone, lockfile-refresh/ for the claude runner's lockfile
-// refresh, each with a README that says how), for its tests on git's own output without a process
-// (docs/design/testing/integration.md).
+// refresh, project-files/ for the reader of a repository's own files, each with a README that says
+// how), for its tests on git's own output without a process (docs/design/testing/integration.md).
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
@@ -31,6 +31,9 @@ const recording = z.object({
 // The recording's folder, as the recordings write it.
 const RECORDED = /\/work(?![\w.-])/g;
 
+// An object id a recording leaves out, so no secret scan takes the fixture for one that holds a key.
+const PLACEHOLDER = /<id-([0-9a-f])>/g;
+
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -40,13 +43,14 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
  * input. A call the recording holds no answer for fails as git fails on a bad revision. Before it
  * answers, it writes and removes in `folder` the files of the worktrees and their records the
  * recorded call wrote and removed, as git did; `layout` lays out those that were there before the
- * first call.
+ * first call. Each `<id-x>` of the recording, x one hexadecimal digit, stands for the object id
+ * that is x 40 times, and is put back before the recording is read.
  */
 export const gitOnRecording = (name: string, folder: string) => {
   const text = readFileSync(
     join(import.meta.dirname, '..', 'fixtures', 'git', `${name}.json`),
     'utf8',
-  );
+  ).replace(PLACEHOLDER, (_, digit: string) => digit.repeat(40));
   const { commits, layout, calls } = recording.parse(JSON.parse(text));
   // As the manager resolves its work root: the native real path, short names expanded.
   const base = realpathSync.native(folder);

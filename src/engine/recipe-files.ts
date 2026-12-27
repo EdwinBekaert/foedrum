@@ -3,6 +3,7 @@
 // does. Foedrum's defaults lie under the Brewery's files: a Brewery file replaces the default of
 // its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
+import { fileName } from '../formats/manifest-reader.ts';
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { INFECTION_VERDICT } from '../schemas/infection-verdict.ts';
@@ -83,7 +84,7 @@ import { turnedOffProblems, turnedOffReason } from './turned-off.ts';
 export type BreweryFile = { path: string } & ({ text: string } | { unreadable: string });
 
 /** The files of one kind: recipes (`*.jsonc`), brewers and lenses (`*.md`). */
-interface FilesByKind {
+export interface FilesByKind {
   recipes: readonly BreweryFile[];
   brewers: readonly BreweryFile[];
   lenses?: readonly BreweryFile[];
@@ -316,7 +317,7 @@ const oneLine = (reason: string): string =>
     .join(' ');
 
 /** The name a file must hold: its file name without the extension. */
-const nameOf = (path: string): string => (path.split('/').at(-1) ?? '').replace(/\.[^.]*$/, '');
+export const nameOf = (path: string): string => fileName(path).replace(/\.[^.]*$/, '');
 
 /**
  * What a file replaces a default by: its path in its kind's folder, without the extension, so
@@ -324,7 +325,7 @@ const nameOf = (path: string): string => (path.split('/').at(-1) ?? '').replace(
  */
 const keyOf = (path: string): string =>
   path
-    .replace(/^defaults\//, '')
+    .replace(/^(?:defaults|\.foedrum)\//, '')
     .split('/')
     .slice(1)
     .join('/')
@@ -337,8 +338,9 @@ const keyOf = (path: string): string =>
 const isFolder = ({ path }: BreweryFile): boolean => !/\.[^/]*$/.test(path);
 
 /**
- * The defaults of one kind that no file of `own` is named like: a Brewery file replaces them. A
- * defaults folder that could not be read is always kept, so it fails the load.
+ * The defaults of one kind that no file of `own` is named like: a Brewery file replaces them, as a
+ * repository's own file replaces the Brewery's. A folder that could not be read is always kept, so
+ * it fails the load.
  */
 function keptDefaults(
   own: readonly BreweryFile[],
@@ -1383,7 +1385,7 @@ function checkLine(step: CheckStep): StepLoad {
   return { line, check: { checks, surveys: { of: step.of, maxRounds } } };
 }
 
-const isOwnCheck = (step: CheckStep | OwnCheckStep): step is OwnCheckStep =>
+export const isOwnCheck = (step: CheckStep | OwnCheckStep): step is OwnCheckStep =>
   step.check === MEASURE_TEXT || step.check === SYSTEM_RUN;
 
 /**
