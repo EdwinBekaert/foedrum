@@ -144,6 +144,7 @@ A batch that is not held gets the inputs and settings it got before.
 A project's brewer with a `tools.allow` rule for a path outside the worktree breaks its repository's load, which names the file and the rule.
 Such a path is absolute, under the home folder, through a parent folder or a glob that can reach one.
 The words of a shell rule are read the same way, and one with a shell variable counts as outside.
+A `tools.allow` rule of it longer than 500 characters breaks the load too, whatever it allows, and is named by its length, not quoted: reading a rule takes time that grows with the square of its length, and whoever merges into the repository writes it.
 Its `file:` inputs follow no link out of the worktree, as every brewer's.
 
 ## Prompt assembly

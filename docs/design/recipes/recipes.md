@@ -163,7 +163,7 @@ A project's recipe is written by whoever merges into its repository, so it may n
 | an `interactive` step | it opens a session on the engineer's terminal |
 | a brewer or lens that is turned off | what is turned off starts nothing new, also from a project's own file |
 
-A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces, but no `allow` rule of it may name a path outside its worktree.
+A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces, but no `allow` rule of it may name a path outside its worktree or be longer than 500 characters ([held batches](brewers.md#held-batches)).
 A batch that uses a repository's own file is [held](brewers.md#held-batches) to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
 
 **Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, and `loadProjects` in `src/engine/project-files.ts` loads them over the Brewery's.
