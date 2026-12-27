@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
+import { insideSessionId } from '../../src/brewers/agents.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
 import {
   brewFromCheckout,
@@ -109,6 +110,10 @@ describe('brewOwner', () => {
     const owner = brewOwner(undefined, { CLAUDE_CODE_SESSION_ID: '../x' });
     assert.ok('refused' in owner);
     assert.match(owner.refused, /--as <name>/);
+  });
+
+  it("reads the claude session's id by its name as Windows reads it, in any case", () => {
+    assert.equal(insideSessionId({ Claude_Code_Session_Id: 'ab12' }, 'win32'), 'ab12');
   });
 
   it('asks every kind of agent Foedrum knows for the id of the session it runs in', (t) => {
