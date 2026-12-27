@@ -431,7 +431,7 @@ const formatDecisions = (state: State, events: readonly StoredEvent[]): string =
   return decided.map((each) => `${decisionLine(state, each)}\n`).join('');
 };
 
-const NO_NOTES = 'No notes of the Barkeeper yet.\n';
+export const NO_NOTES = 'No notes of the Barkeeper yet.\n';
 
 // A note goes into the start text of each later session.
 const MOST_NOTE_LENGTH = 300;

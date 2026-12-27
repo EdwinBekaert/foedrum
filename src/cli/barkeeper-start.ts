@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import type { StoredEvent } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
-import { decisionLine, formatNotes, NO_DECISIONS } from './commands.ts';
+import { decisionLine, formatNotes, NO_DECISIONS, NO_NOTES } from './commands.ts';
 import { MOST_DECIDED, newestDecisions, newestNotes, overviewOf } from './overview.ts';
 import { formatStuck, markedFailing } from './stuck.ts';
 
@@ -23,7 +23,6 @@ export const startText = (events: readonly StoredEvent[], state: State): string 
     `<${tag} source="${command}">\n${text.trimEnd()}\n</${tag}>`;
   const { waits, brewing, rights } = overviewOf(events, state);
   const decided = newestDecisions(events).slice(0, MOST_DECIDED);
-  const notes = formatNotes(events).trimEnd();
   return [
     '## Start text',
     'Foedrum wrote this from its event log as the session opened. The commands give what holds later.',
@@ -47,6 +46,8 @@ export const startText = (events: readonly StoredEvent[], state: State): string 
       ? NO_DECISIONS.trimEnd()
       : data('foedrum decisions', decided.map((each) => decisionLine(state, each)).join('\n')),
     '### Your newest notes',
-    newestNotes(events).length === 0 ? notes : data('foedrum note', notes),
+    newestNotes(events).length === 0
+      ? NO_NOTES.trimEnd()
+      : data('foedrum note', formatNotes(events)),
   ].join('\n\n');
 };
