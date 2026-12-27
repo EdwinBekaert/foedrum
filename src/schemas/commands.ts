@@ -84,6 +84,15 @@ export const StatusCommand = z.strictObject({
 });
 export type StatusCommand = z.infer<typeof StatusCommand>;
 
+export const ShowCommand = z.strictObject({
+  command: z.literal('show'),
+  /** An issue or pull request as `order` takes it; without one, the pull requests that wait. */
+  number: IssueTarget.optional(),
+  /** `--diff`: the pull request's diff too. */
+  diff: z.literal(true).optional(),
+});
+export type ShowCommand = z.infer<typeof ShowCommand>;
+
 export const StuckCommand = z.strictObject({
   command: z.literal('stuck'),
   /** `--history`: every past stop by kind, where only the number of kinds shows without it. */
