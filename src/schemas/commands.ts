@@ -507,6 +507,12 @@ const NamedPullRequest = z
   );
 
 /**
+ * The name `--as` may give: one word, so the `by` it extends, or the verdict's message it heads,
+ * stays one line.
+ */
+export const AS_NAME = /^[A-Za-z0-9._-]{1,40}$/;
+
+/**
  * `foedrum ready <pull-request> --head <sha> --reviewed <what> [--left-out <what and why>]
  * [--as <name>]`: the verdict that the head of a pull request is ready to merge.
  */
@@ -517,10 +523,7 @@ export const ReadyCommand = z.strictObject({
   reviewed: z.string({ error: 'Give --reviewed <what> you reviewed' }),
   'left-out': z.string().optional(),
   // It heads the message on the pull request, so it can name no one and act on nothing.
-  as: z
-    .string()
-    .regex(/^[A-Za-z0-9._-]{1,40}$/, '--as takes one word of letters, digits, -, _ and .')
-    .optional(),
+  as: z.string().regex(AS_NAME, '--as takes one word of letters, digits, -, _ and .').optional(),
 });
 export type ReadyCommand = z.infer<typeof ReadyCommand>;
 

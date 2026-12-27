@@ -2,6 +2,7 @@
 // brief. All of it is text other people may have written.
 
 import type { ReviewPromptInput } from '../brewers/review-session.ts';
+import { MAX_BODY } from '../engine/pull-request.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import { GitHubComment, GitHubReviewedPullRequest } from '../schemas/github.ts';
 import { checked, issuePath, refused, repoPath } from './answers.ts';
@@ -9,9 +10,6 @@ import { type GitHubReads, pageSize } from './reads.ts';
 
 /** The newest comments a review reads. */
 const MOST_COMMENTS = 50;
-
-/** The most of one text a review reads: the longest GitHub takes. */
-const MOST_TEXT = 65_536;
 
 /** The most the comments take together, so that a few long ones cannot fill a whole prompt. */
 const MOST_COMMENT_TEXT = 200_000;
@@ -50,7 +48,7 @@ export const githubReviewInputs =
       checked(GitHubComment, item, `the comments of ${what}`),
     );
     const said = ({ user, body = '' }: (typeof comments)[number]): string =>
-      `${user?.login ?? 'a deleted account'}: ${body}`.slice(0, MOST_TEXT);
+      `${user?.login ?? 'a deleted account'}: ${body}`.slice(0, MAX_BODY);
     const briefed = comments.find(({ id }) => id === brief);
     const newest = comments
       .filter((each) => each !== briefed)
@@ -59,8 +57,8 @@ export const githubReviewInputs =
     const kept = newestWithin(newest, MOST_COMMENT_TEXT);
     const cut = newest.length - kept.length;
     return {
-      issue: issue.slice(0, MOST_TEXT),
-      pullRequest: [pull.title, pull.body].filter(Boolean).join('\n\n').slice(0, MOST_TEXT),
+      issue: issue.slice(0, MAX_BODY),
+      pullRequest: [pull.title, pull.body].filter(Boolean).join('\n\n').slice(0, MAX_BODY),
       comments:
         cut === 0 ? kept : [`Foedrum: oldest comments left out for room, ${cut} of them`, ...kept],
       brief: briefed === undefined ? 'No merge brief is posted on this head.' : said(briefed),

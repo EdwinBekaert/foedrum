@@ -21,6 +21,7 @@ import type { ShowReads } from '../github/show.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
+  AS_NAME,
   type BrewCommand,
   type InitCommand,
   type LauterCommand,
@@ -293,13 +294,6 @@ const usageError = (line: string): CliResult => ({ exitCode: 2, stdout: '', stde
 const VIA: readonly Surface[] = ['plugin', 'terminal'];
 
 /**
- * The name `--as` may give, of who typed the command for the user: one word, so the `by`
- * it extends stays one line. brew, mash, lauter and takeover declare an `as` of their own, the
- * driver's, which this leaves as it is.
- */
-const TYPIST = /^[A-Za-z0-9._-]{1,40}$/;
-
-/**
  * `foedrum serve`, the Cellar: a program that runs until Ctrl+C, not a command of the
  * command layer that a comment or the plugin could issue, so it is not in the registry.
  */
@@ -505,10 +499,12 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       barkeeperReason = option.value;
       continue;
     }
+    // Who typed the command for the user. brew, mash, lauter, takeover and ready declare an `as`
+    // of their own, which this leaves as it is.
     if (typesFor && option.name === 'as') {
       const name = option.value;
       if (name === undefined) return usageError(`${prefix}: --as needs a value`);
-      if (!TYPIST.test(name)) {
+      if (!AS_NAME.test(name)) {
         return usageError(
           `${prefix}: --as takes one word of letters, digits, -, _ and ., at most 40 characters, not ${JSON.stringify(name)}`,
         );
