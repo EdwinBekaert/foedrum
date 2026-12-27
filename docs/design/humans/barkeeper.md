@@ -42,6 +42,23 @@ No `CLAUDE.md` or auto memory is loaded, the engineer's, the Brewery's or a chec
 claude gets the engineer's environment, so the session's commands use gh's own login, without the GitHub token variables, the `ANTHROPIC_*` variables, `CLAUDE_CODE_SAFE_MODE` and `CLAUDE_CODE_SIMPLE`, since the last two would leave the hook out.
 It also gets `FOEDRUM_SURFACE=barkeeper`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, which its settings' `env` sets too, over what the agent's `env` says.
 
+## Its status line
+
+The session's settings set a status line under the prompt, a script of Foedrum's that reads only the JSON claude writes to it, with no network call and no tool of the engineer's ([ADR 2360](../../adr/2360-the-barkeeper-s-session-has-a-status-line-foedrum-writes.md)).
+
+```
+barkeeper session + <model> <effort> | ctx <used>% | cache <hit>% | 7d <used>% (<time left>)
+  <folder> +<added> -<removed> | v<version>
+```
+
+- `ctx` is the share of the context window used.
+- `cache` is the share of the latest call's input tokens read from the prompt cache.
+- `7d` is the share of the 7-day window used, then the time until it resets, such as `4 d 2 h` or `5 h 30 min`, left out once the reset has passed.
+- The second line holds the name of claude's current folder, the lines claude counts as added and removed, and claude's version.
+
+A field claude gives no value for is left out, and an input that is no status line input leaves `barkeeper session` alone.
+Foedrum reads no time left for the cache and no newer version from claude's input, so neither shows.
+
 ## Checkouts
 
 Each session has a folder of its own under `<workRoot>/barkeeper/`, which holds its settings, its prompt and its checkouts, and it holds that folder's lock while it lives.
@@ -57,5 +74,6 @@ The hook and the rules are Claude Code's to apply, and no test runs a real claud
 `onFailure` needs Claude Code 2.1.295, and an older one lets a call pass to the rules when the hook fails, so the session [does not open](#opening-it) on an older one.
 `foedrum doctor` does not check that version.
 The organisation's managed settings still apply, and can widen what the session may do.
+The [status line](#its-status-line)'s input is written by hand in its tests, so its field names are not checked against a running claude.
 
-**Code:** `src/cli/barkeeper-main.ts`, `src/brewers/barkeeper-session.ts` (command line, settings, environment), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.
+**Code:** `src/cli/barkeeper-main.ts`, `src/brewers/barkeeper-session.ts` (command line, settings, environment), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.

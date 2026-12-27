@@ -13,6 +13,8 @@ One function works it out from the batch's lane and attempts, `batchState` in `s
 
 A Stuck batch waits for you: a plan's review for its approval, a human gate for your go (`foedrum approve` or `foedrum cancel`), a question, a changed order, a proof whose source issue changed ([ADR 1192f](../../adr/1192f-a-proof-whose-source-issue-changed-asks-the-engineer-to-continue-or-skip.md)), a refused push ([ADR 0418](../../adr/0418-a-refused-push-waits-as-push-refused-with-each-finding-s-line-and-takes-stop.md)), a claimed issue's text that the secret scan or the sanitizer stopped at ([ADR 1727](../../adr/1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md), [ADR 1729](../../adr/1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md)) or a guest brief ([ADR 1208c](../../adr/1208c-a-guest-tasting-ends-at-its-brief-and-a-person-says-whether-it-is-posted-on-the-pull-request.md)) for an answer, an interactive step for its session, a stop for a retry or a cancel, and every other reason for a look at the failure, whose reason follows.
 An on-tap batch with pull requests of its own waits for you while any of them has no recorded end, and is done once all have one.
+A learning batch goes on tap with none on its lane, and the pull requests its `writeLearnings` step opened count as its own (`followedPullRequests`, `src/engine/approved-plan.ts`, [ADR 2360c](../../adr/2360c-a-learning-batch-on-tap-follows-the-pull-requests-of-its-write-step.md)).
+The lane label, the notify message, the watch board's line of pull requests, `foedrum brew`, the refusal of an `order` while a pull request is open, whether the order has ended and rack's check that a batch is finished read the lane's list alone, so none of them takes a learning batch's pull requests.
 A pause changes no state: the surface shows the state underneath and who paused it ([pause](pause.md)).
 
 ## A pull request that is not ready to merge
@@ -20,7 +22,7 @@ A pause changes no state: the surface shows the state underneath and who paused 
 No surface says to merge a pull request that is not ready: `foedrum status`, the status comment, the lane label and the notify message share one rule for what each open pull request on tap waits for, read from the log alone ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)).
 A person is to merge the pull request the batch's ledger opened once its merge brief is current ([GitHub](github.md)), unless they hold it as a draft.
 They are to merge it with no brief when no base check or round found someone else's push, the checks read last, if any, passed, the log leaves it no draft, and either someone else pushed its head and Foedrum still follows it, or no one else did and its latest push pushed nothing, so Foedrum follows it no more.
-A pull request the ledger did not open is one to merge whatever its draft state and checks.
+Any other pull request than the one the batch's `openPullRequest` action opened, a learning batch's included, is one to merge whatever its draft state and checks.
 Any other waits for the first of these that holds, and these words take the place of `merge a pull request`:
 
 | It waits while | The words |
