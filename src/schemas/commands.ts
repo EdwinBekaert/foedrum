@@ -51,7 +51,13 @@ export interface OrderTarget {
 }
 
 /** An order as a person wrote it: `<alias>#<n>` or `#<n>`. */
-export const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? ''}#${issue}`;
+export const givenName = ({
+  alias,
+  issue,
+}: {
+  alias?: string | undefined;
+  issue: number;
+}): string => `${alias ?? ''}#${issue}`;
 
 // `<alias>#<n>`, `#<n>` or `<n>`; `undefined` when it is none of them. `#` starts a comment in
 // bash and PowerShell, so a Brewery issue may go without it.

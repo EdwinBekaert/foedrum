@@ -2,6 +2,7 @@
 // each awaited issue, and which of those issues the ledger does not know to have let go
 // (docs/design/intake/work-breakdown.md).
 
+import { givenName } from '../schemas/commands.ts';
 import type { PlanBlocker } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
@@ -24,7 +25,7 @@ export const freedKey = (batchId: string, blocker: PlanBlocker): BatchEffectKey 
 });
 
 /** What the ledger keeps of a link to an awaited issue: whether that issue was open then. */
-export const WaitLink = z.strictObject({ open: z.boolean() });
+const WaitLink = z.strictObject({ open: z.boolean() });
 
 /**
  * The issues the approved plan of `batch` still waits for, as far as the ledger knows: none once a
@@ -49,9 +50,6 @@ export const planWaits = (state: State, batch: Batch): readonly PlanBlocker[] =>
   );
 };
 
-/** `web#12`, or `#7` for a Brewery issue: as a person names the awaited issue. */
-export const blockerName = ({ alias, issue }: PlanBlocker): string => `${alias ?? ''}#${issue}`;
-
 /** `waits for web#12, #7`, as the lines that say a plan's wait word it. */
 export const waitsFor = (blockers: readonly PlanBlocker[]): string =>
-  `waits for ${blockers.map(blockerName).join(', ')}`;
+  `waits for ${blockers.map(givenName).join(', ')}`;

@@ -20,6 +20,7 @@ import {
 import { claimOfOrder, claimOrderOf } from '../engine/claim-order-of.ts';
 import { calledAs, orderName, saidAs } from '../engine/claim-orders.ts';
 import {
+  type Approval,
   attemptRecipeTypeOf,
   attemptsUnderWay,
   type Batch,
@@ -195,6 +196,9 @@ export const byName = (by: string, via?: Surface): string => {
   return name === undefined ? '' : ` by ${name}`;
 };
 
+/** `plan approved by ada`, as the lines of a signed-off plan start. */
+const planApproved = ({ by, via }: Approval): string => `plan approved${byName(by, via)}`;
+
 /**
  * A text on one line, cut at `ONE_LINE_LONGEST` code points with its ellipsis, never inside a
  * character outside the BMP.
@@ -355,8 +359,7 @@ export const describeLane = (
     case 'on_tap': {
       // A plan a person signed off is on tap with no pull request.
       const approval = planApproval(batch);
-      const approved =
-        approval === undefined ? [] : [`plan approved${byName(approval.by, approval.via)}`];
+      const approved = approval === undefined ? [] : [planApproved(approval)];
       return { lane: 'on tap', detail: [...followedPullRequests(batch), ...approved].join(' ') };
     }
     case 'cancelled':
@@ -413,7 +416,7 @@ const waitingPlan = (state: State, batch: Batch): string | undefined => {
   const waits = planWaits(state, batch);
   return approval === undefined || waits.length === 0
     ? undefined
-    : `plan approved${byName(approval.by, approval.via)}, ${waitsFor(waits)}`;
+    : `${planApproved(approval)}, ${waitsFor(waits)}`;
 };
 
 /**
@@ -461,9 +464,7 @@ export const describeState = (
       const waiting = waitingPlan(state, batch);
       return only(
         words,
-        waiting === undefined
-          ? `${brew}, plan approved${byName(approval.by, approval.via)}`
-          : `${waiting}${subOrders}`,
+        waiting === undefined ? `${brew}, ${planApproved(approval)}` : `${waiting}${subOrders}`,
       );
     }
     case 'waiting': {

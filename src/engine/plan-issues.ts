@@ -3,6 +3,7 @@
 // and found before it is applied, and the `order.decomposed` that follows the last of them
 // (docs/design/intake/work-breakdown.md).
 
+import { givenName } from '../schemas/commands.ts';
 import type { Dependency, Event, PlanBlocker, SubOrderRef } from '../schemas/events.ts';
 import { panelPlanOf } from '../schemas/pilot-panel.ts';
 import { isPersons, type PlannedSubOrder, type PlanReport } from '../schemas/plan.ts';
@@ -30,7 +31,7 @@ import {
   parentKey,
   SKIPS_TEST_FIRST,
 } from './plan-applied.ts';
-import { blockerName, waitKey } from './plan-waits.ts';
+import { waitKey } from './plan-waits.ts';
 import { plain } from './status-comment.ts';
 import { type SubIssues, sameIssue } from './sub-issues.ts';
 
@@ -289,7 +290,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     const read = async (signal?: AbortSignal) => {
       const found = await subIssues.linkable?.(repo, issue, signal);
       if (found === undefined) {
-        throw new Error(`The tracker cannot link to ${blockerName(blocker)}`);
+        throw new Error(`The tracker cannot link to ${givenName(blocker)}`);
       }
       return found;
     };

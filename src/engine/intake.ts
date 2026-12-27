@@ -102,6 +102,7 @@ import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 import { askedOf, type Repositories } from './shelf.ts';
+import { sameIssue } from './sub-issues.ts';
 
 /**
  * What the intake reads: the open issues of a target repository (architecture §3.1's `Tracker`)
@@ -701,15 +702,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
       // whose plan names a dropped blocker is read though its listing counts none: the drop closed
       // that blocker's issue, and a link that is still there holds it.
       if (hold === undefined && (blockedBy > 0 || (planned?.dropped.length ?? 0) > 0)) {
-        try {
-          const blockers = await tracker.blockers(home, number, signal);
-          blockersUnread.delete(`${home}#${number}`);
-          const by = holdingLinks(blockers, home, planned);
-          if (by.length > 0) hold = { kind: 'blocked', by };
-        } catch (error) {
-          blockersUnreadOnce(`${home}#${number}`, error);
-          continue;
-        }
+        const blockers = await blockersOf(home, number, signal);
+        if (blockers === undefined) continue;
+        const by = holdingLinks(blockers, home, planned);
+        if (by.length > 0) hold = { kind: 'blocked', by };
       }
       if (hold !== undefined) {
         sayOnce({ kind: 'held', repo: home, issue: number, reason: holdText(hold) });
@@ -975,10 +971,24 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   // The issues whose blockers a read failed on, until one reads them: each said once.
   const blockersUnread = new Set<string>();
-  const blockersUnreadOnce = (issue: string, error: unknown): void => {
-    if (blockersUnread.has(issue)) return;
-    blockersUnread.add(issue);
-    report({ kind: 'failed', what: `reading the blockers of ${issue}`, error });
+  /** The blockers of issue `number` of `repo`, or undefined when they cannot be read. */
+  const blockersOf = async (
+    repo: string,
+    number: number,
+    signal: AbortSignal,
+  ): Promise<readonly Blocker[] | undefined> => {
+    const name = `${repo}#${number}`;
+    try {
+      const blockers = await tracker.blockers(repo, number, signal);
+      blockersUnread.delete(name);
+      return blockers;
+    } catch (error) {
+      if (!blockersUnread.has(name)) {
+        blockersUnread.add(name);
+        report({ kind: 'failed', what: `reading the blockers of ${name}`, error });
+      }
+      return undefined;
+    }
   };
 
   /**
@@ -1004,19 +1014,14 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const links: Blocker[] = [];
       let unread = false;
       for (const { issue: number } of subOrders) {
-        try {
-          links.push(...(await tracker.blockers(home, number, signal)));
-          blockersUnread.delete(`${home}#${number}`);
-        } catch (error) {
-          blockersUnreadOnce(`${home}#${number}`, error);
-          unread = true;
-        }
+        const read = await blockersOf(home, number, signal);
+        if (read === undefined) unread = true;
+        else links.push(...read);
       }
       if (unread) continue;
       for (const blocker of waits) {
         const held = links.some(
-          ({ repo, number, state }) =>
-            state === 'open' && number === blocker.issue && same(repo, blocker.repo ?? home),
+          (link) => link.state === 'open' && sameIssue(link, blocker.repo ?? home, blocker.issue),
         );
         if (held) continue;
         const key = effectKey.encode(freedKey(batch.id, blocker));
