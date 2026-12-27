@@ -308,14 +308,36 @@ describe('foedrum barkeeper --json, the held tickets', () => {
   });
 
   it("never calls a ticket unblocked when its blockers can't be read", async () => {
-    const github = onGitHub([held(5, { labels: [] }), held(7, { blockedBy: [5] })], (_, url) =>
-      url.pathname.endsWith('/dependencies/blocked_by') ? { status: 500 } : undefined,
+    const issues = [
+      held(5, { labels: [] }),
+      held(7, { blockedBy: [5] }),
+      held(8, { blockedBy: [5] }),
+    ];
+    const github = onGitHub(issues, (_, url) =>
+      url.pathname.endsWith('/issues/7/dependencies/blocked_by') ? { status: 500 } : undefined,
     );
 
     const found = await overview(storeOf([]), github);
 
     assert.equal(typeof found.heldUnread, 'string', 'nothing says the blockers are unread');
     assert.match(String(found.heldUnread), /acme\/brewery#7/);
-    assert.ok(heldOf(found).every(({ blockedBy }) => blockedBy?.length !== 0));
+    assert.deepEqual(
+      heldOf(found)
+        .map((ticket) => ({ number: ticket.number, blockedBy: blockersOf(ticket) }))
+        .sort((one, other) => one.number - other.number),
+      [
+        { number: 7, blockedBy: undefined },
+        { number: 8, blockedBy: [{ number: 5, url: issueLink(5) }] },
+      ],
+    );
+  });
+
+  it("lists a held ticket opened by someone outside the Brewery's users", async () => {
+    const found = await overview(storeOf([]), onGitHub([held(7, { author: 'mallory' })]));
+
+    assert.deepEqual(
+      heldOf(found).map(({ number }) => number),
+      [7],
+    );
   });
 });
