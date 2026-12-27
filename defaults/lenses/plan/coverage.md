@@ -20,7 +20,7 @@ Judge what a sub-order takes on, not whether its checks list every detail: the b
 ## Do not
 
 - judge how a sub-order is cut: sizing does;
-- judge the order of the sub-orders, or whether two touch the same files: order and overlap does;
+- judge the order of the sub-orders: order and overlap does;
 - judge whether what a sub-order delivers can be tested: testability does;
 - judge a trust boundary: security does;
 - ask for a check, a name or a file to be added to an entry that already takes the work on;

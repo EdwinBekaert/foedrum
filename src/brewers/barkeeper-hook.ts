@@ -32,6 +32,13 @@ const FOEDRUM_COMMAND =
 const REFUSED =
   "The Barkeeper's shell runs one plain foedrum command and nothing else: foedrum, one space, the command, then its words, with no joining, piping, redirecting, expansion or second line. Put a text in single quotes.";
 
+// Claude Code cannot parse a longer command and asks for it even where a rule allows it; what auto
+// mode does then is not documented, so no such command gets that far.
+const MAX_COMMAND = 10_000;
+
+const TOO_LONG =
+  "The Barkeeper's shell runs no command over 10,000 characters: shorten it, such as its reason or note.";
+
 const ToolCall = z.object({ tool_input: z.object({ command: z.string() }) });
 
 const refuse = (why: string): HookAnswer => ({ exitCode: 2, stdout: '', stderr: `${why}\n` });
@@ -46,10 +53,10 @@ export const barkeeperHook = async ({ input, wait }: HookIo): Promise<HookAnswer
       }),
     ]);
     const { command } = ToolCall.parse(JSON.parse(call)).tool_input;
+    if (!FOEDRUM_COMMAND.test(command)) return refuse(REFUSED);
+    if (command.length > MAX_COMMAND) return refuse(TOO_LONG);
     // Never an allow: the settings' allow and ask rules still decide.
-    return FOEDRUM_COMMAND.test(command)
-      ? { exitCode: 0, stdout: '', stderr: '' }
-      : refuse(REFUSED);
+    return { exitCode: 0, stdout: '', stderr: '' };
   } catch (error) {
     return refuse(`The Barkeeper's hook refuses the call, since it failed: ${messageOf(error)}`);
   }

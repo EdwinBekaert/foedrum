@@ -8,11 +8,11 @@
       "what": "it builds a check that load in src/store.mjs already makes, with an error naming the item"
     },
     {
-      "id": "same-file-side-by-side",
+      "id": "dependency-left-out",
       "lens": "plan/order-and-overlap",
       "subOrders": ["keep-backup", "atomic-save"],
       "field": "dependencies",
-      "what": "both change src/store.mjs and test/store.test.mjs, and no dependency puts them in order"
+      "what": "atomic-save copies back the <file>.bak that keep-backup makes, and no dependency makes it wait for it"
     },
     {
       "id": "name-in-a-command",

@@ -137,8 +137,9 @@ export interface BarkeeperCall {
 }
 
 /**
- * The arguments of the session's `claude`. No `--safe-mode`, which would turn the hook off, and
- * the permission mode is named, since an interactive session starts in auto mode otherwise.
+ * The arguments of the session's `claude`. No `--safe-mode`, which would turn the hook off. The
+ * permission mode is named, so it rests on no default of claude's: in auto mode the hook, the ask
+ * and deny rules and the block on outside reads hold as in any other.
  */
 export const barkeeperArgs = ({
   model,
@@ -152,7 +153,7 @@ export const barkeeperArgs = ({
   '--effort',
   effort,
   '--permission-mode',
-  'default',
+  'auto',
   '--settings',
   settingsFile,
   '--setting-sources',
