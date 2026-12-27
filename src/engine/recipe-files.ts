@@ -84,7 +84,7 @@ import { turnedOffProblems, turnedOffReason } from './turned-off.ts';
 export type BreweryFile = { path: string } & ({ text: string } | { unreadable: string });
 
 /** The files of one kind: recipes (`*.jsonc`), brewers and lenses (`*.md`). */
-interface FilesByKind {
+export interface FilesByKind {
   recipes: readonly BreweryFile[];
   brewers: readonly BreweryFile[];
   lenses?: readonly BreweryFile[];

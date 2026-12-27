@@ -7,6 +7,7 @@ import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
+  type FilesByKind,
   filesInUse,
   isOwnCheck,
   type LoadedRecipes,
@@ -16,11 +17,7 @@ import {
 import type { Asked } from './recipes.ts';
 
 /** A repository's own files, each by its path in the repository, under `.foedrum/`. */
-export interface ProjectFiles {
-  recipes: readonly BreweryFile[];
-  brewers: readonly BreweryFile[];
-  lenses: readonly BreweryFile[];
-}
+export type ProjectFiles = Required<FilesByKind>;
 
 export interface ProjectSettings {
   /** What the Brewery's foedrum.jsonc turns off. */
