@@ -1242,8 +1242,7 @@ function run(draft: Draft, command: Command): Event[] {
     case 'route': {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
-      const { recipes, recorded } = choosing(draft, batchId, command.base, recipe);
-      const { type: recipeType, firstStep } = findToStart(recipe, recipes);
+      const { recipeType, firstStep, recorded } = choosing(draft, batchId, command.base, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
         batchId,
@@ -1264,8 +1263,7 @@ function run(draft: Draft, command: Command): Event[] {
       const batch = draft.batch(batchId);
       requireLane(batch, 'recipe', ['ordered', 'conditioning', 'stuck']);
       requireOffer(batch, 'recipe');
-      const { recipes, recorded } = choosing(draft, batchId, command.base, recipe);
-      const { type: recipeType, firstStep } = findToStart(recipe, recipes);
+      const { recipeType, firstStep, recorded } = choosing(draft, batchId, command.base, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
         batchId,
@@ -2316,9 +2314,11 @@ const baseRecorded = (
 };
 
 /**
- * The recipes a choice of `name` for `batchId` reads, and what it records: the base, whether the
- * repository's own files count and whose file the recipe is. The recipes are those at the base it
- * records, which the batch has not recorded yet.
+ * The recipe `name` that a choice for `batchId` starts, the recipes it reads it in, and what it
+ * records: the base, whether the repository's own files count and whose file the recipe is. The
+ * recipes are those at the base it records, which the batch has not recorded yet. Refuses a recipe
+ * the Brewery turned off, or one of a repository whose files are broken; a batch already on it goes
+ * on.
  */
 function choosing(draft: Draft, batchId: string, base: string | undefined, name: string) {
   const { recipes: shelf, repositories } = draft.context;
@@ -2332,8 +2332,12 @@ function choosing(draft: Draft, batchId: string, base: string | undefined, name:
   const kept = baseRecorded(batch, base, counts);
   const asked = askedOfBatch(draft.state, batchId, repositories, kept.base, kept.projectFiles);
   const recipes = recipesAsked(shelf, asked);
+  const off = recipes.turnedOff?.(name);
+  if (off !== undefined) throw new Refusal(off);
+  const { type: recipeType, firstStep } = recipeIn(recipes, name);
   const origin = recipes.origin?.(name);
-  return { recipes, recorded: { ...kept, ...(origin === undefined ? {} : { origin }) } };
+  const recorded = { ...kept, ...(origin === undefined ? {} : { origin }) };
+  return { recipes, recipeType, firstStep, recorded };
 }
 
 /** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
@@ -3484,8 +3488,7 @@ function chooseRecipe(
     );
   }
   // The question may have been asked before the recipe was turned off.
-  const { recipes, recorded } = choosing(draft, batchId, base, recipe);
-  const { type: recipeType, firstStep } = findToStart(recipe, recipes);
+  const { recipes, recipeType, firstStep, recorded } = choosing(draft, batchId, base, recipe);
   // As the router holds a route at the recipe's limit: an answer is no way past it.
   const held = routeHold(draft.state, recipe, limitsOf(Number.POSITIVE_INFINITY, recipes));
   if (held !== undefined) {
@@ -4198,19 +4201,7 @@ function stuckLane(batch: Batch, option: StuckOption): Extract<Lane, { kind: 'st
   return lane;
 }
 
-function find(draft: Draft, batchId: string, name: string): Recipe {
-  const recipe = draft.recipes(batchId).find(name);
-  if (recipe === undefined) throw new Refusal(`the Brewery has no recipe ${name}`);
-  return recipe;
-}
-
-/**
- * `find` to start a batch, in the `recipes` its choice reads: refuses a recipe the Brewery turned off,
- * or one of a repository whose files are broken; a batch already on it goes on.
- */
-function findToStart(name: string, recipes: Recipes): Recipe {
-  const off = recipes.turnedOff?.(name);
-  if (off !== undefined) throw new Refusal(off);
+function recipeIn(recipes: Recipes, name: string): Recipe {
   const recipe = recipes.find(name);
   if (recipe === undefined) throw new Refusal(`the Brewery has no recipe ${name}`);
   return recipe;
@@ -4225,7 +4216,7 @@ function requireStep(draft: Draft, batch: Batch, stepId: string): void {
 
 function recipeOf(draft: Draft, batch: Batch): Recipe {
   if (batch.recipe === undefined) throw new Refusal(`batch ${batch.id} has no recipe`);
-  return find(draft, batch.id, batch.recipe.name);
+  return recipeIn(draft.recipes(batch.id), batch.recipe.name);
 }
 
 /**

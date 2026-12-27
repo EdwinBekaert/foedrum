@@ -115,11 +115,21 @@ function readTurnedOff(root: string): TurnedOff | undefined {
   return read.value.turnedOff;
 }
 
+/**
+ * The Brewery's files, what it turns off and their load; throws doctor's message when they are not
+ * valid.
+ */
+function readLoaded(root: string) {
+  const brewery = readBreweryFiles(root);
+  const turnedOff = readTurnedOff(root);
+  const loaded = loadRecipes(brewery, turnedOff);
+  if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
+  return { brewery, turnedOff, loaded };
+}
+
 /** The Brewery's loaded files; throws doctor's message when they are not valid. */
 export function loadBrewery(root: string): Extract<LoadedRecipes, { valid: true }> {
-  const loaded = loadRecipes(readBreweryFiles(root), readTurnedOff(root));
-  if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
-  return loaded;
+  return readLoaded(root).loaded;
 }
 
 /** The Brewery's recipes; throws doctor's message when its files are not valid. */
@@ -135,10 +145,7 @@ export function projectRecipes(
   root: string,
   options: Pick<ProjectShelfOptions, 'counts' | 'reads' | 'unsandboxed'>,
 ): Recipes {
-  const brewery = readBreweryFiles(root);
-  const turnedOff = readTurnedOff(root);
-  const loaded = loadRecipes(brewery, turnedOff);
-  if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
+  const { brewery, turnedOff, loaded } = readLoaded(root);
   return projectShelf(loaded, { ...options, brewery, turnedOff }).recipes;
 }
 

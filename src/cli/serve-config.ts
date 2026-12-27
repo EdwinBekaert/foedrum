@@ -18,14 +18,13 @@ import {
   invalidRecipes,
   loadRecipes,
   roleProblems,
-  type ShelvedBrewer,
   type StepBrewers,
   type StepChecks,
 } from '../engine/recipe-files.ts';
 import type { Asked, RecipeDuties, Recipes } from '../engine/recipes.ts';
 import { rolesOf } from '../engine/roles.ts';
 import { missingSchedules, scheduleOrderProblems } from '../engine/schedules.ts';
-import { askedFor } from '../engine/shelf.ts';
+import { askedFor, type Shelf } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
@@ -165,7 +164,7 @@ export interface ServeIntake {
 }
 
 /** A sanitizer brewer's file and where it is from: a repository's own file has its path in `.foedrum/`. */
-export type SanitizerBrewer = Pick<ShelvedBrewer, 'brewer' | 'instructions'> & { path?: string };
+export type SanitizerBrewer = NonNullable<ReturnType<Shelf['brewer']>>;
 
 export interface ServeSetup {
   /** The files the setup was made from, as they were read. */

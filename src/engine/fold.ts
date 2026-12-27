@@ -1324,7 +1324,10 @@ export const emptyState: State = {
   systemMap: new Map(),
 };
 
-/** The key of the system map entry of `repo` at its base commit `commit`: a sha holds no `@`. */
+/**
+ * The key of `repo` at its commit `commit`, by which the system map's entries and the files read of
+ * a repository are kept: a sha holds no `@`.
+ */
 export const mapEntryKey = (repo: string, commit: string): string =>
   `${repo.toLowerCase()}@${commit}`;
 

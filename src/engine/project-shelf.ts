@@ -4,6 +4,7 @@
 // engine decides, never during: the shelf answers from what was read.
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
+import { mapEntryKey } from './fold.ts';
 import { loadProject, type ProjectFiles } from './project-files.ts';
 import { type BreweryFiles, type LoadedRecipes, nameOf, type StepChecks } from './recipe-files.ts';
 import type { Asked, Recipes } from './recipes.ts';
@@ -24,15 +25,14 @@ export interface ProjectReads {
 export function projectReads(): ProjectReads {
   const files = new Map<string, ProjectFiles>();
   const failures = new Map<string, string>();
-  const keyOf = (repo: string, commit: string): string => `${repo.toLowerCase()}\0${commit}`;
   return {
-    get: (repo, commit) => files.get(keyOf(repo, commit)),
-    failed: (repo, commit) => failures.get(keyOf(repo, commit)),
+    get: (repo, commit) => files.get(mapEntryKey(repo, commit)),
+    failed: (repo, commit) => failures.get(mapEntryKey(repo, commit)),
     set: (repo, commit, found) => {
-      failures.delete(keyOf(repo, commit));
-      files.set(keyOf(repo, commit), found);
+      failures.delete(mapEntryKey(repo, commit));
+      files.set(mapEntryKey(repo, commit), found);
     },
-    fail: (repo, commit, why) => void failures.set(keyOf(repo, commit), why),
+    fail: (repo, commit, why) => void failures.set(mapEntryKey(repo, commit), why),
     clear: () => {
       files.clear();
       failures.clear();
@@ -83,7 +83,7 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
             } satisfies LoadedRecipes,
           };
     }
-    const key = `${repo.toLowerCase()}\0${commit}\0${running}`;
+    const key = `${mapEntryKey(repo, commit)} ${running}`;
     const kept = loads.get(key);
     if (kept !== undefined) return kept;
     const load = loadProject(

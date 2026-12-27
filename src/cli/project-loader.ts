@@ -2,7 +2,7 @@
 // into what the shelf of every setup answers from (docs/design/recipes/recipes.md). Run before the
 // engine decides anything for a batch, since a decision reads no file.
 
-import type { Batch, State } from '../engine/fold.ts';
+import { type Batch, mapEntryKey, type State } from '../engine/fold.ts';
 import { askedOf } from '../engine/shelf.ts';
 import { recordedStocktake } from '../engine/stocktake-record.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -12,11 +12,6 @@ import { projectFilesReader } from '../workspace/project-files-git.ts';
 import { repositoryIn, type ServeSetup } from './serve-config.ts';
 
 export interface ProjectLoader {
-  /**
-   * Reads the files of `repo` at `commit` when they count for its new orders; rejects with why it
-   * cannot, and leaves the commit marked unread.
-   */
-  pin(repo: string, commit: string, signal?: AbortSignal): Promise<void>;
   /**
    * Reads the files each batch of `state` that is not cancelled works with, at the commit it
    * records, and notes the batches whose files cannot be read.
@@ -49,6 +44,10 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
       : undefined;
   };
 
+  /**
+   * Reads the files of `repo` at `commit`, unless they are read already; rejects with why it cannot,
+   * and leaves the commit marked unread.
+   */
   const pin = async (repo: string, commit: string, signal?: AbortSignal): Promise<void> => {
     const current = setup();
     const { projects } = current;
@@ -65,16 +64,14 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
   };
 
   return {
-    pin,
     readFor: async (state, signal) => {
-      const { projects } = setup();
       // Each commit once, whichever batches work with it.
       const wanted = new Map<string, { repo: string; commit: string; batchIds: string[] }>();
       for (const batch of state.batches.values()) {
         const own = wantedBy(state, batch);
         if (own === undefined) continue;
         const { repo, commit } = own;
-        const key = `${repo.toLowerCase()}\0${commit}`;
+        const key = mapEntryKey(repo, commit);
         const found = wanted.get(key) ?? { repo, commit, batchIds: [] };
         found.batchIds.push(batch.id);
         wanted.set(key, found);
@@ -86,7 +83,7 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
             await pin(repo, commit, signal);
           } catch (error) {
             signal?.throwIfAborted();
-            const why = projects?.failed(repo, commit) ?? firstLineOf(messageOf(error));
+            const why = firstLineOf(messageOf(error));
             for (const id of batchIds)
               unread.set(id, `its files at ${commit} cannot be read: ${why}`);
           }
