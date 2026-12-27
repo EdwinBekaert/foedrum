@@ -49,6 +49,7 @@ A GitHub App comes later, as a second kind of `gh` login.
 ## A repository's own files
 
 A repository's recipes, brewers and lenses under `.foedrum/` are written by whoever merges into it, who need not be whoever runs the Brewery ([ADR 2269c](../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
+No command or batch asks for these files yet ([recipes](recipes/recipes.md)).
 This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)):
 
 - They are read from git's objects at one commit, never from a worktree, and a link or a submodule there is refused.
@@ -123,7 +124,7 @@ The holes the table above and the [trust boundaries](../trust-boundaries.md) lea
 - A rule of a project's brewer is read as it is written, so a path an allowed command builds or reaches by itself is not found (a repository's own files, above).
 - A held step reads the other batches of its repository as they were written, also by attempts no limit held ([held batches](recipes/brewers.md#held-batches)).
 - The proposal a held prove attempt adds is not cut to its repository ([held batches](recipes/brewers.md#held-batches)).
-- A Brewery's planner in a batch that is not held reads a repository's own recipes, with their guidance, in its `recipes` input (a repository's own files, above).
+- A planner in a batch that is not held reads its repository's own recipes, with their guidance, in its `recipes` input, and none of its other inputs is cut (a repository's own files, above).
 - A session of the Barkeeper with `FOEDRUM_SURFACE` unset has every right (the Barkeeper, above).
 - A session of the Barkeeper that types `foedrum once` without asking the engineer passes its rights and what a person decided (the Barkeeper, above).
 - `nipper` takes an issue the Barkeeper filed through `gh` itself for one the engineer wrote (the Barkeeper, above).

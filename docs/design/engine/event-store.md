@@ -22,7 +22,8 @@ Serve's own writes that find it busy, its startup's included, say `the database 
 The store reads no clock: callers pass `now`.
 
 `batch.recipe_chosen` holds `base`, the base commit of the batch's one repository as the caller read it before the command; an order with no single repository records none, and neither does a command of a person while no clone of the repository is there yet ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
-The fold keeps it on the batch, and while no step committed, an attempt starts at that commit, also when the base moved since.
+The fold keeps it on the batch, and on each attempt the one the batch had when the attempt was scheduled, by which a [held step](../recipes/brewers.md#held-batches) judges that attempt.
+While no step committed, an attempt starts at the batch's recorded commit, also when the base moved since.
 A retry, a fix round and a merge of the base leave it.
 A recipe chosen again records the base as it is then; once an attempt of the batch committed, it repeats the commit recorded before, if any.
 A stocktake and a claimed pull request start at the commit they record themselves.

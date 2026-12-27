@@ -19,6 +19,8 @@ The files are read at one commit, and the batch has to build on that same commit
 - **A batch is held in every step** when its recipe is the repository's own, or a brewer or a lens its recipe names is.
   A held step's inputs and plans are cut to its own repository, and its settings keep the file tools from reading outside the worktree, with or without a sandbox ([held batches](../design/recipes/brewers.md#held-batches)).
 - **What the batch wrote with no limit is not given.** A held step reads nothing of an attempt of its own batch whose brewer no limit held.
+  Whether a limit held an earlier attempt is asked with the base its batch had recorded when it scheduled that attempt, which the fold keeps on the attempt: a later choice may record another base, whose files differ.
+  An attempt scheduled with no base recorded is judged with the batch's latest.
 
 ## Consequences
 

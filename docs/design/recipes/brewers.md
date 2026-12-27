@@ -121,6 +121,7 @@ Its level is standard and its effort small, and a Brewery's own `brewers/sanitiz
 A repository's own recipes, brewers and lenses are written by whoever merges into it ([recipes](recipes.md)), so a batch that uses one is held to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
 A batch is held when its recipe is the repository's own, or a brewer or a lens the recipe names is, a lens a brewer's inputs name included, and it is then held in every step.
 The step that chooses the recipe for an order of one repository is held too when that repository has a file of its own.
+No command or batch asks for a repository's files yet ([recipes](recipes.md)).
 
 A held step's inputs are cut to its own repository:
 
@@ -133,19 +134,24 @@ A held step's inputs are cut to its own repository:
 | `plan-entry` | its own entry with what it waits on, without the plan's alternatives, and no `restOfPlan` or `planNotes` |
 
 Of its own batch it also gets no plan, out doc, outside question, finding or answer of an attempt whose brewer no limit held, such as one under a recipe chosen earlier; a person's note is their own words and stays.
+Whether a limit held an earlier attempt is asked with the base the batch had recorded when it [scheduled the attempt](../engine/event-store.md), or with the latest where it had none then.
 The other batches of its repository are read as they were written, by attempts no limit held too.
-A plan or a panel's orders it writes name the order's repository alone: one that names another fails the attempt retryably, before any lens reads it.
+A plan, a stocktake's walk-through or a panel's orders it writes name the order's repository alone: one that names another fails the attempt retryably, before any lens reads it.
 Its attempt's settings keep the file tools from reading outside the worktree, with or without a sandbox, but for the one folder that holds [an interactive step's](interactive-steps.md) prompt.
 Sandboxed commands still read the toolchain folders every brewer reads.
-A retry and a resumed session keep the limits, and a prove attempt gets those of the source it proves.
+A retry and a resumed session keep the limits.
+A prove attempt gets those of the source it proves, asked with the source batch's latest recorded base.
 The proposed rule or guidance line a prove attempt adds is not cut, though the brewer that proposed it may have read other repositories' batches.
-A batch that is not held gets the inputs and settings it got before.
+The inputs of a batch that is not held are not cut, and its settings set the read block only where a sandbox runs.
 
 A project's brewer with a `tools.allow` rule for a path outside the worktree breaks its repository's load, which names the file and the rule.
 Such a path is absolute, under the home folder, through a parent folder or a glob that can reach one.
 The words of a shell rule are read the same way, and one with a shell variable counts as outside.
+So does a path with too many braces to spell out.
 A `tools.allow` rule of it longer than 500 characters breaks the load too, whatever it allows, and is named by its length, not quoted: reading a rule takes time that grows with the square of its length, and whoever merges into the repository writes it.
 Its `file:` inputs follow no link out of the worktree, as every brewer's.
+
+**Code, held batches:** `loadProjects` in `src/engine/project-files.ts` marks a step held and refuses a rule, read by `namesOutside` in `src/engine/outside-paths.ts`; `heldBatch`, `heldState` and `heldTo` in `src/brewers/attempt-held.ts` cut what a held step reads, applied by `inputsFor` in `src/brewers/attempt-input-list.ts`; the read block is set by `claudeSettings` in `src/brewers/claude/settings.ts`
 
 ## Prompt assembly
 
