@@ -74,6 +74,8 @@ export const machine = (auth: ExecResult = AUTH.loggedIn) => {
 /** One finished attempt of a brewer as the event log holds it. */
 export interface Ran {
   at: string;
+  /** The batch it ran in; left out, `b1`. */
+  batch?: string;
   /** The named agent its session ran as. */
   agent?: string;
   /** The model claude's init named. */
@@ -96,9 +98,14 @@ export const WEEKLY_LIMIT: OutOfTokens = {
   resets: 'Mon 12:00am',
 };
 
+const batchOf = (run: Ran): string => run.batch ?? 'b1';
+
+/** The events of the attempts, in the order of `runs`, numbered within each batch. */
 const attemptsOf = (runs: readonly Ran[]): Event[] =>
   runs.flatMap((run, index) => {
-    const ref = { batchId: 'b1', stepId: 'brew', attempt: index + 1 };
+    const batchId = batchOf(run);
+    const attempt = runs.slice(0, index + 1).filter((other) => batchOf(other) === batchId).length;
+    const ref = { batchId, stepId: 'brew', attempt };
     const { at, agent = 'claude_sub', model = 'claude-opus-5-6', outputTokens } = run;
     const refused = run.outOfTokens !== undefined || run.refusedKey === true;
     return [
@@ -168,14 +175,17 @@ export const agentBrewery = (parts: BreweryParts = {}): TempDir => {
     const store = openSqliteEventStore(storePath(dir.path));
     try {
       store.withTransaction((tx) => {
-        tx.append(
-          eventBuilders['batch.ordered']({
-            batchId: 'b1',
-            order: { issue: 1 },
-            routeBy: '2026-12-31T00:00:00.000Z',
-          }),
-        );
-        tx.append(recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }));
+        const batches = new Set(['b1', ...(parts.runs ?? []).map(batchOf)]);
+        for (const [index, batchId] of [...batches].entries()) {
+          tx.append(
+            eventBuilders['batch.ordered']({
+              batchId,
+              order: { issue: index + 1 },
+              routeBy: '2026-12-31T00:00:00.000Z',
+            }),
+          );
+          tx.append(recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }));
+        }
         for (const event of attemptsOf(parts.runs ?? [])) tx.append(event);
       });
     } finally {

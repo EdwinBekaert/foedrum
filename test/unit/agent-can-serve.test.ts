@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Remembered, ServeFacts } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
-import { OPUS_LIMIT } from '../helpers/agent-checks.ts';
+import { OPUS_LIMIT, WEEKLY_LIMIT } from '../helpers/agent-checks.ts';
 
 const facts = (over: Partial<ServeFacts> = {}): ServeFacts => ({
   version: { exitCode: 0, output: '2.1.310 (Claude Code)\n' },
@@ -40,6 +40,24 @@ describe("claude's canServe", () => {
       assert.match(answer.serves ? '' : answer.why, /Mon 12:00am/);
     }
     assert.deepEqual(claudeAgent.canServe('sonnet', known), { serves: true });
+  });
+
+  it('says no for every model after a refused key', () => {
+    const known = facts({ remembered: [{ at: opusLimit.at, refusedKey: true }] });
+    for (const model of ['opus', 'sonnet']) {
+      const answer = claudeAgent.canServe(model, known);
+      assert.equal(answer.serves, false, model);
+      assert.match(answer.serves ? '' : answer.why, /\bkey\b/i);
+    }
+  });
+
+  it('says no for every model after a limit on every model, with the reset', () => {
+    const known = facts({ remembered: [{ at: opusLimit.at, outOfTokens: WEEKLY_LIMIT }] });
+    for (const model of ['opus', 'sonnet']) {
+      const answer = claudeAgent.canServe(model, known);
+      assert.equal(answer.serves, false, model);
+      assert.match(answer.serves ? '' : answer.why, /Mon 12:00am/);
+    }
   });
 
   it('says no when claude auth status exits 1', () => {

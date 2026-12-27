@@ -92,6 +92,8 @@ describe('doctor and the models of the levels in use', () => {
       assert.match(said.join('\n'), /without/i, extreme);
     }
     assert.deepEqual(billed(await doctorOn(breweryOf(), machine().exec)), []);
+    const models = { claude_sub: { models: { extreme: 'claude-opus-5-5' } } };
+    assert.deepEqual(billed(await doctorOn(breweryOf({ models, files }), machine().exec)), []);
   });
 });
 
@@ -333,8 +335,24 @@ describe('doctor and what it remembers of the agent’s attempts', () => {
       { at, outOfTokens: WEEKLY_LIMIT, outputTokens: 40 },
     ] as const) {
       assert.notDeepEqual(aboutDay(await reportOf([reason])), [], JSON.stringify(reason));
-      const later = answeredLater('claude-haiku-5-5', 10, 1);
+      const later = { ...answeredLater('claude-haiku-5-5', 10, 1), batch: 'b2' };
       assert.deepEqual(aboutDay(await reportOf([reason, later])), [], JSON.stringify(reason));
+    }
+  });
+
+  it('keeps a refused key or a limit recorded after an attempt with output tokens', async () => {
+    const earlier: Ran = {
+      at: '2026-12-07T10:00:00.000Z',
+      model: 'claude-opus-5-6',
+      outputTokens: 40,
+    };
+    const at = `${DAY}T10:15:00.000Z`;
+    for (const reason of [
+      { at, refusedKey: true },
+      { at, outOfTokens: WEEKLY_LIMIT, outputTokens: 40 },
+      limited,
+    ] as const) {
+      assert.notDeepEqual(aboutDay(await reportOf([earlier, reason])), [], JSON.stringify(reason));
     }
   });
 
