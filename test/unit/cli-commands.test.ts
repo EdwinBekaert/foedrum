@@ -835,6 +835,22 @@ describe('foedrum: commands that change state', () => {
       await refusesBlockers(['#27'], /#27/, /itself/);
     });
 
+    it('refuses 21 issues at once by the command’s own bound, records nothing, and takes 20', async () => {
+      const numbers = Array.from({ length: 21 }, (_, at) => 101 + at);
+      api.issues['acme/api'] = numbers.map((number) => blockerIssue(number));
+      const blockers = numbers.map((number) => `api#${number}`);
+      const before = lastId();
+      const refusal = await approveBlocked(blockers);
+      assert.equal(refusal.exitCode, 2, refusal.stderr);
+      assert.match(refusal.stderr, /invalid <blocked-by>: .*<=20 items/);
+      assert.equal(lastId(), before);
+      const result = await approveBlocked(blockers.slice(0, 20));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const [approved] = appended(2);
+      assert.ok(approved?.type === 'batch.approved');
+      assert.equal(approved.blockedBy?.length, 20);
+    });
+
     /** Batch web-3 of acme/web#3, under Brewery issue 30, its plan waiting for its review. */
     const waitingClaimed = (): void => {
       const log = createCommandLog({ store, recipes });

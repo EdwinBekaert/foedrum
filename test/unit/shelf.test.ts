@@ -197,6 +197,42 @@ describe('askedOf: the repository and commit a batch asks with', () => {
     });
   });
 
+  it('asks a claimed pull request that also has a recorded base with its head, not the base', () => {
+    const state = fold([
+      eventBuilders['batch.ordered']({
+        order: { issue: 7, repo: 'acme/api' },
+        claimedPullRequest: { head: 'd'.repeat(40), base: 'main', author: 'ada' },
+      }),
+      recipeChosenBy.label({ recipe: 'pale', base: '9'.repeat(40) }),
+    ]);
+    assert.equal(state.batches.get('b1')?.base, '9'.repeat(40));
+    assert.deepStrictEqual(askedOf(state, 'b1', several), {
+      repo: 'acme/api',
+      commit: 'd'.repeat(40),
+    });
+  });
+
+  it('asks a stocktake that also has a recorded base with its own commit, not the base', () => {
+    const state = fold([
+      ordered('b1', 1),
+      recipeChosenBy.label({ recipe: 'stocktake', base: '9'.repeat(40) }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(recordedKey('b1')),
+        result: {
+          repo: 'acme/api',
+          commit: 'e'.repeat(40),
+          steps: [{ step: 'hunt', lens: 'diff/security' }],
+          earlier: { commit: 'f'.repeat(40), findings: [] },
+        },
+      }),
+    ]);
+    assert.equal(state.batches.get('b1')?.base, '9'.repeat(40));
+    assert.deepStrictEqual(askedOf(state, 'b1', several), {
+      repo: 'acme/api',
+      commit: 'e'.repeat(40),
+    });
+  });
+
   it('asks a Brewery order in a Brewery of one repository with that repository', () => {
     const state = fold([ordered('b1', 12)]);
     assert.deepStrictEqual(askedOf(state, 'b1', [{ repo: 'acme/api' }]), { repo: 'acme/api' });

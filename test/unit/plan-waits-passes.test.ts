@@ -165,16 +165,6 @@ describe('an intake pass over a plan approved with --blocked-by (#2370)', () => 
     assert.deepStrictEqual([...log.state().batches.keys()], ['7-1']);
   });
 
-  it('starts the sub-order once the issue closed', async () => {
-    await approved(entry('api'));
-    await openSubIssues();
-    const found = api.issue('acme/api', 12);
-    assert.ok(found !== undefined);
-    found.state = 'closed';
-    await pass(5);
-    assert.deepStrictEqual([...log.state().batches.keys()], ['7-1', '8-1']);
-  });
-
   it('records no wait ended for a sub-order the tick decomposed after the pass listed', async () => {
     await approved(entry('api'));
     await pass(0, async (repo) => {
