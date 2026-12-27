@@ -1199,7 +1199,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       ]);
     });
 
-    it('status names a touches hold, and counts no open order, while the holding batch waits for its evaluation issue', () => {
+    it('status names no hold and counts no open order while a part whose touches another shares waits for its evaluation issue', () => {
       brewing(1, 'half');
       split('1-1', [
         { issue: 10, touches: ['src/app.ts'] },
@@ -1210,9 +1210,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       start('10-1');
       awaitsEvaluation('10-1');
       assert.equal(mayHold(log.state()), true);
-      assert.deepStrictEqual(linesAt(1), [
-        'sub-order #11 waits for sub-order #10 (10-1): their touches overlap',
-      ]);
+      assert.deepStrictEqual(linesAt(1), []);
     });
   });
 
