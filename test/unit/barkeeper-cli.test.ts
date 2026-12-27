@@ -146,6 +146,70 @@ describe('foedrum grant and revoke', () => {
     ]);
   });
 
+  it('hands over each of several kinds named in one command', async () => {
+    const store = storeOf();
+    succeeded(await terminal(store, 'grant', 'skip', 'pause'));
+    assert.deepEqual(eventsOf(store), [
+      rightGrantedEvent({ kind: 'skip', at }),
+      rightGrantedEvent({ kind: 'pause', at }),
+    ]);
+  });
+
+  for (const [what, name, why] of [
+    ['is no kind of right', 'nonsense', /no kind of right/],
+    ['cannot be handed over', 'push', /\bsecret\b/],
+  ] as const) {
+    it(`hands over none of several where one name ${what}`, async () => {
+      const store = storeOf();
+      const result = await terminal(store, 'grant', 'pause', name);
+      refused(result, oneLine('grant', `\\b${name}\\b`));
+      assert.match(result.stderr, why);
+      assert.deepEqual(eventsOf(store), []);
+    });
+  }
+
+  it('hands over none of several where the Barkeeper holds one of them already', async () => {
+    const store = storeOf(grantsOf(['pause']));
+    const result = await terminal(store, 'grant', 'skip', 'pause');
+    refused(result, oneLine('grant', 'already has the right pause'));
+    assert.deepEqual(eventsOf(store), grantsOf(['pause']));
+  });
+
+  it('hands over a kind named twice in one command once', async () => {
+    const store = storeOf();
+    succeeded(await terminal(store, 'grant', 'pause', 'pause'));
+    assert.deepEqual(eventsOf(store), [rightGrantedEvent({ kind: 'pause', at })]);
+  });
+
+  it('takes back a kind named twice in one command once', async () => {
+    const store = storeOf(grantsOf(['skip']));
+    succeeded(await terminal(store, 'revoke', 'skip', 'skip'));
+    assert.deepEqual(eventsOf(store).slice(1), [rightRevokedEvent({ kind: 'skip', at })]);
+  });
+
+  it('takes back each of several kinds named in one command, and no other', async () => {
+    const held = grantsOf(['skip', 'pause', 'retry']);
+    const store = storeOf(held);
+    succeeded(await terminal(store, 'revoke', 'pause', 'skip'));
+    assert.deepEqual(eventsOf(store).slice(held.length), [
+      rightRevokedEvent({ kind: 'pause', at }),
+      rightRevokedEvent({ kind: 'skip', at }),
+    ]);
+  });
+
+  for (const [what, name, why] of [
+    ['is no kind of right', 'nonsense', /no kind of right/],
+    ['is a right the Barkeeper does not hold', 'retry', /has no right retry/],
+  ] as const) {
+    it(`takes back none of several where one name ${what}`, async () => {
+      const store = storeOf(grantsOf(['skip']));
+      const result = await terminal(store, 'revoke', 'skip', name);
+      refused(result, oneLine('revoke'));
+      assert.match(result.stderr, why);
+      assert.deepEqual(eventsOf(store), grantsOf(['skip']));
+    });
+  }
+
   it('`foedrum grant` with no kind lists every kind, whether it is handed over, by whom and since when', async () => {
     const store = storeOf([
       rightGrantedEvent({ kind: 'plan', by: 'bea', at: '2026-10-12T12:00:00.000Z' }),
