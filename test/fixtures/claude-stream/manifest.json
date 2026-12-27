@@ -1,5 +1,5 @@
 {
-  "$comment": "Streams captured for #17 with ADR 0042's command line: commonArgs, then each case's args; the prompt on stdin, no prompt argument; cwd a scratch git repository. Scrubbed: paths become C:\\work\\brewery\\worktree, rate_limit_info keeps only its status (no plan, usage or org settings), thinking signatures become synthetic-signature, and every session id, event uuid and toolu_/msg_/req_ id becomes a synthetic one, the same everywhere, so resumed.jsonl resumes the session of success.jsonl and each tool result names its tool use. Nothing the runner reads is changed.",
+  "$comment": "Streams captured for #17 with ADR 0042's command line: commonArgs, then each case's args; the prompt on stdin, no prompt argument; cwd a scratch git repository. Scrubbed: paths become C:\\work\\brewery\\worktree, rate_limit_info keeps only its status (no plan, usage or org settings), thinking signatures become synthetic-signature, and every session id, event uuid and toolu_/msg_/req_ id becomes a synthetic one, the same everywhere, so resumed.jsonl resumes the session of success.jsonl and each tool result names its tool use. Nothing the runner reads is changed. review.jsonl was captured later, for Brewery #655, with the version, date and platform its case names: its paths become /work/brewery/worktree, its two commit ids <start> and <tip> (the secret scan refuses long hex), its built-in plugins an empty list, and the time its login ends is left out.",
   "claudeVersion": "2.1.301",
   "captured": "2026-10-16",
   "platform": "Windows 11, native claude.exe, subscription login",
@@ -45,6 +45,19 @@
         "deny": ["AskUserQuestion", "Bash(git push *)", "PowerShell(git push *)"]
       },
       "sandbox": { "enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false }
+    },
+    "review": {
+      "permissions": {
+        "allow": [
+          "Read",
+          "Grep",
+          "Glob",
+          "Bash(git log *)",
+          "Bash(git diff *)",
+          "Bash(git show *)"
+        ],
+        "deny": ["AskUserQuestion", "Bash(git push *)", "PowerShell(git push *)"]
+      }
     }
   },
   "cases": [
@@ -201,6 +214,28 @@
       "init": false,
       "subtype": "error_during_execution",
       "shows": "native Windows with sandbox.failIfUnavailable: no init event, result/error_during_execution, no API call"
+    },
+    {
+      "file": "review.jsonl",
+      "claudeVersion": "2.1.358",
+      "captured": "2026-12-27",
+      "platform": "Debian Linux, native claude, subscription login",
+      "args": [
+        "--max-turns",
+        "20",
+        "--settings",
+        "<review>",
+        "--tools",
+        "Read,Grep,Glob,Bash",
+        "--session-id",
+        "<new uuid>"
+      ],
+      "stdin": "Review the last commit of this repository against its parent. Change nothing. Work in this order, with one tool call per turn: 1. Run `git log --format=%H%x20%s` with the Bash tool. 2. Run `git diff --stat HEAD~1 HEAD` with the Bash tool. 3. Read each changed file whole with the Read tool, and readme.md. 4. Search the repository for the callers of `paid`, with the Grep tool when you have it. Then reply with a record and nothing else: the full id of the commit you reviewed; each changed file and whether you read it; each command you ran; each problem found, numbered, with its file, line and evidence; and what you did not review or not run.\n",
+      "exitCode": 0,
+      "stderr": "",
+      "init": true,
+      "subtype": "success",
+      "shows": "a review of the last of two commits with read-only tools: two git commands, three Read calls and one Grep call, each with its result, then the record as the result's text; the three Read calls are one message, whose blocks come as events of their own with each result between them"
     }
   ]
 }
