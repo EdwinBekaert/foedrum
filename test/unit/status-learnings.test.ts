@@ -1,0 +1,46 @@
+// `foedrum status <order>` of a learning batch: the pull requests its write step opened. Through
+// runCli on a store in memory: no process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { runCli } from '../../src/cli/run.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { append } from '../helpers/barkeeper.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
+import { learnedBatch, learningRecipes } from '../helpers/learned-batch.ts';
+import { endedAs } from '../helpers/pull-request-ledger.ts';
+
+const web = 'https://github.com/acme/web/pull/3';
+const own = 'https://github.com/acme/brewery/pull/4';
+
+/** What `foedrum status 7` prints over `events`. */
+const status = async (events: readonly Event[]): Promise<string> => {
+  const store = openSqliteEventStore(':memory:');
+  append(store, events);
+  const result = await runCli(['status', '7'], storeCliContext(store, learningRecipes));
+  assert.equal(result.exitCode, 0, result.stderr);
+  return result.stdout;
+};
+
+describe('foedrum status <order> of a learning batch', () => {
+  it('shows each pull request its write step opened while they are open', async () => {
+    const text = await status(learnedBatch('7-1', 7, [web, own]));
+    assert.ok(text.includes(web) && text.includes(own), text);
+    assert.doesNotMatch(text, /no pull request/);
+  });
+
+  it('says which of them merged and which closed without merging', async () => {
+    const text = await status([
+      ...learnedBatch('7-1', 7, [web, own]),
+      endedAs('7-1', own, 'closed', '2026-10-16T12:00:00.000Z'),
+      endedAs('7-1', web, 'merged', '2026-10-16T13:00:00.000Z'),
+    ]);
+    assert.match(text, new RegExp(`merged: ${web}`));
+    assert.match(text, new RegExp(`closed without merging: ${own}`));
+  });
+
+  it('regression: says there is no pull request where the write step opened none', async () => {
+    assert.match(await status(learnedBatch('7-1', 7, [])), /\bdone\b.*no pull request/);
+  });
+});

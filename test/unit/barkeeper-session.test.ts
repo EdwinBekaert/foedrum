@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { readDoc } from '../../src/schemas/read.ts';
@@ -63,6 +64,22 @@ describe("the Barkeeper session's command line and tools", () => {
     assert.ok(args.includes('--strict-mcp-config'), args.join(' '));
     assert.ok(!args.some((arg) => arg.startsWith('--mcp-config')), args.join(' '));
     assert.ok(!args.some((arg) => arg.startsWith('--plugin')), args.join(' '));
+  });
+
+  // A shell runs the line, so a path with a space in it must be quoted.
+  it("sets a status line that runs Foedrum's own script with this node, each path quoted", async () => {
+    const { settings } = await session().open();
+    assert.equal(settings.statusLine?.type, 'command');
+    const slashed = (text: string) => text.replaceAll('\\', '/');
+    const command = slashed(settings.statusLine?.command ?? '');
+    const script = new URL('../../src/brewers/barkeeper-status-line-main.ts', import.meta.url);
+    for (const path of [process.execPath, fileURLToPath(script)].map(slashed)) {
+      const quoted = [`"${path}"`, `'${path}'`];
+      assert.ok(
+        quoted.some((each) => command.includes(each)),
+        command,
+      );
+    }
   });
 
   it('has no --safe-mode, which would turn the hook off', async () => {

@@ -40,6 +40,7 @@ export interface SessionSettings {
     defaultMode?: string;
   };
   hooks?: { PreToolUse?: { matcher?: string; hooks?: HookEntry[] }[] };
+  statusLine?: { type?: string; command?: string };
   disableBundledSkills?: boolean;
   disableAllHooks?: boolean;
 }

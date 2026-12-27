@@ -21,16 +21,37 @@ const says = (path: readonly string[], words: readonly RegExp[]): void => {
 };
 
 describe("the Barkeeper's brewer file", () => {
-  /** The sentences of the prompt, one of which holds each of `words`. */
-  const sentence = (...words: RegExp[]): void => {
+  const sentencesOfPrompt = (): string[] => {
     const file = join(root, 'defaults', 'brewers', 'barkeeper.md');
     assert.ok(existsSync(file), 'defaults/brewers/barkeeper.md is missing');
-    const sentences = readFileSync(file, 'utf8').split(/\n\s*\n|\n(?=- |#)|(?<=[.!?])\s+/);
+    return readFileSync(file, 'utf8')
+      .split(/\n\s*\n|\n(?=- |#)|(?<=[.!?])\s+/)
+      .map((each) => each.replace(/\s+/g, ' '));
+  };
+  /** The sentences of the prompt, one of which holds each of `words`. */
+  const sentence = (...words: RegExp[]): void => {
     assert.ok(
-      sentences.some((each) => words.every((word) => word.test(each.replace(/\s+/g, ' ')))),
+      sentencesOfPrompt().some((each) => words.every((word) => word.test(each))),
       `no sentence with ${words.join(' and ')}`,
     );
   };
+
+  it('says to run with foedrum once a command the engineer asked for that no right covers', () => {
+    sentence(/`foedrum once`/, /\basked\b/i, /\bno right\b/i);
+  });
+
+  it('names foedrum grant only as the way to stop the prompts', () => {
+    const naming = sentencesOfPrompt().filter((each) => each.includes('foedrum grant'));
+    assert.notDeepEqual(naming, [], 'no sentence names foedrum grant');
+    assert.deepEqual(
+      naming.filter((each) => !/\bprompts?\b/i.test(each)),
+      [],
+    );
+  });
+
+  it('says to read the design page or the code before building on a setting, or to say it was not checked', () => {
+    sentence(/\bsettings?\b/i, /\bdesign page\b/i, /\bcode\b/i, /\bnot checked\b/i);
+  });
 
   it('says that code goes to the Nipper', () => {
     sentence(/\bcode\b/i, /\bNipper\b/);
