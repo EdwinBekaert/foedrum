@@ -22,35 +22,29 @@ describe('the log of a verdict and a review', () => {
   const url = (): string => `https://github.com/acme/web/pull/${w.number()}`;
   const log = () => createCommandLog({ store: w.f.store, recipes: w.f.setup.recipes });
   const who = { by: 'ada', via: 'terminal', at: '2026-05-04T10:00:00.000Z' } as const;
-  const verdictOf = (head: string): Event => ({
-    type: 'pull_request.verdict_given',
-    batchId: '12-1',
-    pullRequest: url(),
-    head,
-    name: 'Barkeeper',
-    reviewed: 'all of it',
-    ...who,
-  });
-  const askedOf = (head: string): Event => ({
-    type: 'pull_request.review_asked',
-    batchId: '12-1',
-    pullRequest: url(),
-    head,
-    ...who,
-  });
-  const started = (review: number): Event => ({
-    type: 'pull_request.review_started',
-    batchId: '12-1',
-    review,
-    at: who.at,
-  });
-  const failed = (review: number): Event => ({
-    type: 'pull_request.review_ended',
-    batchId: '12-1',
-    review,
-    end: { kind: 'failed', reason: 'no sandbox' },
-    at: who.at,
-  });
+  const verdictOf = (head: string): Event =>
+    eventBuilders['pull_request.verdict_given']({
+      batchId: '12-1',
+      pullRequest: url(),
+      head,
+      ...who,
+    });
+  const askedOf = (head: string): Event =>
+    eventBuilders['pull_request.review_asked']({
+      batchId: '12-1',
+      pullRequest: url(),
+      head,
+      ...who,
+    });
+  const started = (review: number): Event =>
+    eventBuilders['pull_request.review_started']({ batchId: '12-1', review, at: who.at });
+  const failed = (review: number): Event =>
+    eventBuilders['pull_request.review_ended']({
+      batchId: '12-1',
+      review,
+      end: { kind: 'failed', reason: 'no sandbox' },
+      at: who.at,
+    });
   const ended = (): Event =>
     eventBuilders['pull_request.ended']({ batchId: '12-1', pullRequest: url(), at: who.at });
   const refusal = (...events: Event[]): string => {

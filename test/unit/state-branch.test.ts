@@ -282,6 +282,28 @@ describe('logPathOf', () => {
       }),
       'batches/b1/events.jsonl',
     ],
+    'pull_request.verdict_given': [
+      eventBuilders['pull_request.verdict_given']({
+        batchId: 'b1',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+      }),
+      'batches/b1/events.jsonl',
+    ],
+    'pull_request.review_asked': [
+      eventBuilders['pull_request.review_asked']({
+        batchId: 'b1',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+      }),
+      'batches/b1/events.jsonl',
+    ],
+    'pull_request.review_started': [
+      eventBuilders['pull_request.review_started']({ batchId: 'b1' }),
+      'batches/b1/events.jsonl',
+    ],
+    'pull_request.review_ended': [
+      eventBuilders['pull_request.review_ended']({ batchId: 'b1' }),
+      'batches/b1/events.jsonl',
+    ],
     'order.paused': [eventBuilders['order.paused']({ by: 'ada', via: 'terminal' }), 'events.jsonl'],
     'order.ended': [eventBuilders['order.ended'](), 'events.jsonl'],
     'order.ranked': [

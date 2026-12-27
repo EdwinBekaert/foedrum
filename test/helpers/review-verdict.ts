@@ -282,6 +282,23 @@ export const verdictBrewery = () => {
       assert.equal(shown.exitCode, 0, shown.stderr);
       return shown.stdout;
     },
+    /** Serve brews the pull request; then each of `results` is asked for and run, in turn. */
+    reviewedWith: async (...results: ReviewResult[]): Promise<void> => {
+      await w.serve();
+      for (const result of results) {
+        await w.review();
+        await w.serve({ reviewSession: async () => result });
+      }
+    },
+    /** The message of the Barkeeper's verdict on the present head, given now. */
+    verdictMessage: async (): Promise<string> => {
+      const given = await w.ready();
+      assert.equal(given.exitCode, 0, given.stderr);
+      await w.serve();
+      const posted = w.verdicts().at(-1);
+      assert.ok(posted, `${commentsOf().join('\n')}\n${f.lines.join('\n')}`);
+      return posted;
+    },
   };
 
   beforeEach(() => {
