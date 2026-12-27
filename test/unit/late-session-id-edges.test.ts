@@ -2,6 +2,7 @@
 // the runners and foedrum resume. No process starts.
 
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
@@ -100,15 +101,43 @@ describe('the fold of attempt.session', () => {
     assert.equal(folders[1], folders[0]);
     assert.ok(!folders[0]?.includes(LATE_ID), folders[0]);
   });
+
+  it("gives claude's resumed scout session the folder of the session it continues, named from its id", () => {
+    const worktree = '/work/acme.app/attempts/12-1/brew/1';
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const claude = { id, agent: 'claude_sub', worktree };
+    const again = { ...ref, attempt: 2 };
+    const state = fold([
+      ...ordered,
+      eventBuilders['step.started']({ ...ref, session: claude }),
+      eventBuilders['step.finished']({
+        ...ref,
+        outcome: { kind: 'failed', retryable: true, reason: 'tests fail' },
+      }),
+      eventBuilders['step.scheduled']({ ...again, deadlineAt }),
+      eventBuilders['step.started']({ ...again, session: { ...claude, resumes: id } }),
+    ]);
+    const attempts = state.batches.get('12-1')?.steps.get('brew')?.attempts;
+    const folders = [1, 2].map((n) => {
+      const attempt = attempts?.get(n);
+      assert.ok(attempt !== undefined && attempt.phase !== 'scheduled' && attempt.session);
+      return scoutFolderOf('scouting', '12-1', attempt.session);
+    });
+    const named = join(tmpdir(), `foedrum-scout-${id}`);
+    assert.deepStrictEqual(folders, [named, named]);
+  });
 });
 
 describe('a headless run of a late-id agent', () => {
   /** Runs one attempt whose check before its end fails, playing `outputs` in turn. */
-  const sentBack = async (outputs: string[][]) => {
+  const sentBack = async (
+    outputs: string[][],
+    { takes, record }: { takes?: () => boolean; record?: (id: string) => void } = {},
+  ) => {
     const other = lateIdAgent();
     const starts: (readonly string[])[] = [];
     const deps: RunnerDeps = {
-      agent: other.agent,
+      agent: takes === undefined ? other.agent : { ...other.agent, takesSessionId: takes },
       program: '/opt/other/bin/other',
       plan: async () =>
         latePlan({
@@ -140,7 +169,8 @@ describe('a headless run of a late-id agent', () => {
       commits: async () => ({ kind: 'counted', count: 1 }),
       ...clean,
     };
-    const end = await brewerRunnerWith(deps).start({ ref, limits }).ended;
+    const attempt = { ref, limits, ...(record === undefined ? {} : { recordSession: record }) };
+    const end = await brewerRunnerWith(deps).start(attempt).ended;
     return { end, starts };
   };
 
@@ -154,6 +184,17 @@ describe('a headless run of a late-id agent', () => {
     assert.deepStrictEqual(starts, [['run']]);
     assert.equal(end.ending.kind, 'succeeded');
   });
+
+  it('neither records nor passes on an id its agent takes and the event log refuses, and ends blocked on its environment', async () => {
+    const recorded: string[] = [];
+    const { end, starts } = await sentBack([['working', sessionLine('../x')], []], {
+      takes: () => true,
+      record: (id) => recorded.push(id),
+    });
+    assert.deepStrictEqual({ recorded, starts }, { recorded: [], starts: [['run']] });
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /^blocked \(environment\): /);
+  });
 });
 
 describe('a session with the engineer of a late-id agent', () => {
@@ -161,11 +202,16 @@ describe('a session with the engineer of a late-id agent', () => {
     given: Pick<InteractiveRunnerDeps, 'wait'>,
     record: ((id: string) => void) | undefined,
     sessionId: () => string | undefined,
+    takes?: () => boolean,
   ) => {
     const other = lateIdAgent();
     const deps: InteractiveRunnerDeps = {
       claude: '/opt/other/bin/other',
-      agent: { ...other.agent, sessionId },
+      agent: {
+        ...other.agent,
+        sessionId,
+        ...(takes === undefined ? {} : { takesSessionId: takes }),
+      },
       plan: async () =>
         latePlan({
           interactive: { file: '/work/attempt/prompt.md', firstMessage: 'Read it.' },
@@ -224,7 +270,29 @@ describe('a session with the engineer of a late-id agent', () => {
     assert.equal(end.ending.kind, 'succeeded');
   });
 
-  it('with no wait given, asks once as the session closes, and waits no longer', async () => {
+  it('passes over an id its agent takes and the event log refuses, and records the one that follows', async () => {
+    const recorded: string[] = [];
+    const given = ['../x', LATE_ID];
+    let waits = 0;
+    const end = await session(
+      {
+        // Two asks while the session is open, then no more.
+        wait: () => {
+          waits += 1;
+          return waits <= 2 ? Promise.resolve() : new Promise(() => {});
+        },
+      },
+      (id) => recorded.push(id),
+      () => given.shift() ?? LATE_ID,
+      () => true,
+    );
+    assert.deepStrictEqual(recorded, [LATE_ID]);
+    assert.equal(end.ending.kind, 'succeeded');
+  });
+
+  it('with no wait given, asks once as the session closes, and waits no longer', async (t) => {
+    const set = t.mock.method(globalThis, 'setTimeout');
+    const clear = t.mock.method(globalThis, 'clearTimeout');
     const recorded: string[] = [];
     await session(
       {},
@@ -232,6 +300,11 @@ describe('a session with the engineer of a late-id agent', () => {
       () => LATE_ID,
     );
     assert.deepStrictEqual(recorded, [LATE_ID]);
+    // The five seconds' wait before the next ask was pending as the session closed.
+    const waits = set.mock.calls.filter((call) => call.arguments[1] === 5000);
+    assert.equal(waits.length, 1);
+    const cleared = clear.mock.calls.map((call) => call.arguments[0]);
+    assert.ok(cleared.includes(waits[0]?.result), 'the pending wait was not aborted');
   });
 
   it('asks no more after the session has closed, for an id that never came', async () => {

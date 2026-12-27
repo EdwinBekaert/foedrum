@@ -57,10 +57,6 @@ const linesOf = (text: string): string[] => text.split(/\r\n|\r|\n|\u2028|\u2029
 const NOT_KNOWN = /unknown|not (yet )?(known|worked out)/i;
 const UNREAD = /cannot (be )?read|could not (be )?read|not read|cannot be reached|GitHub answered/i;
 const NOTHING_WAITS = /\bno pull requests?\b|\bnothing\b/i;
-/** A line that says a diff is not there. */
-const NO_DIFF =
-  /\b(diff|patch)\b.*\b(not|cannot|refused|too large)\b|\b(no|not|cannot|refused)\b.*\b(diff|patch)\b/im;
-
 /** A patch of one line a test can look for. */
 const PATCH = '@@ -1 +1 @@\n-export const hello = "old";\n+export const hello = "d1ff-marker";';
 const file = (filename: string, patch?: string) => ({
@@ -352,17 +348,20 @@ describe('foedrum show', () => {
       });
     }
 
-    it('says the diff of a pull request is not there when GitHub refuses it as too large', async () => {
-      const { api, run } = onGitHub();
-      // A file of a diff that large comes with no patch either.
-      pull(api, 'acme/web', 21, { diffTooLarge: true, files: [file('src/greet.ts')] });
+    it('says in the diff that GitHub gives no patch for a file it lists without one', async () => {
+      const { api, printed } = onGitHub();
+      // As GitHub lists a binary file, or one of a diff too large to give.
+      pull(api, 'acme/web', 21, { files: [file('src/greet.ts')] });
 
-      const without = await run('show', 'web#21');
-      const withDiff = await run('show', 'web#21', '--diff');
+      const without = await printed('show', 'web#21');
+      const withDiff = await printed('show', 'web#21', '--diff');
 
-      assert.match(without.stdout, /src\/greet\.ts/);
-      assert.doesNotMatch(without.stdout, NO_DIFF);
-      assert.match(`${withDiff.stdout}${withDiff.stderr}`, NO_DIFF);
+      assert.match(without, /src\/greet\.ts/);
+      assert.doesNotMatch(without, /no patch/i);
+      assert.match(
+        withDiff,
+        /^diff --git a\/src\/greet\.ts b\/src\/greet\.ts\nGitHub gives no patch for this file$/m,
+      );
     });
 
     it('fails on a number the repository does not have, naming it', async () => {

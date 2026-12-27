@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { commands, type RegisteredCommand } from '../../src/cli/commands.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -346,6 +347,31 @@ describe('the commands that are no kind', () => {
       refused(result, oneLine(name));
     });
   }
+
+  it('refuses a command the table does not name to the Barkeeper, and does not run it', async () => {
+    // Every registered command is named, so one that is not is registered for this test alone.
+    const registry = commands as RegisteredCommand[];
+    let runs = 0;
+    registry.push({
+      name: 'ferment',
+      summary: 'A command the table does not name',
+      changesState: true,
+      positionals: [],
+      run: async () => {
+        runs += 1;
+        return { exitCode: 0, stdout: 'fermented\n', stderr: '' };
+      },
+    });
+    try {
+      const store = storeOf();
+      succeeded(await terminal(store, 'ferment'));
+      assert.equal(runs, 1);
+      refused(await barkeeper(store, ['ferment']), oneLine('ferment'));
+      assert.equal(runs, 1);
+    } finally {
+      registry.pop();
+    }
+  });
 });
 
 describe('recipe from the Barkeeper on an issue with no live batch', () => {
