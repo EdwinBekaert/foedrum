@@ -233,25 +233,6 @@ describe('a plan approved with --blocked-by, and what it waits for (#2370)', () 
       await approved('30', 'api#12');
     });
 
-    for (const [what, blocker] of [
-      ['its own target issue', 'web#3'],
-      ['its Brewery issue', '#30'],
-    ] as const) {
-      it(`refuses a claimed order ${what}`, async () => {
-        planClaimed(3);
-        await refuses(approve('30', [blocker]), new RegExp(`${blocker}: it is the order itself`));
-      });
-    }
-
-    it('takes for a claimed order the issues that share only a number with it', async () => {
-      planClaimed(3);
-      api.issues['acme/api']?.push(blockerIssue(30));
-      await approved('30', 'api#30', '#3');
-      assert.deepStrictEqual(recorded(), [
-        [{ issue: 30, repo: 'acme/api', alias: 'api' }, { issue: 3 }],
-      ]);
-    });
-
     it('records an issue named by an alias of the Brewery itself as an issue of the Brewery', async () => {
       planOrder(entry('api'));
       const repositories = { [BREWERY]: repositoryConfig({ alias: 'home' }) };

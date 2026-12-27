@@ -859,7 +859,7 @@ describe('foedrum: commands that change state', () => {
       it(`refuses a claimed order ${what}, and records nothing`, async () => {
         waitingClaimed();
         const before = lastId();
-        const result = await run(['approve', 'web#3', '--blocked-by', blocker], githubReadsOf(api));
+        const result = await run(['approve', '30', '--blocked-by', blocker], githubReadsOf(api));
         assert.equal(result.exitCode, 1, `${result.stdout}${result.stderr}`);
         assert.ok(result.stderr.includes(blocker), result.stderr);
         assert.match(result.stderr, /itself/);
@@ -873,7 +873,7 @@ describe('foedrum: commands that change state', () => {
       api.issues['acme/api']?.push(blockerIssue(30));
       api.issues[BREWERY]?.push({ number: 3, labels: [], author: LOGIN, title: 'Milestone' });
       const blockers = ['--blocked-by', 'api#30', '--blocked-by', '#3'];
-      const result = await run(['approve', 'web#3', ...blockers], githubReadsOf(api));
+      const result = await run(['approve', '30', ...blockers], githubReadsOf(api));
       assert.equal(result.exitCode, 0, result.stderr);
       assert.partialDeepStrictEqual(appended(2)[0], {
         batchId: 'web-3',
