@@ -10,13 +10,14 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
+import { projectLoader } from '../../src/cli/project-loader.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { effectKey } from '../../src/engine/effect-key.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
+import type { Command } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { recordedKey } from '../../src/engine/stocktake-record.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -108,6 +109,17 @@ const changedConfig = (
 
 /** Reads and writes nothing: the checks of these tests pass. */
 const passing: ExecProcess = async () => ({ exitCode: 0, stdout: '', stderr: '', output: '' });
+
+/** The brewer file `text` with `says` as its instructions, its frontmatter as it was. */
+const saying = (text: string, says: string): string =>
+  `${text.slice(0, text.indexOf('\n---\n', 4) + 5)}${says}\n`;
+
+/** Foedrum's own recipes, brewers and lenses, read from its `defaults/` folder. */
+const foedrumDefaults = () => {
+  const { defaults } = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
+  assert.ok(defaults);
+  return defaults;
+};
 
 describe("serve over a repository's own files", () => {
   const f = serveFixture();
@@ -295,41 +307,58 @@ describe("serve over a repository's own files", () => {
     assert.match(promptOf(cellar.session('13-1', 'draft')), /Draft the order the api way\./);
   });
 
-  /** What stocktake `12-1` records at its first attempt: `acme/api` at `STOCK`. */
-  const stocktaken = eventBuilders['effect.applied']({
-    key: effectKey.encode(recordedKey('12-1', 'survey')),
-    result: {
-      repo: API,
-      commit: STOCK,
-      steps: [{ step: 'brew', lens: 'diff/malt' }],
-      earlier: null,
-    },
-  });
-
   /**
-   * A Cellar of both repositories, with `settings`, and stocktake `12-1` of `acme/api`, where the
-   * folder at the commit it recorded has a cellarman of its own.
+   * A Cellar of both repositories, with `settings`, and stocktake `12-1` of `acme/api`, which has
+   * recorded nothing yet: its first attempt records the base of `acme/api`, `STOCK`, where the
+   * folder has a Stocktaker of its own.
    */
   const stocktaking = (
     settings: Readonly<Record<string, Record<string, unknown>>> = {},
   ): Cellar => {
     const survey = recipeFile(
       'survey',
-      [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }],
+      [
+        {
+          id: 'stocktaking',
+          parallel: [brewerStep('malt', 'stocktaker', { ...LIGHT, lens: 'diff/malt' })],
+        },
+        brewerStep('refute', 'stocktaker-refute', LIGHT),
+        { id: 'report', action: 'writeReport' },
+      ],
       { testFirst: false },
     );
+    const foedrums = (name: string): string => {
+      const found = foedrumDefaults().brewers?.find(
+        ({ path }) => path === `defaults/brewers/${name}.md`,
+      );
+      assert.ok(found && 'text' in found, `Foedrum has no default brewer ${name} to read`);
+      return found.text;
+    };
+    const stocktaker = (says: string) => ({
+      path: 'brewers/stocktaker.md',
+      text: saying(foedrums('stocktaker'), says),
+    });
+    const files = brewery({
+      recipes: [survey],
+      brewers: [
+        stocktaker('Stocktake as the Brewery does.'),
+        { path: 'brewers/stocktaker-refute.md', text: foedrums('stocktaker-refute') },
+      ],
+      lenses: [lensFile('diff/malt', 'Mind the malt of the Brewery.\n')],
+    });
     const project = projectGit({
       [WEB_CLONE]: { [FIRST]: {} },
       [API_CLONE]: {
         [FIRST]: {},
-        [STOCK]: folder(projectWriter('cellarman', 'Survey the api as it was.')),
+        [STOCK]: folder(stocktaker('Survey the api as it was.')),
       },
     });
-    const cellar = ofBoth(project, brewery({ recipes: [survey] }), true, settings);
+    const cellar = ofBoth(project, files, true, settings);
+    cellar.worktreesOf(API).baseTip = async () => STOCK;
     cellar.order('12-1', { issue: 12 }, 'survey');
-    f.store.withTransaction((tx) => {
-      tx.append(stocktaken);
-    });
+    const issue = f.api.issue(BREWERY, 12);
+    assert.ok(issue);
+    issue.body = API;
     return cellar;
   };
 
@@ -338,7 +367,7 @@ describe("serve over a repository's own files", () => {
 
     await cellar.serve({ until: () => cellar.sessionsOf('12-1').length > 0 });
 
-    assert.match(promptOf(cellar.session('12-1', 'brew')), /Survey the api as it was\./);
+    assert.match(promptOf(cellar.session('12-1', 'malt')), /Survey the api as it was\./);
   });
 
   it("runs a stocktake of a repository that turned its files off with the Brewery's brewer", async () => {
@@ -346,8 +375,8 @@ describe("serve over a repository's own files", () => {
 
     await cellar.serve({ until: () => cellar.sessionsOf('12-1').length > 0 });
 
-    const prompt = promptOf(cellar.session('12-1', 'brew'));
-    assert.match(prompt, /Brew the order in/);
+    const prompt = promptOf(cellar.session('12-1', 'malt'));
+    assert.match(prompt, /Stocktake as the Brewery does\./);
     assert.doesNotMatch(prompt, /Survey the api as it was\./);
   });
 
@@ -389,13 +418,32 @@ describe("serve over a repository's own files", () => {
     assert.match(prompt, /Look for the gaps of the project\./);
   });
 
-  /** The choice serve records for order `12-1`, over a folder of `acme/web` and `setup`. */
-  const choiceOf = async (own: Folder, setup?: ServeSetup, name = 'stout') => {
+  /**
+   * The choice a route of order `12-1` to the recipe `name` records in `setup`, over a folder of
+   * `acme/web`, once the base was read as the intake reads it, with the repository's files at it.
+   */
+  const choiceOf = async (own: Folder, setup = projectSetup(f.dir.path), name = 'stout') => {
     const project = webAt({ [FIRST]: own });
-    const cellar = projectCellar(f, { setup: setup ?? projectSetup(f.dir.path), project });
-    cellar.order('12-1', { issue: 12 }, name);
-    await cellar.serve({ until: () => cellar.sessionsOf('12-1').length > 0 });
-    return cellar.chosen('12-1');
+    const base = await projectLoader(project.git, () => setup).pinning(async () => FIRST)(WEB);
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const { recipes, repositories } = setup;
+      const log = createCommandLog({ store, recipes, repositories });
+      const commands: Command[] = [
+        { kind: 'order', batchId: '12-1', order: { issue: 12 } },
+        { kind: 'route', batchId: '12-1', recipe: name, reason: 'label', source: 'label', base },
+      ];
+      for (const command of commands) {
+        const decision = log.issue(command, t0);
+        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      }
+      const chosen = store
+        .eventsAfter(0)
+        .flatMap(({ event }) => (event.type === 'batch.recipe_chosen' ? [event] : []));
+      return chosen.at(-1);
+    } finally {
+      store.close();
+    }
   };
 
   it("records on the choice that the repository's files count and that the recipe is the project's", async () => {
@@ -786,10 +834,7 @@ describe("serve over a repository's own files", () => {
 
   /** A project's sanitizer: Foedrum's own frontmatter, with instructions of its own. */
   const sanitizerSaying = (says: string): Folder => ({
-    'brewers/sanitizer.md': `${defaultSanitizer.text.slice(
-      0,
-      defaultSanitizer.text.indexOf('\n---\n', 4) + 5,
-    )}${says}\n`,
+    'brewers/sanitizer.md': saying(defaultSanitizer.text, says),
   });
 
   /** The session that sanitized the claimed issue whose body is `body`. */
@@ -902,8 +947,7 @@ describe("serve over a repository's own files", () => {
       ),
     };
     // Foedrum's own recipes, brewers and lenses, the guest tasting and its Taster among them.
-    const { defaults } = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
-    assert.ok(defaults);
+    const defaults = foedrumDefaults();
     const files = brewery();
     const setup = {
       ...projectSetup(f.dir.path, {
@@ -962,13 +1006,20 @@ describe("serve over a repository's own files", () => {
       t0,
     );
     assert.equal(claim.kind, 'accepted', JSON.stringify(claim));
-    const routed = cellar
-      .log()
-      .issue(
-        { kind: 'route', batchId, recipe: PULL_REQUEST_RECIPE, source: 'label', reason: 'label' },
-        t0,
-      );
+    // With the base the intake reads as it routes, so the choice has a commit to read files at.
+    const routed = cellar.log().issue(
+      {
+        kind: 'route',
+        batchId,
+        recipe: PULL_REQUEST_RECIPE,
+        source: 'label',
+        reason: 'label',
+        base: FIRST,
+      },
+      t0,
+    );
     assert.equal(routed.kind, 'accepted', JSON.stringify(routed));
+    assert.partialDeepStrictEqual(cellar.chosen(batchId), { base: FIRST, projectFiles: false });
     cellar.order('12-1', { issue: 12 });
 
     await cellar.serve({

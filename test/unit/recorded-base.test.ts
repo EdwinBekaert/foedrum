@@ -235,6 +235,14 @@ describe('the base commit a batch records as its recipe is chosen', () => {
     assert.equal(log.state().batches.get('b1')?.projectFiles, false);
   });
 
+  it("records anew whether the repository's files count when the base is the same as before", () => {
+    const files = startedCounting();
+    ran(implement, broken);
+    files.count = false;
+    accept(chosen('half', FIRST));
+    assert.equal(log.state().batches.get('b1')?.projectFiles, false);
+  });
+
   it('records none when a batch that committed with no base recorded gets another recipe', () => {
     accept(ordered);
     accept({ kind: 'route', batchId: 'b1', recipe: 'built', reason: 'the label', source: 'label' });
