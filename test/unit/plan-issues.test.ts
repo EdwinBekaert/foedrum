@@ -1360,23 +1360,29 @@ describe('planIssueEffects (ADR 0285)', () => {
 
     it('a run killed between two links adds each link once', async () => {
       await approvedBlocked(chained, 'api#12');
-      // The second link lands, and from its answer on nothing reaches GitHub: the run is dead.
-      let links = 0;
+      // The first link to the issue lands, and from its answer on nothing reaches GitHub: the run
+      // is dead. The next run finds that link on GitHub alone, with no record in the ledger.
+      const { id } = blockerIssue(12);
       let dead = false;
       const killed = (async (input: string | URL | Request, init: RequestInit = {}) => {
         if (dead) throw new Error('killed');
         const response = await api.fetch(input, init);
-        if (isLink(init.method ?? 'GET', new URL(String(input)).pathname) && ++links === 2) {
+        if (
+          isLink(init.method ?? 'GET', new URL(String(input)).pathname) &&
+          (JSON.parse(String(init.body)) as { issue_id: number }).issue_id === id
+        ) {
           dead = true;
           throw new Error('killed');
         }
         return response;
       }) as typeof globalThis.fetch;
       await (await open(killed)).applyEffects();
-      assert.ok(dead, 'the run added fewer than two links');
+      assert.ok(dead, 'the run added no link to the issue');
       assert.deepStrictEqual(decomposed(), []);
+      const failedWhenKilled = failed().length;
       for (const driver of drivers.splice(0)) driver.close();
       await (await open()).applyEffects();
+      assert.equal(failed().length, failedWhenKilled);
       // #8 waits for the issue; #9 for #8 and for the issue: three links, each sent once.
       assert.equal(linkPosts(8) + linkPosts(9), 3);
       assert.deepStrictEqual(here(9), [8]);
@@ -1414,6 +1420,22 @@ describe('planIssueEffects (ADR 0285)', () => {
       assert.deepStrictEqual(decomposed(), [8]);
     });
 
+    it('puts no link back that a person took off, and that sub-order starts', async () => {
+      await approvedBlocked(apart, 'api#12');
+      await (await open()).applyEffects();
+      const first = api.issue(brewery, 8);
+      assert.ok(first !== undefined, 'no sub-issue was opened');
+      assert.deepStrictEqual(first.blockedByElsewhere, [BLOCKER]);
+      first.blockedByElsewhere = [];
+      for (const driver of drivers.splice(0)) driver.close();
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual([elsewhere(8), elsewhere(9)], [[], [BLOCKER]]);
+      assert.equal(linkPosts(8), 1);
+      await intakePass();
+      assert.deepStrictEqual(batches(), ['7-1', '8-1']);
+    });
+
     /** The comments on order 7 after a run that writes them: its status and its plan comment. */
     const commented = async (): Promise<{ status: string; plan: string }> => {
       const { comments, texts, issues } = commentsInMemory();
@@ -1439,11 +1461,25 @@ describe('planIssueEffects (ADR 0285)', () => {
       assert.match(plan, WAITS);
     });
 
+    it('says in neither comment that the plan waits once the issue is closed', async () => {
+      await approvedBlocked(apart, 'api#12');
+      const blocker = api.issue('acme/api', 12);
+      assert.ok(blocker !== undefined);
+      blocker.state = 'closed';
+      const { status, plan } = await commented();
+      assert.match(status, /plan approved/);
+      assert.match(plan, /Approved by/);
+      for (const text of [status, plan]) assert.doesNotMatch(text, /waits for/);
+    });
+
     it('says nowhere that the plan waits once a sub-order has started', async () => {
       await approvedBlocked(apart, 'api#12');
       await (await open()).applyEffects();
       for (const driver of drivers.splice(0)) driver.close();
       // A person took the link off #8, and its batch started.
+      const first = api.issue(brewery, 8);
+      assert.ok(first !== undefined, 'no sub-issue was opened');
+      first.blockedByElsewhere = [];
       issue({
         kind: 'order',
         batchId: '8-1',

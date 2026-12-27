@@ -867,6 +867,20 @@ describe('foedrum: commands that change state', () => {
       });
     }
 
+    it('accepts for a claimed order the issues that share only a number with it', async () => {
+      waitingClaimed();
+      // The order is acme/web#3 under Brewery issue 30: each of these has the other's number.
+      api.issues['acme/api']?.push(blockerIssue(30));
+      api.issues[BREWERY]?.push({ number: 3, labels: [], author: LOGIN, title: 'Milestone' });
+      const blockers = ['--blocked-by', 'api#30', '--blocked-by', '#3'];
+      const result = await run(['approve', 'web#3', ...blockers], githubReadsOf(api));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.partialDeepStrictEqual(appended(2)[0], {
+        batchId: 'web-3',
+        blockedBy: [{ repo: 'acme/api', issue: 30 }, { issue: 3 }],
+      });
+    });
+
     it('approve --blocked-by refuses a repository foedrum.jsonc does not name', async () => {
       await refusesBlockers(['zzz#4'], /foedrum\.jsonc/, /zzz/);
     });
@@ -895,6 +909,24 @@ describe('foedrum: commands that change state', () => {
       const { stdout } = await run(['status'], githubReadsOf(api));
       assert.match(stdout, /#27\b.*approved.*waits for .*api#12\b/);
       assert.match(stdout, /#27\b.*approved.*waits for .*#28\b/);
+    });
+
+    it('status names only the issues still open as what the plan waits for', async () => {
+      const approved = await approveBlocked(['api#12', '#28']);
+      assert.equal(approved.exitCode, 0, approved.stderr);
+      const close = (repo: string, number: number): void => {
+        const found = api.issue(repo, number);
+        assert.ok(found !== undefined);
+        found.state = 'closed';
+      };
+      close('acme/api', 12);
+      const { stdout: one } = await run(['status'], githubReadsOf(api));
+      assert.match(one, /#27\b.*approved.*waits for .*#28\b/);
+      assert.doesNotMatch(one, /waits for .*api#12\b/);
+      close(BREWERY, 28);
+      const { stdout: none } = await run(['status'], githubReadsOf(api));
+      assert.match(none, /#27\b.*approved/);
+      assert.doesNotMatch(none, /waits for/);
     });
 
     it('is given by the Barkeeper with the right plan, as approve is', async () => {
