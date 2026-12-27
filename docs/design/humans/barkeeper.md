@@ -47,17 +47,17 @@ It also gets `FOEDRUM_SURFACE=barkeeper`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and
 The session's settings set a status line under the prompt, a script of Foedrum's that reads only the JSON claude writes to it, with no network call and no tool of the engineer's ([ADR 2360](../../adr/2360-the-barkeeper-s-session-has-a-status-line-foedrum-writes.md)).
 
 ```
-barkeeper session + <model> <effort> | ctx <used>% | cache <hit>% | 7d <used>% (<time left>)
+barkeeper session + <model> <effort> | ctx <used>% | cache <hit>% (<time left>) | 7d <used>% (<time left>)
   <folder> +<added> -<removed> | v<version>
 ```
 
 - `ctx` is the share of the context window used.
-- `cache` is the share of the latest call's input tokens read from the prompt cache.
+- `cache` is the share of the latest call's input tokens read from the prompt cache, then the time until the cache expires, left out once it has passed.
 - `7d` is the share of the 7-day window used, then the time until it resets, such as `4 d 2 h` or `5 h 30 min`, left out once the reset has passed.
 - The second line holds the name of claude's current folder, the lines claude counts as added and removed, and claude's version.
 
 A field claude gives no value for is left out, and an input that is no status line input leaves `barkeeper session` alone.
-Foedrum reads no time left for the cache and no newer version from claude's input, so neither shows.
+Foedrum reads no newer version from claude's input, so none shows.
 
 ## Checkouts
 

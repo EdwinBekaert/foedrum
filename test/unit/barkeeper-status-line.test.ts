@@ -207,3 +207,42 @@ describe("the status line's program", () => {
     assert.deepEqual([exitCode, stdout], [0, 'imported'], stderr);
   });
 });
+
+describe("the prompt cache in claude's input", () => {
+  const firstLineOf = (input: unknown) => linesOf(input).split('\n')[0];
+
+  it('shows the time left until the prompt cache expires', () => {
+    const input = { ...given(), prompt_cache: { expires_at: nowSeconds + 240 } };
+    assert.equal(
+      firstLineOf(input),
+      'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% (4 min) | 7d 41% (4 d 2 h)',
+    );
+  });
+
+  it('leaves out the time left of a cache that expires now, has expired or has no expiry', () => {
+    for (const expires_at of [nowSeconds, nowSeconds - 60, null]) {
+      const input = { ...given(), prompt_cache: { expires_at } };
+      assert.equal(
+        firstLineOf(input),
+        'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% | 7d 41% (4 d 2 h)',
+        String(expires_at),
+      );
+    }
+  });
+
+  it('leaves out the cache hit alone where any of the token counts is missing or null', () => {
+    const { current_usage, ...window } = given().context_window;
+    for (const name of ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']) {
+      for (const value of [undefined, null]) {
+        const usage = { ...current_usage, [name]: value };
+        const input = { ...given(), context_window: { ...window, current_usage: usage } };
+        assert.equal(
+          linesOf(input),
+          'barkeeper session + Opus 5.6 high | ctx 8% | 7d 41% (4 d 2 h)\n' +
+            '  acme-brewery +156 -23 | v2.1.358',
+          `${name} ${value}`,
+        );
+      }
+    }
+  });
+});

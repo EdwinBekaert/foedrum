@@ -9,7 +9,7 @@ The session `foedrum barkeeper` opens loads no user, project or local settings f
 ## Decision
 
 - The session's settings name a status line: a script of Foedrum's, beside the module that writes them, run by the node that runs Foedrum.
-- The line starts with `barkeeper session`, then holds the model and effort, the context used, the cache hit, and the 7-day window used with the time until it resets. A second line holds the folder, the lines added and removed, and claude's version.
+- The line starts with `barkeeper session`, then holds the model and effort, the context used, the cache hit with the time until the cache expires, and the 7-day window used with the time until it resets. A second line holds the folder, the lines added and removed, and claude's version.
 - It is made from claude's status line input alone, with no network call and no tool of the engineer's.
 - A field claude gives no value for is left out.
 
@@ -17,7 +17,7 @@ The session `foedrum barkeeper` opens loads no user, project or local settings f
 
 ## Consequences
 
-- The line shows no time left for the cache and no newer version: claude's input is taken to give neither.
+- The line shows no newer version: claude's input is taken to give none.
 - The input's field names are written by hand, not captured from a running claude. A field named otherwise there does not show, and a value of another type than the script reads leaves `barkeeper session` alone.
 - **Migration:** none. Foedrum writes the settings for each session, so an existing Brewery need do nothing.
 

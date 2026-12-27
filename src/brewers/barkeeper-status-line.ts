@@ -100,13 +100,14 @@ const Input = z.object({
       used_percentage: Count,
       current_usage: z
         .object({
-          input_tokens: z.number(),
-          cache_creation_input_tokens: z.number(),
-          cache_read_input_tokens: z.number(),
+          input_tokens: Count,
+          cache_creation_input_tokens: Count,
+          cache_read_input_tokens: Count,
         })
         .nullish(),
     })
     .nullish(),
+  prompt_cache: z.object({ expires_at: Count }).nullish(),
   rate_limits: z
     .object({ seven_day: z.object({ used_percentage: Count, resets_at: Count }).nullish() })
     .nullish(),
@@ -122,22 +123,30 @@ const parsed = (input: string): z.output<typeof Input> => {
 
 /** The lines for `input`, the JSON claude writes to the status line command, as of `now`. */
 export const statusLine = (input: string, now: Date): string => {
-  const { model, effort, workspace, version, cost, context_window, rate_limits } = parsed(input);
-  const usage = context_window?.current_usage;
-  const counted = usage
-    ? usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens
-    : 0;
+  const { model, effort, workspace, version, cost, context_window, prompt_cache, rate_limits } =
+    parsed(input);
+  const {
+    input_tokens: fresh,
+    cache_creation_input_tokens: written,
+    cache_read_input_tokens: read,
+  } = context_window?.current_usage ?? {};
+  // A share of the input needs all three counts.
+  const counted = fresh != null && written != null && read != null ? fresh + written + read : 0;
   const week = rate_limits?.seven_day;
-  // In seconds since the epoch.
-  const weekLeftMs = (week?.resets_at ?? 0) * 1000 - now.getTime();
+  // claude gives a moment in seconds since the epoch.
+  const msUntil = (seconds: number | null | undefined): number | undefined => {
+    const left = (seconds ?? 0) * 1000 - now.getTime();
+    return left > 0 ? left : undefined;
+  };
   const folder = workspace?.current_dir;
   const fields = {
     model: model?.display_name,
     effort: effort?.level,
     contextUsed: context_window?.used_percentage,
-    cacheHit: usage && counted > 0 ? (usage.cache_read_input_tokens / counted) * 100 : undefined,
+    cacheHit: read != null && counted > 0 ? (read / counted) * 100 : undefined,
+    cacheLeftMs: msUntil(prompt_cache?.expires_at),
     weekUsed: week?.used_percentage,
-    weekLeftMs: weekLeftMs > 0 ? weekLeftMs : undefined,
+    weekLeftMs: msUntil(week?.resets_at),
     folder: folder ? basename(folder) : undefined,
     added: cost?.total_lines_added,
     removed: cost?.total_lines_removed,
