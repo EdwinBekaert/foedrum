@@ -19,13 +19,12 @@ import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import {
-  type FakeApiHeadChecks,
-  type FakeApiPull,
   type FakeGitHubApi,
   type FakeGitHubApiOptions,
   fakeGitHubApi,
   headOf,
 } from '../helpers/fake-github-api.ts';
+import { type FakePullFields, fakePull, GREEN_CHECKS } from '../helpers/fake-pull.ts';
 import {
   baseChecked,
   baseTip,
@@ -38,26 +37,14 @@ import {
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-const GREEN: FakeApiHeadChecks = { runs: [{ name: 'unit' }] };
-
 /** A pull request the fake holds, green on its head unless `checks` says otherwise. */
-type Given = Partial<Omit<FakeApiPull, 'repo' | 'number' | 'checks'>> & {
-  checks?: FakeApiHeadChecks;
-};
-
-const pull = (api: FakeGitHubApi, repo: string, number: number, given: Given = {}): void => {
-  const { checks = GREEN, ...fields } = given;
-  api.pulls.push({
-    repo,
-    number,
-    author: 'zed',
-    head: `feature/${number}`,
-    base: 'main',
-    title: `Pull ${number}`,
-    body: '',
-    checks: { [fields.sha ?? headOf(number)]: checks },
-    ...fields,
-  });
+const pull = (
+  api: FakeGitHubApi,
+  repo: string,
+  number: number,
+  fields: FakePullFields = {},
+): void => {
+  api.pulls.push(fakePull(repo, number, fields));
 };
 
 /** The link of a pull request, never the start of a longer number's. */
@@ -69,6 +56,10 @@ const linesOf = (text: string): string[] => text.split(/\r\n|\r|\n|\u2028|\u2029
 
 const NOT_KNOWN = /unknown|not (yet )?(known|worked out)/i;
 const UNREAD = /cannot (be )?read|could not (be )?read|not read|cannot be reached|GitHub answered/i;
+const NOTHING_WAITS = /\bno pull requests?\b|\bnothing\b/i;
+/** A line that says a diff is not there. */
+const NO_DIFF =
+  /\b(diff|patch)\b.*\b(not|cannot|refused|too large)\b|\b(no|not|cannot|refused)\b.*\b(diff|patch)\b/im;
 
 /** A patch of one line a test can look for. */
 const PATCH = '@@ -1 +1 @@\n-export const hello = "old";\n+export const hello = "d1ff-marker";';
@@ -259,6 +250,21 @@ describe('foedrum show', () => {
       assert.match(out, /src\/part-100\.ts/);
     });
 
+    it('prints the newest review of a pull request with more than a page of them', async () => {
+      const { api, printed } = onGitHub();
+      const earlier = Array.from({ length: 100 }, (_, at) => ({
+        id: at + 1,
+        by: 'bea',
+        state: 'COMMENTED' as const,
+        body: '',
+        comments: [],
+      }));
+      const newest = { id: 101, by: 'zoe', state: 'CHANGES_REQUESTED' as const };
+      pull(api, 'acme/web', 21, { reviews: [...earlier, { ...newest, body: '', comments: [] }] });
+
+      assert.match(await printed('show', 'web#21'), /^.*\bzoe\b.*\bchanges[_ ]requested\b/im);
+    });
+
     it('prints a check that is on a later page of the checks', async () => {
       const { api, printed } = onGitHub({ instead: failedOnPageTwo(headOf(21)) });
       pull(api, 'acme/web', 21);
@@ -326,17 +332,37 @@ describe('foedrum show', () => {
       );
     });
 
-    it('says it cannot read the checks of a pull request rather than showing it without them', async () => {
-      const { api, run } = onGitHub({
-        instead: (_method, url) =>
-          url.pathname.endsWith('/check-runs') ? { status: 500, body: {} } : undefined,
+    const refused: [string, string, RegExp][] = [
+      ['checks', '/check-runs', /check/i],
+      ['reviews', '/pulls/21/reviews', /review/i],
+      ['changed files', '/pulls/21/files', /files/i],
+    ];
+    for (const [what, ending, named] of refused) {
+      it(`says it cannot read the ${what} of a pull request rather than showing it without them`, async () => {
+        const { api, run } = onGitHub({
+          instead: (_method, url) =>
+            url.pathname.endsWith(ending) ? { status: 500, body: {} } : undefined,
+        });
+        pull(api, 'acme/web', 21);
+
+        const { stdout, stderr } = await run('show', 'web#21');
+
+        assert.match(`${stdout}${stderr}`, named);
+        assert.match(`${stdout}${stderr}`, UNREAD);
       });
-      pull(api, 'acme/web', 21);
+    }
 
-      const { stdout, stderr } = await run('show', 'web#21');
+    it('says the diff of a pull request is not there when GitHub refuses it as too large', async () => {
+      const { api, run } = onGitHub();
+      // A file of a diff that large comes with no patch either.
+      pull(api, 'acme/web', 21, { diffTooLarge: true, files: [file('src/greet.ts')] });
 
-      assert.match(`${stdout}${stderr}`, /check/i);
-      assert.match(`${stdout}${stderr}`, UNREAD);
+      const without = await run('show', 'web#21');
+      const withDiff = await run('show', 'web#21', '--diff');
+
+      assert.match(without.stdout, /src\/greet\.ts/);
+      assert.doesNotMatch(without.stdout, NO_DIFF);
+      assert.match(`${withDiff.stdout}${withDiff.stderr}`, NO_DIFF);
     });
 
     it('fails on a number the repository does not have, naming it', async () => {
@@ -456,7 +482,22 @@ describe('foedrum show', () => {
       assert.match(await printed('show'), linkOf('acme/web', 5));
     });
 
-    const leftOut: [string, Given][] = [
+    it('lists a pull request with no check on its head, and says no check ran on it', async () => {
+      const { api, printed } = onGitHub();
+      pull(api, 'acme/web', 5, { checks: {} });
+      pull(api, 'acme/web', 6);
+
+      const lines = linesOf(await printed('show'));
+
+      const unchecked = lines.find((line) => linkOf('acme/web', 5).test(line)) ?? '';
+      const checked = lines.find((line) => linkOf('acme/web', 6).test(line)) ?? '';
+      const noCheck = /\bno checks?\b|\bwithout (a |any )?checks?\b|\bchecks?: +none\b/i;
+      assert.match(unchecked, noCheck);
+      assert.notEqual(checked, '');
+      assert.doesNotMatch(checked, noCheck);
+    });
+
+    const leftOut: [string, FakePullFields][] = [
       ['a draft', { draft: true }],
       ['one GitHub cannot merge', { mergeable: false }],
       ['one with a failed check', { checks: { runs: [{ name: 'unit', conclusion: 'failure' }] } }],
@@ -470,11 +511,11 @@ describe('foedrum show', () => {
       ],
       [
         'one with a failed commit status',
-        { checks: { ...GREEN, statuses: [{ context: 'ci/legacy', state: 'failure' }] } },
+        { checks: { ...GREEN_CHECKS, statuses: [{ context: 'ci/legacy', state: 'failure' }] } },
       ],
       [
         'one with a pending commit status',
-        { checks: { ...GREEN, statuses: [{ context: 'ci/legacy', state: 'pending' }] } },
+        { checks: { ...GREEN_CHECKS, statuses: [{ context: 'ci/legacy', state: 'pending' }] } },
       ],
     ];
     for (const [what, given] of leftOut) {
@@ -529,17 +570,35 @@ describe('foedrum show', () => {
 
       const out = await printed('show');
 
-      assert.match(out, /\bno pull requests?\b|\bnothing\b/i);
+      assert.match(out, NOTHING_WAITS);
       assert.doesNotMatch(out, linkOf('acme/web', 5));
     });
 
+    /** GitHub refuses the list of acme/api's pull requests. */
+    const apiListRefused: NonNullable<FakeGitHubApiOptions['instead']> = (_method, url) =>
+      url.pathname === '/repos/acme/api/pulls'
+        ? { status: 404, body: { message: 'Not Found' } }
+        : undefined;
+
+    it('names a repository it cannot read when nothing else waits, and gives no all-clear', async () => {
+      const { api, printed } = onGitHub({ instead: apiListRefused });
+      pull(api, 'acme/web', 5, { draft: true });
+
+      const out = await printed('show');
+
+      const namesUnread = (line: string): boolean => line.includes('acme/api') && UNREAD.test(line);
+      assert.ok(linesOf(out).some(namesUnread), `acme/api is not named as unread:\n${out}`);
+      // What it says of a repository it did read is no all-clear for the Brewery.
+      assert.deepEqual(
+        linesOf(out).filter(
+          (line) => NOTHING_WAITS.test(line) && !line.includes('acme/web') && !namesUnread(line),
+        ),
+        [],
+      );
+    });
+
     it('names a repository it cannot read, and still lists the others', async () => {
-      const { api, printed } = onGitHub({
-        instead: (_method, url) =>
-          url.pathname === '/repos/acme/api/pulls'
-            ? { status: 404, body: { message: 'Not Found' } }
-            : undefined,
-      });
+      const { api, printed } = onGitHub({ instead: apiListRefused });
       pull(api, 'acme/web', 5);
 
       const out = await printed('show');
@@ -551,28 +610,32 @@ describe('foedrum show', () => {
       assert.match(out, linkOf('acme/web', 5));
     });
 
-    it('does not list a pull request whose checks it cannot read as one that waits', async () => {
-      const { api, printed } = onGitHub({
-        instead: (_method, url) =>
-          url.pathname.endsWith(`/commits/${headOf(5)}/check-runs`)
-            ? { status: 500, body: {} }
-            : undefined,
+    const unreadOfOne: [string, string][] = [
+      ['checks', `/repos/acme/api/commits/${headOf(5)}/check-runs`],
+      ['merge state', '/repos/acme/api/pulls/5'],
+    ];
+    for (const [what, path] of unreadOfOne) {
+      it(`does not list a pull request whose ${what} it cannot read as one that waits`, async () => {
+        const { api, printed } = onGitHub({
+          instead: (_method, url) =>
+            url.pathname === path ? { status: 500, body: {} } : undefined,
+        });
+        pull(api, 'acme/api', 5);
+        pull(api, 'acme/web', 6);
+
+        const out = await printed('show');
+
+        assert.match(out, linkOf('acme/web', 6));
+        assert.ok(
+          linesOf(out).some((line) => line.includes('acme/api') && UNREAD.test(line)),
+          `nothing says acme/api#5 was not read:\n${out}`,
+        );
+        assert.deepEqual(
+          linesOf(out).filter((line) => linkOf('acme/api', 5).test(line) && !UNREAD.test(line)),
+          [],
+        );
       });
-      pull(api, 'acme/api', 5);
-      pull(api, 'acme/web', 6);
-
-      const out = await printed('show');
-
-      assert.match(out, linkOf('acme/web', 6));
-      assert.ok(
-        linesOf(out).some((line) => line.includes('acme/api') && UNREAD.test(line)),
-        `nothing says acme/api#5 was not read:\n${out}`,
-      );
-      assert.deepEqual(
-        linesOf(out).filter((line) => linkOf('acme/api', 5).test(line) && !UNREAD.test(line)),
-        [],
-      );
-    });
+    }
 
     it('lets no title of a pull request forge a line of the list', async () => {
       const { api, printed } = onGitHub();

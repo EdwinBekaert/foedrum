@@ -86,6 +86,8 @@ export interface FakeApiPull {
   commits?: unknown[];
   /** The files GitHub lists of it, as its API gives them; by default none. */
   files?: unknown[];
+  /** GitHub refuses its diff, as it does one too large to give. */
+  diffTooLarge?: boolean;
   /** The checks on each of its heads, by sha; a head with no entry has no check run or status. */
   checks?: Record<string, FakeApiHeadChecks>;
 }
@@ -623,6 +625,12 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       (each) => each.repo === repo.toLowerCase() && each.number === Number(number),
     );
     if (pull === undefined) return notFound();
+    if (pull.diffTooLarge === true) {
+      return json(406, {
+        message: 'Sorry, the diff exceeded the maximum number of lines (20000)',
+        errors: [{ resource: 'PullRequest', field: 'diff', code: 'too_large' }],
+      });
+    }
     const files = (pull.files ?? []) as { filename: string; patch?: string }[];
     const diff = files.map(({ filename: name, patch }) =>
       patch === undefined
