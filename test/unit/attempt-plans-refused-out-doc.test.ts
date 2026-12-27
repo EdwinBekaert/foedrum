@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { goOn } from '../../src/brewers/attempt-session.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -197,6 +198,7 @@ describe('the plan of the retry of an interactive attempt whose out doc was refu
     );
     const session = interactiveBrewerRunnerWith({
       claude: '/bin/claude',
+      agent: claudeAgent,
       plan: (attempt) => first.plan(attempt),
       headless: () => assert.fail('an interactive step runs no headless attempt'),
       foreground: async () => 0,

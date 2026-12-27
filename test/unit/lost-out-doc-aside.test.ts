@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { setAsideOutDocFile } from '../../src/brewers/runner.ts';
@@ -54,6 +55,7 @@ describe('interactiveBrewerRunnerWith, a new session after a lost one', () => {
     const said: string[] = [];
     const runner = interactiveBrewerRunnerWith({
       claude: '/bin/claude',
+      agent: claudeAgent,
       plan: async () => ({
         cwd: join(root, 'new'),
         env: {},
@@ -125,6 +127,7 @@ describe('interactiveBrewerRunnerWith, a session that continues a lost one', () 
     let opened = false;
     const runner = interactiveBrewerRunnerWith({
       claude: '/bin/claude',
+      agent: claudeAgent,
       plan: async () => ({
         cwd: root,
         env: {},

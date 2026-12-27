@@ -21,6 +21,23 @@ export const brewerText = (name: string, fields: Record<string, unknown> = {}): 
     2,
   )}\n---\nDo the work of the ${name}.\n`;
 
+/**
+ * The file `brewers/<name>.md` of a read-only brewer, `fields` on top, with `body` as its
+ * instructions when one is given.
+ */
+export const brewerFile = (
+  name: string,
+  fields: Record<string, unknown> = {},
+  body?: string,
+): { path: string; text: string } => {
+  const text = brewerText(name, fields);
+  return {
+    path: `brewers/${name}.md`,
+    text:
+      body === undefined ? text : text.replace(`Do the work of the ${name}.\n`, () => `${body}\n`),
+  };
+};
+
 /** The file `brewers/<name>.md` of a brewer that commits in its task's worktree, `fields` on top. */
 export const writerFile = (
   name: string,
@@ -65,3 +82,13 @@ export const recipeText = (
   fields: Record<string, unknown> = {},
 ): string =>
   `// The ${name} recipe.\n${JSON.stringify({ name, type: 'brew', description: `The ${name}.`, guidance: testGuidance, steps: withStepLevels(steps), ...fields }, null, 2)}\n`;
+
+/** The file `recipes/<name>.jsonc` of `steps`, `fields` on top. */
+export const recipeFile = (
+  name: string,
+  steps: readonly unknown[],
+  fields: Record<string, unknown> = {},
+): { path: string; text: string } => ({
+  path: `recipes/${name}.jsonc`,
+  text: recipeText(name, steps, fields),
+});

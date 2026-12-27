@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { z } from 'zod';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { clearOutDocFile, restoreOutDocFile } from '../../src/brewers/runner.ts';
 import { type BrewRequest, runBrew } from '../../src/cli/brew.ts';
@@ -256,6 +257,7 @@ describe('runBrew and a stop while a session is open (#616)', () => {
     return brewShellOf(base, undefined, (claude, plan, opensResumed) =>
       interactiveBrewerRunnerWith({
         claude,
+        agent: claudeAgent,
         plan,
         opensResumed,
         headless: scripted,

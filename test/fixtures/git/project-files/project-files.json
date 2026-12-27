@@ -1,0 +1,33 @@
+{
+  "commits": {
+    "head": "<id-a>"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "ls-tree",
+        "-r",
+        "-l",
+        "-z",
+        "<id-a>",
+        "--",
+        ".foedrum/recipes/",
+        ".foedrum/brewers/",
+        ".foedrum/lenses/"
+      ],
+      "code": 0,
+      "stdout": "100644 blob <id-b> 1048577\t.foedrum/brewers/big.md\u0000100644 blob <id-c>       6\t.foedrum/brewers/brewmaster.md\u0000120000 blob <id-d>      11\t.foedrum/lenses/diff/link.md\u0000100644 blob <id-e>      16\t.foedrum/lenses/diff/security.md\u0000100644 blob <id-f>       3\t.foedrum/recipes/pale.jsonc\u0000160000 commit <id-1>       -\t.foedrum/recipes/vendor\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["cat-file", "--batch"],
+      "stdin": "<id-c>\n<id-e>\n<id-f>\n",
+      "code": 0,
+      "stdout": "<id-c> blob 6\nBrew.\n\n<id-e> blob 16\nMind the doors.\n\n<id-f> blob 3\n{}\n\n",
+      "stderr": ""
+    }
+  ]
+}

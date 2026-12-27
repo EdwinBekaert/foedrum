@@ -12,6 +12,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { claudeOnDisk } from '../helpers/session-agent.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -112,10 +113,10 @@ const shellOver = (
     }),
     checkout: () => assert.fail('no Brewery order is resumed here'),
   }),
-  sessionFound: () => true,
+  ...claudeOnDisk,
   writeSettings: () => {},
   writeSystemPrompt: () => {},
-  terminal: { claudeCode: false, tty: true },
+  terminal: { tty: true },
   env: {},
   platform: 'linux',
   claude: async (_program, args, folder) => {

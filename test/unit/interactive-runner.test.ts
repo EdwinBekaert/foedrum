@@ -9,6 +9,8 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import { interactiveArgs, resumeArgs } from '../../src/brewers/claude-command.ts';
 import {
   headlessRunner,
@@ -33,6 +35,7 @@ import {
   brewerEnvOf,
   MACHINE_ANTHROPIC_ENV,
 } from '../helpers/serve-brewery.ts';
+import { OTHER_ID, sessionAgent } from '../helpers/session-agent.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const t0 = new Date('2026-10-23T12:00:00.000Z');
@@ -84,6 +87,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   ): BrewerRunner =>
     interactiveBrewerRunnerWith({
       claude: '/bin/claude',
+      agent: claudeAgent,
       plan: async () => plan(kind),
       headless: (planOf) => ({
         start: (started) => {
@@ -175,7 +179,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     const written: unknown[] = [];
     const files: InteractiveRunnerDeps['files'] = {
       writeSettings: (_file, settings) => {
-        written.push(settings.permissions);
+        written.push((settings as AttemptSettings).permissions);
       },
       writeSystemPrompt: () => {},
       writePrompt: () => {},
@@ -187,6 +191,137 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     assert.deepEqual(written, [{ allow: given.allow, deny: given.deny }]);
     assert.ok(asked().length > 0);
     for (const seen of asked()) assert.deepEqual(seen, [['Read', 'Write'], []]);
+  });
+
+  // What claude gets, written out: the session as a person drives it, under its guards.
+  const promptFolder = resolve('work', 'settings.prompt');
+  const interactiveSession = {
+    file: resolve(promptFolder, 'prompt.md'),
+    firstMessage: 'Read the prompt.',
+  };
+  const systemFile = resolve('work', 'settings.system.md');
+  const guardsOf = [
+    '--model',
+    'claude-haiku-5-5',
+    '--effort',
+    'low',
+    '--settings',
+    resolve('work', 'settings.json'),
+    '--setting-sources',
+    '',
+    '--tools',
+    'Read,Edit,Bash',
+    '--disable-slash-commands',
+    '--strict-mcp-config',
+    '--safe-mode',
+    '--append-system-prompt-file',
+    systemFile,
+  ];
+  for (const { name, kind, interactive, args } of [
+    {
+      name: 'a new',
+      kind: 'new' as const,
+      interactive: interactiveSession,
+      args: ['Read the prompt.', '--session-id', id, ...guardsOf],
+    },
+    {
+      name: 'a continued',
+      kind: 'resume' as const,
+      interactive: undefined,
+      args: ['--resume', id, ...guardsOf],
+    },
+    {
+      name: 'a refused',
+      kind: 'resume' as const,
+      interactive: interactiveSession,
+      args: ['--resume', id, 'Read the prompt.', ...guardsOf],
+    },
+  ]) {
+    it(`gives ${name} interactive session the same claude command, settings and environment as before`, async () => {
+      const planned: AttemptPlan = {
+        ...plan(kind),
+        call: { ...plan(kind).call, tools: ['Read', 'Edit', 'Bash'] },
+        permissions: {
+          allow: ['read', 'edit', 'run(npm test)'],
+          deny: ['web-fetch'],
+          sandbox: true,
+          agentSettings: { apiKeyHelper: '/home/ann/bin/key-helper' },
+          ...(interactive === undefined ? {} : { additionalDirectories: [promptFolder] }),
+        },
+        systemPrompt: { file: systemFile, text: '- Do not push.\n' },
+        ...(interactive === undefined ? {} : { interactive }),
+      };
+      const settings: unknown[] = [];
+      const files: InteractiveRunnerDeps['files'] = {
+        writeSettings: (file, content) => {
+          settings.push({ file, content });
+        },
+        writeSystemPrompt: () => {},
+        writePrompt: () => {},
+        readOutDoc: () => ({ kind: 'missing' }),
+        clearOutDoc: () => {},
+        restoreOutDoc: () => {},
+      };
+      await runner(kind, { plan: async () => planned, files }).start(attempt).ended;
+      assert.deepEqual(foreground, [
+        {
+          program: '/bin/claude',
+          args,
+          cwd: resolve('work', 'tree'),
+          env: { PATH: '/usr/bin', GIT_TERMINAL_PROMPT: '0', TERM: 'xterm-256color' },
+        },
+      ]);
+      assert.deepEqual(settings, [
+        {
+          file: resolve('work', 'settings.json'),
+          content: {
+            apiKeyHelper: '/home/ann/bin/key-helper',
+            permissions: {
+              allow: ['Read(./**)', 'Edit(./**)', 'Bash(npm test)'],
+              deny: ['WebFetch', 'AskUserQuestion', 'Bash(git push *)'],
+              blockReadsOutsideWorkingDirectories: true,
+              ...(interactive === undefined ? {} : { additionalDirectories: [promptFolder] }),
+            },
+            attribution: { commit: '', pr: '', sessionUrl: false },
+            sandbox: {
+              enabled: true,
+              failIfUnavailable: true,
+              allowUnsandboxedCommands: false,
+              autoAllowBashIfSandboxed: false,
+            },
+          },
+        },
+      ]);
+    });
+  }
+
+  it('names the program from the object in the lines that tell the engineer to exit the session', async () => {
+    const { agent } = sessionAgent();
+    const resumed: AttemptPlan = {
+      ...plan('resume'),
+      call: { ...plan('resume').call, session: { kind: 'resume', id: OTHER_ID } },
+    };
+    const interactive: AttemptPlan = {
+      ...resumed,
+      interactive: { file: resolve('work', 'settings.prompt.md'), firstMessage: 'Brew.' },
+    };
+    for (const planned of [resumed, interactive]) {
+      await runner('resume', { agent, plan: async () => planned }).start(attempt).ended;
+    }
+    const exits = calls
+      .filter((call) => call.startsWith('say '))
+      .map((line) => line.slice(line.indexOf('then press')));
+    const exit = 'then press Ctrl+D twice to leave other; the batch goes on from its next step';
+    assert.deepEqual(exits, [exit, exit]);
+  });
+
+  it('opens nothing for a session id from the log that the agent would not take', async () => {
+    const { agent, opened } = sessionAgent();
+    // A UUID, which claude takes and the agent in use does not.
+    const { ending } = await runner('resume', { agent }).start(attempt).ended;
+    assert.deepEqual([opened, foreground], [[], []]);
+    assert.equal(ending.kind, 'failed');
+    assert.equal(ending.kind === 'failed' && ending.retryable, false);
   });
 
   // The takeover keeps the engine's rules, for the requests after a compaction too.
