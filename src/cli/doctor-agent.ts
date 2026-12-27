@@ -28,10 +28,10 @@ export const agentChecks = (
 ): AgentChecks | undefined => {
   const program = programOf(agent.kind);
   if (program === undefined) return undefined;
-  const levels = ModelLevel.options.filter(
-    (level) => inUse.includes(level) && agent.models[level] !== undefined,
-  );
-  const modelOf = (level: ModelLevel): string => agent.models[level] ?? '';
+  const levels = ModelLevel.options.flatMap((level) => {
+    const model = agent.models[level];
+    return inUse.includes(level) && model !== undefined ? [{ level, model }] : [];
+  });
   const base = { version: facts.tools.claude, login: facts.login, remembered: [] };
   const problems: Problem[] = [];
   const startNotes: string[] = [];
@@ -54,19 +54,22 @@ export const agentChecks = (
     startNotes.push(`${what}: ${fix}`);
   }
 
-  for (const [model, [first, ...later]] of Map.groupBy(levels, modelOf)) {
-    for (const level of later) lines.push(`${level} runs on ${model}, the same as ${first}`);
+  const firstOn = new Map<string, ModelLevel>();
+  for (const { level, model } of levels) {
+    const first = firstOn.get(model);
+    if (first === undefined) firstOn.set(model, level);
+    else lines.push(`${level} runs on ${model}, the same as ${first}`);
   }
-  for (const level of levels) {
-    const note = program.modelNote?.(modelOf(level));
-    if (note !== undefined) lines.push(`${level} runs on ${modelOf(level)}, which ${note}`);
+  for (const { level, model } of levels) {
+    const note = program.modelNote?.(model);
+    if (note !== undefined) lines.push(`${level} runs on ${model}, which ${note}`);
   }
 
   if (ready.serves) {
     const remembered = facts.tasting?.remembered?.get(name) ?? [];
     const refused = new Map<string, ModelLevel[]>();
-    for (const level of levels) {
-      const answer = program.canServe(modelOf(level), { ...base, remembered });
+    for (const { level, model } of levels) {
+      const answer = program.canServe(model, { ...base, remembered });
       if (!answer.serves) refused.set(answer.why, [...(refused.get(answer.why) ?? []), level]);
     }
     const said = [...refused].map(([why, which]) =>
