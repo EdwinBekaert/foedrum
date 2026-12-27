@@ -1,5 +1,5 @@
 {
-  "summary": "Ten sub-orders in demo/web, one per thing the order asks, the command line's changes one after the other.",
+  "summary": "Ten sub-orders in demo/web, one per thing the order asks, each waiting only for what it uses.",
   "assumptions": ["A pantry file stays a JSON list of items."],
   "subOrders": [
     {
@@ -48,7 +48,6 @@
         { "path": "src/cli.mjs" },
         { "path": "test/pantry.test.mjs" }
       ],
-      "dependencies": [{ "on": "remind", "kind": "code" }],
       "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
@@ -69,7 +68,7 @@
         { "path": "src/cli.mjs" },
         { "path": "test/notify.test.mjs", "new": true }
       ],
-      "dependencies": [{ "on": "remind", "kind": "code" }, { "on": "past-date", "kind": "code" }],
+      "dependencies": [{ "on": "remind", "kind": "code" }],
       "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
@@ -87,7 +86,6 @@
         { "path": "src/cli.mjs" },
         { "path": "test/stats.test.mjs", "new": true }
       ],
-      "dependencies": [{ "on": "notify", "kind": "code" }],
       "recipe": "pint",
       "why": "code with tests, which pint builds test-first",
       "ready": true
@@ -103,7 +101,6 @@
         { "path": "src/cli.mjs" },
         { "path": "test/pantry.test.mjs" }
       ],
-      "dependencies": [{ "on": "stats", "kind": "code" }],
       "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
@@ -121,7 +118,6 @@
         { "path": "src/cli.mjs" },
         { "path": "test/pantry.test.mjs" }
       ],
-      "dependencies": [{ "on": "remove", "kind": "code" }],
       "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
@@ -135,7 +131,6 @@
         "test/store.test.mjs shows save over an existing file leaving its old text in <file>.bak"
       ],
       "touches": [{ "path": "src/store.mjs" }, { "path": "test/store.test.mjs", "new": true }],
-      "dependencies": [{ "on": "validate", "kind": "code" }],
       "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
@@ -144,12 +139,14 @@
       "id": "atomic-save",
       "title": "Leave the pantry file whole when a save fails",
       "repo": "demo/web",
-      "size": { "lines": 30, "mechanism": "a write to a file beside it, then a rename, in save" },
+      "size": {
+        "lines": 30,
+        "mechanism": "a copy back, when the write in save fails, of the <file>.bak that keep-backup makes"
+      },
       "doneWhen": [
         "test/store.test.mjs shows a save whose write fails leaving the pantry file's text as it was"
       ],
       "touches": [{ "path": "src/store.mjs" }, { "path": "test/store.test.mjs", "new": true }],
-      "dependencies": [{ "on": "validate", "kind": "code" }],
       "recipe": "pint",
       "why": "a small change to code, with a test first",
       "ready": true
@@ -161,7 +158,13 @@
       "size": { "lines": 25, "mechanism": "one paragraph per new command" },
       "doneWhen": ["README.md shows the command line of remind, notify, stats, remove and rename"],
       "touches": [{ "path": "README.md" }],
-      "dependencies": [{ "on": "rename", "kind": "code" }],
+      "dependencies": [
+        { "on": "remind", "kind": "code" },
+        { "on": "notify", "kind": "code" },
+        { "on": "stats", "kind": "code" },
+        { "on": "remove", "kind": "code" },
+        { "on": "rename", "kind": "code" }
+      ],
       "recipe": "prose",
       "why": "a page of prose and no code",
       "ready": true
