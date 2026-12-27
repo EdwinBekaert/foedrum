@@ -23,13 +23,13 @@ const learn = fakeRecipe({
   proves: { prove: 'crop' },
   pullRequests: [],
 });
-const context = (lessonRepeats: number): Context => ({
+const context: Context = {
   now,
   reminderMs: 48 * hour,
   routingMs: hour,
   recipes: fakeRecipes({ learn }),
-  lessonRepeats,
-});
+  lessonRepeats: 1,
+};
 
 /** A finished attempt of the recipe nip, in the worktree of acme/api, that a rule may cite. */
 const elsewhere: Event[] = (() => {
@@ -79,25 +79,14 @@ const cropEnds: Command = {
 };
 
 describe('decide: a list asked with no proof run says nothing of luck', () => {
-  const askedAt = (lessonRepeats: number) => {
-    const decision = decide(fold([...elsewhere, ...cropping]), cropEnds, context(lessonRepeats));
+  it('marks the option and leaves out the line about a single run, at a setting of 1', () => {
+    const decision = decide(fold([...elsewhere, ...cropping]), cropEnds, context);
     assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
     const stuck = decision.events.find((event) => event.type === 'batch.stuck');
     assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(decision.events));
     assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
     const [question] = stuck.reason.questions;
     assert.ok(question !== undefined, JSON.stringify(stuck.reason));
-    return question;
-  };
-
-  it('marks the option and leaves out the line about a single run, at a setting of 1', () => {
-    const question = askedAt(1);
-    assert.match(question.options[0] ?? '', /proof: no provable source$/);
-    assert.doesNotMatch(question.whyBlocking, /luck/);
-  });
-
-  it('marks the option and leaves out the line about a single run, at a setting of 2', () => {
-    const question = askedAt(2);
     assert.match(question.options[0] ?? '', /proof: no provable source$/);
     assert.doesNotMatch(question.whyBlocking, /luck/);
   });

@@ -509,15 +509,15 @@ const guidanceMarkOf = (
 
 /**
  * `question` with the mark of each rule's and each guidance change's proof among `proofs`, the prove
- * attempts of this round of its list, after its option, and, with a repeat setting of 1, the line
- * that a proof of a single run may be luck. A learning batch's own repository, `repo`, is the only
- * one whose sources count as provable. Without a repeat setting the question gets no such line.
+ * attempts of this round of its list, after its option, and, with a repeat setting of 1 and a proof
+ * run, the line that a proof of a single run may be luck. A learning batch's own repository, `repo`,
+ * is the only one whose sources count as provable.
  */
 export const withProofMarks = (
   question: Question,
   state: State,
   proofs: readonly Attempt[],
-  lessonRepeats: number | undefined,
+  lessonRepeats: number,
   repo?: string,
 ): Question => ({
   ...question,
@@ -531,7 +531,7 @@ export const withProofMarks = (
           : undefined;
     return mark === undefined ? option : `${option} ${mark}`;
   }),
-  ...(lessonRepeats === 1
+  ...(lessonRepeats === 1 && proofs.length > 0
     ? { whyBlocking: `${question.whyBlocking}; a proof of a single run may be luck` }
     : {}),
 });

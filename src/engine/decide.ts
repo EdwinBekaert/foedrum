@@ -2087,7 +2087,7 @@ function proveRules(
 
 /**
  * `questions` with the marks of the prove attempts `proofs`, as the list of `batchId` is asked with;
- * as they are when no repeat setting is given. With no proof run, the line about a single run is left out.
+ * as they are when no repeat setting is given.
  */
 function markedByProofs(
   draft: Draft,
@@ -2099,13 +2099,7 @@ function markedByProofs(
   if (lessonRepeats === undefined) return questions;
   const repo = ownRepoOf(draft.state, batchId);
   return questions.map((question) =>
-    withProofMarks(
-      question,
-      draft.state,
-      proofs,
-      proofs.length === 0 ? undefined : lessonRepeats,
-      repo,
-    ),
+    withProofMarks(question, draft.state, proofs, lessonRepeats, repo),
   );
 }
 
