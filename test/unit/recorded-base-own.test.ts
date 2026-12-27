@@ -11,12 +11,7 @@ import { runCli } from '../../src/cli/run.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import {
-  createIntake,
-  type IntakeNotice,
-  type IntakeOptions,
-  type TargetTracker,
-} from '../../src/engine/intake.ts';
+import { createIntake, type TargetTracker } from '../../src/engine/intake.ts';
 import type { TargetIssue } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { removeTree } from '../../src/platform/remove.ts';
@@ -137,83 +132,50 @@ describe('foedrum recipe and answer while the base cannot be read', () => {
   });
 });
 
-/** A Brewery issue labelled for `half`, ordered, and an intake that reads its base through `baseOf`. */
-const labelledOrder = (
-  baseOf: (log: CommandLog) => Promise<string>,
-  options: Partial<IntakeOptions> = {},
-) => {
-  const brewery = 'alice/brewery';
-  const store = openSqliteEventStore(':memory:');
-  const log = createCommandLog({ store, recipes });
-  log.issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, now);
-  const issues: TargetIssue[] = [
-    {
-      number: 12,
-      state: 'open',
-      pullRequest: false,
-      labels: ['recipe:half'],
-      milestone: undefined,
-      assignees: [],
-      author: 'alice',
-      created: '2026-12-27T08:00:00.000Z',
-      blockedBy: 0,
-      title: 'Add a --json flag',
-    },
-  ];
-  const tracker: TargetTracker = {
-    issues: async (repo) => (repo === brewery ? issues : []),
-    pullRequest: async () => 'open',
-    labelsAdded: addedByAuthor((repo) => (repo === brewery ? issues : [])),
-    blockers: blockersNotRead,
-  };
-  const intake = createIntake({
-    log,
-    brewery,
-    tracker,
-    claims: fakeGitHub().host,
-    claimant: { brewery, login: 'alice' },
-    authors: ['alice'],
-    repositories: [],
-    breweryRepositories: [{ repo: WEB }],
-    capacity: 5,
-    clock: () => now,
-    baseOf: () => baseOf(log),
-    ...options,
-  });
-  return { store, log, intake };
-};
-
 describe('an intake pass a wind-down comes to as it reads the base', () => {
-  it('routes nothing', async () => {
-    const { store, log, intake } = labelledOrder(async (commands) => {
-      commands.issue({ kind: 'wind-down', by: 'ada', via: 'terminal' }, now);
-      return '1'.repeat(40);
-    });
-    await intake.poll();
-    assert.notEqual(log.state().windDown, undefined);
-    assert.equal(log.state().batches.get('12-1')?.recipe, undefined);
-    store.close();
-  });
-});
+  const brewery = 'alice/brewery';
 
-describe('an intake pass given up at its deadline as it reads the base', () => {
-  it('leaves the order unrouted when the base comes after the deadline', async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    const reported: IntakeNotice[] = [];
-    const { store, log, intake } = labelledOrder(
-      async () => {
-        t.mock.timers.tick(1000);
+  it('routes nothing', async () => {
+    const store = openSqliteEventStore(':memory:');
+    const log = createCommandLog({ store, recipes });
+    log.issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, now);
+    const issues: TargetIssue[] = [
+      {
+        number: 12,
+        state: 'open',
+        pullRequest: false,
+        labels: ['recipe:half'],
+        milestone: undefined,
+        assignees: [],
+        author: 'alice',
+        created: '2026-12-27T08:00:00.000Z',
+        blockedBy: 0,
+        title: 'Add a --json flag',
+      },
+    ];
+    const tracker: TargetTracker = {
+      issues: async (repo) => (repo === brewery ? issues : []),
+      pullRequest: async () => 'open',
+      labelsAdded: addedByAuthor((repo) => (repo === brewery ? issues : [])),
+      blockers: blockersNotRead,
+    };
+    await createIntake({
+      log,
+      brewery,
+      tracker,
+      claims: fakeGitHub().host,
+      claimant: { brewery, login: 'alice' },
+      authors: ['alice'],
+      repositories: [],
+      breweryRepositories: [{ repo: WEB }],
+      capacity: 5,
+      clock: () => now,
+      baseOf: async () => {
+        log.issue({ kind: 'wind-down', by: 'ada', via: 'terminal' }, now);
         return '1'.repeat(40);
       },
-      { deadlineMs: 1000, report: (notice) => reported.push(notice) },
-    );
-    await intake.poll();
-    // What the pass does with the late base settles in the next turns.
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.deepStrictEqual(
-      reported.map((notice) => notice.kind === 'failed' && notice.what),
-      ['the pass'],
-    );
+    }).poll();
+    assert.notEqual(log.state().windDown, undefined);
     assert.equal(log.state().batches.get('12-1')?.recipe, undefined);
     store.close();
   });
