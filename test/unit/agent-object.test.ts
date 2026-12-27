@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import type {
   AgentProgram,
@@ -13,16 +13,26 @@ import type {
   OutputReader,
 } from '../../src/brewers/agent.ts';
 import { planAttempt } from '../../src/brewers/attempt-plan.ts';
-import { attemptSystemPrompt } from '../../src/brewers/attempt-session.ts';
+import {
+  attemptSystemPrompt,
+  settingsFileOf,
+  systemPromptFileOf,
+} from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { claudeArgs, interactiveArgs } from '../../src/brewers/claude-command.ts';
 import type { SessionFacts } from '../../src/brewers/claude-init.ts';
+import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { realRunnerDeps } from '../../src/brewers/runner.ts';
 import { checksEnv } from '../../src/checks/setup.ts';
+import { type ResumeSetup, runResume } from '../../src/cli/resume.ts';
+import type { ServeRepository } from '../../src/cli/serve-config.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes, type StepBrewer } from '../../src/engine/recipe-files.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { finishedBatch } from '../helpers/finished-batch.ts';
 import { claudeModels } from '../helpers/models.ts';
 import {
@@ -39,6 +49,8 @@ import {
   SETTINGS,
   sendBack,
 } from '../helpers/played-runner.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
+import { claudeOnDisk, OTHER_ID, sessionAgent } from '../helpers/session-agent.ts';
 import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
@@ -311,6 +323,7 @@ const readOther = (_asked: OutputAsk): OutputReader => {
 };
 
 const otherAgent: AgentProgram = {
+  ...sessionAgent().agent,
   name: 'other',
   permissions: ({ allow, deny }) => ({ allow, deny, tools: ['other-shell'] }),
   login: { names: ['OTHER_HOME'], prefixes: ['OTHER_KEY_'] },
@@ -423,6 +436,13 @@ const watched = (agent: AgentProgram, asked: string[]): AgentProgram => ({
     return agent.continueTask(planned, message);
   },
   read: (ask, startedAt) => agent.read(ask, startedAt),
+  openSession: (opening) => agent.openSession(opening),
+  takesSessionId: (id) => agent.takesSessionId(id),
+  hasSession: (id, machine) => agent.hasSession(id, machine),
+  insideSession: (env, platform) => agent.insideSession(env, platform),
+  get sessionVariables() {
+    return agent.sessionVariables;
+  },
 });
 
 describe("claude's agent object", () => {
@@ -660,6 +680,196 @@ describe('a second agent, made for the test', () => {
       denied: [],
     });
     assert.equal(end.outDoc, report);
+  });
+
+  it('a second agent, made for the test, opens a session and goes on in it', async () => {
+    const { agent, opened } = sessionAgent();
+    const program = '/opt/other/bin/other';
+    const tree = resolve('work', 'tree');
+    const settingsFile = resolve('work', 'attempt', '1.json');
+    const rules = { file: resolve('work', 'attempt', '1.system.md'), text: '- Do not push.\n' };
+    const promptFile = resolve('work', 'attempt', '1.prompt.md');
+    const started: { program: string; args: readonly string[]; cwd: string; env: object }[] = [];
+    const written: { file: string; settings: object }[] = [];
+    const appended: { file: string; text: string }[] = [];
+    const run = async (file: string, args: readonly string[], cwd: string, env: object) => {
+      started.push({ program: file, args, cwd, env });
+      return 0;
+    };
+    const planned = (kind: 'new' | 'resume', firstMessage?: string): AttemptPlan => ({
+      cwd: tree,
+      env: { PATH: '/usr/bin' },
+      prompt,
+      call: {
+        model: 'other-large',
+        effort: 'low',
+        tools: ['other-shell'],
+        session: { kind, id: OTHER_ID },
+      },
+      permissions: { allow: ['read'], deny: [], sandbox: false },
+      settingsFile,
+      systemPrompt: rules,
+      ...(firstMessage === undefined ? {} : { interactive: { file: promptFile, firstMessage } }),
+    });
+    const runnerFor = (plan: AttemptPlan, opensResumed: boolean) =>
+      interactiveBrewerRunnerWith({
+        claude: program,
+        agent,
+        plan: async () => plan,
+        opensResumed,
+        headless: () => assert.fail('a session with the engineer runs in the foreground'),
+        foreground: run,
+        terminalEnv: { TERM: 'xterm' },
+        platform: 'linux',
+        files: {
+          writeSettings: (file, settings) => {
+            written.push({ file, settings });
+          },
+          writeSystemPrompt: (file, text) => {
+            appended.push({ file, text });
+          },
+          writePrompt: () => {},
+          readOutDoc: () => ({ kind: 'text', text: report }),
+          clearOutDoc: () => {},
+          restoreOutDoc: () => {},
+        },
+        commits: async () => ({ kind: 'counted', count: 1 }),
+        scan: async () => ({ kind: 'scanned', findings: [] }),
+        touches: async () => ({ kind: 'read', present: new Set() }),
+        now: () => new Date('2026-10-16T12:00:00.000Z'),
+        say: () => {},
+      });
+    const unbounded = { ...attempt, limits: { outDoc: limits.outDoc } };
+
+    // brew's runner opens the session, then goes on in it; resume's goes on in a running one.
+    const runs = [
+      runnerFor(planned('new', 'Brew it.'), false),
+      runnerFor(planned('resume', 'The out doc was refused.'), false),
+      runnerFor(planned('resume'), true),
+    ];
+    for (const runner of runs) {
+      const { ending } = await runner.start(unbounded).ended;
+      assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    }
+    const talk = (kind: string, ...more: string[]) => ({
+      program,
+      args: ['talk', kind, OTHER_ID, 'other-large', 'low', ...more],
+      cwd: tree,
+      env: { PATH: '/usr/bin', TERM: 'xterm', OTHER_MODE: 'session' },
+    });
+    assert.deepEqual(started, [
+      talk('new', 'Brew it.'),
+      talk('resume', 'The out doc was refused.'),
+      talk('resume'),
+    ]);
+    const settings = {
+      file: `${settingsFile}.other`,
+      settings: { writable_roots: [tree], may: ['read'] },
+    };
+    assert.deepEqual(written, [settings, settings, settings]);
+    const own = { file: `${rules.file}.other`, text: `other: ${rules.text}` };
+    assert.deepEqual(appended, [own, own, own]);
+
+    // foedrum resume goes on in the finished attempt's session.
+    started.length = 0;
+    const rewritten: { file: string; settings: object }[] = [];
+    appended.length = 0;
+    opened.length = 0;
+    const workRoot = join(sep, 'work-root');
+    const path = join(workRoot, 'attempts', '12-1', 'brew', '1');
+    const brewery = loadRecipes({
+      recipes: [
+        { path: 'recipes/first.jsonc', text: recipeText('first', [brewerStep('brew', 'planner')]) },
+      ],
+      brewers: [{ path: 'brewers/planner.md', text: brewerText('planner') }],
+    });
+    assert.ok(brewery.valid);
+    const setup: ResumeSetup = {
+      workRoot,
+      repositories: [{ repo: 'acme/api', tools: [] } as unknown as ServeRepository],
+      models: claudeModels({ standard: 'other-standard' }),
+      brewers: brewery.brewers,
+      claude: program,
+      sandbox: false,
+      brewerEnv: { base: { PATH: '/bin' }, forced: {} },
+    };
+    const ref = { batchId: '12-1', stepId: 'brew', attempt: 1 };
+    const store = openSqliteEventStore(':memory:');
+    store.withTransaction((tx) => {
+      for (const event of [
+        eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+        recipeChosenBy.label({ batchId: '12-1', recipe: 'first', reason: 'label' }),
+        eventBuilders['step.scheduled'](ref),
+        eventBuilders['step.started']({
+          ...ref,
+          session: { id: OTHER_ID, agent: 'other_sub', worktree: path },
+          worktree: {
+            repo: 'acme/api',
+            path,
+            branch: 'foedrum/12-1/brew/1',
+            commit: 'a'.repeat(40),
+          },
+        }),
+        eventBuilders['step.finished'](ref),
+        eventBuilders['batch.cancelled']({ batchId: '12-1' }),
+      ]) {
+        tx.append(event);
+      }
+    });
+    const result = await runResume(
+      { batch: '12-1' },
+      {
+        ...claudeOnDisk,
+        agent,
+        disk: {
+          home: '/home/ada',
+          folders: () => [],
+          exists: (file) => file === join('/home/ada', '.other', OTHER_ID),
+        },
+        cwd: join(sep, 'brewery'),
+        running: () => assert.fail('no running batch is taken over'),
+        openStore: () => ({ ...store, close: () => {} }),
+        setup: async () => ({ kind: 'ready', setup }),
+        worktrees: async () => ({
+          recreate: async (_ref, commit) => ({ path, branch: 'foedrum/12-1/brew/1', commit }),
+          checkout: () => assert.fail('no Brewery order is resumed here'),
+        }),
+        writeSettings: (file, settings) => {
+          rewritten.push({ file, settings });
+        },
+        writeSystemPrompt: (file, text) => {
+          appended.push({ file, text });
+        },
+        terminal: { tty: true },
+        env: { TERM: 'xterm' },
+        platform: 'linux',
+        claude: run,
+        now: () => new Date('2026-10-16T12:00:00.000Z'),
+        heartbeat: () => () => {},
+        say: () => {},
+        pid: 4242,
+      },
+    );
+    store.close();
+    assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+    assert.deepEqual(started, [
+      {
+        program,
+        args: ['talk', 'resume', OTHER_ID, 'other-standard', 'medium'],
+        cwd: path,
+        env: { PATH: '/bin', TERM: 'xterm', OTHER_MODE: 'session' },
+      },
+    ]);
+    const file = settingsFileOf(workRoot, ref);
+    assert.deepEqual(rewritten, [
+      { file: `${file}.other`, settings: { writable_roots: [path], may: ['read', 'search'] } },
+    ]);
+    assert.deepEqual(
+      appended.map((each) => each.file),
+      [`${systemPromptFileOf(file)}.other`],
+    );
+    assert.match(appended[0]?.text ?? '', /^other: # Rules of this session\n/);
+    assert.equal(opened.length, 1);
   });
 
   it('gets its setup, commit count, secret scan and quick checks, and is sent back with what its continueTask built', async () => {

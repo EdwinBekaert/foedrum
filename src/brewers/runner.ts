@@ -452,12 +452,18 @@ const withReadings = ({ before, after }: AttemptRun, end: AttemptEnd): AttemptEn
   return readings.length === 0 ? end : { ...end, readings };
 };
 
+/** Writes what a run or a session is started with: its settings, then its system prompt. */
+export const writeRunFiles = (
+  files: Pick<RunnerDeps['files'], 'writeSettings' | 'writeSystemPrompt'>,
+  { settings, systemPrompt }: Pick<AgentRun, 'settings' | 'systemPrompt'>,
+): void => {
+  files.writeSettings(settings.file, settings.content);
+  if (systemPrompt !== undefined) files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
+};
+
 /** `made` once its settings and system prompt files are written. */
 const written = ({ deps }: AttemptRun, made: AgentRun): AgentRun => {
-  deps.files.writeSettings(made.settings.file, made.settings.content);
-  const { systemPrompt } = made;
-  if (systemPrompt !== undefined)
-    deps.files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
+  writeRunFiles(deps.files, made);
   return made;
 };
 

@@ -1,10 +1,11 @@
-// `foedrum resume <issue> [<step>[#<n>]]`: opens a finished brewer attempt's own Claude
-// Code session in its worktree, with its settings file written again and the brewer's
-// environment, while the attempt's lease claims it. resume-main.ts gives it the real machine; unit
-// tests give fakes.
+// `foedrum resume <issue> [<step>[#<n>]]`: opens a finished brewer attempt's own session with its
+// agent in its worktree, with its settings file written again and the brewer's environment, while
+// the attempt's lease claims it. resume-main.ts gives it the real machine; unit tests give fakes.
 
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
+import type { AgentProgram, SessionMachine } from '../brewers/agent.ts';
+import { keepsTerminal } from '../brewers/agents.ts';
 import {
   attemptPermissions,
   attemptSystemPrompt,
@@ -13,10 +14,7 @@ import {
   scoutFolderOf,
   settingsFileOf,
 } from '../brewers/attempt-session.ts';
-import { attemptSettings } from '../brewers/attempt-settings.ts';
-import { claudeAgent } from '../brewers/claude/agent.ts';
-import type { AttemptSettings } from '../brewers/claude/permissions.ts';
-import { isSessionId, resumeArgs } from '../brewers/claude-command.ts';
+import { writeRunFiles } from '../brewers/runner.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs } from '../engine/batch-leases.ts';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
@@ -69,18 +67,20 @@ export interface ResumeShell {
     repository: ServeRepository,
     workRoot: string,
   ) => Promise<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
-  /** Whether Claude Code keeps the session `id` on this machine. */
-  sessionFound: (id: string) => boolean;
+  /** The object of the agent whose session resume opens. */
+  agent: AgentProgram;
+  /** What of this machine the object reads, with `env` and `platform`, to find a session. */
+  disk: Pick<SessionMachine, 'home' | 'folders' | 'exists'>;
   /** Writes an attempt's settings file, making its folder. */
-  writeSettings: (file: string, settings: AttemptSettings) => void;
+  writeSettings: (file: string, settings: object) => void;
   /** Writes an attempt's system prompt file beside its settings file. */
   writeSystemPrompt: (file: string, text: string) => void;
+  /** Whether stdin is a terminal. */
+  terminal: { tty: boolean };
   /**
-   * Whether this runs inside a Claude Code session (`CLAUDE_CODE_CHILD_SESSION=1`), which cannot
-   * hand its terminal over, and whether stdin is a terminal.
+   * This process's environment, which says whether it runs inside an agent's session; only the
+   * terminal's own variables reach the opened session from it.
    */
-  terminal: { claudeCode: boolean; tty: boolean };
-  /** This process's environment: only the terminal's own variables reach claude from it. */
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
   /**
@@ -107,31 +107,7 @@ export interface ResumeShell {
   running: (request: { batchId: string; stepId: string }) => Promise<CliResult>;
 }
 
-/**
- * Claude Code's config directory: `CLAUDE_CONFIG_DIR` when set, by any case on Windows,
- * else `.claude` in the home folder.
- */
-export const claudeConfigDir = (
-  env: Readonly<Record<string, string | undefined>>,
-  platform: NodeJS.Platform,
-  home: string,
-): string => {
-  const key = envNameKey(platform);
-  const set = Object.entries(env).find(([name]) => key(name) === 'CLAUDE_CONFIG_DIR')?.[1];
-  return set === undefined || set === '' ? join(home, '.claude') : set;
-};
-
-/** Whether a transcript `<id>.jsonl` is in any project folder of `projects/` under `config`. */
-export const sessionFoundIn = (
-  config: string,
-  id: string,
-  fs: { folders: (path: string) => readonly string[]; exists: (path: string) => boolean },
-): boolean => {
-  const projects = join(config, 'projects');
-  return fs.folders(projects).some((folder) => fs.exists(join(projects, folder, `${id}.jsonl`)));
-};
-
-/** What a terminal program reads to draw itself: the only variables of this process claude gets. */
+/** What a terminal program reads to draw itself: the only variables of this process a session gets. */
 const TERMINAL_NAMES = [
   'TERM',
   'COLORTERM',
@@ -370,15 +346,15 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     const session = 'running' in target ? target.session : target.session.id;
     const { batchId } = ref;
     const label = `${batchId} ${labelOf(ref)}`;
-    // From the log, so checked before it names a file or reaches claude's command line.
-    if (!isSessionId(session)) {
+    // From the log, so checked before it names a file or reaches the agent's command line.
+    if (!shell.agent.takesSessionId(session)) {
       const id = JSON.stringify(session);
       return failed(
         `attempt ${labelOf(ref)} of batch ${batchId} records the session id ${id}, which is no session id`,
       );
     }
     // A Claude Code session cannot hand its terminal to claude: the engineer runs it in one.
-    if (shell.terminal.claudeCode) {
+    if (keepsTerminal(shell.env, shell.platform)) {
       // A running batch's step alone: its latest attempt changes as the batch goes on.
       const called = calledAs(state, foldedBatch(state, batchId));
       const line = `${called} ${'running' in target ? ref.stepId : labelOf(ref)}`;
@@ -393,7 +369,8 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         `stdin is not a terminal, and claude needs one: run foedrum resume in a terminal (${where})`,
       );
     }
-    if (!shell.sessionFound(session)) {
+    const machine = { env: shell.env, platform: shell.platform, ...shell.disk };
+    if (!shell.agent.hasSession(session, machine)) {
       const kept = 'Claude Code keeps a session where it ran, for 30 days by default';
       return failed(`the session ${session} of ${label} is not on this machine: ${kept}`);
     }
@@ -493,25 +470,24 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         setup.models,
       );
       const settingsFile = settingsFileOf(setup.workRoot, ref);
-      shell.writeSettings(settingsFile, attemptSettings(permissions));
-      const systemPrompt = attemptSystemPrompt(found.brewer, permissions.allow, settingsFile);
-      shell.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
-      const args = resumeArgs({
+      const opened = shell.agent.openSession({
+        cwd: folder,
         model: modelOf(setup.models, found.brewer),
         effort: effortOf(setup.models, found.brewer),
+        rights: permissions,
+        rules: attemptSystemPrompt(found.brewer, permissions.allow, settingsFile),
+        session: { kind: 'resume', id: session },
         settingsFile,
-        tools: claudeAgent.permissions(permissions).tools,
-        sessionId: session,
-        appendSystemPromptFile: systemPrompt.file,
+        // The attempt's environment, its forced variables included, with the terminal's own.
+        env: buildBrewerEnv({
+          base: { ...setup.brewerEnv.base, ...terminalEnv(shell.env, shell.platform) },
+          brewer: found.brewer.env,
+          forced: setup.brewerEnv.forced,
+          platform: shell.platform,
+        }),
       });
-      // The attempt's environment, its forced variables included, with the terminal's own.
-      const env = buildBrewerEnv({
-        base: { ...setup.brewerEnv.base, ...terminalEnv(shell.env, shell.platform) },
-        brewer: found.brewer.env,
-        forced: setup.brewerEnv.forced,
-        platform: shell.platform,
-      });
-      const exitCode = await shell.claude(setup.claude, args, folder, env);
+      writeRunFiles(shell, opened);
+      const exitCode = await shell.claude(setup.claude, opened.args, folder, opened.env);
       return { exitCode, stdout: '', stderr: '' };
     } finally {
       stop();

@@ -21,6 +21,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { claudeOnDisk } from '../helpers/session-agent.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -345,10 +346,10 @@ describe('foedrum resume of a finished Hop scout', () => {
       openStore: () => ({ ...store, close: () => {} }),
       setup: async () => ({ kind: 'ready', setup }),
       worktrees: async () => assert.fail('a scout needs no worktree'),
-      sessionFound: () => true,
+      ...claudeOnDisk,
       writeSettings: () => {},
       writeSystemPrompt: () => {},
-      terminal: { claudeCode: false, tty: true },
+      terminal: { tty: true },
       env: {},
       platform: 'linux',
       claude: async (_program, _args, folder) => {
