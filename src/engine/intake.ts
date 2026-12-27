@@ -196,6 +196,11 @@ export interface IntakeOptions {
    */
   bases?: readonly BaseCheckRepository[];
   /**
+   * The commit the base branch of `repo` is at on the remote now, which a route of an order of that
+   * repository records.
+   */
+  baseOf?: (repo: string) => Promise<string>;
+  /**
    * What reads the checks on each open pull request's head, which each pass records once they
    * finish; none by default.
    */

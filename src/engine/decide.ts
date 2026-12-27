@@ -194,10 +194,12 @@ export type HumanCommand =
    * of questions, of proposals or of findings, which the fix round, the session that asked or the
    * step after a choice of proposals is given. `findings.gauger`: the numbers of the open findings
    * about a test file the batch's Gauger committed, as the reader of the batch's commits found them;
-   * a `fix` of one goes to the Gauger; none when none is.
+   * a `fix` of one goes to the Gauger; none when none is. `base`: on the answer that chooses a
+   * recipe, as the `recipe` command's.
    */
   | ({
       kind: 'answer';
+      base?: string;
       answers: readonly Answer[];
       why?: string;
       findings?: {
@@ -214,10 +216,12 @@ export type HumanCommand =
     } & Issuer)
   /**
    * `labelled`, here and on cancel, and `orders`: as `KindCommand`'s, only on the Barkeeper's.
-   * `refusedText`: why its reader refuses it, so that it is never accepted.
+   * `refusedText`: why its reader refuses it, so that it is never accepted. `base`: the commit the
+   * base branch of the order's repository is at as the recipe is chosen.
    */
   | ({
       kind: 'recipe';
+      base?: string;
       recipe: string;
       reason: string;
       labelled?: true;
@@ -332,7 +336,15 @@ export type EngineCommand =
       /** The proven Dependabot bump serve claimed, as it stood: no person ordered it. */
       claimedPullRequest?: PullRequestOrigin;
     }
-  | { kind: 'route'; batchId: string; recipe: string; reason: string; source: 'label' | 'router' }
+  | {
+      kind: 'route';
+      batchId: string;
+      recipe: string;
+      reason: string;
+      source: 'label' | 'router';
+      /** As the `recipe` command's. */
+      base?: string;
+    }
   | {
       kind: 'finish';
       batchId: string;
