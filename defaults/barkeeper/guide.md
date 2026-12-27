@@ -18,7 +18,7 @@ A Stuck batch waits for a decision. `foedrum stuck` shows what happened, what ea
 | `failing` | reading or driving the batch kept failing | `foedrum retry` once the failure has passed |
 | `stalled` | a brewer wrote nothing for too long | `foedrum retry` |
 | `routing` | no recipe was chosen in time | `foedrum retry` routes it again; `foedrum recipe` chooses one |
-| `pull_request_failed` | the pull request fails its checks or conflicts, and its fix rounds are used up | `foedrum retry`, or `foedrum send-back` with a note |
+| `pull_request_failed` | the pull request fails its checks or conflicts, and its fix rounds are used up | `foedrum retry`, or `foedrum rewind` with a `--note` |
 | `plan_review` | a plan, a scope or a gate waits for a person | `foedrum approve` signs it off; `foedrum lauter` corrects a plan; `foedrum retry` plans it again |
 | `order_changed` | the issue changed after it was approved | `foedrum answer` with continue or stop |
 | `proof_changed` | the issue a proof runs again changed | `foedrum answer` with continue or skip |
