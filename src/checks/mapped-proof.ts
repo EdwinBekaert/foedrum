@@ -871,7 +871,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /** What a sent-back round did to the tests: those it added, and whether it changed a kind's. */
   const roundTests = async (
-    { modules, worktree, signal, diff, sentBack }: Proof,
+    { modules, worktree, signal, diff, sentBack, only, testFiles }: Proof,
     { judged, places, realRoot }: Placed,
     atStart: StartTexts,
     { stuck }: Ends,
@@ -911,8 +911,22 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       // A test no added line declares may be one of a test file nothing changed: they are read then.
       const unwritten = addedByNoLine(judged, sentBack.diff, added);
       if (unwritten.length > 0) {
+        const isTest = (path: string): boolean => isTestFile(modules, path);
+        // A namesake in a file a `testFiles` run never executes hides no new test.
+        const run =
+          only === undefined
+            ? undefined
+            : await readLoadable(
+                git,
+                clone(worktree.repo),
+                worktree.commit,
+                testFiles,
+                isTest,
+                signal,
+              );
+        if (run !== undefined && 'why' in run) return stuck(run.why);
         const others = sentBack.startFiles.filter(
-          (path) => !atStart.paths.has(path) && isTestFile(modules, path),
+          (path) => !atStart.paths.has(path) && isTest(path) && (run?.loads(path) ?? true),
         );
         const read = await textsAt(worktree.repo, sentBack.from, others, signal);
         if ('why' in read) return stuck(read.why);

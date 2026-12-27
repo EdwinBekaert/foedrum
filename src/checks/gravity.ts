@@ -153,7 +153,7 @@ export const inSupportFolder = (path: string): boolean => SUPPORT_FOLDER.test(pa
 
 /** The extension of a file of code a test runner loads: any other file of a test area is data. */
 const CODE_NAME =
-  /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
+  /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1|cfc)$/i;
 
 /** Whether the file name of `path` is one of code a test runner loads. */
 export const isCodeFile = (path: string): boolean => CODE_NAME.test(fileName(path));

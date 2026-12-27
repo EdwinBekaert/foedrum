@@ -472,8 +472,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   }
   // Another attempt would meet the same environment; a human must fix it.
   if (facts.environment !== undefined) {
-    const said = facts.environment.replace(LINE_BREAKS, ' ');
-    const summary = `${program} did not set up the session the runner asked for: ${said}`;
+    const summary = `${program} did not set up the session the runner asked for: ${agentText(facts.environment)}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
   // The same prompt is refused again, so a retry fails the same way: a human shortens an input.

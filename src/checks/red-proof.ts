@@ -348,18 +348,22 @@ const methodNameOf = (name: string): string =>
 const CSHARP_RETURNS = '(?:void|Task|ValueTask)';
 
 /**
- * Tells whether a line declares `name` as Python's `def` does (`defNameOf`), or as a C# method does
- * (`methodNameOf`). What it looks for is worked out once, as a whole run's names are asked of every
- * line. The bound on the return type's generics keeps the search of a long line linear.
+ * Tells whether a line declares `name` as Python's `def` does (`defNameOf`), or as a C# method or a
+ * CFML `function` does (`methodNameOf`). What it looks for is worked out once, as a whole run's
+ * names are asked of every line. The bound on the return type's generics keeps the search of a long
+ * line linear.
  */
 const codeDeclarationOf = (name: string): ((line: string) => boolean) => {
   const def = `def ${defNameOf(name)}(`;
   const method = methodNameOf(name);
-  const csharp = /^[\p{L}\p{N}_]+$/u.test(method)
-    ? new RegExp(`\\b${CSHARP_RETURNS}(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]`, 'u')
+  const forms = /^[\p{L}\p{N}_]+$/u.test(method)
+    ? new RegExp(
+        `\\b${CSHARP_RETURNS}(?:<[^()]{0,200}>)?\\s+${method}\\s*[(<]|\\bfunction\\s+${method}\\s*\\(`,
+        'u',
+      )
     : undefined;
   return (line) =>
-    line.includes(def) || (csharp !== undefined && line.includes(method) && csharp.test(line));
+    line.includes(def) || (forms !== undefined && line.includes(method) && forms.test(line));
 };
 
 /** A name without the groups a runner may report before it (`group > test`). */
@@ -1077,10 +1081,10 @@ export function testsAddedBy(
   return [...new Set([...undeclared, ...placed])];
 }
 
-/** What a line that declares a Python or a C# test holds. */
-const CODE_DECLARING = new RegExp(`\\bdef |\\b${CSHARP_RETURNS}\\b`);
+/** What a line that declares a test in code (`codeDeclarationOf`) holds. */
+const CODE_DECLARING = new RegExp(`\\bdef |\\b${CSHARP_RETURNS}\\b|\\bfunction\\s`);
 
-/** Whether `line` may declare a test: a test call, or a method of Python or C#. */
+/** Whether `line` may declare a test: a test call, or a declaration in code. */
 const mayDeclare = (line: string): boolean => TEST_OPENING.test(line) || CODE_DECLARING.test(line);
 
 /**
