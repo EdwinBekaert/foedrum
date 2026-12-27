@@ -20,7 +20,6 @@ import { recordedKey } from '../../src/engine/stocktake-record.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { Git } from '../../src/workspace/git.ts';
 import { append, grantsOf } from '../helpers/barkeeper.ts';
 import { brewFixture, request } from '../helpers/brew-fixture.ts';
 import { brewerFile, brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
@@ -901,13 +900,8 @@ describe("serve over a repository's own files", () => {
     f.api.issues[WEB]?.push({ number, labels: [], author: 'mallory', title: 'T', body: 'B' });
     const head = headOf(number);
     // The pull request's head holds the same files: whoever wrote it chose them.
-    const inner = webAt({ [FIRST]: own, [head]: own });
-    // A guest Taster reads the change with git's log and diff, which show nothing here.
-    const git: Git = async (cwd, args, options) =>
-      args.includes('log') || args.includes('diff')
-        ? { code: 0, stdout: '', stderr: '' }
-        : inner.git(cwd, args, options);
-    const cellar = projectCellar(f, { setup, project: { ...inner, git } });
+    const project = webAt({ [FIRST]: own, [head]: own });
+    const cellar = projectCellar(f, { setup, project });
     const batchId = `web-${number}`;
     const claim = cellar.log().issue(
       {
@@ -981,13 +975,18 @@ describe("serve over a repository's own files", () => {
   it('folds the recorded events to the same recipe and steps with no git read', async () => {
     const project = webAt({ [FIRST]: projectStout() });
     const cellar = ordered(project);
-    await cellar.serve({ until: tasted(cellar, '12-1') });
+    const folded = () => fold(cellar.events()).batches.get('12-1');
+    // The recipe's last step is scheduled, so the batch holds every step it will.
+    await cellar.serve({ until: () => folded()?.steps.has('open-pull-request') === true });
     const listed = project.listed.length;
 
-    const batch = fold(cellar.events()).batches.get('12-1');
+    const batch = folded();
 
     assert.equal(batch?.recipe?.name, 'stout');
-    assert.deepStrictEqual([...(batch?.steps.keys() ?? [])], ['draft', 'polish', 'taste']);
+    assert.deepStrictEqual(
+      [...(batch?.steps.keys() ?? [])],
+      ['draft', 'polish', 'taste', 'open-pull-request'],
+    );
     assert.partialDeepStrictEqual(cellar.chosen('12-1'), { origin: 'project' });
     assert.equal(project.listed.length, listed);
   });

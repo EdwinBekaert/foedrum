@@ -304,7 +304,11 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       exec: () => Promise.reject(new Error('no check step runs here')),
       setup: () => Promise.reject(new Error('no repository setup runs here')),
       gh: ghOver(api.fetch).exec,
-      git: () => Promise.reject(new Error('no red proof or guarded step runs here')),
+      // A recipe's choice lists the repository's own files at its base: it has none.
+      git: (_cwd, args) =>
+        args[0] === 'ls-tree'
+          ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
+          : Promise.reject(new Error('no red proof or guarded step runs here')),
     };
   };
 
@@ -596,11 +600,11 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       };
       assert.equal(await runBrew(setup, tasting, request), 3, lines.join('\n'));
       assert.deepStrictEqual(started, ['plan#1', 'alone#1', 'plan#2', 'alone#2']);
-      // Its house yeast, and the bases the system map is read at, and no change: no
-      // diff is read for a plan.
+      // The repository's own files and its house yeast, and the bases the system map is read at,
+      // and no change: no diff is read for a plan.
       assert.deepStrictEqual(
         [...new Set(gits.map((call) => call.split(' ')[0]))],
-        ['rev-parse', 'ls-tree'],
+        ['ls-tree', 'rev-parse'],
       );
       // The Taster read the plan, and no change.
       assert.match(

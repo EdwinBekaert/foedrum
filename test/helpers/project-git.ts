@@ -75,6 +75,8 @@ export const projectGit = (clones: Clones): ProjectGit => {
         ? failed(`fatal: Not a valid object name ${commit}`)
         : answered(flag === '-t' ? 'commit\n' : '');
     }
+    // The change a Taster of a diff is given: no commit and no file differs.
+    if (args.includes('log') || args.includes('diff')) return answered();
     // A recorded merge is on the line to its tip, and a claimed pull request's change starts at a
     // commit of its own.
     if (command === 'merge-base') {
