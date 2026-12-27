@@ -220,7 +220,10 @@ export interface RegisteredCommand {
   repeated?: readonly string[];
   /** The options it takes without a value, each a field of its own that is true when given. */
   flags?: readonly string[];
-  /** What `--help`'s row shows for its options and flags, which it then lists below the table. */
+  /**
+   * What `--help`'s row shows after the positionals, for its options, flags and `rest`; the
+   * options are then listed below the table.
+   */
   synopsis?: string;
   /**
    * What follows "missing <...>" in the line for a command given too few arguments: the form to
@@ -842,7 +845,8 @@ const giveVerdict = async (input: ReadyCommand, context: CliContext): Promise<Cl
 
 /** `foedrum review`: asks for a review of the present head, or shows the reviews of it. */
 const askReview = async (input: ReviewCommand, context: CliContext): Promise<CliResult> => {
-  const { 'pull-request': given, paths, show } = input;
+  const { 'pull-request': given, files = [], paths, show } = input;
+  const named = [...files, ...paths];
   const config = context.config();
   if (show) {
     return readBrewery('review', context, (_events, state) => {
@@ -868,7 +872,7 @@ const askReview = async (input: ReviewCommand, context: CliContext): Promise<Cli
       batchId: batch.id,
       pullRequest: url,
       head,
-      ...(paths.length === 0 ? {} : { files: paths }),
+      ...(named.length === 0 ? {} : { files: named }),
       by: context.user(),
       via: context.surface,
       at: context.now().toISOString(),
@@ -2641,8 +2645,7 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'ready',
-    summary:
-      'Give the verdict that the head of a pull request the Brewery opened is ready to merge',
+    summary: 'Record the verdict that a pull request is ready to merge, and what was reviewed',
     changesState: true,
     positionals: ['pull-request'],
     options: { head: 'sha', reviewed: 'what', 'left-out': 'what and why', as: 'name' },
@@ -2653,12 +2656,15 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'review',
-    summary: 'Ask for a review of a pull request the Brewery opened; with --show read it',
+    summary: "Ask for a review of a pull request's head, or with --show read its record",
     changesState: true,
     positionals: ['pull-request'],
     rest: 'paths',
     restOptional: true,
-    flags: ['files', 'show'],
+    options: { files: 'paths' },
+    repeated: ['files'],
+    flags: ['show'],
+    synopsis: '[--files <paths>...] [--show]',
     terminalOnly: VERDICT_SURFACES,
     schema: ReviewCommand,
     handler: async (input, context) => askReview(input, context),

@@ -510,24 +510,25 @@ export const ReadyCommand = z.strictObject({
 });
 export type ReadyCommand = z.infer<typeof ReadyCommand>;
 
+const ReviewedPath = z
+  .string()
+  .regex(
+    /^(?!\/|[A-Za-z]:)(?!(?:.*[\\/])?\.\.(?:[\\/]|$)).+$/,
+    'A file is named by its path in the repository, never one outside it',
+  );
+
 /** `foedrum review <pull-request> [--files <paths>...] [--show]`: a review of its present head. */
 export const ReviewCommand = z
   .strictObject({
     command: z.literal('review'),
     'pull-request': NamedPullRequest,
-    paths: z.array(
-      z
-        .string()
-        .regex(
-          /^(?!\/|[A-Za-z]:)(?!(?:.*[\\/])?\.\.(?:[\\/]|$)).+$/,
-          'A file is named by its path in the repository, never one outside it',
-        ),
-    ),
-    files: z.literal(true).optional(),
+    // `--files` takes the path after it; the words after that are the rest of its list.
+    files: z.array(ReviewedPath).optional(),
+    paths: z.array(ReviewedPath),
     show: z.literal(true).optional(),
   })
   .refine(
-    ({ paths, files }) => (files === true) === paths.length > 0,
+    ({ paths, files }) => files !== undefined || paths.length === 0,
     'Name files with --files <paths>..., and leave --files out for every changed file',
   );
 export type ReviewCommand = z.infer<typeof ReviewCommand>;

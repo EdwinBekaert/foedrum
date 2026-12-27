@@ -308,7 +308,9 @@ const usage = (): CliResult => {
         name,
         ...positionals.map((positional) => `<${positional}>`),
         ...optional.map((positional) => `[<${positional}>]`),
-        ...(rest === undefined ? [] : [restOptional ? `[<${rest}>...]` : `<${rest}>...`]),
+        ...(rest === undefined || synopsis !== undefined
+          ? []
+          : [restOptional ? `[<${rest}>...]` : `<${rest}>...`]),
         ...after.map((positional) => `<${positional}>`),
         ...(synopsis === undefined
           ? [...optionsOf(command), ...flags.map((flag) => `[--${flag}]`)]

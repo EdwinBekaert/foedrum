@@ -82,6 +82,16 @@ describe('the cases of a verdict', () => {
     await refuses(['review', w.target(), 'src/price.js'], /--files/);
   });
 
+  it('asks for every file named, after one --files or each after its own', async () => {
+    await w.serve();
+    const files = ['a.js', 'b.js', '--files', 'c.js'];
+    ok(await w.cli(['review', w.target(), '--files', ...files]));
+
+    const asked = w.f.store.eventsAfter(0).at(-1)?.event;
+    assert.ok(asked?.type === 'pull_request.review_asked', asked?.type);
+    assert.deepEqual(asked.files, ['a.js', 'c.js', 'b.js']);
+  });
+
   it('posts no line of what was left out when --left-out says nothing', async () => {
     await w.serve();
     ok(await w.ready({ leftOut: '  ' }));
