@@ -12,7 +12,7 @@ import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
 import { planEntryText } from '../../src/engine/plan-comment.ts';
 import { pathInside } from '../../src/platform/paths.ts';
 import { ClaudeToolResult, ClaudeToolUse } from '../../src/schemas/claude-stream.ts';
-import type { Event, GravityReading, Usage } from '../../src/schemas/events.ts';
+import type { Event, GravityReading, SessionRef, Usage } from '../../src/schemas/events.ts';
 import { ModelId } from '../../src/schemas/ids.ts';
 import { DEFAULT_AGENT, Effort, ModelLevel } from '../../src/schemas/models.ts';
 import type { KeptFinding } from '../../src/schemas/out-doc.ts';
@@ -792,7 +792,8 @@ const sessionsOf = (events: readonly { event: Event }[]) => {
   const sessions = new Map<string, { id: string; worktree: string }>();
   for (const { event } of events) {
     if (event.type === 'step.started' && event.session !== undefined) {
-      sessions.set(`${event.stepId}#${event.attempt}`, event.session);
+      // These scripts taste claude's attempts, and claude names its session before it starts.
+      sessions.set(`${event.stepId}#${event.attempt}`, event.session as SessionRef);
     }
   }
   return sessions;
@@ -1613,10 +1614,11 @@ const searchesOf = (
   for (const { event } of events) {
     if (event.type !== 'step.started' || event.session === undefined) continue;
     const { stepId } = event;
-    const session = `${stepId}\0${event.session.id}`;
+    const { id, worktree } = event.session as SessionRef;
+    const session = `${stepId}\0${id}`;
     if (read.has(session)) continue;
     read.add(session);
-    const transcript = transcriptOf(event.session.id, event.session.worktree);
+    const transcript = transcriptOf(id, worktree);
     const counted = transcript === undefined ? undefined : searchesIn(transcript);
     const known = steps.has(stepId) ? steps.get(stepId) : { grep: 0, glob: 0, read: 0 };
     steps.set(
@@ -1968,7 +1970,7 @@ export const stepModels = (
   let unreadable: string | undefined;
   for (const { event } of events) {
     if (event.type === 'step.started' && event.stepId === stepId && event.session !== undefined) {
-      const { id, worktree } = event.session;
+      const { id, worktree } = event.session as SessionRef;
       const transcript = transcriptOf(id, worktree);
       if (transcript === undefined) {
         unreadable ??= `${stepId} ${event.attempt}: its transcript could not be found`;

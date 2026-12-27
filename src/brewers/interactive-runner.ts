@@ -42,6 +42,7 @@ import {
   scannedIfDone,
   setAsideOutDocFile,
   setUpFor,
+  waitFor,
   writeRunFiles,
   writeSystemPromptFile,
 } from './runner.ts';
@@ -103,10 +104,54 @@ export interface InteractiveRunnerDeps {
   now: () => Date;
   /** Writes a line to the terminal, before the session has it. */
   say: (line: string) => void;
+  /** Resolves after `ms`, or at once when `signal` aborts; `waitFor` when none is given. */
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
 /** As the headless runner reads it: the out doc's text reaches the event log. */
 const MAX_OUT_DOC_BYTES = 1024 * 1024;
+
+/** How often the agent of an open session is asked for its id, until it gives one. */
+const ASK_ID_MS = 5000;
+
+/**
+ * Asks an agent that picks its own session ids for the one of the session `opened`, every
+ * `ASK_ID_MS` until it gives one it takes, which is then recorded. `close` stops the asking and
+ * asks once more. The session is the engineer's: nothing here closes or fails it.
+ */
+const watchSessionId = (
+  { agent, wait = waitFor }: InteractiveRunnerDeps,
+  opened: { cwd: string; startedAt: Date },
+  record: AttemptStart['recordSession'],
+): { close: () => void } => {
+  const closed = new AbortController();
+  let found = false;
+  const ask = (): void => {
+    if (found) return;
+    try {
+      const id = agent.sessionId?.(opened);
+      if (id === undefined || !agent.takesSessionId(id)) return;
+      record?.(id);
+      found = true;
+    } catch {
+      // Records the agent is still writing, or a busy store: the next ask tries again.
+    }
+  };
+  const watch = async (): Promise<void> => {
+    while (!found) {
+      await wait(ASK_ID_MS, closed.signal);
+      if (closed.signal.aborted) return;
+      ask();
+    }
+  };
+  void watch();
+  return {
+    close: () => {
+      closed.abort();
+      ask();
+    },
+  };
+};
 
 /** What the runner saw of a session the engineer ran: its exit, its out doc and its commits. */
 const factsOf = (exit: ProcessExit, out: OutDocRead | undefined): AttemptFacts => ({
@@ -168,8 +213,9 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         };
         if (stopped) return cancelled();
         const { model, effort, session: asked } = plan.call;
-        // A resumed session's id is from the log: checked before anything is written or started.
-        if (!deps.agent.takesSessionId(asked.id)) {
+        // A resumed session's id is from the log: checked before anything is written or started. A
+        // new session of an agent that picks its own has none yet.
+        if (asked.id !== '' && !deps.agent.takesSessionId(asked.id)) {
           throw new Error(`${deps.agent.name} takes no session id ${JSON.stringify(asked.id)}`);
         }
         session = deps.agent.openSession({
@@ -243,16 +289,25 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
               'brew',
               `work the step through with the session, have it write ${doc} as the brewer's instructions say`,
             ];
+      const { id } = plan.call.session;
+      const named = id === '' ? 'session' : `session ${id}`;
       deps.say(
-        `foedrum ${command}: opening session ${plan.call.session.id} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave ${deps.agent.name}; the batch goes on from its next step`,
+        `foedrum ${command}: opening ${named} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave ${deps.agent.name}; the batch goes on from its next step`,
       );
       open.add(key);
       let code: number;
+      let watched: { close: () => void } | undefined;
       try {
-        code = await deps.foreground(deps.claude, session.args, plan.cwd, session.env);
+        // Read before the program starts, so no session it keeps is older than this.
+        const opened = { cwd: plan.cwd, startedAt: deps.now() };
+        const running = deps.foreground(deps.claude, session.args, plan.cwd, session.env);
+        // Once it opens: its id is asked for while the person works in it.
+        if (id === '') watched = watchSessionId(deps, opened, attempt.recordSession);
+        code = await running;
       } catch (error) {
         return { ...unstartable(error), ...readings };
       } finally {
+        watched?.close();
         open.delete(key);
       }
       const out = deps.files.readOutDoc(
