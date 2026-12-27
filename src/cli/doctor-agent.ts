@@ -3,6 +3,7 @@
 // docs/design/recipes/configuration.md's.
 
 import { programOf } from '../brewers/agents.ts';
+import { listed } from '../brewers/attempt-session.ts';
 import { LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
 import { type Agent, ModelLevel } from '../schemas/models.ts';
 import type { DoctorFacts, Problem } from './doctor.ts';
@@ -17,9 +18,6 @@ export interface AgentChecks {
   /** A required problem of the agent says that its program is not installed. */
   notInstalled: boolean;
 }
-
-const andList = (words: readonly string[]): string =>
-  words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 
 /** The agent's answers for the levels in use; undefined when no program of its kind is known. */
 export const agentChecks = (
@@ -56,11 +54,7 @@ export const agentChecks = (
     startNotes.push(`${what}: ${fix}`);
   }
 
-  const levelsOf = new Map<string, ModelLevel[]>();
-  for (const level of levels)
-    levelsOf.set(modelOf(level), [...(levelsOf.get(modelOf(level)) ?? []), level]);
-  for (const [model, sharing] of levelsOf) {
-    const [first, ...later] = sharing;
+  for (const [model, [first, ...later]] of Map.groupBy(levels, modelOf)) {
     for (const level of later) lines.push(`${level} runs on ${model}, the same as ${first}`);
   }
   for (const level of levels) {
@@ -76,7 +70,7 @@ export const agentChecks = (
       if (!answer.serves) refused.set(answer.why, [...(refused.get(answer.why) ?? []), level]);
     }
     const said = [...refused].map(([why, which]) =>
-      oneLine(printable(`The agent ${name} cannot serve ${andList(which)} for now: ${why}`)),
+      oneLine(printable(`The agent ${name} cannot serve ${listed(which)} for now: ${why}`)),
     );
     lines.push(...said);
     startNotes.push(...said);

@@ -371,7 +371,7 @@ export interface AttemptSystemPrompt {
 const READ_ONLY_GIT = ['git log', 'git diff', 'git show'];
 
 /** `a`, `a and b`, `a, b and c`. */
-const listed = (items: readonly string[]): string =>
+export const listed = (items: readonly string[]): string =>
   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 /**

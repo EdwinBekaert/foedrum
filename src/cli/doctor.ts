@@ -2,8 +2,9 @@
 // Foedrum needs, the effective isolation level and what is missing. doctor-facts.ts gathers the
 // facts. The rules are docs/design/platform/isolation.md's.
 
-import type { Remembered } from '../brewers/agent.ts';
+import type { CommandAnswer, Remembered } from '../brewers/agent.ts';
 import { loginNames } from '../brewers/claude/kind.ts';
+import { CLAUDE_INSTALL } from '../brewers/claude/serving.ts';
 import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
 import { readTestLine } from '../checks/test-line.ts';
@@ -153,10 +154,7 @@ export type DenylistFact =
   { kind: 'none' | 'set'; path: string } | { kind: 'unreadable'; path: string; why: string };
 
 /** How a command answered: its exit code (`null` when it could not start or was killed) and output. */
-export interface CommandRun {
-  exitCode: number | null;
-  output: string;
-}
+export type CommandRun = CommandAnswer;
 
 /** What doctor asks about the GitHub host Foedrum reaches through gh's own login. */
 export interface GitHubFacts {
@@ -215,8 +213,6 @@ export interface Diagnosis {
    * do, when doctor read it whole; never a problem.
    */
   agentLines?: readonly string[];
-  /** What serve's start says of the agent in use besides its refusals. */
-  startNotes?: readonly string[];
   /** How this machine is kept awake while an attempt runs; never a problem. */
   keepAwake?: AwakeMechanism;
   /** What could be tasted next, in one line, when doctor read the event log. */
@@ -978,11 +974,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     // The agent's own line names it, so it stands for the plain one where it is known.
     ...(checks?.notInstalled === true
       ? []
-      : requiredProblems(
-          'claude',
-          tools.claude,
-          'install Claude Code, https://code.claude.com/docs/en/setup',
-        )),
+      : requiredProblems('claude', tools.claude, CLAUDE_INSTALL)),
     ...(checks?.problems ?? []),
     // Optional: only a Lab tech's step needs it, and it stops there with the same line.
     ...(tools['agent-browser'] === undefined
@@ -1049,7 +1041,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(read?.valid ? { agent: agentLine(agent, facts.tasting?.used.at(-1)?.agent) } : {}),
     isolation,
     advice,
-    ...(checks === undefined ? {} : { agentLines: checks.lines, startNotes: checks.startNotes }),
+    ...(checks === undefined ? {} : { agentLines: checks.lines }),
     problems,
     ...(recipes.defaults === undefined ? {} : { defaults: recipes.defaults }),
     ...(read?.valid && read.value.turnedOff ? { turnedOff: read.value.turnedOff } : {}),

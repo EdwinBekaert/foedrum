@@ -54,9 +54,9 @@ export const serveSetupIn = async (
 ): Promise<ServeSetupResult> => {
   const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
   const files = setupFilesIn(cwd);
-  // Doctor's tools, isolation and gh's login only: serve reads and checks the Brewery's files
-  // itself, and refuses on a required problem, such as no gh login for its host.
-  // Foedrum's tools, gh's login, the agent's login and what its attempts remember.
+  // Doctor's tools, isolation, gh's login, the agent's login and what its attempts remember: serve
+  // reads and checks the Brewery's files itself, and refuses on a required problem, such as no gh
+  // login for its host.
   const facts = await gatherDoctorFacts({
     exec,
     resolve,

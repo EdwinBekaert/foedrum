@@ -1,6 +1,7 @@
 // Whether claude can serve a model, by what Foedrum knows of it, and what it cannot do. The rules
 // are docs/design/recipes/how-a-brewer-runs.md's and docs/design/engine/usage-window.md's.
 
+import { utcMinute } from '../../engine/wall-clock.ts';
 import { printedVersion } from '../../platform/tool-versions.ts';
 import type { Cannot, Remembered, ServeAnswer, ServeFacts } from '../agent.ts';
 import { usesFamily } from './model.ts';
@@ -18,13 +19,12 @@ const CANNOT: readonly Cannot[] = [
 
 export const claudeCannot = (): readonly Cannot[] => CANNOT;
 
-const INSTALL = 'install Claude Code, https://code.claude.com/docs/en/setup';
+/** The fix for a claude that is not installed. */
+export const CLAUDE_INSTALL = 'install Claude Code, https://code.claude.com/docs/en/setup';
 const LOGIN = 'run claude auth login';
 
-const dated = (at: string): string => `${at.slice(0, 16).replace('T', ' ')} UTC`;
-
 const reasonOf = (remembered: Remembered): string => {
-  const when = dated(remembered.at);
+  const when = utcMinute(remembered.at);
   if ('refusedKey' in remembered) return `its login key was refused on ${when}`;
   const { outOfTokens } = remembered;
   switch (outOfTokens.kind) {
@@ -51,7 +51,9 @@ export const claudeCanServe = (
   model: string,
   { version, login, remembered }: ServeFacts,
 ): ServeAnswer => {
-  if (version === undefined) return { serves: false, why: 'claude is not installed', fix: INSTALL };
+  if (version === undefined) {
+    return { serves: false, why: 'claude is not installed', fix: CLAUDE_INSTALL };
+  }
   if (printedVersion(version) === undefined) {
     return { serves: false, why: 'claude did not report a version' };
   }

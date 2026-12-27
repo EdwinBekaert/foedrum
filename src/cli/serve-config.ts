@@ -680,10 +680,6 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const { root, home, platform, env, files, diagnosis } = inputs;
   const { problems, config, local, loaded, resolved, repositories } = readSetupFiles(inputs);
 
-  for (const { required, what, fix } of diagnosis.problems) {
-    if (required) problems.push(`${what}: ${fix}`);
-  }
-  // Only what a person must fix refuses: what the agent remembers of its attempts is told, not held.
   const agentChecked =
     inputs.facts === undefined || resolved === undefined || !loaded.valid
       ? undefined
@@ -697,7 +693,11 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
           ),
           inputs.facts,
         );
-  for (const { required, what, fix } of agentChecked?.problems ?? []) {
+  // Only what a person must fix refuses: what the agent remembers of its attempts is told, not held.
+  for (const { required, what, fix } of [
+    ...diagnosis.problems,
+    ...(agentChecked?.problems ?? []),
+  ]) {
     if (required) problems.push(`${what}: ${fix}`);
   }
   // Elsewhere a check runs in bwrap or sandbox-exec, or not at all.
