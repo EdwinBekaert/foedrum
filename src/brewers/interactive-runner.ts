@@ -20,6 +20,7 @@ import { readOutDocFile } from '../platform/bounded-read.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import type { GravityReading } from '../schemas/events.ts';
+import { SessionId } from '../schemas/ids.ts';
 import { readOutDoc } from '../schemas/out-doc.ts';
 import {
   type CountCommits,
@@ -116,8 +117,9 @@ const ASK_ID_MS = 5000;
 
 /**
  * Asks an agent that picks its own session ids for the one of the session `opened`, every
- * `ASK_ID_MS` until it gives one it takes, which is then recorded. `close` stops the asking and
- * asks once more. The session is the engineer's: nothing here closes or fails it.
+ * `ASK_ID_MS` until it gives one it takes and the event log accepts, which is then recorded.
+ * `close` stops the asking and asks once more. The session is the engineer's: nothing here closes
+ * or fails it.
  */
 const watchSessionId = (
   { agent, wait = waitFor }: InteractiveRunnerDeps,
@@ -130,7 +132,7 @@ const watchSessionId = (
     if (found) return;
     try {
       const id = agent.sessionId?.(opened);
-      if (id === undefined || !agent.takesSessionId(id)) return;
+      if (id === undefined || !agent.takesSessionId(id) || !SessionId.safeParse(id).success) return;
       record?.(id);
       found = true;
     } catch {

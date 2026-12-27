@@ -41,6 +41,7 @@ import {
 import { type ReplaceFileSyncOptions, replaceFileSync } from '../platform/replace-file.ts';
 import { agentEnv } from '../schemas/attempt-settings.ts';
 import type { GravityReading, Receipt, Usage } from '../schemas/events.ts';
+import { SessionId } from '../schemas/ids.ts';
 import {
   type ChangedPaths,
   type CountCommits,
@@ -528,14 +529,15 @@ const setUp = async (run: AttemptRun, plan: AttemptPlan): Promise<AttemptEnd | u
 /**
  * For a plan with no session id, from an agent that picks its own: once `stream` gives one the agent
  * takes, records it and puts it in the plan, which every later command line is built from. One it
- * does not take stops the run before it reaches the log or a command line.
+ * does not take, or the event log refuses, stops the run before it reaches the log or a command
+ * line.
  */
 const noteSessionId = (run: AttemptRun, plan: AttemptPlan, stream: OutputReader): void => {
   const { deps, attempt, stopping } = run;
   if (plan.call.session.id !== '') return;
   const id = stream.facts().session?.sessionId;
   if (id === undefined) return;
-  if (!deps.agent.takesSessionId(id)) {
+  if (!deps.agent.takesSessionId(id) || !SessionId.safeParse(id).success) {
     run.refusedId = `${deps.agent.name} gave a session id it does not take`;
     stopping.abort();
     return;

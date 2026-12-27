@@ -2,7 +2,7 @@
 // (docs/design/engine/events.md).
 
 import { HouseYeastSelection } from './house-yeast.ts';
-import { PathSafeId, Repo } from './ids.ts';
+import { PathSafeId, Repo, SessionId } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import { ProposalSource } from './lesson.ts';
 import {
@@ -246,9 +246,9 @@ const StoredRightKind = z.string().regex(new RegExp(`^(${RightKind.options.join(
  * resumed one.
  */
 export const SessionRef = z.strictObject({
-  id: Id,
+  id: SessionId,
   agent: PathSafeId,
-  resumes: Id.optional(),
+  resumes: SessionId.optional(),
   worktree: NonEmpty,
   fallback: NonEmpty.optional(),
 });
@@ -1773,7 +1773,12 @@ export const Event = z.discriminatedUnion('type', [
     ...AttemptReads.shape,
   }),
   // The session id of a started attempt whose agent picks its own, once the agent gave it.
-  z.strictObject({ type: z.literal('attempt.session'), ...step, at: Timestamp, sessionId: Id }),
+  z.strictObject({
+    type: z.literal('attempt.session'),
+    ...step,
+    at: Timestamp,
+    sessionId: SessionId,
+  }),
   // The proposal a scheduled prove attempt proves, and the attempt of an earlier batch it runs
   // again, recorded before the attempt starts.
   z.strictObject({
