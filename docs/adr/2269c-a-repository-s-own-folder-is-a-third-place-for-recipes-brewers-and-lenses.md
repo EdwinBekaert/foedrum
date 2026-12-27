@@ -17,10 +17,10 @@ Such a file is written by whoever merges into that repository, who need not be w
 - **From git's objects at one commit**, in the clone, never from a worktree, which a brewer can write (`projectFilesReader`).
   A commit is read once, since its files never change.
 - **No link, no submodule, no file over an input's limit** (`MAX_INPUT_BYTES`, by the size git lists): each is refused by name and never read.
-- **A broken file breaks only its project.** The repository's load is invalid with every problem, and its files never fall back to the Brewery's of the same name.
+- **A broken file breaks only its project.** The repository's load is invalid and names each problem with its file (a need of a name turned off once the files load), and its files never fall back to the Brewery's of the same name.
   The Brewery's load and every other repository's stay as they are.
 - **A project's recipe reaches no further than a pull request for its own order.** What it may not use is listed with each reason in [recipes](../design/recipes/recipes.md).
-- **A project's brewer loads as it is**, also with tools outside `permissionCeiling` or without a rule of the brewer it replaces: what a brewer may reach is bounded where its attempt runs, not by comparing files.
+- **A project's brewer loads as it is**, also with tools outside `permissionCeiling` or without a rule of the brewer it replaces: what such a brewer may reach is to be bounded where its attempt runs, not by comparing files, and this load sets no bound of its own.
 
 ## Consequences
 
