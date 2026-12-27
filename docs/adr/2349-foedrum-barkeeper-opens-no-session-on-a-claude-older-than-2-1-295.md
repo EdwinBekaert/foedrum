@@ -29,3 +29,4 @@ This check belongs to the "Untrusted text steering a model" row of [trust bounda
 
 - **Leave it documented:** the person who runs an older claude has no sign that the hook may not hold.
 - **Open with a warning:** the line scrolls away once claude takes the terminal, and the session runs without its limit all the same.
+- **Have `foedrum doctor` name an older claude too:** not as a check for claude alone. When #1600 and #2052 come, the Barkeeper will run on other agents as well, so checking an agent's version belongs in what doctor asks each agent.
