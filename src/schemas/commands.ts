@@ -2,7 +2,7 @@
 // surface it came from. The registry says which are read-only; the others change state, and parse
 // untrusted input into the engine's human commands (docs/design/humans/commands.md).
 
-import { PullRequestUrl, Repo } from './events.ts';
+import { MOST_BLOCKERS, PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
 import { Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
@@ -162,6 +162,8 @@ export type SkipCommand = z.infer<typeof SkipCommand>;
 export const ApproveCommand = z.strictObject({
   command: z.literal('approve'),
   issue: BatchOrIssue,
+  /** `--blocked-by <issue>`, once for each issue the plan's sub-orders wait for. */
+  'blocked-by': z.array(IssueTarget).max(MOST_BLOCKERS).optional(),
 });
 export type ApproveCommand = z.infer<typeof ApproveCommand>;
 

@@ -35,6 +35,7 @@ import { batchRows } from '../engine/order-end.ts';
 import { cleanedWhat, SECRET_TO_DO, secretLines } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate, planApproval } from '../engine/plan-applied.ts';
+import { planWaits, waitsFor } from '../engine/plan-waits.ts';
 import { knownCommits } from '../engine/pull-request.ts';
 import { fixRoundPaused, recipeHasWayBack, shownPause } from '../engine/pull-request-fix.ts';
 import { counted, totalParts } from '../engine/receipt.ts';
@@ -406,6 +407,15 @@ const only = (state: string, detail: string): DescribedState => {
   return { state, detail, short, message: rest.join('; ') };
 };
 
+/** `plan approved by ada, waits for web#12`, while the approved plan of `batch` waits for an issue. */
+const waitingPlan = (state: State, batch: Batch): string | undefined => {
+  const approval = planApproval(batch);
+  const waits = planWaits(state, batch);
+  return approval === undefined || waits.length === 0
+    ? undefined
+    : `plan approved${byName(approval.by, approval.via)}, ${waitsFor(waits)}`;
+};
+
 /**
  * A batch's state, and what it does, waits for, or how it ended, as `foedrum status`
  * and `foedrum stuck` say it ('' when nothing).
@@ -444,7 +454,17 @@ export const describeState = (
         return only(words, describeLane(batch, calledAs(state, batch), at, checks).detail);
       }
       const named = numbers.length === 0 ? '' : ` (${issueNumbers(numbers)})`;
-      return only(words, `the sub-orders brew${named}`);
+      const brew = `the sub-orders brew${named}`;
+      const approval = planApproval(batch);
+      if (approval?.blockedBy === undefined) return only(words, brew);
+      const subOrders = named === '' ? '' : `, sub-orders${named}`;
+      const waiting = waitingPlan(state, batch);
+      return only(
+        words,
+        waiting === undefined
+          ? `${brew}, plan approved${byName(approval.by, approval.via)}`
+          : `${waiting}${subOrders}`,
+      );
     }
     case 'waiting': {
       const what = waitingWords(now.for, (login) => typedAs(login) ?? login);
@@ -484,7 +504,9 @@ export const describeState = (
         };
       }
       if (now.for.kind === 'open_order') {
-        return only(words, `${what} (${issueNumbers(now.for.subOrders)})`);
+        const open = `${what} (${issueNumbers(now.for.subOrders)})`;
+        const waiting = waitingPlan(state, batch);
+        return only(words, waiting === undefined ? open : `${open}; ${waiting}`);
       }
       return only(words, what);
     }

@@ -3,7 +3,7 @@
 // and found before it is applied, and the `order.decomposed` that follows the last of them
 // (docs/design/intake/work-breakdown.md).
 
-import type { Dependency, Event, SubOrderRef } from '../schemas/events.ts';
+import type { Dependency, Event, PlanBlocker, SubOrderRef } from '../schemas/events.ts';
 import { panelPlanOf } from '../schemas/pilot-panel.ts';
 import { isPersons, type PlannedSubOrder, type PlanReport } from '../schemas/plan.ts';
 import { approvedPlan } from './approved-plan.ts';
@@ -30,8 +30,9 @@ import {
   parentKey,
   SKIPS_TEST_FIRST,
 } from './plan-applied.ts';
+import { blockerName, waitKey } from './plan-waits.ts';
 import { plain } from './status-comment.ts';
-import type { SubIssues } from './sub-issues.ts';
+import { type SubIssues, sameIssue } from './sub-issues.ts';
 
 export { heldEntry, openedSubIssues } from './plan-applied.ts';
 
@@ -64,6 +65,8 @@ interface Filing {
   scope: string;
   /** The order's breakdown so far, which the new one lists again so that it cancels none of it. */
   listed: { subOrders: SubOrderRef[]; dependencies: Dependency[] };
+  /** The issues the approval waits for, which every issue it opens is linked to. */
+  blockers: readonly PlanBlocker[];
 }
 
 /**
@@ -111,6 +114,7 @@ const applying = (state: State, batchId: string): Filing | undefined => {
       plan: { subOrders: plan.subOrders.map((each) => heldEntry(each, "a pilot's panel")) },
       scope: `${stepId}.${attempt}.`,
       listed: { subOrders, dependencies: [...orderOf(state, order).dependencies] },
+      blockers: [],
     };
   }
   // One breakdown per approval.
@@ -129,6 +133,7 @@ const applying = (state: State, batchId: string): Filing | undefined => {
     plan: asHeld(state, ref, approved.plan),
     scope: '',
     listed: { subOrders: [], dependencies: [] },
+    blockers: batch.approval?.blockedBy ?? [],
   };
 };
 
@@ -224,7 +229,8 @@ const listedTarget = (
 /**
  * The effects that apply a filing (an approved plan's entries or a panel's orders), for the driver,
  * in their order: each sub-order's issue, then its place under the order once that issue is in the
- * ledger, then each "blocked by" link once both its issues are; and `order.decomposed` once all are.
+ * ledger, then each "blocked by" link once both its issues are, the approval's awaited issues
+ * among the blockers; and `order.decomposed` once all are.
  */
 export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffects => {
   const { subIssues, deadlineMs } = options;
@@ -262,14 +268,49 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
         (await subIssues.subIssues(order, signal)).some(({ number }) => number === child.number),
       (signal) => subIssues.addSubIssue(order, child.id, signal),
     );
+  const isBlockedBy = async (
+    blocked: OpenedIssue,
+    repo: string | undefined,
+    number: number,
+    signal?: AbortSignal,
+  ): Promise<boolean> =>
+    (await subIssues.blockedBy(blocked.number, signal)).some((found) =>
+      sameIssue(found, repo, number),
+    );
   const linkTarget = (blocked: OpenedIssue, blocker: OpenedIssue): EffectTarget =>
     listedTarget(
-      async (signal) =>
-        (await subIssues.blockedBy(blocked.number, signal)).some(
-          ({ number }) => number === blocker.number,
-        ),
+      (signal) => isBlockedBy(blocked, undefined, blocker.number, signal),
       (signal) => subIssues.addBlockedBy(blocked.number, blocker.id, signal),
     );
+  // A link to an issue the plan did not open: its id is read from the tracker, and the ledger keeps
+  // whether it was open then. One a person deleted since the approval holds nothing.
+  const waitTarget = (blocked: OpenedIssue, blocker: PlanBlocker): EffectTarget => {
+    const { repo, issue } = blocker;
+    const read = async (signal?: AbortSignal) => {
+      const found = await subIssues.linkable?.(repo, issue, signal);
+      if (found === undefined) {
+        throw new Error(`The tracker cannot link to ${blockerName(blocker)}`);
+      }
+      return found;
+    };
+    const holds = (signal?: AbortSignal) => isBlockedBy(blocked, repo, issue, signal);
+    return {
+      find: async (_key, signal) => {
+        if (!(await holds(signal))) return undefined;
+        const found = await read(signal);
+        return { result: { open: found !== 'deleted' && found.open } };
+      },
+      apply: async (key, signal) => {
+        const found = await read(signal);
+        if (found === 'deleted') return { open: false };
+        const link = listedTarget(holds, (stop) =>
+          subIssues.addBlockedBy(blocked.number, found.id, stop),
+        );
+        await link.apply(key, signal);
+        return { open: found.open };
+      },
+    };
+  };
   const targetOf = (key: string): EffectTarget => {
     const target = targets.get(key);
     if (target === undefined) throw new Error(`No plan effect ${key} is due`);
@@ -280,7 +321,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
   const keysOf = (state: State, batchId: string) => {
     const applied = applying(state, batchId);
     if (applied === undefined) return undefined;
-    const { batch, order, stepId, held, plan, scope, listed } = applied;
+    const { batch, order, stepId, held, plan, scope, listed, blockers } = applied;
     const keyed = (id: string): string => `${scope}${id}`;
     const issues = new Map(
       plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, keyed(id)))]),
@@ -312,6 +353,14 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
         if (blocked === undefined || blocker === undefined) continue;
         const key = linkKey(batchId, keyed(id), on);
         due.push({ key, target: () => linkTarget(blocked, blocker) });
+      }
+    }
+    for (const { id } of plan.subOrders) {
+      const blocked = issues.get(id);
+      if (blocked === undefined) continue;
+      for (const blocker of blockers) {
+        const key = waitKey(batchId, keyed(id), blocker);
+        due.push({ key, target: () => waitTarget(blocked, blocker) });
       }
     }
     return { applied, issues, due };

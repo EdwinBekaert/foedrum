@@ -3,7 +3,7 @@
 // marker before it is applied (docs/design/humans/github.md).
 
 import type { IsCommit } from '../formats/secrets.ts';
-import type { PlanOrigin, Surface } from '../schemas/events.ts';
+import type { PlanBlocker, PlanOrigin, Surface } from '../schemas/events.ts';
 import type { Disposition, KeptFinding } from '../schemas/out-doc.ts';
 import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import {
@@ -43,6 +43,7 @@ import {
   planApproval,
   SKIPS_TEST_FIRST,
 } from './plan-applied.ts';
+import { planWaits, waitsFor } from './plan-waits.ts';
 import { digestOf, findingText, knownCommits } from './pull-request.ts';
 import { quoted } from './quoted-diagrams.ts';
 import { scopeAt } from './scope-review.ts';
@@ -393,6 +394,8 @@ export interface PlanCommentParts {
   changed?: ChangedInSession | undefined;
   /** The sub-issues the approved plan opened so far, which the Gate section names. */
   opened?: readonly OpenedSubIssue[];
+  /** The issues the approved plan still waits for, which the Gate section names. */
+  awaited?: readonly PlanBlocker[];
   /** The notes its plan lenses left; undefined while no plan lens reviewed it. */
   review?: readonly ReviewNote[] | undefined;
   /** How its commands name its work (`calledAs`); its batch id when left out. */
@@ -416,6 +419,7 @@ export const renderPlan = (
     approval,
     changed,
     opened = [],
+    awaited = [],
     review,
     called = batchId,
     login,
@@ -451,6 +455,7 @@ export const renderPlan = (
     approval !== undefined
       ? [
           `Approved by ${deciderVia(person(login), approval.via)} at ${approval.at}.`,
+          ...(awaited.length === 0 ? [] : ['', `The plan ${waitsFor(awaited)}.`]),
           ...(opened.length === 0
             ? []
             : [
@@ -643,6 +648,7 @@ const planDue = (
     approval,
     changed,
     opened,
+    awaited: planWaits(state, batch),
     review: reviewNotes(batch, stepId, attempt),
     called: calledAs(state, batch),
     login,

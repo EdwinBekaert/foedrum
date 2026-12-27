@@ -8,6 +8,7 @@
 // - checks each open pull request whose base's tip moved against that tip;
 // - records the latest release of each repository a merged `release` blocker waits on, once it
 //   holds a merge of every blocker waiting on it;
+// - records each issue an approved plan no longer waits for: closed, or its links taken off;
 // - walks one queue, in rank order and only up to the Brewery's free capacity: the Brewery's own
 //   issues that carry a `recipe:<name>` label, which it orders as `<issue>-1`, the ready sub-orders
 //   of its orders, which it orders as `<issue>-1` under their order's batch, and the candidates of
@@ -53,6 +54,7 @@ import {
 } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import { type EngineCommand, type HumanCommand, orderRefusal } from './decide.ts';
+import { effectKey } from './effect-key.ts';
 import { type Batch, emptyState, orderKey, type State } from './fold.ts';
 import { skipsTasters } from './guest-tasting.ts';
 import {
@@ -82,6 +84,7 @@ import {
 } from './limits.ts';
 import { openingBatchOf } from './open-pull-requests-input.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
+import { freedKey, planWaits } from './plan-waits.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
 import {
@@ -978,6 +981,50 @@ export const createIntake = (options: IntakeOptions): Intake => {
     report({ kind: 'failed', what: `reading the blockers of ${issue}`, error });
   };
 
+  /**
+   * Records each issue a plan waits for that no open sub-order of it, of those `listed`, is blocked
+   * by while open any more: its status and its plan comment are written from the ledger alone, and
+   * a sub-order may not start for a while after what it waited for closed.
+   */
+  const recordFreed = async (
+    home: string,
+    listed: readonly TargetIssue[],
+    signal: AbortSignal,
+  ): Promise<void> => {
+    const open = new Set(
+      listed.filter(({ state }) => state === 'open').map(({ number }) => number),
+    );
+    for (const batch of log.state().batches.values()) {
+      const waits = planWaits(log.state(), batch);
+      const subOrders = [...log.state().subOrders.values()].filter(
+        ({ issue: number, plan }) => plan?.batchId === batch.id && open.has(number),
+      );
+      // With no sub-order to read, nothing says the wait ended.
+      if (waits.length === 0 || subOrders.length === 0) continue;
+      const links: Blocker[] = [];
+      let unread = false;
+      for (const { issue: number } of subOrders) {
+        try {
+          links.push(...(await tracker.blockers(home, number, signal)));
+          blockersUnread.delete(`${home}#${number}`);
+        } catch (error) {
+          blockersUnreadOnce(`${home}#${number}`, error);
+          unread = true;
+        }
+      }
+      if (unread) continue;
+      for (const blocker of waits) {
+        const held = links.some(
+          ({ repo, number, state }) =>
+            state === 'open' && number === blocker.issue && same(repo, blocker.repo ?? home),
+        );
+        if (held) continue;
+        const key = effectKey.encode(freedKey(batch.id, blocker));
+        issue({ kind: 'record', event: { type: 'effect.applied', key, result: null } });
+      }
+    }
+  };
+
   // The batches reported as not routable, with the reason: each once, not at every poll.
   const unroutable = new Set<string>();
   const notRouted = (batchId: string, reason: string): void => {
@@ -1090,10 +1137,14 @@ export const createIntake = (options: IntakeOptions): Intake => {
     const winding = log.state().windDown !== undefined;
     const free =
       log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
-    // The Brewery's issues read in this pass, for routing: target issues never route.
+    // The Brewery's issues read in this pass, for routing and for what plans wait for: target
+    // issues never route.
     let listed: readonly TargetIssue[] = [];
     let breweryRead = true;
-    if (brewery !== undefined && (free > 0 || awaitsRouting())) {
+    const planWaiting = [...log.state().batches.values()].some(
+      (batch) => planWaits(log.state(), batch).length > 0,
+    );
+    if (brewery !== undefined && (free > 0 || awaitsRouting() || planWaiting)) {
       try {
         listed = await tracker.issues(brewery, undefined, signal);
       } catch (error) {
@@ -1101,6 +1152,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
         report({ kind: 'failed', what: `listing ${brewery}`, error });
       }
     }
+    if (brewery !== undefined && planWaiting) await recordFreed(brewery, listed, signal);
     const ordered =
       free > 0 && !signal.aborted ? await orderQueue(listed, free, signal, breweryRead) : 0;
     // What this pass ordered shows its Ordered lane before it is routed.

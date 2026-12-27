@@ -5,8 +5,8 @@
 
 import { same } from '../engine/issue-claims.ts';
 import type { BreweryIssue, SubIssues } from '../engine/sub-issues.ts';
-import { GitHubIssueWithId } from '../schemas/github.ts';
-import { checked, expect, issuePath, repoPath } from './answers.ts';
+import { GitHubIssueWithId, GitHubLinkedIssue } from '../schemas/github.ts';
+import { checked, expect, issuePath, repoOfUrl, repoPath, saysDeleted } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { openedIssuesQuery } from './opened-issues.ts';
 import { createGitHubReads, pageSize } from './reads.ts';
@@ -79,12 +79,22 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
         `adding the issue with id ${childId} as a sub-issue of ${brewery}#${parent}`,
         signal,
       ),
-    blockedBy: async (issue, signal) =>
-      list(
-        `${issuePath(brewery, issue)}/dependencies/blocked_by`,
-        `the issues ${brewery}#${issue} is blocked by`,
-        signal,
-      ),
+    blockedBy: async (issue, signal) => {
+      const what = `the issues ${brewery}#${issue} is blocked by`;
+      const path = `${issuePath(brewery, issue)}/dependencies/blocked_by?per_page=${pageSize}`;
+      return (await reads.pages(path, what, signal)).map((item) => {
+        const { number, id, repository_url } = checked(GitHubLinkedIssue, item, what);
+        const repo = repoOfUrl(repository_url, what);
+        return { number, id, ...(same(repo, brewery) ? {} : { repo }) };
+      });
+    },
+    linkable: async (repo = brewery, number, signal) => {
+      const what = `the issue ${repo}#${number}`;
+      const answer = await client.rest('GET', issuePath(repo, number), undefined, signal);
+      if (saysDeleted(answer.status, answer.body)) return 'deleted';
+      const { id, state } = checked(GitHubIssueWithId, expect(answer, 200, what).body, what);
+      return { id, open: state === 'open' };
+    },
     addBlockedBy: async (issue, blockerId, signal) =>
       add(
         `${issuePath(brewery, issue)}/dependencies/blocked_by`,

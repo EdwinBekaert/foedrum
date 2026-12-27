@@ -9,6 +9,7 @@ import { pickCounts } from '../engine/barkeeper-picks.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
+import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import {
   calledAs,
   latestBatch,
@@ -24,6 +25,7 @@ import {
   type FoldingCommandLog,
 } from '../engine/command-log.ts';
 import { type HumanCommand, orderRefusal, type SendBack } from '../engine/decide.ts';
+import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
   type Batch,
@@ -52,6 +54,7 @@ import {
   groupIssues,
   type IssueContext,
   type IssueOutcome,
+  issueThere,
   labelIssue,
   type Place,
 } from '../engine/issue-commands.ts';
@@ -70,6 +73,7 @@ import { openingBatchOf } from '../engine/open-pull-requests-input.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
+import { freedKey, planWaits } from '../engine/plan-waits.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
 import type { PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { shownPause } from '../engine/pull-request-fix.ts';
@@ -89,6 +93,7 @@ import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.t
 import { sameRepo } from '../engine/task-tree.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { worktreeClaims } from '../engine/worktree-claims.ts';
+import { GitHubRefusal } from '../github/answers.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
@@ -144,6 +149,7 @@ import {
   MAX_REVIEW_TEXT_LENGTH,
   type OpenFinding,
   type OrderRef,
+  type PlanBlocker,
   type PullRequestOrigin,
   pullRequestOf,
   RightKind,
@@ -747,6 +753,56 @@ const sendBack = async (
   );
 };
 
+/**
+ * The issues `approve --blocked-by` names for the batch `batchId`, as its approval records them, or
+ * why one cannot be waited for. Each is read on GitHub, so nothing is recorded that could not be
+ * linked to or would hold nothing.
+ */
+const planBlockers = async (
+  targets: readonly OrderTarget[],
+  state: State,
+  batchId: string,
+  context: CliContext,
+): Promise<PlanBlocker[] | { refused: string }> => {
+  const config = context.config();
+  const { issueMarks } = context;
+  if (issueMarks === undefined) return { refused: 'nothing here reaches GitHub' };
+  const batch = foldedBatch(state, batchId);
+  const order = breweryIssueOf(state, batch);
+  const isPullRequest = (repo: string, issue: number) =>
+    context.claims(config).isPullRequest(repo, issue);
+  const blockers = new Map<string, PlanBlocker>();
+  for (const target of targets) {
+    const name = givenName(target);
+    const refused = (why: string) => ({ refused: `--blocked-by ${name}: ${why}` });
+    const place = placeOf(target.alias, config);
+    if ('refused' in place) return refused(place.refused);
+    const { host, repo, alias } = place;
+    const { issue } = target;
+    // An alias may name the Brewery itself, whose issues are recorded as `#<n>` names them.
+    const foreign =
+      repo === undefined || sameRepo(repo, config.brewery ?? '') ? undefined : { repo, alias };
+    const itself =
+      foreign === undefined
+        ? issue === order
+        : issue === batch.issue && batch.repo !== undefined && sameRepo(batch.repo, foreign.repo);
+    if (itself) return refused('it is the order itself');
+    try {
+      const desk = await issueMarks(config);
+      const found = await issueThere({ isPullRequest }, desk, place, issue);
+      if ('refused' in found) return { refused: `--blocked-by ${found.refused}` };
+      if (found.state === 'closed') return refused(`${name} is closed`);
+    } catch (error) {
+      if (error instanceof GitHubRefusal && error.status === 404) {
+        return refused(`${name} does not exist, or gh's login cannot see it`);
+      }
+      return refused(`${host}#${issue} cannot be read: ${firstLineOf(messageOf(error))}`);
+    }
+    blockers.set(`${foreign?.repo ?? ''}#${issue}`, { issue, ...foreign });
+  }
+  return [...blockers.values()];
+};
+
 /** What `foedrum order <alias>#<n>` claims in, from foedrum.jsonc, or why it cannot. */
 const claimOf = (
   alias: string,
@@ -924,6 +980,35 @@ export const leasedBatches = (store: EventStore, { now }: Pick<CliContext, 'now'
   new Set(store.batchLeases(now()).map(({ batchId }) => batchId));
 
 /**
+ * `state` with each issue a plan waits for that GitHub shows open no more taken to hold nothing, for
+ * the lines of `status` alone: nothing is recorded. An issue that cannot be read stays as the ledger
+ * has it.
+ */
+const asWaitingNow = async (state: State, context: CliContext): Promise<State> => {
+  const { issueMarks } = context;
+  const waiting = [...state.batches.values()].flatMap((batch) =>
+    planWaits(state, batch).map((blocker) => ({ batchId: batch.id, blocker })),
+  );
+  if (waiting.length === 0 || issueMarks === undefined) return state;
+  const effects = new Map(state.effects);
+  try {
+    const config = context.config();
+    const desk = await issueMarks(config);
+    await Promise.allSettled(
+      waiting.map(async ({ batchId, blocker }) => {
+        const repo = blocker.repo ?? config.brewery ?? '';
+        if ((await desk.issueState(repo, blocker.issue)) !== 'open') {
+          effects.set(effectKey.encode(freedKey(batchId, blocker)), null);
+        }
+      }),
+    );
+  } catch {
+    return state;
+  }
+  return { ...state, effects };
+};
+
+/**
  * What `foedrum status <order>` prints: the order's batches and its sub-orders', and what its
  * planning and its brewing took.
  */
@@ -932,7 +1017,7 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
   return readBrewery(
     'status',
     context,
-    (_events, state, store) => {
+    async (_events, state, store) => {
       const order = orderNamed(state, target, 'status', context);
       if ('refused' in order) return failed('status', order.refused);
       // By its number: only the batches whose order that number is (`orderBatches`).
@@ -945,7 +1030,7 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
       const slots = breweryCheckSlots(context, { state, leased: leasedBatches(store, context) });
       return done(
         formatOrderStatus(
-          state,
+          await asWaitingNow(state, context),
           batches,
           owners,
           context.recipes,
@@ -1445,7 +1530,7 @@ export const commands: readonly RegisteredCommand[] = [
             ...(await scheduleLinesOrNothing(context.schedules, state)),
           ].filter((line) => line !== undefined);
           const text = formatStatus(
-            state,
+            await asWaitingNow(state, context),
             kept,
             interactive,
             limitsHeld(state, context),
@@ -1748,12 +1833,17 @@ export const commands: readonly RegisteredCommand[] = [
     summary: 'Sign off the plan a Stuck batch waits with a review of; the batch goes on tap',
     changesState: true,
     positionals: ['issue'],
+    options: { 'blocked-by': 'issue' },
+    repeated: ['blocked-by'],
     schema: ApproveCommand,
-    handler: async ({ issue }, context) =>
-      changeBatch('approve', issue, context, (batch, issued) => ({
-        kind: 'approve',
-        ...issued(batch),
-      })),
+    handler: async ({ issue, 'blocked-by': targets }, context) =>
+      changeBatch('approve', issue, context, async (batch, issued, state) => {
+        if (targets === undefined) return { kind: 'approve', ...issued(batch) };
+        const blockedBy = await planBlockers(targets, state(), batch, context);
+        return 'refused' in blockedBy
+          ? blockedBy
+          : { kind: 'approve', ...issued(batch), blockedBy };
+      }),
   }),
   define({
     name: 'lauter',
