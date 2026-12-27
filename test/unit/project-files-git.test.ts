@@ -3,6 +3,7 @@
 // links, submodules and files past the size limit refused by name, and a commit read once.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -30,15 +31,15 @@ const parentOf = (path: string): string => path.split('/').slice(0, -1).join('/'
 
 /**
  * The repository's fake git over `commits`, which answers `ls-tree`, `cat-file` and `rev-parse` as
- * git does, `HEAD` being the last commit, and stops a call that prints past its limit. `ids` holds
- * the object id of each `<commit>:<path>`.
+ * git does, `HEAD` being the last commit, and stops a call that prints past its limit. An object id
+ * follows from the file's text, as git's does, so two repositories share an id only for one text.
  */
 const repository = (commits: Commits) => {
   const ids = new Map<string, string>();
   const objects = new Map<string, string>();
   for (const [commit, files] of Object.entries(commits)) {
     for (const [path, { text = '' }] of Object.entries(files)) {
-      const id = (ids.size + 1).toString(16).padStart(40, '0');
+      const id = createHash('sha1').update(text).digest('hex');
       ids.set(`${commit}:${path}`, id);
       objects.set(id, text);
     }
@@ -335,6 +336,22 @@ describe('projectFilesReader', () => {
     await read('/work/clone', START);
     const files = await read('/work/clone', LATER);
     assert.deepEqual(files.lenses, [{ path: LENS, text: 'Mind the windows.\n' }]);
+  });
+
+  it('reads a commit again for another clone that has the same commit', async () => {
+    const clones = new Map([
+      ['/work/app', repository({ [START]: soundLens })],
+      ['/work/site', repository({ [START]: { [LENS]: { text: 'Mind the windows.\n' } } })],
+    ]);
+    const read = projectFilesReader(async (cwd, args, options) => {
+      const clone = clones.get(cwd);
+      assert.ok(clone !== undefined, `no clone at ${cwd}`);
+      return clone.git(cwd, args, options);
+    });
+    assert.deepEqual((await read('/work/app', START)).lenses, [readLens]);
+    assert.deepEqual((await read('/work/site', START)).lenses, [
+      { path: LENS, text: 'Mind the windows.\n' },
+    ]);
   });
 
   it("fails with git's reason, and reads the commit again the next time", async () => {

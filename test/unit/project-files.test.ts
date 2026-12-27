@@ -8,7 +8,11 @@ import { loadProjects, type ProjectFiles } from '../../src/engine/project-files.
 import type { BreweryFile, BreweryFiles, LoadedRecipes } from '../../src/engine/recipe-files.ts';
 import { shelfOf } from '../../src/engine/shelf.ts';
 import type { TurnedOff } from '../../src/schemas/brewery-config.ts';
-import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
+import {
+  brewerFile as brewer,
+  recipeFile as recipe,
+  writerFile,
+} from '../helpers/brewery-files.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { lensFile, tastedRecipe, tasterFile } from '../helpers/shelf.ts';
 
@@ -18,19 +22,6 @@ const app = { repo: APP };
 
 const inProject = (file: BreweryFile): BreweryFile => ({ ...file, path: `.foedrum/${file.path}` });
 const asDefault = (file: BreweryFile): BreweryFile => ({ ...file, path: `defaults/${file.path}` });
-const recipe = (name: string, steps: readonly unknown[], fields = {}): BreweryFile => ({
-  path: `recipes/${name}.jsonc`,
-  text: recipeText(name, steps, fields),
-});
-/** A brewer file whose instructions are `body`, its frontmatter changed by `fields`. */
-const brewer = (name: string, fields = {}, body?: string): BreweryFile => {
-  const text = brewerText(name, fields);
-  return {
-    path: `brewers/${name}.md`,
-    text:
-      body === undefined ? text : text.replace(`Do the work of the ${name}.\n`, () => `${body}\n`),
-  };
-};
 const inputFrom = (lens: string) => ({
   inputs: [{ name: 'checks', from: `lens:${lens}`, trusted: false }],
 });
@@ -205,13 +196,34 @@ describe('loadProjects: what the Brewery turned off stays off', () => {
     assert.match(about(load(app), '.foedrum/recipes/mild.jsonc'), /maltster/);
   });
 
+  it('breaks a project recipe that needs a brewer turned off, though the project has its file', () => {
+    const own = ownFiles({
+      recipes: [recipe('mild', [brewerStep('only', 'maltster')])],
+      brewers: [brewer('maltster', {}, 'The project malts.')],
+    });
+    const load = loadsFor({ [APP]: own }, { turnedOff: { brewers: ['maltster'] } });
+    assert.match(about(load(app), '.foedrum/recipes/mild.jsonc'), /maltster/);
+  });
+
+  /** The Brewery with a `diff/hops` lens beside its own, for a test to turn off. */
+  const hopped = {
+    ...house,
+    lenses: [...(house.lenses ?? []), lensFile('diff/hops', 'Mind the hops.\n')],
+  };
+  const hopsOff = { turnedOff: { lenses: ['diff/hops'] } };
+
   it('breaks a project recipe whose step needs a lens turned off, naming both', () => {
     const own = ownFiles({ recipes: [tastedRecipe('mild', 'brewmaster', 'diff/hops')] });
-    const brewery = {
-      ...house,
-      lenses: [...(house.lenses ?? []), lensFile('diff/hops', 'Mind the hops.\n')],
-    };
-    const load = loadsFor({ [APP]: own }, { turnedOff: { lenses: ['diff/hops'] } }, brewery);
+    const load = loadsFor({ [APP]: own }, hopsOff, hopped);
+    assert.match(about(load(app), '.foedrum/recipes/mild.jsonc'), /diff\/hops/);
+  });
+
+  it('breaks a project recipe that needs a lens turned off, though the project has its file', () => {
+    const own = ownFiles({
+      recipes: [tastedRecipe('mild', 'brewmaster', 'diff/hops')],
+      lenses: [lensFile('diff/hops', 'The project minds the hops.\n')],
+    });
+    const load = loadsFor({ [APP]: own }, hopsOff, hopped);
     assert.match(about(load(app), '.foedrum/recipes/mild.jsonc'), /diff\/hops/);
   });
 
@@ -345,6 +357,12 @@ describe("loadProjects: what a project's recipe may not use", () => {
     const steps = [malted, checkStep('compile-step', ['test', { run: 'make all' }])];
     const { checks } = valid(loadOf([recipe('built', steps)]));
     assert.deepEqual(checks.find('built', 'compile-step', app), ['test', { run: 'make all' }]);
+  });
+
+  it('takes a named check where checks run outside the sandbox', () => {
+    const steps = [malted, checkStep('compile-step', 'test')];
+    const { checks } = valid(loadOf([recipe('checked', steps)], true));
+    assert.deepEqual(checks.find('checked', 'compile-step', app), ['test']);
   });
 
   it('refuses an interactive step, naming the step', () => {
