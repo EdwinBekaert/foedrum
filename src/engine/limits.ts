@@ -1,6 +1,5 @@
 // The limits on what the intake starts, beside the Brewery's `concurrency`: a recipe's
-// `concurrency`, the Brewery's open-order limit, and the touches limit: a sub-order whose `touches`
-// overlap those of one that is Ordered or Brewing waits (docs/design/intake/limits.md). Pure: a
+// `concurrency` and the Brewery's open-order limit (docs/design/intake/limits.md). Pure: a
 // function of the folded state, the pass's listing of the Brewery's issues and the limits, so a
 // restart holds the same. An issue "blocked by" an open issue on GitHub is a hold too, but the
 // intake reads its links.
@@ -24,7 +23,6 @@ import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipes } from './recipes.ts';
 import { askedFor, type Repositories } from './shelf.ts';
-import { sameRepo } from './task-tree.ts';
 
 /** Three orders planned or built at once, by default (decided by the maintainer, 2026-10-26). */
 export const DEFAULT_OPEN_ORDERS = 3;
@@ -47,8 +45,6 @@ export interface HoldingLink {
 export type Hold =
   | { kind: 'recipe'; recipe: string; limit: number }
   | { kind: 'open_orders'; limit: number }
-  /** The sub-order `holder` is Ordered or Brewing, and its touches overlap the held sub-order's. */
-  | { kind: 'touches'; holder: number }
   /** The issues it is "blocked by" on GitHub that hold it: open ones, and for a sub-order the dropped ones its plan names. */
   | { kind: 'blocked'; by: readonly HoldingLink[] };
 
@@ -97,7 +93,7 @@ const withPartToStart = (state: State): Set<string> =>
       .map(({ order }) => orderKey(orderRefOf(state, order))),
   );
 
-/** Whether a limit can hold now: a recipe's and the touches limit hold by Ordered and Brewing batches. */
+/** Whether a limit can hold now: a recipe's holds by its Ordered and Brewing batches. */
 export const mayHold = (state: State): boolean =>
   [...state.batches.values()].some(orderedOrBrewing) || openOrders(state).size > 0;
 
@@ -160,40 +156,6 @@ export const waitsForOpenSlot = (state: State, batch: Batch, limit: number): boo
 export const slotWaitText = (limit: number): string =>
   `${holdText({ kind: 'open_orders', limit })}; pausing another order frees one`;
 
-// Without case, as a checkout on Windows or macOS reads paths: holding one too many only delays it.
-const under = (path: string, folder: string): boolean => {
-  const [lower, folderLower] = [path.toLowerCase(), folder.toLowerCase()];
-  return lower === folderLower || lower.startsWith(`${folderLower}/`);
-};
-
-// Each sub-order writes its decision records under its own id, so two never write one.
-const RECORDS = 'docs/adr';
-
-/**
- * Whether two sub-orders share a path, or one a path under a folder the other touches. One without
- * `touches` overlaps none, and the decision records folder is no overlap.
- */
-const overlap = (one: SubOrder, other: SubOrder): boolean =>
-  sameRepo(one.repo, other.repo) &&
-  (one.touches ?? [])
-    .filter((a) => !under(a, RECORDS))
-    .some((a) =>
-      (other.touches ?? []).some((b) => !under(b, RECORDS) && (under(a, b) || under(b, a))),
-    );
-
-/**
- * The sub-orders that have a batch Ordered or Brewing, with that batch's id. An Ordered one counts,
- * as a recipe's concurrency counts it: its route may be held, and it brews once routed.
- */
-const activeSubOrders = (state: State): { subOrder: SubOrder; batchId: string }[] =>
-  [...state.subOrders.values()].flatMap((subOrder) => {
-    const batchId = subOrder.batchIds.find((id) => {
-      const batch = state.batches.get(id);
-      return batch !== undefined && orderedOrBrewing(batch);
-    });
-    return batchId === undefined ? [] : [{ subOrder, batchId }];
-  });
-
 /** The one recipe an issue's labels name, or undefined for none or more than one. */
 const oneRecipe = (labels: readonly string[]): string | undefined => {
   const names = recipeLabels(labels);
@@ -240,8 +202,6 @@ export const startTally = (
   }
   const counted = new Set(openOrders(state, limits.openOrders).keys());
   const continued = state.pauses.continued ?? [];
-  // The sub-orders that are Ordered or Brewing, or that this walk started.
-  const active = activeSubOrders(state).map(({ subOrder }) => subOrder);
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
     subOrder === undefined ? undefined : state.subOrders.get(subOrder.issue);
   // A target issue's recipe is its Brewery issue's, which exists only once it is claimed; a
@@ -269,16 +229,12 @@ export const startTally = (
       if (queues && !counted.has(key) && counted.size >= limits.openOrders) {
         return { kind: 'open_orders', limit: limits.openOrders };
       }
-      const own = subOrderOf(entry);
-      const holder = own === undefined ? undefined : active.find((other) => overlap(own, other));
-      return holder === undefined ? undefined : { kind: 'touches', holder: holder.issue };
+      return undefined;
     },
     start: (entry) => {
       const name = entryRecipe(entry);
       if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
       counted.add(orderKey(entry.order));
-      const own = subOrderOf(entry);
-      if (own !== undefined) active.push(own);
     },
   };
 };
@@ -302,8 +258,6 @@ export const holdText = (hold: Hold): string => {
       return `recipe ${hold.recipe} brews its ${hold.limit} at once (concurrency)`;
     case 'open_orders':
       return `${hold.limit} ${hold.limit === 1 ? 'order is' : 'orders are'} open, the Brewery's openOrders`;
-    case 'touches':
-      return `its touches overlap sub-order #${hold.holder}'s, whose batch is ordered or brewing (touches)`;
     case 'blocked':
       return `blocked by ${hold.by.map(({ link, state }) => `${link} (${state})`).join(', ')}`;
     default: {
@@ -335,15 +289,6 @@ export const limitLines = (state: State, limits: Limits): string[] => {
   }
   for (const name of waiting.values()) {
     lines.push(`${name} waits for a slot: ${slotWaitText(limits.openOrders)}`);
-  }
-  const active = activeSubOrders(state);
-  for (const { issue } of readySubOrders(state)) {
-    const own = state.subOrders.get(issue);
-    const holder = own === undefined ? undefined : active.find((it) => overlap(own, it.subOrder));
-    if (holder === undefined) continue;
-    lines.push(
-      `sub-order #${issue} waits for sub-order #${holder.subOrder.issue} (${holder.batchId}): their touches overlap`,
-    );
   }
   return lines;
 };

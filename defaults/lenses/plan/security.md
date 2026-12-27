@@ -26,7 +26,7 @@ It never limits the question. A boundary the plan introduces will not be in the 
 
 - judge whether the plan builds what the order asks: coverage does;
 - judge how a sub-order is cut: sizing does;
-- judge the order of the sub-orders, or whether two touch the same files: order and overlap does;
+- judge the order of the sub-orders: order and overlap does;
 - judge whether a `doneWhen` can be shown by a test or a run: testability does;
 - review code that is not there yet: say what the sub-order will let reach what, not how to write it;
 - rewrite the plan or mark the sub-order: a finding says it, and whoever reads the plan decides.

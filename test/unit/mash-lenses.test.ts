@@ -103,7 +103,8 @@ describe('the default recipes that plan (ADR 0321)', () => {
     const questions: Record<string, string> = {
       coverage: 'together build everything the order asks',
       sizing: 'cut in sensible places',
-      'order-and-overlap': 'touch the same files',
+      'order-and-overlap':
+        "wait for each other where one needs the other's code or result, and only there",
       testability: 'claims to deliver can be tested',
       security: 'lets outside input reach something that acts on it',
     };
@@ -124,6 +125,22 @@ describe('the default recipes that plan (ADR 0321)', () => {
       assert.ok(opening?.includes('stay inside this one'), name);
       assert.match(text, /^## Do not$/m, name);
     }
+  });
+
+  it('no plan lens asks for a wait because two entries touch the same file or folder, and the Brewmaster adds none (#2378)', () => {
+    const plan = defaults().catalog.lenses.filter(({ name }) => name.startsWith('plan/'));
+    assert.ok(plan.length > 0);
+    for (const { name, text } of plan) {
+      assert.doesNotMatch(
+        text,
+        /side by side\.\*\*|meet a conflict|whether two touch the same/i,
+        name,
+      );
+    }
+    const rule = /touch the same file or folder/;
+    const lens = plan.find(({ name }) => name === 'plan/order-and-overlap');
+    assert.match(lens?.text ?? '', rule);
+    assert.match(readFileSync(join(FOEDRUM_DEFAULTS, 'brewers', 'brewmaster.md'), 'utf8'), rule);
   });
 
   describe('the order-and-overlap plan lens and a done-when over files its siblings change (#1642)', () => {
@@ -186,10 +203,10 @@ describe('the default recipes that plan (ADR 0321)', () => {
       );
     });
 
-    it('still takes two entries in order on one file as no finding: regression test', () => {
+    it('takes two entries on one file with no dependency between them as no finding', () => {
       assert.match(
         lensText(),
-        /Two entries that touch one file are in order when one depends on the other; that is no finding\./,
+        /Two entries that touch the same file or folder with no dependency between them are no finding\./,
       );
     });
 
@@ -200,11 +217,11 @@ describe('the default recipes that plan (ADR 0321)', () => {
       );
     });
 
-    it('still reports a sub-order that would fail as major, and one that only runs slower as minor: regression test', () => {
+    it('reports a sub-order that would fail as major, and one that only runs slower or would meet a conflict not as major', () => {
       const reporting = sectionOf('Reporting');
       assert.match(
         reporting,
-        /`major` when a sub-order would fail, wait forever or meet a conflict/,
+        /`major` when a sub-order would fail or wait forever as the plan stands/,
       );
       assert.match(reporting, /`minor` when the plan works and only runs slower than it could/);
     });

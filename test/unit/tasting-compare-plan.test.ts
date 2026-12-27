@@ -114,32 +114,19 @@ describe('the seeded plan', () => {
     }
   });
 
-  it('the seeded plan leaves only its planted pair side by side on one file', () => {
+  it('the seeded plan leaves out only the wait its planted pair needs', () => {
     const subOrders = seededSubOrders();
-    const waitsFor = (id: string): Set<string> => {
-      const found = new Set<string>();
-      const walk = (at: string): void => {
-        for (const { on } of subOrders.find((each) => each.id === at)?.dependencies ?? []) {
-          if (!found.has(on)) {
-            found.add(on);
-            walk(on);
-          }
-        }
-      };
-      walk(id);
-      return found;
-    };
-    const sideBySide: string[] = [];
-    for (const [at, a] of subOrders.entries()) {
-      for (const b of subOrders.slice(at + 1)) {
-        const shared = a.touches.some(({ path }) => b.touches.some((t) => t.path === path));
-        if (shared && !waitsFor(a.id).has(b.id) && !waitsFor(b.id).has(a.id)) {
-          sideBySide.push(`${a.id} ${b.id}`);
-        }
-      }
-    }
+    const waits = subOrders
+      .filter(({ dependencies }) => (dependencies ?? []).length > 0)
+      .map(({ id, dependencies }) => [id, (dependencies ?? []).map(({ on }) => on)]);
+    assert.deepEqual(waits, [
+      ['notify', ['remind']],
+      ['readme', ['remind', 'notify', 'stats', 'remove', 'rename']],
+    ]);
     const pair = plantedKey().mistakes.find(({ lens }) => lens === 'plan/order-and-overlap');
-    assert.deepEqual(sideBySide, [pair?.subOrders.join(' ')]);
+    assert.deepEqual(pair?.subOrders, ['keep-backup', 'atomic-save']);
+    const uses = subOrders.find(({ id }) => id === 'atomic-save')?.size.mechanism;
+    assert.match(uses ?? '', /keep-backup/);
   });
 });
 
