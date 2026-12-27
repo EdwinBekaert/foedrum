@@ -2,6 +2,9 @@
 // Foedrum needs, the effective isolation level and what is missing. doctor-facts.ts gathers the
 // facts. The rules are docs/design/platform/isolation.md's.
 
+import type { CommandAnswer, Remembered } from '../brewers/agent.ts';
+import { loginNames } from '../brewers/claude/kind.ts';
+import { CLAUDE_INSTALL } from '../brewers/claude/serving.ts';
 import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
 import { readTestLine } from '../checks/test-line.ts';
@@ -30,15 +33,23 @@ import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-s
 import { environmentVariable } from '../platform/executables.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
-import { agentEnv, loginNames } from '../schemas/attempt-settings.ts';
+import { agentEnv } from '../schemas/attempt-settings.ts';
 import { BreweryConfig, type TurnedOff } from '../schemas/brewery-config.ts';
-import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
+import { agentOf, type ModelLevel } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
+import { agentInUse } from './agent-in-use.ts';
 import { columns } from './columns.ts';
+import { agentChecks } from './doctor-agent.ts';
 import type { DoctorHouseYeast } from './doctor-house-yeast.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
 import { oneLine, printable } from './printable.ts';
-import { breweryFileProblems, githubHostname, joinedLines, mergedModels } from './serve-config.ts';
+import {
+  breweryFileProblems,
+  githubHostname,
+  joinedLines,
+  levelsInUse,
+  mergedModels,
+} from './serve-config.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 
 /** The tools doctor looks for on PATH. */
@@ -89,6 +100,11 @@ export interface DoctorFacts {
   brewery?: BreweryFiles | undefined;
   /** gh's login and git's credential helpers for the Brewery's GitHub host. */
   github?: GitHubFacts | undefined;
+  /**
+   * What the agent's own login check answered, by its exit code alone: what it prints names the
+   * account. Absent when the agent logs in itself or the program is not on PATH.
+   */
+  login?: CommandRun | undefined;
   /** Whether the local gate's personal denylist is set, and where; never its words. */
   denylist?: DenylistFact | undefined;
   /** On Linux, whether AppArmor restricts unprivileged user namespaces, which bwrap needs. */
@@ -129,6 +145,8 @@ export interface TastingFact {
   olderSchema?: number;
   /** The last serve loop that took longer than 60 s, read from the same log. */
   slowLoop?: SlowLoop;
+  /** What each named agent's attempts recorded that still holds, by agent name. */
+  remembered?: ReadonlyMap<string, readonly Remembered[]>;
 }
 
 /** The denylist's state as doctor reports it: its path, never its words or their count. */
@@ -136,10 +154,7 @@ export type DenylistFact =
   { kind: 'none' | 'set'; path: string } | { kind: 'unreadable'; path: string; why: string };
 
 /** How a command answered: its exit code (`null` when it could not start or was killed) and output. */
-export interface CommandRun {
-  exitCode: number | null;
-  output: string;
-}
+export type CommandRun = CommandAnswer;
 
 /** What doctor asks about the GitHub host Foedrum reaches through gh's own login. */
 export interface GitHubFacts {
@@ -193,6 +208,11 @@ export interface Diagnosis {
   modelTraffic?: string;
   /** The agent every brewer step runs on, when foedrum.jsonc reads; never a problem. */
   agent?: string;
+  /**
+   * What the agent in use says of its levels, of what its attempts remember and of what it cannot
+   * do, when doctor read it whole; never a problem.
+   */
+  agentLines?: readonly string[];
   /** How this machine is kept awake while an attempt runs; never a problem. */
   keepAwake?: AwakeMechanism;
   /** What could be tasted next, in one line, when doctor read the event log. */
@@ -413,7 +433,7 @@ const envLoginProblems = (
     : [
         {
           required: false,
-          what: `the "env" of the agent ${agent} in models.jsonc sets ${namesOf(names)}, which may hold a login that its brewers' commands can read where no sandbox hides it`,
+          what: `the "env" of the agent ${agent} in models.jsonc sets ${namesOf(names)}, which may hold a key that its brewers' commands can read where no sandbox hides it`,
           fix: `give a login through an "apiKeyHelper" in the agent's "settings" instead, so no key is committed`,
         },
       ];
@@ -760,6 +780,8 @@ const recipesOf = ({
   prompts?: PromptSize[];
   notices?: string[];
   steps?: (recipe: string, stepId: string) => StepInUse | undefined;
+  /** The model levels the recipes' brewer steps name. */
+  levels?: ModelLevel[];
 } => {
   if (brewery === undefined) return { problems: [] };
   const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
@@ -798,6 +820,7 @@ const recipesOf = ({
         ...replacements,
         ...lines.notices,
       ],
+      levels: loaded.catalog.stepLevels.map(({ model }) => model),
       steps: (recipe, stepId) => {
         const step = loaded.brewers.find(recipe, stepId)?.brewer;
         return step === undefined
@@ -917,13 +940,14 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       ? recipes.notices
       : [...(recipes.notices ?? []), ...houseYeast.notices];
   const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
-  // The setup's own rule: the agent foedrum.jsonc names, else Foedrum's default.
-  const agent = read?.valid ? (read.value.agent ?? DEFAULT_AGENT) : DEFAULT_AGENT;
-  // Only an agent doctor read whole: a file it could not read may set another address.
-  const inUse =
-    read?.valid && facts.modelsUnreadable === undefined
-      ? agentOf(mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {}, agent)
-      : undefined;
+  const { name: agent, agent: inUse } = agentInUse(
+    facts.config,
+    facts.models,
+    facts.brewery?.defaults?.models,
+    facts.modelsUnreadable,
+  );
+  const levels = levelsInUse(recipes.levels ?? [], read?.valid ? read.value : undefined, agent);
+  const checks = inUse === undefined ? undefined : agentChecks(agent, inUse, levels, facts);
   const problems: Problem[] = [
     ...(isTooOld(facts.node)
       ? [
@@ -945,11 +969,11 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       : []),
     ...gitProblems(tools.git),
     ...githubProblems(facts),
-    ...requiredProblems(
-      'claude',
-      tools.claude,
-      'install Claude Code, https://code.claude.com/docs/en/setup',
-    ),
+    // The agent's own line names it, so it stands for the plain one where it is known.
+    ...(checks !== undefined && tools.claude === undefined
+      ? []
+      : requiredProblems('claude', tools.claude, CLAUDE_INSTALL)),
+    ...(checks?.problems ?? []),
     // Optional: only a Lab tech's step needs it, and it stops there with the same line.
     ...(tools['agent-browser'] === undefined
       ? [
@@ -1015,6 +1039,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(read?.valid ? { agent: agentLine(agent, facts.tasting?.used.at(-1)?.agent) } : {}),
     isolation,
     advice,
+    ...(checks === undefined ? {} : { agentLines: checks.lines }),
     problems,
     ...(recipes.defaults === undefined ? {} : { defaults: recipes.defaults }),
     ...(read?.valid && read.value.turnedOff ? { turnedOff: read.value.turnedOff } : {}),
@@ -1166,6 +1191,7 @@ export const formatDiagnosis = ({
   agent,
   isolation,
   advice,
+  agentLines = [],
   problems,
   defaults,
   turnedOff = {},
@@ -1198,6 +1224,7 @@ export const formatDiagnosis = ({
     ...(agent === undefined ? [] : [agent]),
     `Isolation: ${isolation.level} (${isolation.why})`,
     ...advice.map((line) => `  ${line}`),
+    ...agentLines,
     ...(defaults === undefined
       ? []
       : [

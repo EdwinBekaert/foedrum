@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
+import { rememberedByAgent } from '../engine/agent-memory.ts';
 import { readBreweryFiles, readHouseYeast } from '../engine/brewery-files.ts';
 import {
   EVENT_STORE_VERSION,
@@ -26,7 +27,7 @@ import { storePath } from './serve-config.ts';
  * cannot be read, so a log this Foedrum cannot read never stops the rest of doctor's report. A log
  * in an older format is told by its version, not its refusal: the next brew or serve upgrades it.
  */
-const readTasting = (cwd: string): TastingFact => {
+export const readTasting = (cwd: string): TastingFact => {
   const at = new Date();
   const path = storePath(cwd);
   if (!existsSync(path)) return { used: [], at };
@@ -36,9 +37,11 @@ const readTasting = (cwd: string): TastingFact => {
     const store = openSqliteEventStore(path, { readOnly: true });
     try {
       const slowLoop = store.slowLoop();
+      const events = store.eventsAfter(0).map(({ event }) => event);
       return {
-        used: modelsUsed(store.eventsAfter(0).map(({ event }) => event)),
+        used: modelsUsed(events),
         at,
+        remembered: rememberedByAgent(events),
         ...(slowLoop === undefined ? {} : { slowLoop }),
       };
     } finally {

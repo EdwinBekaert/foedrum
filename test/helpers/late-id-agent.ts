@@ -10,8 +10,8 @@ import { eventBuilders } from './events.ts';
 /** A session id the agent takes, which claude, whose ids are UUIDs, does not. */
 export const LATE_ID = 'other-7';
 export const SECOND_ID = 'other-8';
-/** A path where an id belongs, as a hostile output or session record could give one. */
-export const REFUSED_ID = '../../x';
+/** An id the agent does not take but the event log would, so only the agent's own check stops it. */
+export const REFUSED_ID = 'wrong-7';
 
 /** The session on the start of an attempt whose agent picks its own id: it has none yet. */
 export const lateSession = (worktree: string): { id: string; agent: string; worktree: string } =>
@@ -127,6 +127,8 @@ export const lateIdAgent = () => {
     },
     insideSession: () => ({ keepsTerminal: false }),
     sessionVariables: [],
+    canServe: () => ({ serves: true }),
+    cannot: () => [],
     // The newest session it keeps in that folder that started no earlier.
     sessionId: ({ cwd, startedAt }) => {
       asked.push({ cwd, startedAt });

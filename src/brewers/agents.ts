@@ -7,6 +7,10 @@ import { claudeAgent } from './claude/agent.ts';
 
 export const AGENTS: readonly AgentProgram[] = [claudeAgent];
 
+/** The object of the kind of agent models.jsonc names, or undefined for a kind Foedrum lacks. */
+export const programOf = (kind: string): AgentProgram | undefined =>
+  AGENTS.find((agent) => agent.name === kind);
+
 /** The id a new session of `agent` starts with: none for an agent that picks its own. */
 export const newSessionId = (agent: AgentProgram): string | undefined =>
   agent.sessionId === undefined ? randomUUID() : undefined;

@@ -18,6 +18,19 @@ export const PathSafeId = z
     'Must be 1 to 64 lower-case letters, digits, ".", "_" or "-", start and end with a letter or digit, and not be a Windows device name',
   );
 
+/**
+ * A session id an agent gave: it names the scout folder `foedrum-scout-<id>` and stands on the
+ * command line that resumes the session, so it is one path segment of at most 64 characters with
+ * no option, space or operator. Either case, since claude's UUIDs may be upper case; the folder
+ * name carries a prefix, so a Windows device name is no risk here.
+ */
+export const SessionId = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$/,
+    'Must be 1 to 64 letters, digits, ".", "_" or "-", start and end with a letter or digit',
+  );
+
 // Passed to `claude --model`, which on Windows runs through a shell: no spaces, quotes or
 // operators, and no leading dash that could read as an option. Here and not in models.ts, which
 // imports the schemas that import the command line module.

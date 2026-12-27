@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { ModelsConfig } from '../../src/schemas/models.ts';
+import { type AgentKind, ModelsConfig, modelsConfigWith } from '../../src/schemas/models.ts';
 import { readJsonc } from '../../src/schemas/read.ts';
+import { z } from '../../src/schemas/zod.ts';
 
 const fixture = join(import.meta.dirname, '..', 'fixtures', 'config', 'models.jsonc');
 const shipped = join(import.meta.dirname, '..', '..', 'defaults', 'models.jsonc');
@@ -187,6 +188,50 @@ describe('ModelsConfig', () => {
       assert.notEqual(failsAt({ '../claude': { kind: 'claude' } }), undefined);
       assert.equal(failsAt({ claude_sub: 'claude' }), 'claude_sub');
     });
+  });
+
+  describe('with a second kind of agent, made for the test', () => {
+    const second: AgentKind = {
+      kind: 'other',
+      efforts: z.enum(['calm', 'hard']),
+      settings: z.strictObject({ env: z.record(z.string(), z.string()).optional() }),
+    };
+    /** Where `value` fails with both kinds known, or undefined when it passes. */
+    const bothFailAt = (value: unknown): string | undefined => {
+      const result = modelsConfigWith([second]).safeParse(value);
+      return result.success ? undefined : (result.error.issues[0]?.path ?? []).join('.');
+    };
+    const block = (kind: string, small: string) => ({ kind, efforts: { small } });
+
+    it("loads each kind's effort words on its own block, and refuses them on the other's", () => {
+      const own = { claude_sub: block('claude', 'low'), other_sub: block('other', 'calm') };
+      assert.equal(bothFailAt(own), undefined);
+      assert.equal(
+        bothFailAt({ ...own, claude_sub: block('claude', 'calm') }),
+        'claude_sub.efforts.small',
+      );
+      assert.equal(
+        bothFailAt({ ...own, other_sub: block('other', 'low') }),
+        'other_sub.efforts.small',
+      );
+    });
+
+    it("refuses a GitHub token in the second kind's settings, whose own shape takes any env", () => {
+      const reserved = ['GH', 'TOKEN'].join('_');
+      const withEnv = (name: string) => ({
+        other_sub: { kind: 'other', settings: { env: { [name]: 'x' } } },
+      });
+      assert.equal(bothFailAt(withEnv('LOG')), undefined);
+      assert.equal(bothFailAt(withEnv(reserved)), `other_sub.settings.env.${reserved}`);
+    });
+  });
+
+  it("loads Foedrum's defaults/models.jsonc unchanged", () => {
+    const text = readFileSync(shipped, 'utf8');
+    const written = readJsonc(text, z.unknown());
+    const loaded = readJsonc(text, ModelsConfig);
+    assert.ok(written.valid && loaded.valid);
+    assert.deepEqual(loaded.value, written.value);
   });
 
   // Model ids reach the `claude` command line, which runs through a shell on Windows.

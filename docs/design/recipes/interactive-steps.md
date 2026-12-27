@@ -33,7 +33,7 @@ flowchart LR
   `insideSession` is asked of every kind of agent Foedrum knows (`src/brewers/agents.ts`), not only the one in use.
 - An agent that picks its own session ids has `sessionId`, and its new session opens with no id, which the line that opens it leaves out ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
   While the session is open the runner asks for it every 5 seconds, with the session's folder and the time it took before the program started, and once more after it closes, until it has one.
-  The first id `takesSessionId` accepts is recorded in an `attempt.session` event.
+  The first id that `takesSessionId` and the event log's [session id rule](../engine/events.md) both accept is recorded in an `attempt.session` event ([ADR 2376a](../../adr/2376a-a-session-id-in-the-event-log-is-one-path-segment.md)).
   A session whose id never came, or was not accepted, is neither closed nor failed, and its valid out doc counts.
   A retry that would have continued it (below) opens a fresh session, and the attempt line says why.
 - Only `foedrum brew` on a terminal outside an agent's session that keeps it opens the session ([foedrum brew and the plugin](../humans/brew.md)), in the foreground, while brew's lines wait and Ctrl+C is the session's.

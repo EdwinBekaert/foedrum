@@ -43,6 +43,7 @@ import {
   type Agents,
   agentOf,
   DEFAULT_AGENT,
+  type ModelLevel,
   ModelsConfig,
   tastedKey,
 } from '../schemas/models.ts';
@@ -51,7 +52,8 @@ import { readJsonc } from '../schemas/read.ts';
 import { brewerForcedEnv } from '../schemas/runner-env.ts';
 import type { z } from '../schemas/zod.ts';
 import { managedClonePath, repoFolder, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
-import type { Diagnosis } from './doctor.ts';
+import type { Diagnosis, DoctorFacts } from './doctor.ts';
+import { agentChecks } from './doctor-agent.ts';
 import type { QuietHours } from './notify.ts';
 
 /** What serve reads before it touches anything. */
@@ -76,6 +78,8 @@ export interface ServeInputs {
     testMaps?: readonly BreweryFile[];
   };
   diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'problems'>;
+  /** The machine's facts, for what the agent in use can serve; left out, none is asked. */
+  facts?: DoctorFacts;
 }
 
 /** A target repository the attempts write in. */
@@ -203,6 +207,8 @@ export interface ServeSetup {
   checks: StepChecks;
   /** The host gh reaches GitHub on, with its own login. */
   github: { hostname: string };
+  /** What serve's start says of the agent: a login not checked and what its attempts remember. */
+  agentNotes?: readonly string[];
   /** Where claude is, as doctor found it. */
   claude: string;
   /** Whether the isolation level relies on Claude Code's sandbox. */
@@ -465,6 +471,20 @@ export const barkeeperChoice = ({ agent, barkeeper }: BreweryConfig) => ({
   } as const,
 });
 
+/**
+ * The model levels in use on the agent `agent`: those of the recipes' brewer steps, and the
+ * Barkeeper's when its session runs on that agent.
+ */
+export const levelsInUse = (
+  stepLevels: readonly ModelLevel[],
+  config: BreweryConfig | undefined,
+  agent: string,
+): ModelLevel[] => {
+  if (config === undefined || barkeeperTurnedOff(config)) return [...stepLevels];
+  const barkeeper = barkeeperChoice(config);
+  return barkeeper.agent === agent ? [...stepLevels, barkeeper.brewer.model] : [...stepLevels];
+};
+
 /** Whether the Brewery turns the Barkeeper off, so that its session never opens. */
 export const barkeeperTurnedOff = ({ turnedOff }: BreweryConfig): boolean =>
   turnedOff?.brewers?.includes('barkeeper') === true;
@@ -660,7 +680,24 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const { root, home, platform, env, files, diagnosis } = inputs;
   const { problems, config, local, loaded, resolved, repositories } = readSetupFiles(inputs);
 
-  for (const { required, what, fix } of diagnosis.problems) {
+  const agentChecked =
+    inputs.facts === undefined || resolved === undefined || !loaded.valid
+      ? undefined
+      : agentChecks(
+          resolved.name,
+          resolved.agent,
+          levelsInUse(
+            loaded.catalog.stepLevels.map(({ model }) => model),
+            config,
+            resolved.name,
+          ),
+          inputs.facts,
+        );
+  // Only what a person must fix refuses: what the agent remembers of its attempts is told, not held.
+  for (const { required, what, fix } of [
+    ...diagnosis.problems,
+    ...(agentChecked?.problems ?? []),
+  ]) {
     if (required) problems.push(`${what}: ${fix}`);
   }
   // Elsewhere a check runs in bwrap or sandbox-exec, or not at all.
@@ -735,6 +772,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
         repositories: intakeRepositories(config),
       },
       github: { hostname: githubHostname(config) },
+      ...(agentChecked === undefined ? {} : { agentNotes: agentChecked.startNotes }),
       claude,
       sandbox: diagnosis.isolation.level === 'sandboxed',
       unsandboxedChecks,
