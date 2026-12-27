@@ -2846,9 +2846,10 @@ function updateReview(
   update: (review: HeadReview) => HeadReview,
 ): State {
   return updateBatch(state, batchId, (batch) => {
-    const found = batch.headReviews?.[n - 1];
+    const reviews = batch.headReviews ?? [];
+    const found = reviews[n - 1];
     if (found === undefined) throw reject(`batch ${batchId} has no review ${n}`);
-    return { ...batch, headReviews: batch.headReviews?.with(n - 1, update(found)) ?? [] };
+    return { ...batch, headReviews: reviews.with(n - 1, update(found)) };
   });
 }
 
