@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { barkeeperEnv, barkeeperSettings } from '../../src/brewers/barkeeper-session.ts';
 import { barkeeperFromCheckout, thisShell } from '../../src/cli/barkeeper-main.ts';
 import { runCli } from '../../src/cli/run.ts';
@@ -202,6 +203,15 @@ describe("this machine's terminal, for the Barkeeper's session", () => {
       write.mock.calls.map((call) => call.arguments[0]),
       ['a line\n'],
     );
+  });
+
+  it('gives a deadline that aborts once its time has passed, and not before', async () => {
+    const { deadline } = thisShell();
+    const later = deadline(60_000);
+    const due = deadline(1);
+    // Timers fire in the order they end, so this wait ends after the shorter deadline.
+    await setTimeout(20);
+    assert.deepEqual([due.aborted, later.aborted], [true, false]);
   });
 
   /** `thisShell().tty` where standard input says `isTTY`, which a pipe leaves unset. */

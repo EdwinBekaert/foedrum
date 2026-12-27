@@ -54,7 +54,7 @@ A loop of more than 60 s says one line on serve's terminal with its three slowes
 The cleanup of an ended batch's worktrees runs beside the tick, one batch at a time, so it is no part of a loop: a cleanup of more than 60 s is a slow loop of its own, with the cleanup as its one part, said and recorded where it ended; serve's stop waits for the batch under way and leaves the others to the next start's repair ([ADR 1821](../../adr/1821-an-ended-batch-s-cleanup-runs-beside-the-tick-and-an-attempt-start-fetches-once.md)).
 
 Where `.foedrum/local.jsonc` names a `notify` command ([configuration](../recipes/configuration.md)), the Cellar also tells the engineer what waits on them, after each tick ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
-What waits is each Stuck batch, and each pull request of a batch on tap that is ready to merge.
+What waits is each Stuck batch, and each pull request of a batch on tap that is ready to merge, [those a learning batch's write step opened](../humans/states.md) included.
 Which one is ready is [the rule every surface shares](../humans/states.md#a-pull-request-that-is-not-ready-to-merge) ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)).
 What comes within a minute goes in one message, what comes in quiet hours goes together after them, and what no longer waits by then is dropped.
 A serve that a wind-down ends does not wait out the minute: it sends what it holds, unless quiet hours hold it, and waits for the command before it stops.

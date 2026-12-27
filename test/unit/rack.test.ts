@@ -17,6 +17,8 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { TemporaryFilesIo } from '../../src/workspace/old-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { learnedBatch, learningRecipe } from '../helpers/learned-batch.ts';
+import { endedAs } from '../helpers/pull-request-ledger.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const day = 24 * hour;
@@ -36,6 +38,7 @@ const recipes = fakeRecipes({
   }),
   // A cleanup recipe of the Brewery's own.
   sweep: fakeRecipe({ steps: ['archive'], actions: { archive: 'archive' }, pullRequests: [] }),
+  repitch: learningRecipe,
 });
 
 const ordered = (batchId: string, issue: number, parentBatchId?: string): Event[] => [
@@ -259,6 +262,46 @@ describe('rack (ADR 0383)', () => {
       { batchIds: ['9-1'], date: '2026-11-12', known: ['20-1', '7-1', '8-1'] },
     ]);
     assert.ok(!ran.reads.includes(`${brewery}#8`), 'a batch that brews needs no read');
+  });
+
+  // A learning batch's attempt old enough that only its pull requests can keep it.
+  const long = new Date(now.getTime() - 40 * day).toISOString();
+
+  it('keeps a learning batch whose issue is closed while a pull request it opened is open, and archives one whose all ended', async () => {
+    const web = 'https://github.com/acme/web/pull/3';
+    const api = 'https://github.com/acme/api/pull/8';
+    const lib = 'https://github.com/acme/lib/pull/5';
+    const events = [
+      ...learnedBatch('7-1', 7, [web, api], long),
+      endedAs('7-1', web, 'merged', long),
+      ...learnedBatch('9-1', 9, [lib], long),
+      endedAs('9-1', lib, 'closed', long),
+      // Its status comment showed it ended.
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: '9-1', effect: 'status.1' }),
+        result: shownResult,
+      }),
+    ];
+    const ran = await run('archive', events, [7, 9]);
+    assert.deepStrictEqual(ran.batches, ['7-1', '20-1']);
+    assert.deepStrictEqual(ran.shelved, [
+      { batchIds: ['9-1'], date: '2026-11-12', known: ['20-1', '7-1'] },
+    ]);
+  });
+
+  it('archives a learning batch whose write step opened no pull request, once its issue is closed: regression test', async () => {
+    const events = [
+      ...learnedBatch('9-1', 9, [], long),
+      ...['close.comment', 'close.issue'].map((effect) =>
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: '9-1', effect }),
+          result: null,
+        }),
+      ),
+    ];
+    const ran = await run('archive', events, [9]);
+    assert.deepStrictEqual(ran.batches, ['20-1']);
+    assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['9-1']);
   });
 
   it('keeps a finished group whose newest attempt’s deadline is younger than 30 days (ADR 0419)', async () => {

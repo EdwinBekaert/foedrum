@@ -148,7 +148,13 @@ describe('foedrum grant and revoke', () => {
 
   it('hands over each of several kinds named in one command', async () => {
     const store = storeOf();
-    succeeded(await terminal(store, 'grant', 'skip', 'pause'));
+    const result = await terminal(store, 'grant', 'skip', 'pause');
+    succeeded(result);
+    assert.equal(
+      result.stdout,
+      'the Barkeeper has the right skip from its next command\n' +
+        'the Barkeeper has the right pause from its next command\n',
+    );
     assert.deepEqual(eventsOf(store), [
       rightGrantedEvent({ kind: 'skip', at }),
       rightGrantedEvent({ kind: 'pause', at }),
@@ -190,7 +196,13 @@ describe('foedrum grant and revoke', () => {
   it('takes back each of several kinds named in one command, and no other', async () => {
     const held = grantsOf(['skip', 'pause', 'retry']);
     const store = storeOf(held);
-    succeeded(await terminal(store, 'revoke', 'pause', 'skip'));
+    const result = await terminal(store, 'revoke', 'pause', 'skip');
+    succeeded(result);
+    assert.equal(
+      result.stdout,
+      'the right pause is taken back from the Barkeeper\n' +
+        'the right skip is taken back from the Barkeeper\n',
+    );
     assert.deepEqual(eventsOf(store).slice(held.length), [
       rightRevokedEvent({ kind: 'pause', at }),
       rightRevokedEvent({ kind: 'skip', at }),

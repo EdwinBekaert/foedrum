@@ -301,7 +301,7 @@ A held ticket is an open issue of the Brewery repository labelled `needs-refinem
 Its entry holds `number`, `title`, `url`, `notReady` (what its body's `- Not ready:` line says, left out where no such line says anything), `questions` (always empty) and `blockedBy` (the `number` and `url` of each open blocker GitHub lists, of any repository).
 `heldUnread` says what of the held tickets could not be read and why, and is left out when all of it was read; the command prints the rest all the same.
 A ticket whose blockers could not be read has no `blockedBy`, so only an empty one says that GitHub lists no open blocker.
-Without `--json`, `foedrum barkeeper` opens [the Barkeeper's session](barkeeper.md), whose start text is written from the same log and the same read of GitHub.
+Without `--json`, `foedrum barkeeper` opens [the Barkeeper's session](barkeeper.md), whose start text is written from the same log and the held tickets on GitHub, with [a deadline on their read and their texts cut](barkeeper.md#what-it-knows-as-it-opens).
 
 **Code, overview:** `src/cli/overview.ts`; **the `Not ready:` line:** `notReadyOf` (`src/engine/plan-issues.ts`)
 
