@@ -166,7 +166,7 @@ export const cliFromCheckout = async (
     if (!existsSync(clone)) return undefined;
     const git = runGitWith(options?.exec);
     const push = openBranchPush({ git, clone, own: ownRemote(root, repo) });
-    return push.baseTip(ref.slice(ref.indexOf('origin/') + 'origin/'.length));
+    return push.baseTip(ref.replace('refs/remotes/origin/', ''));
   };
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.

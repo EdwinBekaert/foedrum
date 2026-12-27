@@ -70,12 +70,19 @@ const refusedSteps = (recipes: readonly BreweryFile[], unsandboxed: boolean): st
     });
   });
 
+type Loaded = Extract<LoadedRecipes, { valid: true }>;
+
+/** The lenses a recipe's step reads: its step's and those its brewer's inputs name. */
+const lensesRead = ({ brewers }: Loaded, recipe: string, id: string): string[] => [
+  ...new Map(brewers.find(recipe, id)?.lenses).keys(),
+];
+
 /**
  * One line for each brewer or lens turned off that a repository's own recipe or brewer brings into
  * a recipe in use. The Brewery's own needs are `turnedOffProblems`'.
  */
 function turnedOffNeeds(
-  loaded: Extract<LoadedRecipes, { valid: true }>,
+  loaded: Loaded,
   own: ProjectFiles,
   { recipes = [], brewers = [], lenses = [] }: TurnedOff,
 ): string[] {
@@ -85,11 +92,11 @@ function turnedOffNeeds(
     const recipe = nameOf(path);
     const file = ownRecipes.has(path) ? path : ownBrewers.get(brewer);
     if (file === undefined || recipes.includes(recipe)) return [];
-    // Its step's lenses and those its inputs name.
-    const read = [...new Map(loaded.brewers.find(recipe, id)?.lenses).keys()];
     const needs = [
       ...(brewers.includes(brewer) ? [`brewer ${brewer}`] : []),
-      ...read.filter((lens) => lenses.includes(lens)).map((lens) => `lens ${lens}`),
+      ...lensesRead(loaded, recipe, id)
+        .filter((lens) => lenses.includes(lens))
+        .map((lens) => `lens ${lens}`),
     ];
     return needs.map(
       (need) =>
@@ -97,8 +104,6 @@ function turnedOffNeeds(
     );
   });
 }
-
-type Loaded = Extract<LoadedRecipes, { valid: true }>;
 
 /** One line for each rule of a project's brewer that names a path outside its worktree. */
 const outsideRules = ({ catalog }: Loaded, ownPaths: ReadonlySet<string>): string[] =>
@@ -114,25 +119,17 @@ const outsideRules = ({ catalog }: Loaded, ownPaths: ReadonlySet<string>): strin
   );
 
 /** The recipes whose batches are held: a project's own, and those naming a brewer or lens of one. */
-const heldRecipes = (
-  { catalog, brewers }: Loaded,
-  ownPaths: ReadonlySet<string>,
-): ReadonlySet<string> => {
+const heldRecipes = (loaded: Loaded, ownPaths: ReadonlySet<string>): ReadonlySet<string> => {
   const owned = (files: readonly { name: string; path: string }[]) =>
-    new Set<string | undefined>(
-      files.filter(({ path }) => ownPaths.has(path)).map(({ name }) => name),
-    );
-  const ownBrewers = owned(catalog.brewers);
-  const ownLenses = owned(catalog.lenses);
+    new Set(files.filter(({ path }) => ownPaths.has(path)).map(({ name }) => name));
+  const ownBrewers = owned(loaded.catalog.brewers);
+  const ownLenses = owned(loaded.catalog.lenses);
   return new Set(
-    catalog.stepLevels.flatMap(({ path, stepId: id, brewer }) => {
+    loaded.catalog.stepLevels.flatMap(({ path, stepId: id, brewer }) => {
       const recipe = nameOf(path);
-      const found = brewers.find(recipe, id);
-      // Its step's lenses and those its inputs name.
-      const read = [found?.lens, ...(found?.together ?? []), ...new Map(found?.lenses).keys()];
       return ownPaths.has(path) ||
         ownBrewers.has(brewer) ||
-        read.some((each) => ownLenses.has(each))
+        lensesRead(loaded, recipe, id).some((lens) => ownLenses.has(lens))
         ? [recipe]
         : [];
     }),
@@ -155,7 +152,8 @@ const holding = (loaded: Loaded, ownPaths: ReadonlySet<string>, repo: string): L
 /** The load for the orders of `repo`: invalid when its own files make it so. */
 function loadProject(
   brewery: BreweryFiles,
-  [repo, own]: readonly [string, ProjectFiles],
+  repo: string,
+  own: ProjectFiles,
   { turnedOff = {}, unsandboxed }: ProjectSettings,
 ): LoadedRecipes {
   const loaded = loadRecipes(over(own, brewery), turnedOff);
@@ -178,7 +176,7 @@ export function loadProjects(
 ): (asked: Asked) => LoadedRecipes {
   const house = loadRecipes(brewery, settings.turnedOff);
   const loads = new Map<string | undefined, LoadedRecipes>(
-    [...projects].map((project) => [project[0], loadProject(brewery, project, settings)]),
+    [...projects].map(([repo, own]) => [repo, loadProject(brewery, repo, own, settings)]),
   );
   return ({ repo }) => loads.get(repo) ?? house;
 }

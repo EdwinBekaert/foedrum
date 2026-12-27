@@ -2273,8 +2273,7 @@ function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | unde
         later.some((at) => at.stepId === each.id && at.attempt === attempt.attempt) &&
         attempt.phase === 'finished' &&
         attempt.outcome.kind === 'succeeded' &&
-        attempt.tip !== undefined &&
-        attempt.tip !== ranIn(each, attempt)?.worktree.commit,
+        committed(each, attempt),
     ),
   );
   return moved || !recipe.has(route.from) ? undefined : route.from;
@@ -2293,17 +2292,18 @@ function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefin
  * committed, the batch's change is built on the one it recorded, which stays.
  */
 const baseRecorded = (batch: Batch, base: string | undefined): { base?: string } => {
-  const committed = [...batch.steps.values()].some((step) =>
-    [...step.attempts.values()].some(
-      (attempt) =>
-        attempt.phase === 'finished' &&
-        attempt.tip !== undefined &&
-        attempt.tip !== ranIn(step, attempt)?.worktree.commit,
-    ),
+  const built = [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some((attempt) => committed(step, attempt)),
   );
-  const kept = committed ? batch.base : base;
+  const kept = built ? batch.base : base;
   return kept === undefined ? {} : { base: kept };
 };
+
+/** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
+const committed = (step: Step, attempt: Attempt): boolean =>
+  attempt.phase === 'finished' &&
+  attempt.tip !== undefined &&
+  attempt.tip !== ranIn(step, attempt)?.worktree.commit;
 
 /**
  * Goes on after the success of attempt `attempt` of `stepId`. An
