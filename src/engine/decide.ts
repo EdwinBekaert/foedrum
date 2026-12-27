@@ -1238,7 +1238,15 @@ function run(draft: Draft, command: Command): Event[] {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
       const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
-      draft.push({ type: 'batch.recipe_chosen', batchId, recipe, recipeType, reason, source });
+      draft.push({
+        type: 'batch.recipe_chosen',
+        batchId,
+        recipe,
+        recipeType,
+        reason,
+        source,
+        ...baseRecorded(draft.batch(batchId), command.base),
+      });
       enter(draft, batchId, firstStep);
       break;
     }
@@ -1260,6 +1268,7 @@ function run(draft: Draft, command: Command): Event[] {
         source: 'human',
         by,
         via,
+        ...baseRecorded(batch, command.base),
       });
       if (batch.lane.kind === 'stuck') {
         draft.push({ type: 'batch.resumed', batchId, by, via, action: 'recipe' });
@@ -2278,6 +2287,23 @@ function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefin
   const next = recipe.after(batch, recipe.group(sender) ?? sender);
   return next.kind === 'step' ? next.stepId : undefined;
 }
+
+/**
+ * The base a choice of a recipe for `batch` records, read by its caller as `base`: once an attempt
+ * committed, the batch's change is built on the one it recorded, which stays.
+ */
+const baseRecorded = (batch: Batch, base: string | undefined): { base?: string } => {
+  const committed = [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some(
+      (attempt) =>
+        attempt.phase === 'finished' &&
+        attempt.tip !== undefined &&
+        attempt.tip !== ranIn(step, attempt)?.worktree.commit,
+    ),
+  );
+  const kept = committed ? batch.base : base;
+  return kept === undefined ? {} : { base: kept };
+};
 
 /**
  * Goes on after the success of attempt `attempt` of `stepId`. An
@@ -3406,7 +3432,7 @@ function answerVerdict(
  */
 function chooseRecipe(
   draft: Draft,
-  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  { batchId, by, via, answers, base }: Extract<Command, { kind: 'answer' }>,
   { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
 ): void {
   const [question] = questions;
@@ -3446,6 +3472,7 @@ function chooseRecipe(
     via,
     askedBy: stepId,
     suggested: recommended,
+    ...baseRecorded(draft.batch(batchId), base),
   });
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
   enter(draft, batchId, firstStep);

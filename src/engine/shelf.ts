@@ -69,10 +69,11 @@ export function askedOf(
   // An id that is no path segment has recorded nothing; whoever builds its path refuses it.
   if (state === undefined || !PathSafeId.safeParse(batchId).success) return {};
   const asked = askedFor(repositories, ownRepoOf(state, batchId));
-  // Only a claimed pull request and a stocktake have recorded the commit their change starts at.
+  // A claimed pull request and a stocktake start at a commit of their own, any other batch at the
+  // base its recipe's choice recorded.
+  const batch = state.batches.get(batchId);
   const commit =
-    state.batches.get(batchId)?.claimedPullRequest?.head ??
-    recordedStocktake(state, batchId)?.commit;
+    batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? batch?.base;
   return asked.repo === undefined || commit === undefined ? asked : { ...asked, commit };
 }
 

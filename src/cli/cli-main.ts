@@ -31,6 +31,8 @@ import { resolveExecutable } from '../platform/executables.ts';
 import { execProcess, stopOnSignals } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { ownRemote } from '../workspace/attempt-worktrees.ts';
+import { openBranchPush } from '../workspace/branch-push-git.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
@@ -152,6 +154,18 @@ export const cliFromCheckout = async (
   const repoClone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
   // A rewind's commits are read there.
   const rewindSources = { git: runGitWith(options?.exec), cloneOf: repoClone, exists: existsSync };
+  // The commit the remote has for the base of `repo`, read as the base merge reads it.
+  const remoteBase = async (repo: string): Promise<string> => {
+    const root = workRoot();
+    const clone = repoClone(repo);
+    const ref = attemptBase(readText('foedrum.jsonc'), repo);
+    if (root === undefined || clone === undefined || ref === undefined) {
+      throw new Error(`foedrum.jsonc and .foedrum/local.jsonc name no clone of ${repo}`);
+    }
+    const git = runGitWith(options?.exec);
+    const push = openBranchPush({ git, clone, own: ownRemote(root, repo) });
+    return push.baseTip(ref.slice(ref.indexOf('origin/') + 'origin/'.length));
+  };
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.
   const ghClient = (config: BreweryConfig) =>
@@ -183,6 +197,7 @@ export const cliFromCheckout = async (
       readKeptBranches: (state, unpushed) =>
         readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf: repoClone }),
       resolveRewindCommits: (commits) => resolveRewindCommits(commits, rewindSources),
+      baseOf: remoteBase,
       firstParentLine: (repo, from, to) =>
         firstParentLine(repo, from, to, {
           ...rewindSources,

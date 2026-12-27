@@ -152,6 +152,10 @@
               "type": "string",
               "pattern": "\\S"
             },
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
             "source": {
               "type": "string",
               "enum": [
@@ -194,6 +198,10 @@
             "reason": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
             },
             "source": {
               "type": "string",

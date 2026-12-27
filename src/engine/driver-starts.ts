@@ -236,6 +236,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     let repository: RepositoryWorktrees;
     let made: AttemptWorktree;
     let fallback: string | undefined;
+    // Only `create` fetches the base: a start at a commit by its sha leaves the clone's as it was.
+    let fetched = true;
     try {
       const state = currentState();
       repository = repositoryOf(
@@ -272,19 +274,28 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       // A prove attempt starts where its source did, a stocktake's where its batch recorded, and
       // a claimed pull request's at the head a person approved, which the base never stands in
       // for: each ends unrun when no clone or remote has that commit.
-      const sha =
+      let sha =
         proof === undefined
           ? (recordedStocktake(state, ref.batchId)?.commit ?? batch.claimedPullRequest?.head)
           : sourceStart(state, proof);
+      let revision = repository.base;
       if (sha === undefined) {
         const name = attemptRecipeOf(state, ref);
         const proven =
           name !== undefined && recipeCalled(ref.batchId, name)?.proven(ref.stepId) === true;
-        made = await repository.manager.create(
-          ref,
-          attemptStart(batch, ref.stepId, repository, proven),
-        );
+        revision = attemptStart(batch, ref.stepId, repository, proven);
+        // With no commit of the batch to start at, it starts at its recorded base, not where the
+        // base is now. Fetched all the same: a clone whose base is behind that commit would read
+        // the commits between as the batch's change.
+        if (revision === repository.base && batch.base !== undefined) {
+          await repository.manager.fetch?.();
+          sha = batch.base;
+        }
+      }
+      if (sha === undefined) {
+        made = await repository.manager.create(ref, revision);
       } else {
+        fetched = false;
         const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
         if (at.kind === 'gone') {
           const reason = `the commit it starts at, ${sha}, is in no clone and not on the remote`;
@@ -299,8 +310,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     const worktree = { repo: repository.repo, ...made };
     const session = brews(ref) ? { session: newSession(made.path, fallback) } : {};
     if (!recordOrRelease(key, { ...started, ...session, worktree })) return false;
-    // Only `create` fetched: a prove attempt's `fromCommit` fetches by sha, not the base.
-    return mergeBase(ref, key, repository, made, proof === undefined);
+    return mergeBase(ref, key, repository, made, fetched);
   };
 
   /**

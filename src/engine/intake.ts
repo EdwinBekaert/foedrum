@@ -199,7 +199,7 @@ export interface IntakeOptions {
    * The commit the base branch of `repo` is at on the remote now, which a route of an order of that
    * repository records.
    */
-  baseOf?: (repo: string) => Promise<string>;
+  baseOf?: (repo: string, signal?: AbortSignal) => Promise<string>;
   /**
    * What reads the checks on each open pull request's head, which each pass records once they
    * finish; none by default.
@@ -575,7 +575,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     releases,
     limits = NO_LIMITS,
   } = options;
-  const { defaultRecipe, bumps, pullRequestRecipe = PULL_REQUEST_RECIPE } = options;
+  const { defaultRecipe, bumps, pullRequestRecipe = PULL_REQUEST_RECIPE, baseOf } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
     throw new RangeError(
@@ -997,7 +997,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
    * whoever ordered it, and a claimed batch whose issue has none to the Brewery's default recipe
    * (docs/design/intake/routing.md). `listed`: the Brewery's issues read in this pass.
    */
-  const route = (listed: readonly TargetIssue[]): void => {
+  const route = async (listed: readonly TargetIssue[], signal: AbortSignal): Promise<void> => {
     for (const batch of log.state().batches.values()) {
       if (batch.lane.kind !== 'ordered') continue;
       const number = breweryIssueOf(log.state(), batch);
@@ -1034,12 +1034,25 @@ export const createIntake = (options: IntakeOptions): Intake => {
         notRouted(batch.id, holdText(hold));
         continue;
       }
+      // The base its change starts at, read as late as it can be.
+      let base: string | undefined;
+      if (asked.repo !== undefined && baseOf !== undefined) {
+        try {
+          base = await baseOf(asked.repo, signal);
+        } catch (error) {
+          report({ kind: 'failed', what: `reading the base of ${asked.repo}`, error });
+          continue;
+        }
+        // As before the first read: neither a pass given up nor a wind-down routes anything.
+        if (signal.aborted || log.state().windDown !== undefined) return;
+      }
       const command = {
         kind: 'route',
         batchId: batch.id,
         recipe,
         reason: label === undefined ? fallbackReason : `the label recipe:${label}`,
         source: label === undefined ? 'router' : 'label',
+        ...(base === undefined ? {} : { base }),
       } as const;
       const decision = log.issue(command, clock());
       if (decision.kind === 'accepted') report({ kind: 'routed', batchId: batch.id, recipe });
@@ -1114,7 +1127,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     }
     // A pass given up at its deadline routes nothing, nor one a wind-down came to while it waited
     // for the tick.
-    if (!signal.aborted && log.state().windDown === undefined) route(listed);
+    if (!signal.aborted && log.state().windDown === undefined) await route(listed, signal);
   };
 
   /** Runs one pass until `deadlineMs`, then aborts its signal, reports it and settles. */
