@@ -55,7 +55,7 @@ export const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? 
 
 // `<alias>#<n>`, `#<n>` or `<n>`; `undefined` when it is none of them. `#` starts a comment in
 // bash and PowerShell, so a Brewery issue may go without it.
-const splitIssue = (text: string): OrderTarget | undefined => {
+export const splitIssue = (text: string): OrderTarget | undefined => {
   const parts = /^(?:([^#]*)#)?([1-9][0-9]*)$/.exec(text);
   const [, alias, digits = ''] = parts ?? [];
   const issue = Number(digits);
@@ -480,9 +480,6 @@ export const SendBackCommand = z.strictObject({
   note: NonEmpty,
 });
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
-
-/** `target` as `<alias>#<n>`, `#<n>` or `<n>`; undefined when it is none of them. */
-export const issueNamed = (target: string): OrderTarget | undefined => splitIssue(target);
 
 /** A pull request Foedrum opened, as `ready` and `review` take it: `<alias>#<n>` or its URL. */
 const NamedPullRequest = z

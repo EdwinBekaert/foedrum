@@ -15,7 +15,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import type { ReviewResult } from './review-session.ts';
 
 /** The longest one text of a record is. */
-export const MAX_RECORD_TEXT = 1_000;
+const MAX_RECORD_TEXT = 1_000;
 
 /** `text` as the log keeps it: a fixed line when it looks like a secret, else cut. */
 export const keptText = (text: string, isCommit: IsCommit): string => {
@@ -40,7 +40,7 @@ const Ended = z.looseObject({
 });
 
 /** The events of a stream, a line each; a line that is no JSON is passed over. */
-const eventsOf = (stream: string): unknown[] =>
+export const eventsOf = (stream: string): unknown[] =>
   stream.split('\n').flatMap((line) => {
     try {
       return [JSON.parse(line) as unknown];
@@ -54,7 +54,7 @@ const eventsOf = (stream: string): unknown[] =>
  * `init` line names, and the commands it ran. A read that failed read nothing; a command that was
  * refused did not run, and one that failed did.
  */
-export const shownBy = (stream: string): { read: Set<string>; ran: Set<string> } => {
+const shownBy = (stream: string): { read: Set<string>; ran: Set<string> } => {
   let cwd = '';
   const uses: ClaudeUses = [];
   const answered = new Set<string>();

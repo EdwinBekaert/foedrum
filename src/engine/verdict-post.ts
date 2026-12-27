@@ -3,6 +3,7 @@
 // what the recorded reviews of that head show (docs/design/humans/github.md). Every text in it was
 // read for secrets as it was recorded.
 
+import { flatLine } from '../formats/input-text.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { ReviewDone } from '../schemas/review.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -19,6 +20,7 @@ import type { Recipes } from './recipes.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
 import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
+import { shortSha } from './status-comment.ts';
 
 /** The most unread files and commands a message names, and the longest of one. */
 const MOST_UNREAD = 30;
@@ -32,7 +34,7 @@ type May = (text: string) => boolean;
 
 /** `text` in a code span, on one line and cut: GitHub acts on nothing in one. */
 const span = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').replaceAll('`', "'").trim();
+  const line = flatLine(text).replaceAll('`', "'");
   return code(line.length > LONGEST ? `${line.slice(0, LONGEST)}…` : line);
 };
 
@@ -44,7 +46,7 @@ const listed = (shown: readonly string[], most: number, total: number): string =
 };
 
 /** The reviews of `head` of `url` that ended with a record, in the order asked. */
-export const reviewsDone = (
+const reviewsDone = (
   batch: Batch,
   url: string,
   head: string,
@@ -114,7 +116,7 @@ export const verdictText = (batch: Batch, verdict: Verdict, may: May): string =>
       `Reviewed: ${said(reviewed)}`,
       ...(leftOut === undefined ? [] : [`Not reviewed: ${said(leftOut)}`]),
       '',
-      `**What the recorded reviews of ${code(head.slice(0, 8))} show**`,
+      `**What the recorded reviews of ${code(shortSha(head))} show**`,
       ...shownLines(reviewsDone(batch, pullRequest, head), may),
     ].join('\n'),
   );

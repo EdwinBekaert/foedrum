@@ -87,6 +87,7 @@ import {
   type Repositories,
 } from '../engine/shelf.ts';
 import { batchOf } from '../engine/state-branch.ts';
+import { shortSha } from '../engine/status-comment.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
@@ -115,7 +116,6 @@ import {
   givenName,
   HandoverCommand,
   InitCommand,
-  issueNamed,
   LabelCommand,
   LauterCommand,
   LensesCommand,
@@ -142,6 +142,7 @@ import {
   StatusCommand,
   StopCommand,
   StuckCommand,
+  splitIssue,
   TakeoverCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
@@ -775,7 +776,7 @@ const openedAs = (
   given: string,
   config: BreweryConfig,
 ): { batch: Batch; url: string; head: string } | { refused: string } => {
-  const target = issueNamed(given);
+  const target = splitIssue(given);
   let at: { repo: string; number: number };
   if (target === undefined) at = pullRequestOf(given);
   else {
@@ -838,7 +839,7 @@ const giveVerdict = async (input: ReadyCommand, context: CliContext): Promise<Cl
     const decision = log.issue({ kind: 'record', event }, context.now());
     if (decision.kind === 'refused') return failed('ready', decision.reason);
     return done(
-      `${given} has a verdict on ${head.slice(0, 8)}: once every check on it passed, foedrum serve marks it ready and posts the verdict\n`,
+      `${given} has a verdict on ${shortSha(head)}: once every check on it passed, foedrum serve marks it ready and posts the verdict\n`,
     );
   });
 };
@@ -880,7 +881,7 @@ const askReview = async (input: ReviewCommand, context: CliContext): Promise<Cli
     const decision = log.issue({ kind: 'record', event }, context.now());
     if (decision.kind === 'refused') return failed('review', decision.reason);
     return done(
-      `asked for a review of ${given} at ${head.slice(0, 8)}; foedrum serve runs it: read it with foedrum review ${given} --show\n`,
+      `asked for a review of ${given} at ${shortSha(head)}; foedrum serve runs it: read it with foedrum review ${given} --show\n`,
     );
   });
 };

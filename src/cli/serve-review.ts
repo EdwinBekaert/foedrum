@@ -8,6 +8,7 @@ import { toolchainOf, writeAttemptSettings } from '../brewers/attempt-settings.t
 import { BASE_FOLDER, reviewPrompt, reviewSessionRun } from '../brewers/review-session.ts';
 import { checksEnv, runSetup, setupRunOf } from '../checks/setup.ts';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
+import { eventsOf } from '../engine/review-record.ts';
 import type { ReviewSession } from '../engine/review-session.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
@@ -36,19 +37,10 @@ const LEVELS = [ModelLevel.enum.strong, ModelLevel.enum.standard, ModelLevel.enu
 
 const Answered = z.looseObject({ type: z.literal('result'), structured_output: ReviewAnswer });
 
-const jsonOf = (line: string): unknown => {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return undefined;
-  }
-};
-
 /** The record in the last `result` event of `stream` that holds one. */
 const recordIn = (stream: string): ReviewAnswer | undefined =>
-  stream
-    .split('\n')
-    .map((line) => Answered.safeParse(jsonOf(line)))
+  eventsOf(stream)
+    .map((event) => Answered.safeParse(event))
     .findLast((each) => each.success)?.data?.structured_output;
 
 const whyNoRecord = ({ exitCode, killed, stderr, stdout }: ExecResult): string => {
@@ -109,7 +101,8 @@ export const reviewSessionOf = ({
             }
           }
           const sessionId = randomUUID();
-          const settingsFile = join(workRoot, 'review-settings', `${sessionId}.json`);
+          const settingsFolder = join(workRoot, 'review-settings');
+          const settingsFile = join(settingsFolder, `${sessionId}.json`);
           const { args, settings } = reviewSessionRun({
             model,
             effort,
@@ -120,7 +113,7 @@ export const reviewSessionOf = ({
             tools: repository.tools,
             reads,
           });
-          await mkdir(join(workRoot, 'review-settings'), { recursive: true });
+          await mkdir(settingsFolder, { recursive: true });
           writeAttemptSettings(settingsFile, settings);
           try {
             const result = await exec(setup.claude, args, {
