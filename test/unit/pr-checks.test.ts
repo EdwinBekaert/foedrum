@@ -38,6 +38,7 @@ import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { answeredPost, answeredStop, posted, stopped, tasting } from '../helpers/guest-rounds.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { baseChecked, baseTip } from '../helpers/open-pull-request.ts';
 import { claimOrigin } from '../helpers/pull-request-claim.ts';
 
 const web = 'acme/web';
@@ -573,6 +574,42 @@ describe('recordChecks', () => {
       calls.filter((call) => call.startsWith('log')),
       [`log ${pullRequest} 9`],
     );
+  });
+
+  it('reads no job log of a head someone else pushed, which it still follows, and records the failed check without one', async () => {
+    onTap();
+    const found = baseChecked('web-7', head, baseTip, { branchMoved: moved }, pullRequest);
+    assert.ok(found.type === 'pull_request.base_checked');
+    accept({ kind: 'record', event: found });
+    const { reader, state, calls } = fakeReader(
+      { [moved]: [failedJob('test', 9)] },
+      { 9: { excerpt: 'not ok 1 - adds' } },
+    );
+    state.head = moved;
+    await recordChecks(
+      {
+        log,
+        reader,
+        followsHandPushes: true,
+        clock: () => now,
+        failed: (what, error) => failures.push({ what, error }),
+      },
+      new AbortController().signal,
+    );
+    assert.deepStrictEqual(batch().pullRequestChecks?.[pullRequest], {
+      kind: 'finished',
+      head: moved,
+      checks: [
+        {
+          name: 'test',
+          kind: 'check_run',
+          conclusion: 'failure',
+          url: 'https://github.com/acme/web/actions/runs/1/job/9',
+        },
+      ],
+    });
+    assert.deepStrictEqual(calls, [`head ${pullRequest}`, `checks ${pullRequest} f`]);
+    assert.deepStrictEqual(failures, []);
   });
 
   it('reads no log again on a pass whose record did not change', async () => {

@@ -156,6 +156,21 @@ describe('a review session of a pull request', () => {
     assert.match(w.verdicts().at(-1) ?? '', /the whole, again/);
   });
 
+  it('a review of named files asked for after a verdict leaves the pull request ready', async () => {
+    const { asked, reviewSession } = fakeReviews();
+    await w.serve();
+    await verdictOn();
+    assert.equal(w.draft(), false, lines());
+
+    await w.review(['src/price.js']);
+    await w.serve({ reviewSession });
+    await w.serve({ reviewSession });
+
+    assert.equal(asked.length, 1, lines());
+    assert.equal(w.draft(), false, lines());
+    assert.match(w.status(), /is ready to merge/);
+  });
+
   it('a review takes no brewing slot and waits at the limit of its own', async () => {
     w.f.setup = webSetup(w.f.dir.path, { concurrency: 1 });
     const held = heldReviews();

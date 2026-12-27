@@ -188,6 +188,25 @@ describe('the verdict that a pull request is ready to merge', () => {
     assert.doesNotMatch(w.verdicts('Assistant').join('\n'), /\bada\b/);
   });
 
+  it('a line of what was reviewed or left out that looks like a secret reaches neither the log nor a comment', async () => {
+    const secret = ['ghp', 'A'.repeat(36)].join('_');
+    await w.serve();
+    ok(
+      await w.ready({
+        reviewed: `the two changed files\nsent ${secret}`,
+        leftOut: `three design pages\nlogged ${secret}`,
+        surface: 'terminal',
+      }),
+    );
+    await w.serve();
+
+    const [verdict = assert.fail(w.comments().join('\n'))] = w.verdicts();
+    assert.match(verdict, /Reviewed: [^\n]*the two changed files/);
+    assert.match(verdict, /Not reviewed: [^\n]*three design pages/);
+    assert.ok(!w.comments().join('\n').includes(secret), verdict);
+    assert.ok(!JSON.stringify(w.f.store.eventsAfter(0)).includes(secret), 'the log keeps it');
+  });
+
   it('a name that would mention someone is not posted as a mention', async () => {
     await w.serve();
     const given = await w.ready({ as: '@acme/team', surface: 'terminal' });

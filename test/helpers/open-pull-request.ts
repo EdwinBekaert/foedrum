@@ -199,15 +199,18 @@ export const checksPending = (batchId: string, head: string, pullRequest = fixPu
 /** A head no push of the batch made: someone else's commit. */
 export const theirHead = 'a'.repeat(40);
 
-/** `events`, then the merge brief of the record that makes the pull request of `b1` ready. */
-export const briefed = (events: readonly Event[]): Event[] => {
+/**
+ * `events`, then the merge brief of the record that makes the pull request of `b1` ready; with
+ * `awaitsVerdict`, one posted while the Barkeeper decides what is ready.
+ */
+export const briefed = (events: readonly Event[], more: { awaitsVerdict?: true } = {}): Event[] => {
   const state = fold(events);
   const batch = state.batches.get('b1') ?? assert.fail('no batch b1');
   const ready = readyOf(state, batch) ?? assert.fail('the pull request is not ready');
   const { pullRequest, head, digest } = ready;
   const posted = eventBuilders['effect.applied']({
     key: effectKey.encode(briefKey('b1', 1)),
-    result: { comment: 5, pullRequest, head, digest },
+    result: { comment: 5, pullRequest, head, digest, ...more },
   });
   return [...events, posted];
 };
