@@ -50,7 +50,7 @@ import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { AttemptPlan } from './agent.ts';
 import { createChangeReads } from './attempt-changes.ts';
-import { heldBatch, heldTo } from './attempt-held.ts';
+import { batchReadBy, heldTo } from './attempt-held.ts';
 import { createHouseYeastReads } from './attempt-house-yeast.ts';
 import { createInputsFor } from './attempt-input-list.ts';
 import { createInputTexts } from './attempt-input-texts.ts';
@@ -587,11 +587,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           // Those its inputs hold: a held scout is given none asked before the limits.
           questions:
             batch &&
-            outsideQuestionsOf(
-              found.held === undefined
-                ? batch
-                : heldBatch(state(), batch, brewers, options.repositories),
-            ),
+            outsideQuestionsOf(batchReadBy(found, state(), batch, brewers, options.repositories)),
         }),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

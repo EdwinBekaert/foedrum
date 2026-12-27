@@ -2,7 +2,7 @@
 // of its own batch only what ran under the same limits (docs/design/recipes/brewers.md).
 
 import { attemptRecipeOf, type Batch, type State } from '../engine/fold.ts';
-import type { StepBrewers } from '../engine/recipe-files.ts';
+import type { StepBrewer, StepBrewers } from '../engine/recipe-files.ts';
 import { askedOf, type Repositories } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 
@@ -54,6 +54,15 @@ export const heldBatch = (
     taught: taught.filter(({ kind }) => kind === 'recipe-command'),
   };
 };
+
+/** `batch` as the step `found` brews reads it: cut by `heldBatch` when that step is held. */
+export const batchReadBy = (
+  found: StepBrewer,
+  state: State,
+  batch: Batch,
+  brewers: StepBrewers,
+  repositories: Repositories | undefined,
+): Batch => (found.held === undefined ? batch : heldBatch(state, batch, brewers, repositories));
 
 /** `state` with the batches of `held` alone, the batch `own` as it is given. */
 export const heldState = (

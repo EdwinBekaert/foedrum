@@ -236,7 +236,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     let repository: RepositoryWorktrees;
     let made: AttemptWorktree;
     let fallback: string | undefined;
-    // Only `create` fetches the base: a start at a commit by its sha leaves the clone's as it was.
+    // Whether `create` made the worktree, whose fetch left the base's tip for the merge of the base.
+    // After a start at a commit by its sha the merge reads the tip from the remote.
     let fetched = true;
     try {
       const state = currentState();

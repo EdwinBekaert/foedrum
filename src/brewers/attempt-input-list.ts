@@ -61,7 +61,7 @@ import { PLAN } from '../schemas/plan.ts';
 import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
-import { heldBatch, heldState, heldTo } from './attempt-held.ts';
+import { batchReadBy, heldState, heldTo } from './attempt-held.ts';
 import type { createHouseYeastReads, ExpectedPaths } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
 import {
@@ -363,8 +363,7 @@ export function createInputsFor(
     expected?: ExpectedPaths;
   }> => {
     const { held } = found;
-    const batch =
-      held === undefined ? recorded : heldBatch(state(), recorded, brewers, options.repositories);
+    const batch = batchReadBy(found, state(), recorded, brewers, options.repositories);
     /** The state as this step reads the words of batches in it. */
     const seen = (): State =>
       held === undefined ? state() : heldState(state(), batch, held, options.repositories);
