@@ -15,7 +15,7 @@ import type { BaseMerge } from '../workspace/attempt-commits-git.ts';
 import type { OwnRemote } from '../workspace/clone-git.ts';
 import type { AttemptSystemPrompt } from './attempt-session.ts';
 import type { AttemptPermissions } from './attempt-settings.ts';
-import type { ClaudeCall } from './claude-command.ts';
+import type { ClaudeCall, ClaudeSession } from './claude-command.ts';
 import type { StreamAsk, StreamReader } from './claude-stream.ts';
 import type { BrewerPrompt } from './prompt.ts';
 import type { SendBackPlan } from './send-back.ts';
@@ -147,7 +147,7 @@ export interface SessionOpening {
   /** The session's first message, one line of the engine's own. */
   firstMessage?: string | undefined;
   /** A session that starts with the id the runner chose, or one that goes on. */
-  session: { kind: 'new' | 'resume'; id: string };
+  session: ClaudeSession;
   /** The attempt's settings file. */
   settingsFile: string;
   /** The environment the runner built for the session. */
