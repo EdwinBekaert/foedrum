@@ -59,12 +59,14 @@ export function askedFor(repositories: Repositories, repo?: string): Asked {
 
 /**
  * What the batch `batchId` asks the shelf with, in a Brewery of `repositories`; nothing for a
- * reader with no state to read it from.
+ * reader with no state to read it from. `base` is the one an attempt was scheduled under, for a
+ * batch whose recipe was chosen again since; it defaults to the batch's latest.
  */
 export function askedOf(
   state: State | undefined,
   batchId: string,
   repositories: Repositories = [],
+  base: string | undefined = state?.batches.get(batchId)?.base,
 ): Asked {
   // An id that is no path segment has recorded nothing; whoever builds its path refuses it.
   if (state === undefined || !PathSafeId.safeParse(batchId).success) return {};
@@ -73,7 +75,7 @@ export function askedOf(
   // base its recipe's choice recorded.
   const batch = state.batches.get(batchId);
   const commit =
-    batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? batch?.base;
+    batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? base;
   return asked.repo === undefined || commit === undefined ? asked : { ...asked, commit };
 }
 

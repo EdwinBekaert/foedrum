@@ -475,6 +475,48 @@ describe('createAttemptPlans: text written before the limits held', () => {
     assertHolds(await promptOfBuild(chosenAgain, {}), OLD_PLAN, ASKED);
   });
 
+  describe('when the same recipe is chosen again at another base', () => {
+    const BEFORE = 'a'.repeat(40);
+    const AFTER = 'b'.repeat(40);
+    /** `late` written at BEFORE, then chosen again at AFTER, where the project holds it. */
+    const again = [
+      eventBuilders['batch.ordered']({ order: { issue: 7, repo: APP } }),
+      recipeChosenBy.label({ recipe: 'late', base: BEFORE }),
+      ...written('late').slice(2),
+      recipeChosenBy.label({ recipe: 'late', base: AFTER }),
+      ...attemptStarted('build'),
+    ];
+    /** The shelf that holds `late` at AFTER only: the project's file is not there at BEFORE. */
+    const heldAtAfter = (): StepBrewers => {
+      const held = brewersWith(lateRecipe, brewery);
+      const open = brewersWith({}, brewery);
+      const at = (asked: { commit?: string } | undefined) =>
+        asked?.commit === AFTER ? held : open;
+      return {
+        find: (recipe, stepId, asked) => at(asked).find(recipe, stepId, asked),
+        has: (recipe, stepId, asked) => at(asked).has(recipe, stepId, asked),
+        lens: (name, asked) => at(asked).lens?.(name, asked),
+      };
+    };
+
+    it('is not given to the held step, though its attempts ran at the other base', async () => {
+      const plans = plansOver(again, heldAtAfter(), {
+        files: { read: () => ({ kind: 'text', text: OLD_PLAN }), makeFolder: () => {} },
+      });
+      const { prompt } = await planned(plans, 'build');
+      assertHolds(prompt, 'Add a --json flag.');
+      assertLacks(prompt, OLD_PLAN, ASKED);
+    });
+
+    it('is given to a step held at both bases, as it was held then: regression test', async () => {
+      const plans = plansOver(again, brewersWith(lateRecipe, brewery), {
+        files: { read: () => ({ kind: 'text', text: OLD_PLAN }), makeFolder: () => {} },
+      });
+      const { prompt } = await planned(plans, 'build');
+      assertHolds(prompt, OLD_PLAN, ASKED);
+    });
+  });
+
   it('is not what a held step wrote under the same limits: regression test', async () => {
     const events = [...written('through'), ...attemptStarted('build')];
     const own = { recipes: [recipeFile('through', [...planAndAsk, build])] };

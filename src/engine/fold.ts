@@ -159,6 +159,8 @@ export type Attempt =
       recipe?: string;
       /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
+      /** The base its batch recorded when it was scheduled: a later choice may record another. */
+      base?: string;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       /** A prove attempt's: what it proves, recorded before it starts. */
@@ -188,6 +190,8 @@ export type Attempt =
       recipe?: string;
       /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
+      /** The base its batch recorded when it was scheduled: a later choice may record another. */
+      base?: string;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -229,6 +233,8 @@ export type Attempt =
       recipe?: string;
       /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
+      /** The base its batch recorded when it was scheduled: a later choice may record another. */
+      base?: string;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -1680,6 +1686,7 @@ function apply(state: State, event: Event): State {
               ...(rewound === undefined ? {} : { rewound }),
               ...(recipe === undefined ? {} : { recipe }),
               ...(recipeType === undefined ? {} : { recipeType }),
+              ...(batch.base === undefined ? {} : { base: batch.base }),
               ...(chosen === undefined ? {} : { chosen }),
             }),
           }),

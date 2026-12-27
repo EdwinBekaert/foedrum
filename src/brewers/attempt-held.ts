@@ -23,10 +23,12 @@ export const heldBatch = (
   brewers: StepBrewers,
   repositories: Repositories | undefined,
 ): Batch => {
-  const asked = askedOf(state, batch.id, repositories);
   const under = (stepId: string, attempt: number): boolean => {
     // Its batch has the step, so it has a recipe.
     const recipe = attemptRecipeOf(state, { batchId: batch.id, stepId, attempt }) as string;
+    // The files of the base the attempt was scheduled under, which a later choice may have moved.
+    const base = batch.steps.get(stepId)?.attempts.get(attempt)?.base;
+    const asked = askedOf(state, batch.id, repositories, base);
     const found = brewers.find(recipe, stepId, asked);
     // A step with no brewer, a check or an action, holds no model's words.
     return found === undefined ? brewers.has(recipe, stepId, asked) : found.held !== undefined;
