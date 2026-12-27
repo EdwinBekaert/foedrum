@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import type { Remembered, ServeFacts } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import { agentChecks } from '../../src/cli/doctor-agent.ts';
 import { rememberedByAgent } from '../../src/engine/agent-memory.ts';
+import type { Agent } from '../../src/schemas/models.ts';
 import {
   agentBrewery,
   type BreweryParts,
@@ -15,6 +17,7 @@ import {
   type Ran,
   WEEKLY_LIMIT,
 } from '../helpers/agent-checks.ts';
+import { linux } from '../helpers/doctor-facts.ts';
 import { eventBuilders } from '../helpers/events.ts';
 
 const dirs: { remove: () => void }[] = [];
@@ -91,6 +94,25 @@ describe('what is remembered of the attempts', () => {
       eventBuilders['step.finished']({ ...ref(1), at, refusedKey: true }),
     ]);
     assert.equal(remembered.size, 0);
+  });
+});
+
+describe("doctor's checks of an agent whose object says little", () => {
+  const block = (kind: string): Agent => ({
+    kind: kind as Agent['kind'],
+    models: { standard: 'sonnet' },
+    efforts: {},
+    tasted: [],
+  });
+
+  it('asks nothing of a kind of agent Foedrum has no object for', () => {
+    assert.equal(agentChecks('odd', block('nokind'), ['standard'], linux()), undefined);
+  });
+
+  it('prints no heading for an agent that cannot say what it cannot do', (t) => {
+    t.mock.method(claudeAgent, 'cannot', () => []);
+    const checked = agentChecks('claude_sub', block('claude'), ['standard'], linux());
+    assert.deepEqual(checked?.lines, []);
   });
 });
 
