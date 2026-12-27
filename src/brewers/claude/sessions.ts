@@ -32,7 +32,7 @@ export const openClaudeSession = (
     appendSystemPromptFile: rules?.file,
   };
   return {
-    // A new session without its first message is refused with an empty one.
+    // A new session needs its first message: the empty one in its place is refused.
     args:
       session.kind === 'resume'
         ? resumeArgs({ ...call, firstMessage })

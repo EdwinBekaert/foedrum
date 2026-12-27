@@ -8,7 +8,7 @@ A brewer step that needs a person in the conversation says so in the recipe ([AD
 
 ```mermaid
 flowchart LR
-  S["interactive step scheduled"] -->|"foedrum brew on a terminal"| O["claude opens in the foreground,<br/>session open since … (no deadline)"]
+  S["interactive step scheduled"] -->|"foedrum brew on a terminal"| O["the agent's session opens in the foreground,<br/>session open since … (no deadline)"]
   S -->|"serve, or brew without a terminal"| W["Stuck: waiting for a session,<br/>reminder"]
   W -->|"foedrum brew --take on a terminal:<br/>the person's retry"| O
   O -->|"closed with a valid out doc"| N["the recipe goes on"]
@@ -26,7 +26,12 @@ flowchart LR
   The read block refuses a file outside the worktree whatever the allow rules say, so the settings add that one folder, `permissions.additionalDirectories` ([ADR 2017](../../adr/2017-an-interactive-session-reads-its-prompt-through-one-added-folder.md)); it holds nothing but the prompt, since a sandboxed command may work in it.
   The block stays on: any other file outside the worktree, the step's settings file included, is still refused.
   What the person types is never recorded; only the out doc reaches the log.
-- Only `foedrum brew` on a terminal outside Claude Code opens the session ([foedrum brew and the plugin](../humans/brew.md)): `claude "<first message>" --session-id <the recorded id>` with resume's guards and no print-mode flag, in the foreground, while brew's lines wait and Ctrl+C is claude's.
+- A session opens and goes on through the agent's object (`AgentProgram`, `src/brewers/agent.ts`; [ADR 1600e](../../adr/1600e-a-session-with-the-engineer-opens-through-the-agent-object.md)), for brew and for `foedrum resume` alike.
+  `openSession` takes the worktree, model, effort, rights, rules, first message and session id and gives the command line, settings file, system prompt file and environment.
+  `takesSessionId` refuses an id from the log before it reaches a path or a command line, `hasSession` says whether the agent keeps a session on this machine, and `insideSession` says whether a process runs inside a session of that agent and under which id.
+  `insideSession` is asked of every kind of agent Foedrum knows (`src/brewers/agents.ts`), not only the one in use.
+- Only `foedrum brew` on a terminal outside an agent's session opens the session ([foedrum brew and the plugin](../humans/brew.md)), in the foreground, while brew's lines wait and Ctrl+C is the session's.
+  claude's object opens it as `claude "<first message>" --session-id <the recorded id>` with resume's guards and no print-mode flag.
   Every other attempt of the batch runs headless, a `retryMode: resume` retry included.
   A retry of an interactive step opens a fresh session with the whole prompt, except after a session whose out doc was refused (below), and after one lost with its driver, which the same driver continues in its worktree when it can ([ADR 0529](../../adr/0529-an-attempt-lost-because-its-driver-stopped-counts-against-no-attempt-and-the-next-serve-starts-it-again.md)).
   The first `--take` in a repository's clone may show Claude Code's own workspace-trust question for the attempt's worktree: it asks whether the person trusts the files of that folder before claude works in it.
@@ -35,7 +40,7 @@ flowchart LR
   The status lines name `foedrum brew <issue> --take`, to run in a terminal.
 - A session closed without a valid out doc, or an attempt lost when foedrum died, makes the batch wait for a session again, never a headless retry; with no attempt left the batch is Stuck `attempts_exhausted`.
   An attempt a Stuck abandoned before it started counts against no retry, for every step.
-- A person leaves `claude` by pressing Ctrl+D twice, which the lines that open a session or a new window, the lauter prompts, the default recipes' `panel` and `walk-through` prompts and the plugin's skills say ([ADR 2296](../../adr/2296-a-session-that-continues-a-lost-one-has-the-lost-out-doc-moved-aside.md)).
+- A person leaves `claude` by pressing Ctrl+D twice, which the lines that open a session or a new window (naming the program from the agent's object), the lauter prompts, the default recipes' `panel` and `walk-through` prompts and the plugin's skills say ([ADR 2296](../../adr/2296-a-session-that-continues-a-lost-one-has-the-lost-out-doc-moved-aside.md)).
 - A stop of `foedrum brew` (a closed terminal or a kill; Ctrl+C is `claude`'s while its session is open) does not end an open lauter session, that of the step the recipe marks `chosenBy: "lauter"`: brew waits up to 2 minutes for it, records its end and starts nothing after it ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
   A valid out doc then counts whatever `claude`'s exit code; without one the session ends as one brew did not stop.
   Brew writes nothing to GitHub for the end it recorded so: the next brew or serve that drives the batch does.
