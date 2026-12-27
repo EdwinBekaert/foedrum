@@ -32,9 +32,10 @@ flowchart LR
   `takesSessionId` refuses an id from the log before it reaches a path or a command line, `hasSession` says whether the agent keeps a session on this machine, and `insideSession` says whether a process runs inside a session of that agent, whether that session keeps the terminal and under which id.
   `insideSession` is asked of every kind of agent Foedrum knows (`src/brewers/agents.ts`), not only the one in use.
 - An agent that picks its own session ids has `sessionId`, and its new session opens with no id, which the line that opens it leaves out ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
-  While the session is open the runner asks for it every 5 seconds, with the session's folder and the time it took before the program started, and once more after it closes.
+  While the session is open the runner asks for it every 5 seconds, with the session's folder and the time it took before the program started, and once more after it closes, until it has one.
   The first id `takesSessionId` accepts is recorded in an `attempt.session` event.
-  A session whose id never came, or was not accepted, is neither closed nor failed, and its valid out doc counts; its retry opens a fresh session, and the attempt line says why.
+  A session whose id never came, or was not accepted, is neither closed nor failed, and its valid out doc counts.
+  A retry that would have continued it (below) opens a fresh session, and the attempt line says why.
 - Only `foedrum brew` on a terminal outside an agent's session that keeps it opens the session ([foedrum brew and the plugin](../humans/brew.md)), in the foreground, while brew's lines wait and Ctrl+C is the session's.
   claude's object opens it as `claude "<first message>" --session-id <the recorded id>` with resume's guards and no print-mode flag.
   Every other attempt of the batch runs headless, a `retryMode: resume` retry included.
