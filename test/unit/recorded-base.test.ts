@@ -209,6 +209,32 @@ describe('the base commit a batch records as its recipe is chosen', () => {
     assert.equal(recorded(), FIRST);
   });
 
+  /** Starts `built` while the repository's own files count, with a switch to turn them off. */
+  const startedCounting = (): { count: boolean } => {
+    const files = { count: true };
+    log = createCommandLog({ store, recipes: { ...recipes, projectFiles: () => files.count } });
+    start('built');
+    return files;
+  };
+
+  it("keeps that the repository's files count when the recipe is chosen again after a step committed", () => {
+    const files = startedCounting();
+    ran(implement, succeeded, FIRST, TIP);
+    ran({ batchId: 'b1', stepId: 'review', attempt: 1 }, broken, TIP);
+    files.count = false;
+    accept(chosen('half', LATER));
+    assert.equal(log.state().batches.get('b1')?.recipe?.name, 'half');
+    assert.equal(log.state().batches.get('b1')?.projectFiles, true);
+  });
+
+  it("records anew whether the repository's files count when the recipe is chosen again with nothing committed", () => {
+    const files = startedCounting();
+    ran(implement, broken);
+    files.count = false;
+    accept(chosen('half', LATER));
+    assert.equal(log.state().batches.get('b1')?.projectFiles, false);
+  });
+
   it('records none when a batch that committed with no base recorded gets another recipe', () => {
     accept(ordered);
     accept({ kind: 'route', batchId: 'b1', recipe: 'built', reason: 'the label', source: 'label' });

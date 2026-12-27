@@ -250,7 +250,12 @@ describe('namesOutside', () => {
   }
 
   // The `:*` of a prefix rule, a brace inside a brace, and a space before the path.
-  for (const rule of ['run(ls ..:*)', 'run(cat {a,{b,..}}/c)', 'read( ../notes.md)']) {
+  for (const rule of [
+    'run(ls ..:*)',
+    'run(cat {a,{b,..}}/c)',
+    'read( ../notes.md)',
+    'read( /etc/passwd)',
+  ]) {
     it(`finds that ${rule} leads out`, () => assert.equal(namesOutside(rule), true));
   }
 

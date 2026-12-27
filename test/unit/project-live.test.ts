@@ -284,7 +284,24 @@ describe("serve over a repository's own files", () => {
     assert.match(promptOf(cellar.session('13-1', 'draft')), /Draft the order the api way\./);
   });
 
-  it("runs a stocktake with its repository's files at the commit it recorded", async () => {
+  /** What stocktake `12-1` records at its first attempt: `acme/api` at `STOCK`. */
+  const stocktaken = eventBuilders['effect.applied']({
+    key: effectKey.encode(recordedKey('12-1', 'survey')),
+    result: {
+      repo: API,
+      commit: STOCK,
+      steps: [{ step: 'brew', lens: 'diff/malt' }],
+      earlier: null,
+    },
+  });
+
+  /**
+   * A Cellar of both repositories, with `settings`, and stocktake `12-1` of `acme/api`, where the
+   * folder at the commit it recorded has a cellarman of its own.
+   */
+  const stocktaking = (
+    settings: Readonly<Record<string, Record<string, unknown>>> = {},
+  ): Cellar => {
     const survey = recipeFile(
       'survey',
       [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }],
@@ -297,25 +314,30 @@ describe("serve over a repository's own files", () => {
         [STOCK]: folder(projectWriter('cellarman', 'Survey the api as it was.')),
       },
     });
-    const cellar = ofBoth(project, brewery({ recipes: [survey] }));
+    const cellar = ofBoth(project, brewery({ recipes: [survey] }), true, settings);
     cellar.order('12-1', { issue: 12 }, 'survey');
     f.store.withTransaction((tx) => {
-      tx.append(
-        eventBuilders['effect.applied']({
-          key: effectKey.encode(recordedKey('12-1', 'survey')),
-          result: {
-            repo: API,
-            commit: STOCK,
-            steps: [{ step: 'brew', lens: 'diff/malt' }],
-            earlier: null,
-          },
-        }),
-      );
+      tx.append(stocktaken);
     });
+    return cellar;
+  };
+
+  it("runs a stocktake with its repository's files at the commit it recorded", async () => {
+    const cellar = stocktaking();
 
     await cellar.serve({ until: () => cellar.sessionsOf('12-1').length > 0 });
 
     assert.match(promptOf(cellar.session('12-1', 'brew')), /Survey the api as it was\./);
+  });
+
+  it("runs a stocktake of a repository that turned its files off with the Brewery's brewer", async () => {
+    const cellar = stocktaking({ [API]: { projectFiles: false } });
+
+    await cellar.serve({ until: () => cellar.sessionsOf('12-1').length > 0 });
+
+    const prompt = promptOf(cellar.session('12-1', 'brew'));
+    assert.match(prompt, /Brew the order in/);
+    assert.doesNotMatch(prompt, /Survey the api as it was\./);
   });
 
   it("runs a Brewery order of a Brewery with one repository with that repository's files, its planning steps too", async () => {
@@ -726,15 +748,29 @@ describe("serve over a repository's own files", () => {
       lost: ['draft'],
       other: ['draft', 'draft', 'varnish', 'taste'],
     });
-    assert.ok(
-      f.lines.some((line) => /\b12-1\b.*not a tree object/.test(line)),
-      f.lines.join('\n'),
-    );
+    // Said once, though each tick tries to read the commit again.
+    const said = f.lines.filter((line) => /\b12-1\b.*not a tree object/.test(line));
+    assert.equal(said.length, 1, f.lines.join('\n'));
     for (const draft of cellar.sessionsOf('12-1', 'draft')) {
       assert.deepStrictEqual(commandsOf(draft), ['run(npm run first)']);
     }
     assert.match(promptOf(cellar.session('12-1', 'taste')), /Mind the first malt\./);
     assert.deepStrictEqual(stepsOf(cellar, '12-1'), ['draft', 'draft', 'polish', 'taste']);
+  });
+
+  it('leaves a new order whose files cannot be read unrouted, says why, and brews it with no other version', async () => {
+    const project = webAt({ [FIRST]: projectStout() });
+    project.lost.add(FIRST);
+    const cellar = ordered(project);
+
+    await cellar.serve();
+
+    assert.match(f.lines.join('\n'), /not a tree object/);
+    assert.deepStrictEqual(
+      cellar.events().filter((event) => event.type === 'batch.recipe_chosen'),
+      [],
+    );
+    assert.deepStrictEqual(cellar.sessions, []);
   });
 
   /** A project's sanitizer: Foedrum's own frontmatter, with instructions of its own. */
@@ -1113,6 +1149,17 @@ describe("the commands that choose a recipe, over a repository's own files", () 
 
     assert.equal(exitCode, 0, stderr);
     assert.partialDeepStrictEqual(choices().at(-1), theProjects);
+  });
+
+  it('refuses at foedrum recipe a recipe only the project has once its files are turned off', async () => {
+    writeFileSync(join(checkout.path, 'foedrum.jsonc'), config({}, { projectFiles: false }));
+    write([orderOf12]);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a light one']);
+
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, /lager/);
+    assert.deepStrictEqual(choices(), []);
   });
 
   it('lets an answer at the recipe question find a recipe only the project has', async () => {
