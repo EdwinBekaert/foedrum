@@ -27,10 +27,11 @@ flowchart LR
   The block stays on: any other file outside the worktree, the step's settings file included, is still refused.
   What the person types is never recorded; only the out doc reaches the log.
 - A session opens and goes on through the agent's object (`AgentProgram`, `src/brewers/agent.ts`; [ADR 1600e](../../adr/1600e-a-session-with-the-engineer-opens-through-the-agent-object.md)), for brew and for `foedrum resume` alike.
-  `openSession` takes the worktree, model, effort, rights, rules, first message and session id and gives the command line, settings file, system prompt file and environment.
-  `takesSessionId` refuses an id from the log before it reaches a path or a command line, `hasSession` says whether the agent keeps a session on this machine, and `insideSession` says whether a process runs inside a session of that agent and under which id.
+  `openSession` takes the worktree, model, effort, rights, rules, first message, session, settings file and environment and gives the command line, settings file, system prompt file and environment.
+  Brew and `foedrum resume` write that settings file through `writeAttemptSettings`, which holds it to `claude`'s `AttemptSettings`.
+  `takesSessionId` refuses an id from the log before it reaches a path or a command line, `hasSession` says whether the agent keeps a session on this machine, and `insideSession` says whether a process runs inside a session of that agent, whether that session keeps the terminal and under which id.
   `insideSession` is asked of every kind of agent Foedrum knows (`src/brewers/agents.ts`), not only the one in use.
-- Only `foedrum brew` on a terminal outside an agent's session opens the session ([foedrum brew and the plugin](../humans/brew.md)), in the foreground, while brew's lines wait and Ctrl+C is the session's.
+- Only `foedrum brew` on a terminal outside an agent's session that keeps it opens the session ([foedrum brew and the plugin](../humans/brew.md)), in the foreground, while brew's lines wait and Ctrl+C is the session's.
   claude's object opens it as `claude "<first message>" --session-id <the recorded id>` with resume's guards and no print-mode flag.
   Every other attempt of the batch runs headless, a `retryMode: resume` retry included.
   A retry of an interactive step opens a fresh session with the whole prompt, except after a session whose out doc was refused (below), and after one lost with its driver, which the same driver continues in its worktree when it can ([ADR 0529](../../adr/0529-an-attempt-lost-because-its-driver-stopped-counts-against-no-attempt-and-the-next-serve-starts-it-again.md)).
@@ -71,6 +72,8 @@ flowchart LR
   Only an interactive step is chosen, and a recipe has one step per option.
   After it the recipe is done, so the batch waits for a review of its plan; the plan comment says the plan was changed in a session, by whom and when it opened.
   The status comment lists the step only once it has an attempt.
+
+**Code, sessions with the engineer:** `SessionOpening`, `AgentSession`, `SessionMachine` and `InsideSession` in `src/brewers/agent.ts`; `claude`'s in `src/brewers/claude/sessions.ts`; the kinds Foedrum knows in `src/brewers/agents.ts`; `interactiveBrewerRunnerWith` in `src/brewers/interactive-runner.ts` and `runResume` in `src/cli/resume.ts`
 
 ## A pilot's panel
 
