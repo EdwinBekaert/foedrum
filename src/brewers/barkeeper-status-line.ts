@@ -2,6 +2,7 @@
 // line input alone, with no network call and no tool.
 
 import { basename } from 'node:path';
+import { parseJson } from '../formats/json.ts';
 import { z } from '../schemas/zod.ts';
 
 /** What the line shows; a field claude gives no value for is absent. */
@@ -113,18 +114,10 @@ const Input = z.object({
     .nullish(),
 });
 
-const parsed = (input: string): z.output<typeof Input> => {
-  try {
-    return Input.safeParse(JSON.parse(input)).data ?? {};
-  } catch {
-    return {};
-  }
-};
-
 /** The lines for `input`, the JSON claude writes to the status line command, as of `now`. */
 export const statusLine = (input: string, now: Date): string => {
   const { model, effort, workspace, version, cost, context_window, prompt_cache, rate_limits } =
-    parsed(input);
+    Input.safeParse(parseJson(input)).data ?? {};
   const {
     input_tokens: fresh,
     cache_creation_input_tokens: written,
