@@ -1,10 +1,10 @@
 // What the claude session of a review is started with: its command line, its settings and its
 // prompt. It runs a pull request's code, so it gets no tool that reaches past its working copy.
 
-import type { ClaudeEffort } from '../schemas/models.ts';
 import { ReviewAnswer } from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import type { Toolchain } from './attempt-settings.ts';
+import type { ClaudeEffort } from './claude/kind.ts';
 import { type AttemptSettings, claudePermissions } from './claude/permissions.ts';
 import { claudeSettings } from './claude/settings.ts';
 import { claudeArgs } from './claude-command.ts';
