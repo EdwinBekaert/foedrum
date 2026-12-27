@@ -133,7 +133,7 @@ Nothing picks an object by the block's `kind` yet: `claude` is the only kind, an
 - `sessionId`, which an object may leave out, says that its program picks its own session ids, and finds the id of a session opened in a folder since a time.
   The driver then chooses no id for a new session, and `step.started` records none.
   A headless run's reader gives the id as its session's: the runner records it in an `attempt.session` event as soon as it reads it, so a retry after a stopped driver, a deadline or a hung process continues that session.
-  An id `takesSessionId` refuses stops the run as `blocked` + `environment`, and reaches neither the log nor a command line.
+  An id that `takesSessionId` or the event log's [session id rule](../engine/events.md) refuses stops the run as `blocked` + `environment`, and reaches neither the log nor a command line ([ADR 2376a](../../adr/2376a-a-session-id-in-the-event-log-is-one-path-segment.md)).
   An attempt whose id never came is not sent back after a failed check before its end, and a retry that would have resumed it starts a fresh session, with the reason recorded ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
 
 The facts are typed, and `settleAttempt` reads those alone, never a text of one program ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)): `outOfTokens` (a `window` with its reset, a `spend` limit or `credit`, and the models it holds for, every model when it names none), `refusedKey`, `outOfTurns`, `refusedModel`, `switchedModel` and `unresumed`, a lost session.

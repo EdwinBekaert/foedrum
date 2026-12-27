@@ -80,9 +80,11 @@ It is derived from the events already in a log, so an older log folds as it did 
 
 `Surface` is `plugin`, `terminal`, `comment`, `dashboard`, `barkeeper` ([the Barkeeper](../humans/commands.md#the-barkeeper)) or `once`, what the Barkeeper typed through [`foedrum once`](../humans/commands.md#foedrum-once).
 Session ids are part of the state, so any action can resume the right session ([ADR 0019](../../adr/0019-interactive-sessions-and-one-command-layer.md)).
-A session id (the `id` and `resumes` of `step.started`, the `sessionId` of `attempt.session`) names a scout folder and stands on the command line that resumes its session, so the event log takes only one path segment: 1 to 64 letters, digits, `.`, `_` or `-`, in either case, starting and ending with a letter or digit.
+A session id (the `id` and `resumes` of `step.started`, the `sessionId` of `attempt.session`) names a scout folder and stands on the command line that resumes its session, so the event log takes only one path segment: 1 to 64 letters, digits, `.`, `_` or `-`, in either case, starting and ending with a letter or digit ([ADR 2376a](../../adr/2376a-a-session-id-in-the-event-log-is-one-path-segment.md)).
 Claude's UUIDs fit.
-An id that an agent takes but this rule refuses is never recorded or passed on: the attempt ends blocked on its environment, as for an id the agent refuses.
+An id that an agent takes but this rule refuses is never recorded or passed on, and ends as an id the agent refuses does.
+A headless run that gives one ends `blocked` on its environment.
+A session with the engineer goes on, the runner keeps asking for its id, and its out doc counts.
 
 The zod schemas in `src/schemas/` are the source of the event types.
 Every object is strict (unknown fields are rejected), batch and step ids are path segments ([ADR 0024](../../adr/0024-state-branch-layout-outbox-and-divergence.md)), timestamps are ISO 8601 in UTC, a pull request is its web URL, `https://<host>/<owner>/<name>/pull/<n>` written as the URL parser writes it, with a valid `owner/name`, nothing after the number and no credentials (`PullRequestUrl`, read by `pullRequestOf`), a check's link any `https` URL without credentials, shas are full commit hashes, an effect key is the canonical JSON text `["batchId","stepId",attempt,"effect"]`, or `["batchId","effect"]` for an effect of a batch rather than one of its attempts (a claim's marks and release, [ADR 0043](../../adr/0043-target-repository-issues-as-a-work-queue-claimed-by-a-ref.md)), exactly as `JSON.stringify` writes it, and a breakdown's dependencies may only name its own sub-orders and never form a cycle.
