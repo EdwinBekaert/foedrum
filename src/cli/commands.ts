@@ -745,15 +745,18 @@ const sendBack = async (
     context,
     (state, issued) => {
       const latest = latestOpener(state(), place.host, target.issue);
-      if (latest === undefined) {
-        return { refused: `${givenName(target)} is no pull request the Brewery opened` };
-      }
+      if (latest === undefined) return notOpened(givenName(target));
       const { batch, url } = latest;
       return { kind: 'send-back', ...issued(batch.id), pullRequest: url, note: text };
     },
     true,
   );
 };
+
+/** Why a command is refused for `given`, which names none of the Brewery's pull requests. */
+const notOpened = (given: string): { refused: string } => ({
+  refused: `${given} is no pull request the Brewery opened`,
+});
 
 /** The latest batch that opened the pull request `<repo>#<number>`, which holds it now. */
 const latestOpener = (
@@ -786,8 +789,7 @@ const openedAs = (
     if ('refused' in place) return place;
     at = { repo: place.host, number: target.issue };
   }
-  const found = latestOpener(state, at.repo, at.number);
-  return found ?? { refused: `${given} is no pull request the Brewery opened` };
+  return latestOpener(state, at.repo, at.number) ?? notOpened(given);
 };
 
 /** As `openedAs`, for a command that only an open pull request takes. */

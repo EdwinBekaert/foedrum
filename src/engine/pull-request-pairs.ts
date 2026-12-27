@@ -35,7 +35,11 @@ const openIn = (state: State, batchId: string): Open | undefined => {
 };
 
 /** Whether `batchId`'s fold has the merge-tree of `side`'s head with `other`'s. */
-const recorded = (state: State, side: Open, other: Open): boolean => {
+const recorded = (
+  state: State,
+  side: Pick<Open, 'batchId' | 'url' | 'head'>,
+  other: Open,
+): boolean => {
   const latest = state.batches.get(side.batchId)?.pairChecks?.[other.url];
   return (
     latest?.pullRequest === side.url && latest.head === side.head && latest.otherHead === other.head
@@ -153,22 +157,20 @@ const othersOpen = (state: State, batch: Batch): Open[] => {
 };
 
 /**
- * How the head `head` of the pull request of `batch` merges with each other open one of its
- * repository: the files they conflict in, none when clean; `checked` false while the pair checks
- * have no record of these two heads.
+ * How the head `head` of `url`, the pull request of `batch`, merges with each other open one of
+ * its repository: the files they conflict in, none when clean; `checked` false while the pair
+ * checks have no record of these two heads.
  */
 export const pairsWith = (
   state: State,
   batch: Batch,
+  url: string,
   head: string,
-): { other: string; checked: boolean; conflicts?: readonly string[] }[] =>
-  othersOpen(state, batch).map(({ url, head: otherHead }) => {
-    const found = batch.pairChecks?.[url];
-    if (found?.head !== head || found.otherHead !== otherHead) {
-      return { other: url, checked: false };
-    }
-    const { conflicts } = found;
-    return { other: url, checked: true, ...(conflicts === undefined ? {} : { conflicts }) };
+): { other: string; checked: boolean; conflicts: readonly string[] | undefined }[] =>
+  othersOpen(state, batch).map((other) => {
+    const checked = recorded(state, { batchId: batch.id, url, head }, other);
+    const conflicts = checked ? batch.pairChecks?.[other.url]?.conflicts : undefined;
+    return { other: other.url, checked, conflicts };
   });
 
 /**
@@ -182,18 +184,12 @@ export const pairsOf = (
 ): { conflicts: PairConflict[]; clean: boolean } => {
   const open = openIn(state, batch.id);
   if (open === undefined) return { conflicts: [], clean: false };
-  const others = othersOpen(state, batch);
-  const conflicts: PairConflict[] = [];
-  let checked = 0;
-  for (const other of others) {
-    if (!recorded(state, open, other)) continue;
-    checked++;
-    const files = batch.pairChecks?.[other.url]?.conflicts;
-    if (files !== undefined)
-      conflicts.push({ pullRequest: open.url, other: other.url, conflicts: files });
-  }
+  const pairs = pairsWith(state, batch, open.url, open.head);
+  const conflicts = pairs.flatMap(({ other, conflicts: files }) =>
+    files === undefined ? [] : [{ pullRequest: open.url, other, conflicts: files }],
+  );
   return {
     conflicts,
-    clean: others.length > 0 && checked === others.length && conflicts.length === 0,
+    clean: pairs.length > 0 && pairs.every(({ checked }) => checked) && conflicts.length === 0,
   };
 };

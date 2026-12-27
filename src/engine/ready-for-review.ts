@@ -133,13 +133,16 @@ interface AwaitedMark {
   draft: boolean;
 }
 
+/** The pull request the marks of `batchId` are of: its latest brief's, else the one it opened. */
+const markedPullRequest = (state: State, batchId: string): string | undefined =>
+  latestBrief(state, batchId).latest?.pullRequest ?? openedPullRequest(state, batchId);
+
 /**
  * The pull request of `batch` while the driver holds it ready: its brief is current, or, where it
  * waits for verdicts, its checked head has one.
  */
 const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | undefined => {
-  const url =
-    latestBrief(state, batch.id).latest?.pullRequest ?? openedPullRequest(state, batch.id);
+  const url = markedPullRequest(state, batch.id);
   if (url === undefined || !awaitsVerdict(state, batch, url)) {
     return briefNow(state, batch, recipes)?.pullRequest;
   }
@@ -249,7 +252,7 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       const ready = marks(state, batchId, n, 'ready');
       const drafted = marks(state, batchId, n, 'draft');
       const bound = recipes && recipesFor(recipes, state, batchId, options.repositories);
-      const url = latest?.pullRequest ?? openedPullRequest(state, batchId);
+      const url = markedPullRequest(state, batchId);
       if (url === undefined) return [];
       if (awaitsVerdict(state, batch, url)) {
         if (batch.pullRequestEnds?.[url] !== undefined) return [];

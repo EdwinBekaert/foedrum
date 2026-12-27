@@ -56,7 +56,7 @@ export const eventsOf = (stream: string): unknown[] =>
  */
 const shownBy = (stream: string): { read: Set<string>; ran: Set<string> } => {
   let cwd = '';
-  const uses: ClaudeUses = [];
+  const uses: z.infer<typeof ClaudeToolUse>[] = [];
   const answered = new Set<string>();
   const failed = new Set<string>();
   const denied = new Set<string>();
@@ -93,8 +93,6 @@ const shownBy = (stream: string): { read: Set<string>; ran: Set<string> } => {
   }
   return { read, ran };
 };
-
-type ClaudeUses = z.infer<typeof ClaudeToolUse>[];
 
 /** How a review ended, as the log keeps it. `files`: those it was asked for, all without them. */
 export const reviewEnd = (

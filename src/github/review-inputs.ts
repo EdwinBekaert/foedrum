@@ -4,7 +4,7 @@
 import type { ReviewPromptInput } from '../brewers/review-session.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import { GitHubComment, GitHubReviewedPullRequest } from '../schemas/github.ts';
-import { checked, refused, repoPath } from './answers.ts';
+import { checked, issuePath, refused, repoPath } from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 
 /** The newest comments a review reads. */
@@ -30,7 +30,7 @@ export const githubReviewInputs =
     const answer = await reads.get(`/repos/${repoPath(repo)}/pulls/${number}`, signal);
     if (answer.status !== 200) throw refused(answer.status, answer.body, what);
     const pull = checked(GitHubReviewedPullRequest, answer.body, what);
-    const listed = `/repos/${repoPath(repo)}/issues/${number}/comments?per_page=${pageSize}`;
+    const listed = `${issuePath(repo, number)}/comments?per_page=${pageSize}`;
     const comments = (await reads.pages(listed, `the comments of ${what}`, signal)).map((item) =>
       checked(GitHubComment, item, `the comments of ${what}`),
     );

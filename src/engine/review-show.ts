@@ -80,7 +80,7 @@ const mergeLines = (state: State, batch: Batch, url: string, head: string): stri
   return [
     '',
     `Merge with main: ${found}`,
-    ...pairsWith(state, batch, head).map(
+    ...pairsWith(state, batch, url, head).map(
       ({ other, checked, conflicts }) =>
         `Merge with the open pull request ${other}: ${checked ? mergeLine(conflicts) : 'not checked'}`,
     ),
