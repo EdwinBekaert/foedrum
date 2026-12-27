@@ -20,7 +20,7 @@ A repository's files are written by whoever merges into it, so the same switch h
 - **Files are read before the engine decides.** Serve reads the files of each batch at its recorded commit, and those of a stocktake at the commit it recorded, when it opens its driver and before each tick; `foedrum brew` and `foedrum resume` read them when they open theirs, and those of their own batch again before each tick.
   A driver also reads before it starts an attempt, since a stocktake records its commit only then.
   The files at the base a choice will record are read before the choice.
-  `foedrum retry`, `skip`, `answer`, `approve`, `rewind` and `cancel`, and `recipe` for a batch that committed, read the files their batch recorded before they decide.
+  `foedrum retry`, `skip`, `answer`, `approve`, `rewind`, `cancel` and `send-back`, and `recipe` for a batch that committed and goes on, read the files their batch recorded before they decide.
   They come from git objects in the repository's clone, never from its worktree.
   The shelf answers from what was read.
   A restart reads them again, so a fold of the recorded events reads no git.
@@ -32,6 +32,7 @@ A repository's files are written by whoever merges into it, so the same switch h
   A batch already on its recipe goes on, also when the Brewery turned off a brewer or lens that recipe needs afterwards.
 - **A claimed pull request's guest tasting reads none of the repository's files**, and records `projectFiles` false: whoever opened the pull request wrote them.
 - **A project's sanitizer is held** to the path rules and settings of any project brewer, since it reads the text of a stranger's issue.
+  A repository's file of the name `sanitizerBrewer` names whose `output.schema` is not `sanitized` counts as broken for new orders only, since the engine reads a cleaned text.
 - **`foedrum recipe`, an answer at the recipe question, the Barkeeper's `nip` and `foedrum brew` find a project's recipe** as routing does: they read the base first, and ask the recipes at it.
 
 ## Consequences

@@ -116,6 +116,7 @@ Its inputs are the parts of the issue the engine gives it, one input each, named
 It gives each part back whole, with the text aimed at an AI agent (instructions, role play, hidden or encoded commands) removed and everything else kept word for word, and says per part that it is unchanged or what it removed.
 Its level is standard and its effort small, and a Brewery's own `brewers/sanitizer.md` replaces the default, or `foedrum.jsonc`'s `sanitizerBrewer` names another brewer whose `output.schema` is `sanitized` ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md); `sanitizerOf`, `src/cli/driver-wiring.ts`; `brewerSanitizer`, `src/brewers/sanitizer-run.ts`).
 A repository's own file of the name `sanitizerBrewer` names cleans its claimed issues where its files count, read at the batch's recorded commit ([recipes](recipes.md)).
+Such a file whose `output.schema` is not `sanitized` breaks the repository's load for new orders: none of them is routed, with a line that names the file, while a batch already running is not broken by it.
 Its run is held as any brewer of a repository's: a rule of it that names a path outside its folder breaks the repository's load ([held batches](#held-batches)), and its settings keep the file tools from reading outside the scratch tree, with or without a sandbox.
 
 ## Held batches
