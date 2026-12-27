@@ -279,7 +279,7 @@ export const runBrew = async (
   const { lively } = drawing;
   try {
     drawing.start();
-    const { store, driver, reads, claims } = await lively('starting', () =>
+    const { store, driver, reads, claims, baseOf } = await lively('starting', () =>
       wireDriver(setup, shell, opened, {
         takes: (id) => id === batchId,
         // None of the batches this owner left earlier: they lapse within a lease.
@@ -612,6 +612,11 @@ export const runBrew = async (
         byDefault = true;
       }
     }
+    /** What a choice of the batch's recipe records of its repository's base. */
+    const baseNow = async (of: string): Promise<{ base?: string }> => {
+      const { repo } = askedOf(log.state(), of, repositories);
+      return repo === undefined ? {} : { base: await baseOf(repo, signal) };
+    };
     // A re-mash restarts a batch that has a recipe on the default recipe's first step, a Stuck one
     // resumed, as foedrum recipe does.
     if (request.mash === true && (batch.recipe === undefined || override)) {
@@ -622,6 +627,7 @@ export const runBrew = async (
         reason: override ? MASH_OVERRIDE_REASON : 'the engineer ran foedrum mash',
         by,
         via,
+        ...(await baseNow(batchId)),
       } as const;
       const decision = log.issue(asking, clock());
       if (decision.kind === 'refused') return refuse(decision.reason);
@@ -638,7 +644,7 @@ export const runBrew = async (
             reason: `the label recipe:${recipe}`,
             source: 'label',
           } as const);
-      const decision = log.issue(route, clock());
+      const decision = log.issue({ ...route, ...(await baseNow(batchId)) }, clock());
       if (decision.kind === 'refused') return refuse(decision.reason);
       say(`routed ${saidAs(log.state(), batch)} to the recipe ${recipe}`);
     }

@@ -22,6 +22,8 @@ export interface AttemptPermissions {
   additionalDirectories?: readonly string[];
   /** Further folders sandboxed commands may read. */
   reads?: readonly string[];
+  /** A held batch's: its file tools read nothing outside the worktree, sandbox or not. */
+  held?: true;
 }
 
 /** The variables of the driver's environment the toolchain's folders are found from. */

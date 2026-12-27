@@ -28,6 +28,7 @@ import { type HumanCommand, orderRefusal, type SendBack } from '../engine/decide
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
+  askingOf,
   type Batch,
   emptyState,
   fold,
@@ -86,6 +87,7 @@ import { presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
 import {
   askedFor,
+  askedOf,
   askedOfOrder,
   configuredRepositories,
   type Repositories,
@@ -320,6 +322,24 @@ export const repositoriesOf = ({ config }: Pick<CliContext, 'config'>): Reposito
     return configuredRepositories(config());
   } catch {
     return [];
+  }
+};
+
+/**
+ * What a choice of a recipe records of the base of `repo`, read from the remote now; nothing for an
+ * order with no single repository.
+ */
+const baseNow = async (
+  { baseOf }: Pick<CliContext, 'baseOf'>,
+  repo: string | undefined,
+): Promise<{ base?: string } | { refused: string }> => {
+  if (repo === undefined || baseOf === undefined) return {};
+  try {
+    const base = await baseOf(repo);
+    return base === undefined ? {} : { base };
+  } catch (error) {
+    const why = firstLineOf(messageOf(error));
+    return { refused: `the base of ${repo} could not be read: ${why}` };
   }
 };
 
@@ -1450,6 +1470,7 @@ const orderNip = async (
   { order, name, claim }: Ordering,
   recipe: string,
   reason: string,
+  base: { base?: string },
   context: CliContext,
 ): Promise<{ batchId: string } | { refused: string }> => {
   const { issue } = order;
@@ -1466,6 +1487,7 @@ const orderNip = async (
     recipe,
     reason,
     orders: order,
+    ...base,
   } as const;
   const early = log.preview(command, at);
   if (early.kind === 'refused') {
@@ -2009,6 +2031,10 @@ export const commands: readonly RegisteredCommand[] = [
               refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order: ${typed}`,
             };
           }
+          const choosing = askingOf(foldedBatch(state(), batch).lane)?.choosesRecipe === true;
+          const { repo } = askedOf(state(), batch, repositoriesOf(context));
+          const base = choosing ? await baseNow(context, repo) : {};
+          if ('refused' in base) return base;
           return {
             kind: 'answer',
             ...issued(batch),
@@ -2017,6 +2043,7 @@ export const commands: readonly RegisteredCommand[] = [
               answers.slice(i, i + 1).map((answer) => ({ q, answer })),
             ),
             ...noted,
+            ...base,
           };
         },
         true,
@@ -2095,6 +2122,9 @@ export const commands: readonly RegisteredCommand[] = [
               `${name} is brewing; foedrum stop ${name.replace(/^#/, '')} first, then change its recipe`,
             );
           }
+          // Read before anything is ordered or claimed, so a base that cannot be read leaves nothing.
+          const base = await baseNow(context, asked.repo);
+          if ('refused' in base) return failed('recipe', base.refused);
           const lines: string[] = [];
           // Says where the batch is now, and keeps what its effects need once the store is closed.
           const chose = (batchId: string): CliResult => {
@@ -2121,7 +2151,7 @@ export const commands: readonly RegisteredCommand[] = [
                   return failed('recipe', onlyNip(nip, name));
                 }
               }
-              const nipped = await orderNip(log, ordering, recipe, reason, context);
+              const nipped = await orderNip(log, ordering, recipe, reason, base, context);
               if ('refused' in nipped) return failed('recipe', nipped.refused);
               lines.push(`ordered ${name}`);
               return chose(nipped.batchId);
@@ -2142,7 +2172,7 @@ export const commands: readonly RegisteredCommand[] = [
             batchId = latest.id;
           }
           const labelled = await labelledUnrouted(context, foldedBatch(log.state(), batchId));
-          const choice = { ...issued(batchId), recipe, reason, ...labelled };
+          const choice = { ...issued(batchId), recipe, reason, ...labelled, ...base };
           const decision = log.issue({ kind: 'recipe', ...choice }, now());
           // A batch ordered in the transaction before stays, as when the intake routed it between.
           if (decision.kind === 'refused') {

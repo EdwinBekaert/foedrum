@@ -15,6 +15,7 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
 import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
 import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
+import { SHELL_WORDS } from '../engine/outside-paths.ts';
 import { outsideQuestionsOf } from '../engine/outside-questions.ts';
 import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
@@ -49,6 +50,7 @@ import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { AttemptPlan } from './agent.ts';
 import { createChangeReads } from './attempt-changes.ts';
+import { batchReadBy, heldTo } from './attempt-held.ts';
 import { createHouseYeastReads } from './attempt-house-yeast.ts';
 import { createInputsFor } from './attempt-input-list.ts';
 import { createInputTexts } from './attempt-input-texts.ts';
@@ -104,9 +106,6 @@ export interface AttemptPlans {
    */
   rebuildInputs(ref: AttemptRef): Promise<PromptInput[]>;
 }
-
-/** The words of a rule that runs a command: a brewer without one cannot use an install. */
-const shellWords = new Set(['run', 'powershell']);
 
 const realFiles = {
   read: readOutDocFile,
@@ -190,7 +189,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const recipe = attemptRecipeOf(state(), of);
     return recipe === undefined
       ? undefined
-      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, options.repositories));
+      : brewers.find(recipe, of.stepId, askedOf(state(), of.batchId, options.repositories));
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
@@ -393,6 +392,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...(writesAgain === undefined ? {} : { writesAgain }),
         ...(found.interactive === undefined ? {} : { interactive: found.interactive }),
         ...(found.together === undefined ? {} : { together: found.together }),
+        ...(found.held === undefined ? {} : { held: true as const }),
         env: { ...options.env, platform },
         ...(options.random === undefined ? {} : { random: options.random }),
       });
@@ -422,7 +422,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       // Every attempt's worktree gets its repository's dependencies before the brewer starts: a
       // resumed one too, since the driver may have added its worktree again. Not for a brewer
       // that cannot run a command, such as a read-only Taster: it could not use them.
-      const shell = plan.permissions.allow.some((rule) => shellWords.has(parseRule(rule).tool));
+      const shell = plan.permissions.allow.some((rule) => SHELL_WORDS.has(parseRule(rule).tool));
       const setup = shell && own !== undefined ? options.repoSetup?.(own.repo) : undefined;
       const prepared =
         setup === undefined || started === undefined
@@ -439,11 +439,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const [lens] = found.together ?? (found.lens === undefined ? [] : [found.lens]);
       const reviewsHead =
         found.brewer.output.schema === TASTING && lens?.startsWith('plan/') !== true;
-      // A panel's orders name their paths as a plan's sub-orders do.
+      // A panel's orders name their paths as a plan's sub-orders do. A held step's name its
+      // repository alone.
       const checked = ORDER_SCHEMAS.includes(found.brewer.output.schema)
         ? {
             ...prepared,
-            touches: await planRepositories(own, own === undefined ? checkouts : []),
+            touches: heldTo(
+              await planRepositories(own, own === undefined ? checkouts : []),
+              found.held,
+            ).map((each) => (found.held === undefined ? each : { ...each, only: true as const })),
           }
         : reviewsHead && own !== undefined
           ? // Its findings are checked at the head it reviewed, in its clone.
@@ -580,7 +584,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               ...(alias === undefined ? [] : [alias]),
             ]),
           },
-          questions: batch && outsideQuestionsOf(batch),
+          // Those its inputs hold: a held scout is given none asked before the limits.
+          questions:
+            batch &&
+            outsideQuestionsOf(batchReadBy(found, state(), batch, brewers, options.repositories)),
         }),
         ...(batch === undefined || findingsRoute === undefined
           ? {}

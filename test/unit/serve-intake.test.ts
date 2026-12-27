@@ -13,15 +13,17 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { laneLabels } from '../../src/engine/lane-labels.ts';
 import { pullRequestText } from '../../src/engine/pull-request.ts';
 import { GATE_OUTPUT } from '../../src/engine/recipes.ts';
+import { askedOf } from '../../src/engine/shelf.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
-import { assertAllAsked, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
+import { assertCommitAskedOnceChosen, type Lookup, recordedRecipes } from '../helpers/shelf.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
 describe('runServe', () => {
@@ -242,7 +244,39 @@ describe('runServe', () => {
       assert.equal(ran, 0);
       assert.ok(routed(), f.lines.join('\n'));
       const ofStout = lookups.filter(({ of, name }) => of === 'recipe' && name === 'stout');
-      assertAllAsked(ofStout, { repo: 'acme/web' });
+      // The commit is the fake push's base, which the route records.
+      assertCommitAskedOnceChosen(ofStout, 'acme/web', 'b'.repeat(40));
+    });
+
+    it('records on a route the commit the remote has for the base of the repository', async () => {
+      const tip = '9'.repeat(40);
+      f.store = empty();
+      f.setup = intakeSetup({ concurrency: 1 });
+      const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+        { kind: 'order', batchId: '12-1', order: { issue: 12 } },
+        t0,
+      );
+      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      const github = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [
+            { number: 12, labels: ['recipe:stout'], author: 'ann', body: 'Add it.' },
+          ],
+        },
+      });
+      const push = () =>
+        fakeBranchPush({
+          baseTip: async (name) => (name === 'main' ? tip : assert.fail(`no branch ${name}`)),
+        });
+      const routed = () => lane('12-1') === 'brewing';
+      const ran = await runServe(
+        f.setup,
+        shell({ fetch: github.fetch, runner: () => hanging, push, ...ticking(routed) }),
+      );
+      assert.equal(ran, 0);
+      assert.ok(routed(), f.lines.join('\n'));
+      assert.equal(askedOf(state(), '12-1', f.setup.repositories).commit, tip);
     });
 
     describe('a wind-down left over by a serve that ended another way (#1239)', () => {

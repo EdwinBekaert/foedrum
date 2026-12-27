@@ -110,15 +110,23 @@ const brewPint = async (workRoot: string): Promise<Run> => {
   repo.setBranch('main', main);
   const tips: Record<string, string> = {};
   const fake = fakeWorktrees({ root: join(workRoot, 'acme.web', 'attempts'), commit: main, tips });
+  const openedAt = ({ path, branch }: { path: string; branch: string }, commit: string): void => {
+    repo.setBranch(branch, commit);
+    tips[branch] = commit;
+    branchOf.set(path, branch);
+  };
   const worktrees: Awaited<ReturnType<ServeShell['worktrees']>> = {
     ...fake,
     create: async (ref, base) => {
       const made = await fake.create(ref, base);
       const commit = repo.resolve(base) ?? made.commit;
-      repo.setBranch(made.branch, commit);
-      tips[made.branch] = commit;
-      branchOf.set(made.path, made.branch);
+      openedAt(made, commit);
       return { ...made, commit };
+    },
+    fromCommit: async (ref, sha) => {
+      const start = await fake.fromCommit(ref, sha);
+      if (start.kind === 'made') openedAt(start.worktree, sha);
+      return start;
     },
   };
 

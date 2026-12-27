@@ -150,12 +150,19 @@ describe('runBrew', () => {
         }),
         worktrees: async () => {
           const made = fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts') });
+          const slow = async (stepId: string): Promise<void> => {
+            const ms = more.worktree?.(stepId);
+            if (ms !== undefined) await lagged(`worktree ${stepId}`, ms * 1000);
+          };
           return {
             ...made,
             create: async (ref, base) => {
-              const ms = more.worktree?.(ref.stepId);
-              if (ms !== undefined) await lagged(`worktree ${ref.stepId}`, ms * 1000);
+              await slow(ref.stepId);
               return made.create(ref, base);
+            },
+            fromCommit: async (ref, sha) => {
+              await slow(ref.stepId);
+              return made.fromCommit(ref, sha);
             },
             // The clean of the batch's worktrees, never the one of every batch at the start.
             clean: async (claims, scope) => {

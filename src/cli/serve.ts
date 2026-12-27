@@ -551,7 +551,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     drawing.start();
     // Before the setup that takes long, so no change made meanwhile goes unreported.
     live.watch();
-    const { store, driver, reads, client, claims, claimant, pushes, checkTree, recipes } =
+    const { store, driver, reads, client, claims, claimant, baseOf, pushes, checkTree, recipes } =
       await wireDriver(
         setup,
         // The state branch's own lines go through `say` too: each ends the group before it.
@@ -775,6 +775,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         },
         ...(shell.intakeDeadlineMs === undefined ? {} : { deadlineMs: shell.intakeDeadlineMs }),
         bases,
+        baseOf,
         checks: githubCheckReader(reads, client),
         checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
         followsHandPushes: settings.barkeeperDecidesReady,
