@@ -107,8 +107,10 @@ describe('gatherDoctorFacts', () => {
   it('runs the version command of each tool on PATH, by its resolved path', async () => {
     const { calls, shell } = fakeShell();
     await gatherDoctorFacts(shell);
+    // The login checks are not version commands.
+    const versions = calls.filter(({ args }) => args[0] !== 'auth');
     assert.deepEqual(
-      calls.map(({ file, args }) => [file, args]).sort(),
+      versions.map(({ file, args }) => [file, args]).sort(),
       [
         ['/home/brewer/.local/bin/claude', ['--version']],
         ['/usr/bin/git', ['--version']],
@@ -454,7 +456,9 @@ describe("gatherDoctorFacts: gh's login and git's credential helpers", () => {
         output: 'credential.https://ghe.example.helper\n!/usr/bin/gh auth git-credential\0',
       },
     });
-    const asked = calls.filter(({ args }) => args[0] === 'auth' || args[0] === 'config');
+    const asked = calls.filter(
+      ({ file, args }) => file !== onPath.claude && (args[0] === 'auth' || args[0] === 'config'),
+    );
     assert.deepEqual(
       asked.map(({ file, args, options }) => [file, args, options.cwd, options.timeoutMs]),
       [
@@ -492,7 +496,7 @@ describe("gatherDoctorFacts: gh's login and git's credential helpers", () => {
       ...shell,
       env: { PATH: '/usr/bin', GH_TOKEN: 'a', GITHUB_TOKEN: 'b', GH_ENTERPRISE_TOKEN: 'c' },
     });
-    const status = calls.find(({ args }) => args[0] === 'auth');
+    const status = calls.find(({ file, args }) => file === '/usr/bin/gh' && args[0] === 'auth');
     assert.deepEqual(status?.options.env, { PATH: '/usr/bin' });
   });
 

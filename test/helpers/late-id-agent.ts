@@ -127,6 +127,8 @@ export const lateIdAgent = () => {
     },
     insideSession: () => ({ keepsTerminal: false }),
     sessionVariables: [],
+    canServe: () => ({ serves: true }),
+    cannot: () => [],
     // The newest session it keeps in that folder that started no earlier.
     sessionId: ({ cwd, startedAt }) => {
       asked.push({ cwd, startedAt });

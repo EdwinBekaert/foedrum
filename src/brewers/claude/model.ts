@@ -21,6 +21,12 @@ const bare = (model: string): string =>
     .replace(/-v\d+(?::\d+)?$/, '')
     .replace(/[-@](?:\d{8}|latest)$/, '');
 
+/** Whether a run on `model`, an alias or a full id, uses the model family `family`. */
+export const usesFamily = (model: string, family: string): boolean => {
+  const name = bare(model);
+  return (MIXED[name] ?? name.split('-')).includes(family);
+};
+
 /**
  * Whether the model `ran` is one `asked` names, under the run's variables `env`: of its family
  * for an alias, unless an `ANTHROPIC_DEFAULT_*_MODEL` names the model the alias stands for, and

@@ -1,5 +1,4 @@
-// What an agent adds to an attempt's settings file, as the Brewery wrote it in models.jsonc, and
-// which of it is a login.
+// What an agent adds to an attempt's settings file, as the Brewery wrote it in models.jsonc.
 
 import { isRunnerEnvName } from './brewer.ts';
 import { isRunnerSetName } from './runner-env.ts';
@@ -41,20 +40,3 @@ export type AgentSettings = z.infer<typeof AgentSettings>;
 export const agentEnv = (
   settings: Readonly<Record<string, unknown>> | undefined,
 ): Record<string, string> => AgentSettings.parse(settings ?? {}).env ?? {};
-
-// An address with no user, password, path, query or fragment. Judged as written: a parser drops
-// or rewrites parts of an address, and claude's environment holds the text as it is.
-const ORIGIN_ONLY = /^https?:\/\/[^/\\?#@]+\/?$/i;
-
-/**
- * The names of an agent's `env` that may put a login in claude's environment, which its commands
- * inherit. A name Foedrum does not know may hold a key, so only a default model and an address
- * that is only an origin are left out.
- */
-export const loginNames = (settings: Readonly<Record<string, unknown>> | undefined): string[] =>
-  Object.entries(agentEnv(settings)).flatMap(([name, value]) =>
-    /^ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL$/.test(name) ||
-    (name === 'ANTHROPIC_BASE_URL' && ORIGIN_ONLY.test(value) && URL.canParse(value))
-      ? []
-      : [name],
-  );
