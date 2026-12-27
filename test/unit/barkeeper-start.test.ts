@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { startText as written } from '../../src/cli/barkeeper-start.ts';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { stuckOptions } from '../../src/engine/decide.ts';
+import { emptyState } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
@@ -141,6 +143,34 @@ describe("the start text of the Barkeeper's session", () => {
     assert.match(text, /#21\b/);
     assert.ok(text.includes('the runner is being moved'), text);
     assert.ok(text.includes('ask about the mail queue on Friday'), text);
+  });
+
+  /** The line of the one held ticket, as the start text writes it with `title` and `notReady`. */
+  const heldLine = (title: string, notReady: string): string => {
+    const url = 'https://github.com/acme/brewery/issues/7';
+    const blockedBy = [{ number: 5, url: 'https://github.com/acme/brewery/issues/5' }];
+    const held = [{ number: 7, title, url, notReady, questions: [], blockedBy }];
+    const text = written([], emptyState, { held, unread: [] });
+    return text.split('\n').find((line) => line.startsWith('- held ticket #7')) ?? '';
+  };
+  /** How many of `letter` the longest run of it in `line` holds. */
+  const runOf = (line: string, letter: string): number =>
+    Math.max(0, ...(line.match(new RegExp(`${letter}+`, 'g')) ?? []).map((run) => run.length));
+
+  it("cuts a held ticket's title and its Not ready line to 300 characters each", () => {
+    const line = heldLine('Q'.repeat(301), 'Z'.repeat(5000));
+    // A mark of the cut may count within the 300.
+    for (const letter of ['Q', 'Z']) {
+      const run = runOf(line, letter);
+      assert.ok(run >= 280 && run <= 300, `${run} of ${letter}`);
+    }
+    // What follows each cut text stays.
+    assert.match(line, /\/issues\/7; not ready: Z+[^;]*; blocked by: \S+\/issues\/5$/);
+  });
+
+  it("keeps a held ticket's title and Not ready line of 300 characters whole: regression test", () => {
+    const line = heldLine('Q'.repeat(300), 'Z'.repeat(300));
+    assert.deepEqual([runOf(line, 'Q'), runOf(line, 'Z')], [300, 300]);
   });
 
   it('lists the running batches and the rights handed over', async () => {

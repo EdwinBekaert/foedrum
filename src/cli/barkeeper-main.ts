@@ -73,6 +73,8 @@ export interface BarkeeperShell {
   say: (line: string) => void;
   /** Starts the launcher of a new terminal window. */
   launch: LaunchProcess;
+  /** A signal that aborts once `ms` have passed. */
+  deadline: (ms: number) => AbortSignal;
 }
 
 /** This process's terminal, signals and runners. */
@@ -84,6 +86,9 @@ export const thisShell = (): BarkeeperShell => ({
   signals: process,
   say: (line) => void process.stderr.write(`${line}\n`),
   launch: launchProcess,
+  deadline: () => {
+    throw new Error('not implemented');
+  },
 });
 
 export interface BarkeeperRun {
