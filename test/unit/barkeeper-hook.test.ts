@@ -228,6 +228,30 @@ describe('which shell commands the hook lets pass', () => {
   });
 });
 
+/** `start` with a quoted reason that makes the command `length` characters long. */
+const longCommand = (start: string, length: number): string => {
+  const open = `${start} --reason '`;
+  return `${open}${'a'.repeat(length - open.length - 1)}'`;
+};
+
+describe('how long a command the hook lets pass', () => {
+  it('refuses a command over 10,000 characters and says to shorten it', async () => {
+    for (const start of ['foedrum retry 12', 'foedrum once retry 12']) {
+      const command = longCommand(start, 10_001);
+      assert.equal(command.length, 10_001);
+      const { exitCode, stdout, stderr } = await answer(command);
+      assert.deepEqual([exitCode, stdout], [2, ''], start);
+      assert.match(stderr, /10,?000 characters.*shorten/i);
+    }
+  });
+
+  it('lets a command of 10,000 characters pass', async () => {
+    const command = longCommand('foedrum once retry 12', 10_000);
+    assert.equal(command.length, 10_000);
+    await passes([command]);
+  });
+});
+
 /** The command hooks the settings register for a tool. */
 const hooksFor = ({ settings }: ClaudeStart, tool: string): HookEntry[] =>
   (settings.hooks?.PreToolUse ?? [])

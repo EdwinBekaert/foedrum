@@ -13,7 +13,8 @@
       "!schemas",
       "!test/fixtures/test-layers",
       "!.claude/workflows",
-      "!docs/brewhouse-design"
+      "!docs/brewhouse-design",
+      "!vendor"
     ]
   },
   "formatter": {
