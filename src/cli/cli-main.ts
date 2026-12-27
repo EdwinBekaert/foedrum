@@ -9,7 +9,8 @@ import { breweryRecipes, loadBrewery, projectRecipes } from '../engine/brewery-f
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, foldedBatch, type State } from '../engine/fold.ts';
-import { projectReads } from '../engine/project-shelf.ts';
+import { projectReads, unreadFiles } from '../engine/project-shelf.ts';
+import { rolesOf } from '../engine/roles.ts';
 import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { configuredRepositories } from '../engine/shelf.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -187,24 +188,26 @@ export const cliFromCheckout = async (
     return base;
   };
   // The files the batch `batchId` works with, at the commit it records: a command decides for a
-  // running batch with them, and a commit it cannot read gives no other version.
-  const pinFiles = async (state: State, batchId: string): Promise<void> => {
+  // running batch with them, and a commit it cannot read gives no other version, and says why.
+  const pinFiles = async (state: State, batchId: string): Promise<string | undefined> => {
     const own = filesWanted(
       state,
       foldedBatch(state, batchId),
       repositoriesOf({ config: readConfig }),
       projectsCount,
     );
-    if (own === undefined || projects.get(own.repo, own.commit) !== undefined) return;
+    if (own === undefined || projects.get(own.repo, own.commit) !== undefined) return undefined;
+    const unread = (why: string): string => {
+      projects.fail(own.repo, own.commit, why);
+      return unreadFiles(own.repo, own.commit, why);
+    };
     const clone = repoClone(own.repo);
-    if (clone === undefined || !existsSync(clone)) {
-      projects.fail(own.repo, own.commit, `${own.repo} has no clone here`);
-      return;
-    }
+    if (clone === undefined || !existsSync(clone)) return unread(`${own.repo} has no clone here`);
     try {
       projects.set(own.repo, own.commit, await readProjectFiles(clone, own.commit));
+      return undefined;
     } catch (error) {
-      projects.fail(own.repo, own.commit, firstLineOf(messageOf(error)));
+      return unread(firstLineOf(messageOf(error)));
     }
   };
   const recipesNow = () =>
@@ -212,6 +215,7 @@ export const cliFromCheckout = async (
       reads: projects,
       counts: projectsCount,
       unsandboxed: checksRunUnsandboxed(process.platform),
+      sanitizer: rolesOf(readConfig()).sanitizerBrewer,
     });
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.

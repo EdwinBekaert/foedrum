@@ -55,6 +55,10 @@ export interface ProjectShelfOptions {
   sanitizer?: string | undefined;
 }
 
+/** What is said when the files of `repo` at `commit` cannot be read, for `why`. */
+export const unreadFiles = (repo: string, commit: string, why: string): string =>
+  `the files of ${repo} at ${commit} cannot be read: ${why}`;
+
 /** Whether a recipe file of `files` is called `name`. */
 const hasRecipe = (files: readonly { path: string }[], name: string): boolean =>
   files.some(({ path }) => nameOf(path) === name);
@@ -80,7 +84,7 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
         : {
             load: {
               valid: false,
-              problems: [`the files of ${repo} at ${commit} cannot be read: ${why}`],
+              problems: [unreadFiles(repo, commit, why)],
             } satisfies LoadedRecipes,
           };
     }

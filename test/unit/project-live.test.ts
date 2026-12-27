@@ -1423,6 +1423,81 @@ describe("the commands that choose a recipe, over a repository's own files", () 
     assert.equal(exitCode, 0, stderr);
     assert.partialDeepStrictEqual(choices().at(-1), theProjects);
   });
+
+  /** Batch `12-1` on `lager` at `BEHIND`, which committed, then ended by `ending`. */
+  const committedThenEnded = (ending: 'cancelled' | 'on_tap'): Event[] => {
+    const ref = { batchId: '12-1', stepId: 'draft', attempt: 1 };
+    const at = '2026-12-27T12:00:00.000Z';
+    const [ordered, chosen] = asking('lager', BEHIND, 'draft');
+    assert.ok(ordered && chosen);
+    return [
+      ordered,
+      chosen,
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({
+        ...ref,
+        at,
+        worktree: { repo: WEB, path: join(checkout.path, 'w'), branch: 'b', commit: BEHIND },
+      }),
+      eventBuilders['step.finished']({ ...ref, at, tip: CHANGED }),
+      ending === 'cancelled'
+        ? eventBuilders['batch.cancelled']({ batchId: '12-1', at })
+        : eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [] }),
+    ];
+  };
+
+  for (const ending of ['cancelled', 'on_tap'] as const) {
+    it(`checks a recipe for an issue ordered again after its batch was ${ending} at today's base, not at the commit that batch kept`, async () => {
+      write(committedThenEnded(ending));
+
+      const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a lighter one']);
+
+      assert.equal(exitCode, 0, stderr);
+      assert.partialDeepStrictEqual(choices().at(-1), { ...theProjects, batchId: '12-2' });
+    });
+  }
+
+  it("refuses at foedrum recipe a project's recipe while the project's file of the sanitizer gives no cleaned text", async () => {
+    const own: Folder = folder(
+      recipeFile('lager', [brewerStep('draft', 'drafter', LIGHT), { action: 'openPullRequest' }], {
+        testFirst: false,
+      }),
+      projectWriter('drafter', 'Draft a lager.'),
+      brewerFile('sanitizer', { output: { doc: 'brew.md', schema: 'outDoc' } }),
+    );
+    write([orderOf12]);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a light one'], { own });
+
+    assert.notEqual(exitCode, 0);
+    assert.match(
+      stderr,
+      /brewers\/sanitizer\.md: the sanitizer's output\.schema must be sanitized/,
+    );
+    assert.deepStrictEqual(choices(), []);
+  });
+
+  it('says why the files of a running batch could not be read when its answer is refused', async () => {
+    write(asking('porter', '6'.repeat(40), 'brew'));
+
+    const { exitCode, stderr } = await foedrum(['answer', '12', 'lighter']);
+
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, new RegExp(`the files of ${WEB} at ${'6'.repeat(40)} cannot be read: `));
+  });
+
+  it('says that the repository has no clone here when a running batch of it is answered', async () => {
+    write(asking('porter', NOW, 'brew'));
+    await removeTree(clone);
+
+    const { exitCode, stderr } = await foedrum(['answer', '12', 'lighter']);
+
+    assert.notEqual(exitCode, 0);
+    assert.match(
+      stderr,
+      new RegExp(`the files of ${WEB} at ${NOW} cannot be read: ${WEB} has no clone here`),
+    );
+  });
 });
 
 describe("foedrum brew over a repository's own files", () => {

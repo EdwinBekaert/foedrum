@@ -585,6 +585,19 @@ const changeBrewery = async (
     );
   });
 
+/**
+ * `result` of `command`, which says why the files its batch works with could not be read (`unread`)
+ * when it refused and they could not: a refusal for want of a recipe does not say it.
+ */
+const saidWhyUnread = (
+  result: CliResult,
+  command: string,
+  unread: string | undefined,
+): CliResult =>
+  unread === undefined || result.exitCode === 0
+    ? result
+    : { ...result, stderr: `${result.stderr}foedrum ${command}: ${unread}\n` };
+
 /** What `foedrum brew` takes for the batch `batchId`: its issue, as `calledAs` names it. */
 const calledOf = (state: State, batchId: string): string =>
   calledAs(state, foldedBatch(state, batchId));
@@ -754,10 +767,11 @@ const sendBack = async (
   if (text.length > MAX_REVIEW_TEXT_LENGTH) {
     return failed('send-back', `the note is longer than ${MAX_REVIEW_TEXT_LENGTH} characters`);
   }
-  return changeBrewery(
+  let unread: string | undefined;
+  const sent = await changeBrewery(
     'send-back',
     context,
-    (state, issued) => {
+    async (state, issued) => {
       const opened = [...state().batches.keys()].flatMap((batchId) => {
         const url = openedPullRequest(state(), batchId);
         if (url === undefined) return [];
@@ -771,10 +785,13 @@ const sendBack = async (
         return { refused: `${givenName(target)} is no pull request the Brewery opened` };
       }
       const { batchId, url } = latest;
+      // The batch decides with the files it recorded, as every command on a batch does.
+      unread = await context.pinFiles?.(state(), batchId);
       return { kind: 'send-back', ...issued(batchId), pullRequest: url, note: text };
     },
     true,
   );
+  return saidWhyUnread(sent, 'send-back', unread);
 };
 
 /**
@@ -931,7 +948,7 @@ const batchNamed = (
 };
 
 /** `changeBrewery` for a command on one batch, named as `batchNamed` reads it. */
-const changeBatch = (
+const changeBatch = async (
   command: string,
   target: BatchOrIssue,
   context: CliContext,
@@ -941,19 +958,22 @@ const changeBatch = (
     state: () => State,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
-): Promise<CliResult> =>
-  changeBrewery(
+): Promise<CliResult> => {
+  let unread: string | undefined;
+  const changed = await changeBrewery(
     command,
     context,
     async (state, issued) => {
       const batchId = batchNamed(state(), target, command, context);
       if (typeof batchId !== 'string') return batchId;
       // The batch decides with the files it recorded, not the Brewery's.
-      await context.pinFiles?.(state(), batchId);
+      unread = await context.pinFiles?.(state(), batchId);
       return build(batchId, issued, state);
     },
     saysIdle,
   );
+  return saidWhyUnread(changed, command, unread);
+};
 
 /** The refusal of `command` with each problem of the Brewery's own files, none when they pass. */
 const setupRefusal = async (
@@ -1975,8 +1995,8 @@ export const commands: readonly RegisteredCommand[] = [
           const recipes = context.recipes();
           const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);
           const orderAsked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
-          // A batch that committed keeps the commit and the files it recorded: its recipe is asked
-          // there, with those files read.
+          // A batch that committed and goes on keeps the commit and the files it recorded: its
+          // recipe is asked there, with those files read. An ended one is ordered anew at the base.
           const earlier =
             'refused' in ordering
               ? undefined
@@ -1985,7 +2005,11 @@ export const commands: readonly RegisteredCommand[] = [
                   ordering.order.issue,
                   ordering.order.repo,
                 );
-          const keeps = earlier !== undefined && hasCommitted(earlier);
+          const keeps =
+            earlier !== undefined &&
+            earlier.lane.kind !== 'on_tap' &&
+            earlier.lane.kind !== 'cancelled' &&
+            hasCommitted(earlier);
           if (keeps) await context.pinFiles?.(log.state(), earlier.id);
           // Otherwise the recipe is asked at the commit the choice records, when its repository's
           // files count.

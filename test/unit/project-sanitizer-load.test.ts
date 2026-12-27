@@ -52,6 +52,24 @@ describe("loadProjects: the sanitizer's file", () => {
   });
 });
 
+describe("loadProjects: a running batch and the sanitizer's file", () => {
+  const unfit = brewerFile('sanitizer', { output: REPORT });
+  const load = (running: boolean): LoadedRecipes =>
+    loadProjects(house, new Map([[APP, ownFiles({ brewers: [unfit] })]]), {
+      unsandboxed: false,
+      sanitizer: 'sanitizer',
+      running,
+    })({ repo: APP });
+
+  it("goes on when the Brewery names a brewer the project's own file of which gives no cleaned text", () => {
+    valid(load(true));
+  });
+
+  it('breaks the project for a new order with the same file', () => {
+    assert.match(about(load(false), '.foedrum/brewers/sanitizer.md'), /output\.schema/);
+  });
+});
+
 describe("serve's setup: the sanitizer the Brewery names", () => {
   it('holds the new orders of a repository whose own file of that sanitizer gives no cleaned text', () => {
     const setup = projectSetup('/made-up/work');

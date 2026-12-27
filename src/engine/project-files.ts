@@ -29,8 +29,8 @@ export interface ProjectSettings {
   /** Whether check steps run with no OS sandbox here. */
   unsandboxed: boolean;
   /**
-   * The load is of a batch that runs already: what the Brewery turned off since it began does not
-   * break the project's files for it, as it does for a new order.
+   * The load is of a batch that runs already: what the Brewery turned off, or named as its
+   * sanitizer, since it began does not break the project's files for it, as it does for a new order.
    */
   running?: boolean;
   /** The name of the brewer that cleans claimed issues: a project's file of it must give a cleaned text. */
@@ -192,9 +192,13 @@ export function loadProject(
   if (!loaded.valid) return { valid: false, problems: [...loaded.problems, ...refused] };
   const ownPaths = new Set(Object.values(own).flatMap((files) => files.map(({ path }) => path)));
   const problems = [
-    ...(running ? [] : turnedOffNeeds(loaded, own, turnedOff)),
+    ...(running
+      ? []
+      : [
+          ...turnedOffNeeds(loaded, own, turnedOff),
+          ...unfitSanitizer(loaded, ownPaths, sanitizer),
+        ]),
     ...outsideRules(loaded, ownPaths),
-    ...unfitSanitizer(loaded, ownPaths, sanitizer),
     ...refused,
   ];
   return problems.length > 0 ? { valid: false, problems } : holding(loaded, ownPaths, repo);

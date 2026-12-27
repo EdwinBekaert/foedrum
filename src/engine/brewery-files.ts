@@ -143,7 +143,7 @@ export function breweryRecipes(root: string): Recipes {
  */
 export function projectRecipes(
   root: string,
-  options: Pick<ProjectShelfOptions, 'counts' | 'reads' | 'unsandboxed'>,
+  options: Pick<ProjectShelfOptions, 'counts' | 'reads' | 'unsandboxed' | 'sanitizer'>,
 ): Recipes {
   const { brewery, turnedOff, loaded } = readLoaded(root);
   return projectShelf(loaded, { ...options, brewery, turnedOff }).recipes;
