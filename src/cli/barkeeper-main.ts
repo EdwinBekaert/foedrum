@@ -185,30 +185,24 @@ const claudeRefusal = async (
   return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
 };
 
-/**
- * A read of the held tickets of the Brewery `config` names, with gh until `stopped` or the deadline
- * of the whole read stops it.
- */
-const heldTicketsWithin =
-  (deadline: BarkeeperShell['deadline']) =>
-  (
-    cwd: string,
-    config: BreweryConfig,
-    exec: ExecProcess,
-    stopped: AbortSignal,
-  ): Promise<HeldRead> => {
-    const signal = AbortSignal.any([stopped, deadline(HELD_READ_MS)]);
-    const client = createGitHubClient({
-      exec: (file, args, options) =>
-        exec(file, args, { ...options, signal: options.signal ?? signal }),
-      hostname: githubHostname(config),
-      cwd,
-    });
-    return readHeldTickets({
-      config: () => config,
-      queue: () => ({ tracker: githubTargetTracker(createGitHubReads(client)) }),
-    });
-  };
+/** The held tickets of the Brewery `config` names, read with gh until `signal` stops it. */
+const heldTicketsOf = (
+  cwd: string,
+  config: BreweryConfig,
+  exec: ExecProcess,
+  signal: AbortSignal,
+): Promise<HeldRead> => {
+  const client = createGitHubClient({
+    exec: (file, args, options) =>
+      exec(file, args, { ...options, signal: options.signal ?? signal }),
+    hostname: githubHostname(config),
+    cwd,
+  });
+  return readHeldTickets({
+    config: () => config,
+    queue: () => ({ tracker: githubTargetTracker(createGitHubReads(client)) }),
+  });
+};
 
 /** The start text from `tickets` and the Brewery's event log; one with no store yet holds nothing. */
 const startTextOf = async (cwd: string, tickets: HeldRead): Promise<string> => {
@@ -230,7 +224,6 @@ const startTextOf = async (cwd: string, tickets: HeldRead): Promise<string> => {
  */
 export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Promise<CliResult> => {
   const shell = { ...thisShell(), ...run.barkeeper };
-  const heldTicketsOf = heldTicketsWithin(shell.deadline);
   const resolve =
     run.resolve ?? ((name) => resolveExecutable(name, { env: run.env, platform: shell.platform }));
   if (run.newWindow) return openWindow(cwd, run, shell, resolve);
@@ -304,7 +297,12 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       const listed = checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('');
       const guide = readFileSync(join(FOEDRUM_DEFAULTS, 'barkeeper', 'guide.md'), 'utf8');
       shell.say('foedrum barkeeper: reading the held tickets from GitHub');
-      const tickets = await heldTicketsOf(cwd, config, run.exec ?? execProcess, stopped);
+      const tickets = await heldTicketsOf(
+        cwd,
+        config,
+        run.exec ?? execProcess,
+        AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]),
+      );
       const sections = [
         instructions,
         guide.trim(),

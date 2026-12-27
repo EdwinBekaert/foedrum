@@ -89,8 +89,7 @@ const scheduledRecipe = (
 
 /**
  * Whether `batch` is finished, as far as its events say: ended with its status comment showing it,
- * or on tap with none on its lane and none followed still open; with no close still due, and a claim
- * released.
+ * or on tap with no followed pull request still open; with no close still due, and a claim released.
  */
 const finished = (
   state: State,
@@ -102,9 +101,7 @@ const finished = (
   const ended = batchEnded(batch)
     ? batch.endShown === true
     : // The log records no shown end for a learning batch, whose lane lists no pull request.
-      lane.kind === 'on_tap' &&
-      lane.pullRequests.length === 0 &&
-      openFollowedPullRequests(batch).length === 0;
+      lane.kind === 'on_tap' && openFollowedPullRequests(batch).length === 0;
   const bound = recipesFor(recipes, state, batch.id, repositories);
   if (!ended || closeStillDue(state, batch, bound)) return false;
   return batch.repo === undefined || claimStandingOf(state, batch, batch.repo) === 'released';
