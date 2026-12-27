@@ -1,6 +1,6 @@
 # 2370. `foedrum approve --blocked-by` signs off a plan that waits for issues
 
-Date: 2026-12-27 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (`approve` may name the issues the plan's sub-orders wait for, and `batch.approved` records them)
+Date: 2026-12-27 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (`approve` may name the issues the plan's sub-orders wait for, and `batch.approved` records them) and [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (every issue the approval opens is also linked to each of them before `order.decomposed`)
 
 ## Context
 
@@ -12,7 +12,7 @@ The order cannot be paused meanwhile: it is on tap once approved.
 
 - **`foedrum approve <issue> --blocked-by <issue>`**, given once or more, names `#<n>` of the Brewery or `<alias>#<n>` of a repository foedrum.jsonc names, at most 20 issues.
 - **Each named issue is read on GitHub before anything is recorded.**
-  One that does not exist, is closed, is a pull request, is the order itself or is in a repository foedrum.jsonc does not name refuses the whole command, saying which and why.
+  One that does not exist, cannot be read, is closed, is a pull request, is the order itself or is in a repository foedrum.jsonc does not name refuses the whole command, saying which and why.
   An approval that opens no sub-order (a human gate, a pilot's scope, a sub-order's own plan) refuses the option.
 - **`batch.approved` records them** as `blockedBy`, left out without the option, so an approval recorded without it replays as before.
 - **Foedrum links every issue the approval opens** as "blocked by" each of them, a person's entry and a sub-order that waits for another included, through the ledger with the plan's own links and before `order.decomposed`.
@@ -26,7 +26,7 @@ The order cannot be paused meanwhile: it is on tap once approved.
 
 ## Consequences
 
-- An issue that is opened again after the intake recorded it as no longer waited for holds the sub-orders by its links, and no status names it.
+- An issue that is opened again after the ledger has it as no longer waited for holds the sub-orders by its links, and no status names it.
 - A link GitHub refuses is a failed effect, which leaves the order undecomposed until the link can be added.
 - The intake lists the Brewery's issues while a plan waits, also with no free capacity.
 - An existing Brewery need do nothing: the event log, foedrum.jsonc and the Brewery's labels stay as they are.
