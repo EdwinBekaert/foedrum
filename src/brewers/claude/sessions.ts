@@ -2,7 +2,6 @@
 // a process runs inside one. The rules are docs/design/recipes/interactive-steps.md's.
 
 import { join } from 'node:path';
-import { envNameKey } from '../../platform/env.ts';
 import { environmentVariable } from '../../platform/executables.ts';
 import type { AgentSession, InsideSession, SessionMachine, SessionOpening } from '../agent.ts';
 import { interactiveArgs, resumeArgs } from '../claude-command.ts';
@@ -51,11 +50,7 @@ export const claudeConfigDir = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
   home: string,
-): string => {
-  const key = envNameKey(platform);
-  const set = Object.entries(env).find(([name]) => key(name) === 'CLAUDE_CONFIG_DIR')?.[1];
-  return set === undefined || set === '' ? join(home, '.claude') : set;
-};
+): string => environmentVariable(env, 'CLAUDE_CONFIG_DIR', platform) || join(home, '.claude');
 
 /** Whether a transcript `<id>.jsonl` is in any project folder of `projects/` of claude's config. */
 export const hasClaudeSession = (
