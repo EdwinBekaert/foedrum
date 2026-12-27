@@ -10,7 +10,6 @@ import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driv
 import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, foldedBatch, type State } from '../engine/fold.ts';
 import { projectReads, unreadFiles } from '../engine/project-shelf.ts';
-import { rolesOf } from '../engine/roles.ts';
 import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { configuredRepositories } from '../engine/shelf.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -215,7 +214,6 @@ export const cliFromCheckout = async (
       reads: projects,
       counts: projectsCount,
       unsandboxed: checksRunUnsandboxed(process.platform),
-      sanitizer: rolesOf(readConfig()).sanitizerBrewer,
     });
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.

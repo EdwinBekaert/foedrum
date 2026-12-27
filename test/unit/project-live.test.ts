@@ -1477,6 +1477,39 @@ describe("the commands that choose a recipe, over a repository's own files", () 
     assert.deepStrictEqual(choices(), []);
   });
 
+  /** The lager of the project with its own brewer `name`, which gives a report, not a cleaned text. */
+  const lagerWithReporter = (name: string): Folder =>
+    folder(
+      recipeFile('lager', [brewerStep('draft', 'drafter', LIGHT), { action: 'openPullRequest' }], {
+        testFirst: false,
+      }),
+      projectWriter('drafter', 'Draft a lager.'),
+      brewerFile(name, { output: { doc: 'brew.md', schema: 'outDoc' } }),
+    );
+
+  it("holds the project's file of the sanitizer that foedrum.jsonc names, not of the default name", async () => {
+    writeFileSync(join(checkout.path, 'foedrum.jsonc'), config({ sanitizerBrewer: 'scrubber' }));
+    // The Brewery's own sanitizer, which the setting must name.
+    writeFileSync(
+      join(checkout.path, 'brewers', 'scrubber.md'),
+      brewerText('scrubber', { output: { doc: 'sanitized.md', schema: 'sanitized' } }),
+    );
+    write([orderOf12]);
+
+    const refused = await foedrum(['recipe', '12', 'lager', 'a light one'], {
+      own: lagerWithReporter('scrubber'),
+    });
+    assert.notEqual(refused.exitCode, 0);
+    assert.match(refused.stderr, /brewers\/scrubber\.md: the sanitizer's output\.schema/);
+    assert.deepStrictEqual(choices(), []);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a light one'], {
+      own: lagerWithReporter('sanitizer'),
+    });
+    assert.equal(exitCode, 0, stderr);
+    assert.partialDeepStrictEqual(choices().at(-1), theProjects);
+  });
+
   it('says why the files of a running batch could not be read when its answer is refused', async () => {
     write(asking('porter', '6'.repeat(40), 'brew'));
 
