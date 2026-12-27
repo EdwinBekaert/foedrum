@@ -806,14 +806,18 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     return { judged, places: placed.places, roots, realRoot, owesKills };
   };
 
-  /** What the proof's `testFiles` run can load, `isTest` telling a test file; nothing without one. */
-  const readRunLoads = async (
-    { worktree, signal, only, testFiles }: Proof,
-    isTest: (path: string) => boolean,
-  ) =>
+  /** Which test files the proof's `testFiles` run can load; nothing without one. */
+  const readRunLoads = async ({ modules, worktree, signal, only, testFiles }: Proof) =>
     only === undefined
       ? undefined
-      : readLoadable(git, clone(worktree.repo), worktree.commit, testFiles, isTest, signal);
+      : readLoadable(
+          git,
+          clone(worktree.repo),
+          worktree.commit,
+          testFiles,
+          (path) => isTestFile(modules, path),
+          signal,
+        );
 
   /**
    * A test the report places at no line is judged by the files as they were at the round's start:
@@ -846,9 +850,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         if (!made.has(path) && isTestFile(modules, path)) paths.add(path);
       }
       const started = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
-      const isTest = (path: string): boolean => isTestFile(modules, path);
       // With no merge there is nothing to count, so nothing is read for it.
-      const run = sentBack.ranges.length < 2 ? undefined : await readRunLoads(proof, isTest);
+      const run = sentBack.ranges.length < 2 ? undefined : await readRunLoads(proof);
       if (run !== undefined && 'why' in run) return stuck(run.why);
       const read =
         'why' in started
@@ -858,7 +861,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
               clone(worktree.repo),
               started.texts,
               sentBack.ranges,
-              (path) => isTest(path) && (run === undefined || run.loads(path) || changed.has(path)),
+              (path) =>
+                isTestFile(modules, path) &&
+                (run === undefined || run.loads(path) || changed.has(path)),
               signal,
               paths,
             );
@@ -912,12 +917,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       // A test no added line declares may be one of a test file nothing changed: they are read then.
       const unwritten = addedByNoLine(judged, sentBack.diff, added);
       if (unwritten.length > 0) {
-        const isTest = (path: string): boolean => isTestFile(modules, path);
         // A namesake in a file a `testFiles` run never executes hides no new test.
-        const run = await readRunLoads(proof, isTest);
+        const run = await readRunLoads(proof);
         if (run !== undefined && 'why' in run) return stuck(run.why);
         const others = sentBack.startFiles.filter(
-          (path) => !atStart.paths.has(path) && isTest(path) && (run?.loads(path) ?? true),
+          (path) =>
+            !atStart.paths.has(path) && isTestFile(modules, path) && (run?.loads(path) ?? true),
         );
         const read = await textsAt(worktree.repo, sentBack.from, others, signal);
         if ('why' in read) return stuck(read.why);
