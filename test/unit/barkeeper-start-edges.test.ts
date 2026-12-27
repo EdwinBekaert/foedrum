@@ -5,13 +5,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, it } from 'node:test';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append } from '../helpers/barkeeper.ts';
 import { type BarkeeperSession, barkeeperSession } from '../helpers/barkeeper-session.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { barkeeperNotedEvent, eventBuilders } from '../helpers/events.ts';
 import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 
 const opened: BarkeeperSession[] = [];
@@ -61,6 +62,41 @@ describe("opening the Barkeeper's session", () => {
       assert.equal(barkeeper.checkouts.size, 0);
     });
   }
+
+  /** The journal mode `pragma` answers on the store of `barkeeper`, on a connection of its own. */
+  const journalMode = ({ brewery }: BarkeeperSession, pragma = 'journal_mode'): unknown => {
+    const db = new DatabaseSync(join(brewery, '.foedrum', 'index.db'), { timeout: 0 });
+    try {
+      return db.prepare(`PRAGMA ${pragma}`).get()?.['journal_mode'];
+    } finally {
+      db.close();
+    }
+  };
+
+  it('opens the log for reading only: a store in another journal mode stays in it', async () => {
+    const barkeeper = seeded([barkeeperNotedEvent({ text: 'a point the log holds' })]);
+    // An open for writing turns it back to WAL.
+    assert.equal(journalMode(barkeeper, 'journal_mode = DELETE'), 'delete');
+    const { prompt } = await barkeeper.open();
+    assert.match(prompt, /a point the log holds/);
+    assert.equal(journalMode(barkeeper), 'delete');
+  });
+
+  it('has closed the log it read before claude runs', async () => {
+    const barkeeper = seeded([ordered]);
+    let mode: unknown;
+    await barkeeper.open({
+      // SQLite changes the journal mode only while no other connection is open.
+      during: () => {
+        try {
+          mode = journalMode(barkeeper, 'journal_mode = DELETE');
+        } catch (error) {
+          mode = String(error);
+        }
+      },
+    });
+    assert.equal(mode, 'delete');
+  });
 
   it('opens no session on a log that does not fold, and removes its folder', async () => {
     const barkeeper = seeded([eventBuilders['batch.cancelled']({ batchId: 'never-ordered' })]);

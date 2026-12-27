@@ -4,6 +4,7 @@ import { lstat, readdir, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
+import { stuckOptions } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { evaluateKey } from '../../src/engine/evaluate-effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -301,6 +302,37 @@ describe('rack (ADR 0383)', () => {
     ];
     const ran = await run('archive', events, [9]);
     assert.deepStrictEqual(ran.batches, ['20-1']);
+    assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['9-1']);
+  });
+
+  it('keeps a Stuck batch that opened no pull request though its issue is closed: it has not ended', async () => {
+    const ref = { batchId: '6-1', stepId: 'archive', attempt: 1 };
+    const reason = {
+      kind: 'blocked',
+      stepId: 'archive',
+      blockerKind: 'environment',
+      summary: 'the disk is full',
+    } as const;
+    const events = [
+      ...ordered('6-1', 6),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: long }),
+      eventBuilders['step.started']({ at: long, ...ref }),
+      eventBuilders['step.finished']({
+        at: long,
+        ...ref,
+        outcome: { kind: 'failed', retryable: false, reason: 'the disk is full' },
+      }),
+      eventBuilders['batch.stuck']({
+        batchId: '6-1',
+        reason,
+        options: stuckOptions(reason),
+        at: long,
+      }),
+      // A finished batch beside it, which goes.
+      ...onTap('9-1', 9),
+    ];
+    const ran = await run('archive', events, [6, 9]);
+    assert.deepStrictEqual(ran.batches, ['6-1', '20-1']);
     assert.deepStrictEqual(ran.shelved[0]?.batchIds, ['9-1']);
   });
 
