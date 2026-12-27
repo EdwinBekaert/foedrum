@@ -321,6 +321,32 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       assert.equal(deadlineOf(driver, '3-1'), at(70).toISOString());
     });
 
+    it("leaves the attempt's deadline where it is from tick to tick while its order still waits", async () => {
+      let now = t0;
+      for (const number of [1, 2, 3]) brewing(number);
+      accept(pauseCommand(3));
+      const driver = await openDriver({
+        store,
+        runner: hung,
+        recipes,
+        clock: () => now,
+        lock: () => fakeLock('cellar'),
+        takes: () => true,
+        stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+        limits: () => defaultLimits,
+        openOrders: 2,
+      });
+      drivers.push(driver);
+      await driver.tick();
+      accept(continueCommand(3));
+      for (const minute of [10, 20]) {
+        now = at(minute);
+        await driver.tick();
+      }
+      assert.deepStrictEqual([...waitingOrders(driver.state(), 2).keys()], ['#3']);
+      assert.equal(deadlineOf(driver, '3-1'), at(60).toISOString());
+    });
+
     it('does not make the order Stuck for the deadline that ran out while it waited, once its slot comes', async () => {
       let now = t0;
       for (const number of [1, 2, 3]) brewing(number);

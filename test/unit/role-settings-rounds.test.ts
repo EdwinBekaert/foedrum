@@ -51,7 +51,7 @@ describe('a read in which an entry and the one it runs after are both due', () =
     assert.deepEqual(await openedBy([rack, repitch]), ['repitch']);
   });
 
-  it('opens each once, without end, when entries wait for each other', async () => {
+  it('opens no issue when entries wait for each other', async () => {
     const first: Schedule = { recipe: 'first', every: '28d', after: 'second' };
     const second: Schedule = { recipe: 'second', every: '28d', after: 'first' };
     assert.deepEqual(await openedBy([first, second]), []);

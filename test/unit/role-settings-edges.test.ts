@@ -8,7 +8,11 @@ import { answersOf } from '../../src/brewers/attempt-notes.ts';
 import { settingsChanges } from '../../src/cli/settings-changes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { MASH_OVERRIDE_REASON } from '../../src/engine/mash-in.ts';
-import { missingSchedules, scheduleLines } from '../../src/engine/schedules.ts';
+import {
+  missingSchedules,
+  scheduleLines,
+  scheduleOrderProblems,
+} from '../../src/engine/schedules.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { defaultInputs, readySetup } from '../helpers/turned-off.ts';
 
@@ -69,6 +73,22 @@ describe('a schedule that runs after another', () => {
       'UTC',
     );
     assert.deepEqual(lines, ['schedule rack every 28d: waits for the next repitch issue']);
+  });
+
+  it('finds the entry it runs after where that entry spells the repository with capitals', () => {
+    const problems = scheduleOrderProblems(
+      [
+        { recipe: 'rack', every: '28d', after: 'repitch', repository: 'acme/web' },
+        { recipe: 'repitch', every: '28d', repository: 'Acme/Web' },
+      ],
+      { learning: ['repitch'], cleanup: ['rack'] },
+    );
+    assert.deepEqual(problems, []);
+  });
+
+  it('is suggested once for a recipe that both learns and cleans up', () => {
+    const missing = missingSchedules([], { learning: ['tidy'], cleanup: ['tidy'] });
+    assert.equal(missing.length, 1, missing.map(({ what }) => what).join('\n'));
   });
 
   it("is suggested with the repository of the learning entry it'd run after", () => {
