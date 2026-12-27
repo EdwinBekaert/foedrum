@@ -34,7 +34,7 @@ export type WindowLaunch =
 const none = (why: string): WindowLaunch => ({ kind: 'none', why });
 
 /** `text` as one POSIX shell word, in single quotes. */
-const shellWord = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
+export const shellWord = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
 /** `text` inside an AppleScript string's double quotes. */
 const appleString = (text: string): string => text.replaceAll('\\', '\\\\').replaceAll('"', '\\"');

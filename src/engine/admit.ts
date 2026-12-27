@@ -3,6 +3,7 @@
 
 import { Event, type StuckReason } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
+import { followedPullRequests } from './approved-plan.ts';
 import { calledAs } from './claim-orders.ts';
 import {
   type Batch,
@@ -443,7 +444,7 @@ function endable(
   const { lane } = batch;
   const ours =
     claimedPullRequestsOf(batch).includes(event.pullRequest) ||
-    (lane.kind === 'on_tap' && lane.pullRequests.includes(event.pullRequest)) ||
+    followedPullRequests(batch).includes(event.pullRequest) ||
     (lane.kind === 'conditioning' &&
       lane.on.kind === 'merge' &&
       lane.on.pullRequest === event.pullRequest) ||

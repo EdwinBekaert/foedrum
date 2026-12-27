@@ -302,13 +302,13 @@ const usage = (): CliResult => {
     );
   const rows = commands.map((command) => {
     const { name, summary, positionals, optional = [], rest, after = [], synopsis } = command;
-    const { flags = [] } = command;
+    const { flags = [], restOptional } = command;
     return [
       [
         name,
         ...positionals.map((positional) => `<${positional}>`),
         ...optional.map((positional) => `[<${positional}>]`),
-        ...(rest === undefined ? [] : [`<${rest}>...`]),
+        ...(rest === undefined ? [] : [restOptional ? `[<${rest}>...]` : `<${rest}>...`]),
         ...after.map((positional) => `<${positional}>`),
         ...(synopsis === undefined
           ? [...optionsOf(command), ...flags.map((flag) => `[--${flag}]`)]
@@ -555,7 +555,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   const missing =
     values.length < required.length
       ? `<${required[values.length]}>`
-      : restField !== undefined && listed.length === 0
+      : restField !== undefined && command.restOptional !== true && listed.length === 0
         ? tail
         : undefined;
   if (missing !== undefined) {

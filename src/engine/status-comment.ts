@@ -8,7 +8,6 @@ import type { IsCommit } from '../formats/secrets.ts';
 import {
   type CoverageListing,
   type GravityReading,
-  PullRequestUrl,
   type RoundsOut,
   reviewName,
   type StuckOption,
@@ -22,6 +21,7 @@ import { ChosenBy } from '../schemas/recipe.ts';
 import type { MergeBrief } from '../schemas/status-comment.ts';
 import { MAX_REFUSED, type SensitiveFiles } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
+import { followedPullRequests } from './approved-plan.ts';
 import {
   type BatchState,
   batchState,
@@ -841,13 +841,7 @@ const laneText = (
           return [`🍺 ${head}: ${[`the sub-orders brew${named}`, ...approved].join('; ')}`];
         }
         case 'done':
-          return [
-            `🍻 ${head}: ${
-              state.how.kind === 'no_pull_request' && learnedPullRequests(batch).length > 0
-                ? 'the accepted learnings are written, in the pull requests below'
-                : doneWords(state.how, login)
-            }`,
-          ];
+          return [`🍻 ${head}: ${doneWords(state.how, login)}`];
         // batchState never queues or readies an on-tap batch: shown as it would be, never thrown.
         case 'ready':
         case 'queued':
@@ -1433,18 +1427,6 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
   return rounds.map((round, n) => `${n === 0 ? pathHead : '→ '}${round.join(' → ')}`);
 };
 
-const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
-
-/**
- * The pull requests the writeLearnings step opened, as its output lists them: a learning batch goes
- * on tap with none to follow.
- */
-export const learnedPullRequests = (batch: Batch): string[] =>
-  [...batch.steps.keys()].flatMap((stepId) => {
-    const read = LearnedPullRequests.safeParse(latestSucceeded(batch, stepId)?.output);
-    return read.success ? read.data.pullRequests : [];
-  });
-
 const LearnedLeftOut = z.object({
   leftOut: z.array(z.object({ id: z.string(), why: z.string() })),
 });
@@ -1958,8 +1940,7 @@ export const renderStatus = (
   const leftOut = learningsLeftOut(batch);
   if (leftOut.length > 0) sections.push(['**Accepted, but left out**', ...leftOut]);
   if (batch.lane.kind === 'on_tap') {
-    const followed = batch.lane.pullRequests;
-    const pullRequests = followed.length > 0 ? followed : learnedPullRequests(batch);
+    const pullRequests = followedPullRequests(batch);
     sections.push(
       pullRequests.length === 0
         ? [

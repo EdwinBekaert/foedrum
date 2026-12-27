@@ -8,6 +8,7 @@
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
+import { followedPullRequests } from './approved-plan.ts';
 import { commentId, effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { latestBatch, latestOf } from './claim-orders.ts';
@@ -22,7 +23,7 @@ import { droppedOf, orderEnd } from './order-end-rows.ts';
 import { answerer } from './pull-request.ts';
 import { cleansUp, learns, type Recipes } from './recipes.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
-import { learnedPullRequests, plain } from './status-comment.ts';
+import { plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
   /** Without `labels`, no original of a ticket is closed: nothing says the ticket still holds it. */
@@ -113,8 +114,7 @@ const dueClose = (state: State, batch: Batch, recipes?: Recipes): DueClose | und
     recipe !== undefined &&
     learns(recipe) &&
     lane.kind === 'on_tap' &&
-    lane.pullRequests.length === 0 &&
-    learnedPullRequests(batch).length === 0
+    followedPullRequests(batch).length === 0
   ) {
     return { issue, body: `${titled} ended; Foedrum closes this learning issue.` };
   }
