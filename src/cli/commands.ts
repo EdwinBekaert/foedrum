@@ -24,7 +24,7 @@ import {
   createCommandLog,
   type FoldingCommandLog,
 } from '../engine/command-log.ts';
-import { type HumanCommand, orderRefusal, type SendBack } from '../engine/decide.ts';
+import { type HumanCommand, hasCommitted, orderRefusal, type SendBack } from '../engine/decide.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
@@ -945,9 +945,12 @@ const changeBatch = (
   changeBrewery(
     command,
     context,
-    (state, issued) => {
+    async (state, issued) => {
       const batchId = batchNamed(state(), target, command, context);
-      return typeof batchId === 'string' ? build(batchId, issued, state) : batchId;
+      if (typeof batchId !== 'string') return batchId;
+      // The batch decides with the files it recorded, not the Brewery's.
+      await context.pinFiles?.(state(), batchId);
+      return build(batchId, issued, state);
     },
     saysIdle,
   );
@@ -1972,9 +1975,24 @@ export const commands: readonly RegisteredCommand[] = [
           const recipes = context.recipes();
           const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);
           const orderAsked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
-          // The recipe is asked at the commit the choice records when its repository's files count.
+          // A batch that committed keeps the commit and the files it recorded: its recipe is asked
+          // there, with those files read.
+          const earlier =
+            'refused' in ordering
+              ? undefined
+              : latestBatch(
+                  log.state().batches.values(),
+                  ordering.order.issue,
+                  ordering.order.repo,
+                );
+          const keeps = earlier !== undefined && hasCommitted(earlier);
+          if (keeps) await context.pinFiles?.(log.state(), earlier.id);
+          // Otherwise the recipe is asked at the commit the choice records, when its repository's
+          // files count.
           const counted =
-            orderAsked.repo !== undefined && recipes.projectFiles?.(orderAsked.repo) === true;
+            !keeps &&
+            orderAsked.repo !== undefined &&
+            recipes.projectFiles?.(orderAsked.repo) === true;
           const early = counted ? await baseNow(context, orderAsked.repo) : undefined;
           if (early !== undefined && 'refused' in early) return failed('recipe', early.refused);
           const asked: Asked =

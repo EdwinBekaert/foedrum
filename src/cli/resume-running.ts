@@ -108,7 +108,7 @@ export const runResumeRunning = async (
   let attempt = 0;
   let now: (() => Batch | undefined) | undefined;
   try {
-    const { store, driver } = await wireDriver(setup, shell, opened, {
+    const { store, driver, projects } = await wireDriver(setup, shell, opened, {
       takes: (id) => id === batchId,
       drivesOn: () => false,
       // The batch's retries and answers continue their sessions, whatever the brewer's retryMode:
@@ -148,14 +148,23 @@ export const runResumeRunning = async (
         say(decision.reason);
         return 1;
       }
+      // Why the batch's files could not be read at the last tick, so it is said once.
+      let waiting: string | undefined;
       for (;;) {
         // Held from the takeover on, also before the driver claims it for an attempt or an effect.
         store.withTransaction((tx) => holdBatch(tx, { batchId, owner, now: clock(), leaseMs }));
+        // A batch whose files cannot be read waits: they are read again before each tick.
+        await projects.readOf(driver.state(), batchId, signal);
         await tick(driver, report);
         const batch = foldedBatch(driver.state(), batchId);
         const resumed = batch.steps.get(stepId)?.attempts.get(attempt);
         const { lane, detail } = describeLane(batch, calledAs(driver.state(), batch));
         const said = saidAs(driver.state(), batch);
+        const unread = projects.unread(driver.state(), batchId);
+        if (unread !== waiting) {
+          waiting = unread;
+          if (unread !== undefined) say(`${said} waits: ${unread}`);
+        }
         const where = `${said} is ${lane}${detail === '' ? '' : `: ${detail}`}`;
         if (resumed?.phase === 'finished') {
           const next =

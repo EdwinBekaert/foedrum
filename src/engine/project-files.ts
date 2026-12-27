@@ -5,6 +5,7 @@ import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
+import { SANITIZED } from '../schemas/sanitized.ts';
 import { LONGEST_RULE, namesOutside } from './outside-paths.ts';
 import {
   type BreweryFile,
@@ -32,6 +33,8 @@ export interface ProjectSettings {
    * break the project's files for it, as it does for a new order.
    */
   running?: boolean;
+  /** The name of the brewer that cleans claimed issues: a project's file of it must give a cleaned text. */
+  sanitizer?: string | undefined;
 }
 
 /** The Brewery's files with each file of a repository's own in place of the one of its name. */
@@ -132,6 +135,20 @@ const outsideRules = ({ catalog }: Loaded, ownPaths: ReadonlySet<string>): strin
       : [],
   );
 
+/** One line when the project's file of the sanitizer's name does not give a cleaned text. */
+const unfitSanitizer = (
+  { catalog }: Loaded,
+  ownPaths: ReadonlySet<string>,
+  sanitizer: string | undefined,
+): string[] =>
+  catalog.brewers.flatMap(({ path, name, brewer }) =>
+    ownPaths.has(path) && name === sanitizer && brewer.output.schema !== SANITIZED
+      ? [
+          `${path}: the sanitizer's output.schema must be ${SANITIZED}, as the engine reads its text`,
+        ]
+      : [],
+  );
+
 /** The recipes whose batches are held: a project's own, and those naming a brewer or lens of one. */
 const heldRecipes = (loaded: Loaded, ownPaths: ReadonlySet<string>): ReadonlySet<string> => {
   const owned = (files: readonly { name: string; path: string }[]) =>
@@ -168,7 +185,7 @@ export function loadProject(
   brewery: BreweryFiles,
   repo: string,
   own: ProjectFiles,
-  { turnedOff = {}, unsandboxed, running }: ProjectSettings,
+  { turnedOff = {}, unsandboxed, running, sanitizer }: ProjectSettings,
 ): LoadedRecipes {
   const loaded = loadRecipes(over(own, brewery), turnedOff);
   const refused = refusedSteps(own.recipes, unsandboxed);
@@ -177,6 +194,7 @@ export function loadProject(
   const problems = [
     ...(running ? [] : turnedOffNeeds(loaded, own, turnedOff)),
     ...outsideRules(loaded, ownPaths),
+    ...unfitSanitizer(loaded, ownPaths, sanitizer),
     ...refused,
   ];
   return problems.length > 0 ? { valid: false, problems } : holding(loaded, ownPaths, repo);

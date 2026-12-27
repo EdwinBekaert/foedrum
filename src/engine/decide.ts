@@ -2302,9 +2302,7 @@ const baseRecorded = (
   base: string | undefined,
   counts: boolean | undefined,
 ): { base?: string; projectFiles?: boolean } => {
-  const built = [...batch.steps.values()].some((step) =>
-    [...step.attempts.values()].some((attempt) => committed(step, attempt)),
-  );
+  const built = hasCommitted(batch);
   const kept = built ? batch.base : base;
   const files = built ? batch.projectFiles : counts;
   return {
@@ -2339,6 +2337,12 @@ function choosing(draft: Draft, batchId: string, base: string | undefined, name:
   const recorded = { ...kept, ...(origin === undefined ? {} : { origin }) };
   return { recipes, recipeType, firstStep, recorded };
 }
+
+/** Whether an attempt of `batch` ended with a commit of its own, as a choice of a recipe reads it. */
+export const hasCommitted = (batch: Batch): boolean =>
+  [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some((attempt) => committed(step, attempt)),
+  );
 
 /** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
 const committed = (step: Step, attempt: Attempt): boolean =>

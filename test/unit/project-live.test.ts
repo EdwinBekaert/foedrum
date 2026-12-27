@@ -380,6 +380,20 @@ describe("serve over a repository's own files", () => {
     assert.doesNotMatch(prompt, /Survey the api as it was\./);
   });
 
+  it("starts no attempt of a stocktake whose recorded commit cannot be read, and says why once, not running it with the Brewery's brewer", async () => {
+    const cellar = stocktaking();
+    const gone = '6'.repeat(40);
+    cellar.worktreesOf(API).baseTip = async () => gone;
+
+    await cellar.serve({ ticks: 8 });
+
+    assert.deepStrictEqual(cellar.sessions, []);
+    const said = f.lines.filter((line) =>
+      new RegExp(`\\b12-1\\b.*${gone}.*cannot be read`).test(line),
+    );
+    assert.equal(said.length, 1, f.lines.join('\n'));
+  });
+
   it("runs a Brewery order of a Brewery with one repository with that repository's files, its planning steps too", async () => {
     const planner = (says: string) =>
       brewerFile(
@@ -1310,6 +1324,105 @@ describe("the commands that choose a recipe, over a repository's own files", () 
     assert.equal(exitCode, 0, stderr);
     assert.partialDeepStrictEqual(choices().at(-1), { ...theProjects, recipe: 'nip' });
   });
+
+  /** The events of batch `12-1` on `recipe` at `base`, which asks `step` a question. */
+  const asking = (recipe: string, base: string, step: string): Event[] => {
+    const at = '2026-12-27T12:00:00.000Z';
+    const ref = { batchId: '12-1', stepId: step, attempt: 1 };
+    return [
+      orderOf12,
+      recipeChosenBy.label({
+        batchId: '12-1',
+        recipe,
+        reason: 'label',
+        base,
+        projectFiles: true,
+        origin: 'project',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, at }),
+      eventBuilders['batch.stuck']({
+        batchId: '12-1',
+        reason: {
+          kind: 'needs_input',
+          stepId: step,
+          questions: [
+            {
+              q: 'Which way?',
+              options: ['lighter', 'darker'],
+              recommended: 'lighter',
+              whyBlocking: 'the order does not say',
+            },
+          ],
+        },
+        options: ['answer', 'cancel'],
+        at,
+      }),
+    ];
+  };
+  const received = () => {
+    const reader = openSqliteEventStore(store, { readOnly: true });
+    try {
+      return reader.eventsAfter(0).filter(({ event }) => event.type === 'input.received').length;
+    } finally {
+      reader.close();
+    }
+  };
+
+  it("decides an answer for a running batch on a project's recipe with the files at its recorded commit", async () => {
+    write(asking('lager', NOW, 'draft'));
+
+    const { exitCode, stderr } = await foedrum(['answer', '12', 'lighter']);
+
+    assert.equal(exitCode, 0, stderr);
+    assert.equal(received(), 1);
+  });
+
+  it("gives a running batch whose recorded commit cannot be read no other version: the Brewery's recipe of its name", async () => {
+    // The Brewery has a porter, and the project's files at this commit would have one too.
+    write(asking('porter', '6'.repeat(40), 'brew'));
+
+    const { exitCode } = await foedrum(['answer', '12', 'lighter']);
+
+    assert.notEqual(exitCode, 0);
+    assert.equal(received(), 0);
+  });
+
+  it("gives a running batch of a repository with no clone here no other version: the Brewery's recipe of its name", async () => {
+    write(asking('porter', NOW, 'brew'));
+    await removeTree(clone);
+
+    const { exitCode } = await foedrum(['answer', '12', 'lighter']);
+
+    assert.notEqual(exitCode, 0);
+    assert.equal(received(), 0);
+  });
+
+  it("checks a recipe chosen again for a batch that committed at the commit it keeps, not at today's base", async () => {
+    const ref = { batchId: '12-1', stepId: 'draft', attempt: 1 };
+    const at = '2026-12-27T12:00:00.000Z';
+    const [ordered, chosen] = asking('lager', NOW, 'draft');
+    assert.ok(ordered && chosen);
+    write([
+      ordered,
+      chosen,
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({
+        ...ref,
+        at,
+        worktree: { repo: WEB, path: join(checkout.path, 'w'), branch: 'b', commit: NOW },
+      }),
+      eventBuilders['step.finished']({ ...ref, at, tip: CHANGED }),
+      eventBuilders['batch.stuck']({ batchId: '12-1', at, options: ['retry', 'recipe', 'cancel'] }),
+    ]);
+    // The base on the remote has moved on to a commit with no recipe of the project's.
+    tips.push(BEHIND);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a lighter one']);
+
+    assert.equal(exitCode, 0, stderr);
+    assert.partialDeepStrictEqual(choices().at(-1), theProjects);
+  });
 });
 
 describe("foedrum brew over a repository's own files", () => {
@@ -1332,5 +1445,48 @@ describe("foedrum brew over a repository's own files", () => {
     assert.equal(code, 0, f.lines.join('\n'));
     assert.ok(f.started.includes('draft#1'), f.lines.join('\n'));
     assert.equal(f.log().state().batches.get('12-1')?.recipe?.name, 'lager');
+  });
+
+  it('says once why a batch waits when its recorded commit cannot be read, and goes on when it can be', async () => {
+    f.setup = projectSetup(f.dir.path);
+    const issue = f.api.issue(BREWERY, 12);
+    assert.ok(issue);
+    issue.labels = ['recipe:lager'];
+    const ref = { batchId: '12-1', stepId: 'draft', attempt: 1 };
+    append(f.store, [
+      eventBuilders['batch.ordered']({
+        batchId: '12-1',
+        order: { issue: 12 },
+        routeBy: '2026-10-22T13:00:00.000Z',
+      }),
+      recipeChosenBy.label({
+        batchId: '12-1',
+        recipe: 'lager',
+        reason: 'label',
+        base: FIRST,
+        projectFiles: true,
+        origin: 'project',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-22T13:00:00.000Z' }),
+    ]);
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: lager } });
+    project.lost.add(FIRST);
+    let ticks = 0;
+    const shell = f.shell(behave.succeed(), {
+      git: project.git,
+      wait: async () => {
+        ticks++;
+        // Some ticks later the commit can be read again.
+        if (ticks === 4) project.lost.delete(FIRST);
+        if (ticks > 20) assert.fail(`brew did not stop:\n${f.lines.join('\n')}`);
+      },
+    });
+
+    const code = await runBrew(f.setup, shell, request);
+
+    assert.equal(code, 0, f.lines.join('\n'));
+    const said = f.lines.filter((line) => /#12 waits: .*cannot be read/.test(line));
+    assert.equal(said.length, 1, f.lines.join('\n'));
+    assert.ok(f.started.includes('draft#1'), f.lines.join('\n'));
   });
 });

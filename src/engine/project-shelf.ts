@@ -51,6 +51,8 @@ export interface ProjectShelfOptions {
   /** Whether the own files of a repository count for its new orders. */
   counts: (repo: string) => boolean;
   reads: ProjectReads;
+  /** The brewer that cleans claimed issues, which a project's file of its name must fit. */
+  sanitizer?: string | undefined;
 }
 
 /** Whether a recipe file of `files` is called `name`. */
@@ -64,7 +66,7 @@ const hasRecipe = (files: readonly { path: string }[], name: string): boolean =>
  * files are broken, gives nothing, so no other version is ever used in its place.
  */
 export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf {
-  const { brewery, turnedOff, unsandboxed, counts, reads } = options;
+  const { brewery, turnedOff, unsandboxed, counts, reads, sanitizer } = options;
   const own = shelfOf(house, turnedOff);
   // One load for each commit and for each way of asking: a new order's, or a running batch's.
   const loads = new Map<string, { load: LoadedRecipes; shelf?: Shelf }>();
@@ -85,7 +87,12 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
     const key = `${mapEntryKey(repo, commit)} ${running}`;
     const kept = loads.get(key);
     if (kept !== undefined) return kept;
-    const load = loadProject(brewery, repo, files, { turnedOff, unsandboxed, running });
+    const load = loadProject(brewery, repo, files, {
+      turnedOff,
+      unsandboxed,
+      running,
+      sanitizer,
+    });
     const made = { load, ...(load.valid ? { shelf: shelfOf(load, turnedOff) } : {}) };
     loads.set(key, made);
     return made;

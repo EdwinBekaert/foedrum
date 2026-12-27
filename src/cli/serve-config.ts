@@ -755,6 +755,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const workRoot = workRootOf(local, home, brewery);
   // What was read of each repository's own files outlives every setup of this serve.
   const projects = inputs.projects ?? projectReads();
+  const roles = rolesOf(config);
   const shelf = projectShelf(loaded, {
     brewery: files.brewery,
     turnedOff: config.turnedOff,
@@ -762,8 +763,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
     counts: (repo) =>
       repositories.find((each) => sameRepo(each.repo, repo))?.projectFiles !== false,
     reads: projects,
+    sanitizer: roles.sanitizerBrewer,
   });
-  const roles = rolesOf(config);
   // The sanitizer of an order outside any batch, when no repository is given.
   const sanitizer = shelf.brewer(roles.sanitizerBrewer, askedFor(repositories));
   return {

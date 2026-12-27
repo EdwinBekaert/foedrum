@@ -1168,6 +1168,7 @@ export const wireDriver = async (
       // batches are read by then.
       (driver === undefined || projects.unread(driver.state(), batchId) === undefined) &&
       (holds?.(batchId) ?? true),
+    reading: (batchId) => projects.readOf(state(), batchId, signal),
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
     takesCheckSlot: (ref) => built.of(ref).attempts.mutates(ref),

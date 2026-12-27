@@ -105,6 +105,12 @@ export interface CliContext {
    */
   baseOf?: (repo: string) => Promise<string | undefined>;
   /**
+   * Reads the repository's own files that the batch `batchId` works with, at the commit it
+   * records, before a command decides for it; a commit it cannot read is marked so, and the
+   * recipes then give nothing for it. A context without it reads none.
+   */
+  pinFiles?: (state: State, batchId: string) => Promise<void>;
+  /**
    * The names of the labels on an order's issue, read through gh's own login; it rejects when they
    * cannot be read. Only a command of the Barkeeper on a batch not yet routed calls it.
    */
