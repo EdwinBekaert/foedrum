@@ -1,14 +1,23 @@
-// `foedrum barkeeper --json`: one overview for the side view, read from the event log alone.
-// Through runCli on a store in memory: no process starts, and nothing of GitHub is read.
+// `foedrum barkeeper --json`: one overview for the side view, read from the event log, and the
+// held tickets from GitHub. Through runCli on a store in memory and a fake GitHub: no process
+// starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type CliContext, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { bodyOf } from '../../src/engine/plan-issues.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
+import { githubTargetTracker } from '../../src/github/tracker.ts';
+import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { PlannedSubOrder } from '../../src/schemas/plan.ts';
 import { append, BARKEEPER, eventsOf } from '../helpers/barkeeper.ts';
 import { failedStop, stopRecipes } from '../helpers/barkeeper-stops.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import {
   barkeeperDecidedEvent,
@@ -17,7 +26,10 @@ import {
   rightGrantedEvent,
   rightRevokedEvent,
 } from '../helpers/events.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
+import { type FakeApiIssue, fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
 import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
+import { plannedOrder } from '../helpers/stocktake-walk.ts';
 
 const older = '2026-10-13T12:00:00.000Z';
 const middle = '2026-10-13T18:00:00.000Z';
@@ -29,6 +41,7 @@ interface Overview {
   brewing: unknown[];
   pullRequests: unknown[];
   rights: unknown[];
+  heldUnread?: string;
 }
 
 const storeOf = (events: readonly Event[]): EventStore => {
@@ -52,6 +65,60 @@ const overview = async (
 
 const counts = ({ waits, decided, brewing, pullRequests, rights }: Overview) =>
   [waits, decided, brewing, pullRequests, rights].map(({ length }) => length);
+
+const BREWERY = 'acme/brewery';
+const issueLink = (number: number, repo = BREWERY) => `https://github.com/${repo}/issues/${number}`;
+
+/** An open Brewery issue labelled needs-refinement, unless `more` says otherwise. */
+const held = (number: number, more: Partial<FakeApiIssue> = {}): FakeApiIssue => ({
+  number,
+  title: `Ticket ${number}`,
+  labels: ['needs-refinement'],
+  author: 'ada',
+  ...more,
+});
+
+/** The context of a Brewery whose issues are `issues` on a fake GitHub. */
+const onGitHub = (
+  issues: FakeApiIssue[],
+  instead?: (method: string, url: URL) => Instead | undefined,
+): Partial<CliContext> => {
+  const github = fakeGitHubApi({
+    login: 'ada',
+    issues: { [BREWERY]: issues },
+    ...(instead === undefined ? {} : { instead }),
+  });
+  const reads = createGitHubReads(createGitHubClient({ exec: ghOver(github.fetch).exec }));
+  return {
+    config: () =>
+      BreweryConfig.parse(breweryConfig({ brewery: BREWERY, users: ['ada'], repositories: {} })),
+    queue: () => ({ tracker: githubTargetTracker(reads), login: async () => 'ada' }),
+  };
+};
+
+/** A held ticket as the overview lists it under `waits`. */
+interface Held {
+  number: number;
+  title: string;
+  url: string;
+  notReady?: string;
+  blockedBy?: { number: number; url: string }[];
+}
+
+/** The held tickets among what waits: a Stuck batch has no title. */
+const heldOf = ({ waits }: Overview): Held[] =>
+  (waits as (Held | { batch: string })[]).filter((each): each is Held => 'title' in each);
+
+/** The body the plan files a sub-order's issue with when it is not ready because of `refinement`. */
+const notReadyBody = (refinement: string): string => {
+  const ordered = eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 } });
+  const batch = fold([ordered]).batches.get('7-1');
+  assert.ok(batch !== undefined);
+  const entry = PlannedSubOrder.parse(plannedOrder('api', { ready: false, refinement }));
+  return bodyOf(batch, 7, 'plan', entry, 0);
+};
+
+const blockersOf = ({ blockedBy }: Held) => blockedBy?.map(({ number, url }) => ({ number, url }));
 
 describe('foedrum barkeeper --json', () => {
   it('the overview lists what waits, what was decided and the rights', async () => {
@@ -116,5 +183,139 @@ describe('foedrum barkeeper --json', () => {
     const found = await overview(storeOf([]), { openStore: () => undefined });
     assert.deepEqual(found.waits, []);
     assert.deepEqual(counts(found), [0, 0, 0, 0, 0]);
+  });
+});
+
+describe('foedrum barkeeper --json, the held tickets', () => {
+  it('lists a held ticket beside a Stuck batch, with its link, Not ready line and open blocker', async () => {
+    const github = onGitHub([
+      held(5, { labels: [] }),
+      held(6, { labels: [], state: 'closed' }),
+      held(7, {
+        title: 'Name the flag',
+        body: notReadyBody('the flag has no name yet'),
+        blockedBy: [5, 6],
+      }),
+    ]);
+
+    const found = await overview(storeOf(failedStop()), github);
+
+    assert.partialDeepStrictEqual(found.waits, [{ batch: 'b1' }]);
+    assert.equal(found.waits.length, 2);
+    const [ticket] = heldOf(found);
+    assert.ok(ticket !== undefined, 'the held ticket is not listed');
+    assert.partialDeepStrictEqual(ticket, {
+      number: 7,
+      title: 'Name the flag',
+      url: issueLink(7),
+      notReady: 'the flag has no name yet',
+    });
+    assert.deepEqual(blockersOf(ticket), [{ number: 5, url: issueLink(5) }]);
+    assert.equal(found.heldUnread, undefined);
+  });
+
+  it('gives a ticket that nothing blocks no blocker, and no Not ready line where none is', async () => {
+    const body = 'The plan said Not ready: once, in a sentence.';
+
+    const found = await overview(storeOf([]), onGitHub([held(7, { body })]));
+
+    assert.deepEqual(
+      heldOf(found).map(({ number, notReady, blockedBy }) => ({ number, notReady, blockedBy })),
+      [{ number: 7, notReady: undefined, blockedBy: [] }],
+    );
+  });
+
+  it('reads the Not ready line of a body saved with CRLF line ends', async () => {
+    const body = notReadyBody('the limit is open').replaceAll('\n', '\r\n');
+
+    const found = await overview(storeOf([]), onGitHub([held(7, { body: `${body}\r\nMore.` })]));
+
+    assert.deepEqual(
+      heldOf(found).map(({ notReady }) => notReady),
+      ['the limit is open'],
+    );
+  });
+
+  it('links a blocker of another repository in that repository', async () => {
+    const elsewhere = [
+      { number: 12, state: 'open', repository_url: 'https://api.github.com/repos/acme/web' },
+    ];
+    const github = onGitHub([held(7, { blockedBy: [12] })], (_method, url) =>
+      url.pathname.endsWith('/dependencies/blocked_by')
+        ? { status: 200, body: elsewhere }
+        : undefined,
+    );
+
+    const found = await overview(storeOf([]), github);
+
+    assert.deepEqual(heldOf(found).map(blockersOf), [
+      [{ number: 12, url: issueLink(12, 'acme/web') }],
+    ]);
+  });
+
+  it('lists only open issues that carry the held label, in any case, and no pull request', async () => {
+    const github = onGitHub([
+      held(1, { state: 'closed' }),
+      held(2, { labels: ['recipe:pint'] }),
+      held(3, { pullRequest: true }),
+      held(4, { labels: ['Needs-Refinement'] }),
+    ]);
+
+    const found = await overview(storeOf([]), github);
+
+    assert.deepEqual(
+      heldOf(found).map(({ number }) => number),
+      [4],
+    );
+  });
+
+  it('lists every held ticket, over more than one page of issues', async () => {
+    const numbers = Array.from({ length: 25 }, (_, at) => at + 1);
+
+    const found = await overview(storeOf([]), onGitHub(numbers.map((number) => held(number))));
+
+    assert.deepEqual(
+      heldOf(found)
+        .map(({ number }) => number)
+        .sort((one, other) => one - other),
+      numbers,
+    );
+  });
+
+  it('lists the held tickets of a Brewery with no event store yet', async () => {
+    const found = await overview(storeOf([]), {
+      ...onGitHub([held(7)]),
+      openStore: () => undefined,
+    });
+
+    assert.deepEqual(
+      heldOf(found).map(({ number }) => number),
+      [7],
+    );
+  });
+
+  it('says the held tickets are unread when GitHub lists no issues, and keeps the rest', async () => {
+    const github = onGitHub([held(7)], (_method, url) =>
+      url.pathname.endsWith('/issues') ? { status: 500 } : undefined,
+    );
+
+    const found = await overview(storeOf(failedStop()), github);
+
+    assert.equal(typeof found.heldUnread, 'string', 'nothing says the held tickets are unread');
+    assert.match(String(found.heldUnread), /acme\/brewery/);
+    assert.partialDeepStrictEqual(found.waits, [{ batch: 'b1' }]);
+    assert.equal(found.waits.length, 1);
+  });
+
+  it("never calls a ticket unblocked when its blockers can't be read", async () => {
+    const github = onGitHub([held(5, { labels: [] }), held(7, { blockedBy: [5] })], (_, url) =>
+      url.pathname.endsWith('/dependencies/blocked_by') ? { status: 500 } : undefined,
+    );
+
+    const found = await overview(storeOf([]), github);
+
+    assert.equal(typeof found.heldUnread, 'string', 'nothing says the blockers are unread');
+    assert.match(String(found.heldUnread), /acme\/brewery#7/);
+    assert.ok(heldOf(found).every(({ blockedBy }) => blockedBy?.length !== 0));
   });
 });
