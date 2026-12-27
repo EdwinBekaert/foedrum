@@ -87,6 +87,13 @@ const tasted =
 /** A session that runs until serve stops. */
 const hang = (): Promise<never> => new Promise<never>(() => {});
 
+/**
+ * The `npm run` rules of a session's brewer file. They tell which file an attempt was planned from
+ * also when it resumes a session, whose prompt holds no instructions.
+ */
+const commandsOf = ({ plan }: Session): string[] =>
+  plan.permissions.allow.filter((rule) => rule.startsWith('run(npm run '));
+
 /** foedrum.jsonc of `setup`, changed by `change`. */
 const changedConfig = (
   setup: ServeSetup,
@@ -142,9 +149,14 @@ describe("serve over a repository's own files", () => {
   };
 
   /** A Cellar of both repositories, whose issues can be claimed, with or without an OS sandbox. */
-  const ofBoth = (project: ProjectGit, files = brewery(), sandbox = true): Cellar => {
+  const ofBoth = (
+    project: ProjectGit,
+    files = brewery(),
+    sandbox = true,
+    settings: Readonly<Record<string, Record<string, unknown>>> = {},
+  ): Cellar => {
     f.api = claimable();
-    const setup = projectSetup(f.dir.path, { repositories: [WEB, API], files });
+    const setup = projectSetup(f.dir.path, { repositories: [WEB, API], files, settings });
     return projectCellar(f, { setup: { ...setup, sandbox }, project });
   };
 
@@ -225,6 +237,20 @@ describe("serve over a repository's own files", () => {
 
     await cellar.serve({ until: tasted(cellar, 'api-21') });
 
+    assert.match(promptOf(cellar.session('api-21', 'draft')), /Draft the order the api way\./);
+  });
+
+  it("turns off the files of the repository that says so only, while another repository's still count", async () => {
+    const project = bothAt(stoutOf('web'), stoutOf('api'));
+    const cellar = ofBoth(project, brewery(), true, { [WEB]: { projectFiles: false } });
+    cellar.order('web-22', { issue: 22, repo: WEB });
+    cellar.order('api-21', { issue: 21, repo: API });
+
+    await cellar.serve({
+      until: () => tasted(cellar, 'api-21')() && cellar.sessionsOf('web-22').length > 0,
+    });
+
+    assert.deepStrictEqual(stepsOf(cellar, 'web-22')[0], 'brew', cellar.story());
     assert.match(promptOf(cellar.session('api-21', 'draft')), /Draft the order the api way\./);
   });
 
@@ -545,6 +571,60 @@ describe("serve over a repository's own files", () => {
     assert.deepStrictEqual(stepsOf(cellar, '13-1')[0], 'brew', cellar.story());
   });
 
+  /** A setup of `acme/web` over `files`, with its repository's files counting or turned off. */
+  const switched = (projectFiles: boolean, files = brewery()): ServeSetup =>
+    projectSetup(f.dir.path, {
+      files,
+      settings: projectFiles ? {} : { [WEB]: { projectFiles: false } },
+      fields: { concurrency: 2 },
+    });
+
+  /** Batch `12-1` chosen under `setup`, with its first session running when serve stops. */
+  const oneRunning = async (own: Folder, setup: ServeSetup): Promise<Cellar> => {
+    const cellar = ordered(webAt({ [FIRST]: own }), setup);
+    await cellar.serve({ play: hang, until: () => cellar.sessionsOf('12-1').length > 0 });
+    return cellar;
+  };
+
+  it("keeps a batch on the project's files after a restart with the switch turned off", async () => {
+    const cellar = await oneRunning(projectStout(), switched(true));
+
+    await cellar.serve({ setup: switched(false), until: tasted(cellar, '12-1') });
+
+    assert.deepStrictEqual(stepsOf(cellar, '12-1'), ['draft', 'draft', 'polish', 'taste']);
+    assert.deepStrictEqual(commandsOf(cellar.session('12-1', 'draft', 2)), ['run(npm run first)']);
+    assert.match(promptOf(cellar.session('12-1', 'polish')), /Polish the draft the first way\./);
+    assert.match(promptOf(cellar.session('12-1', 'taste')), /Mind the first malt\./);
+  });
+
+  it("keeps a batch on the Brewery's files after a restart with the switch turned on", async () => {
+    // The Brewery's cellarman, with a command of its own and an attempt left for the restart's.
+    const retried = {
+      path: 'brewers/cellarman.md',
+      text: brewer
+        .replace('"write"] }', '"write", "run(npm run brewery)"] }')
+        .replace('"maxAttempts": 1', '"maxAttempts": 3'),
+    };
+    const files = brewery({ brewers: [retried] });
+    const own: Folder = {
+      ...projectStout(),
+      ...folder(
+        projectWriter('cellarman', 'Brew the order the project way.', {
+          tools: { allow: ['read', 'write', 'run(npm run project)'] },
+        }),
+      ),
+    };
+    const cellar = await oneRunning(own, switched(false, files));
+
+    await cellar.serve({
+      setup: switched(true, files),
+      until: () => cellar.sessionsOf('12-1').length > 1,
+    });
+
+    assert.deepStrictEqual(stepsOf(cellar, '12-1'), ['brew', 'brew'], cellar.story());
+    assert.deepStrictEqual(commandsOf(cellar.session('12-1', 'brew', 2)), ['run(npm run brewery)']);
+  });
+
   for (const [what, turnedOff, need] of [
     ['brewer', { brewers: ['taster'] }, 'brewer taster'],
     ['lens', { lenses: ['diff/malt'] }, 'lens diff/malt'],
@@ -614,8 +694,12 @@ describe("serve over a repository's own files", () => {
     ] as const) {
       assert.deepStrictEqual(stepsOf(cellar, batchId), ['draft', 'draft', second, 'taste']);
       for (const draft of cellar.sessionsOf(batchId, 'draft')) {
-        assert.ok(promptOf(draft).includes(`Draft the order the ${word} way.`), promptOf(draft));
+        assert.deepStrictEqual(commandsOf(draft), [`run(npm run ${word})`]);
       }
+      const next = promptOf(cellar.session(batchId, second));
+      assert.ok(next.includes(`Polish the draft the ${word} way.`), next);
+      const taste = promptOf(cellar.session(batchId, 'taste'));
+      assert.ok(taste.includes(`Mind the ${word} malt.`), taste);
     }
   });
 
@@ -648,8 +732,9 @@ describe("serve over a repository's own files", () => {
       f.lines.join('\n'),
     );
     for (const draft of cellar.sessionsOf('12-1', 'draft')) {
-      assert.match(promptOf(draft), /Draft the order the first way\./);
+      assert.deepStrictEqual(commandsOf(draft), ['run(npm run first)']);
     }
+    assert.match(promptOf(cellar.session('12-1', 'taste')), /Mind the first malt\./);
     assert.deepStrictEqual(stepsOf(cellar, '12-1'), ['draft', 'draft', 'polish', 'taste']);
   });
 
@@ -733,19 +818,24 @@ describe("serve over a repository's own files", () => {
     const cellar = ofBoth(project, brewery(), false);
     cellar.order('api-21', { issue: 21, repo: API });
     cellar.order('web-22', { issue: 22, repo: WEB });
-    const reported = () => f.lines.some((line) => line.includes('.foedrum/brewers/sanitizer.md: '));
 
-    await cellar.serve({
-      sanitizerBrewer: true,
-      until: () => reported() && cellar.sessionsOf('web-22').length > 0,
-    });
+    // Several polls, so a run of another sanitizer over the held issue would show.
+    await cellar.serve({ sanitizerBrewer: true });
 
     assert.match(promptOf(sanitizing(cellar, 'Add it to the web, 22.')), /# Sanitizer/);
     assert.deepStrictEqual(
       cellar.sessions.filter(({ plan }) => plan.permissions.allow.includes(outside)),
       [],
     );
-    assert.ok(reported(), f.lines.join('\n'));
+    assert.deepStrictEqual(
+      cellar.sessions.filter((each) => promptOf(each).includes('Add it to the api.')),
+      [],
+    );
+    assert.deepStrictEqual(stepsOf(cellar, 'api-21'), []);
+    assert.ok(
+      f.lines.some((line) => line.includes('.foedrum/brewers/sanitizer.md: ')),
+      f.lines.join('\n'),
+    );
   });
 
   it('uses no project file for a guest tasting, while an order of the repository uses them', async () => {
@@ -846,10 +936,16 @@ describe("serve over a repository's own files", () => {
       until: tasted(cellar, batchId, '12-1'),
     });
 
-    assert.match(promptOf(cellar.session('12-1', 'taste')), /Taste the draft the project way\./);
+    const ordinary = promptOf(cellar.session('12-1', 'taste'));
+    assert.match(ordinary, /Taste the draft the project way\./);
     const guest = promptOf(cellar.session(batchId, 'taste'));
     assert.doesNotMatch(guest, /Taste the draft the project way\./);
     assert.doesNotMatch(guest, /Mind the correctness of the project\./);
+    // A line only Foedrum's default Taster writes, and one only its correctness lens does.
+    for (const text of [/Other Tasters review the same change/, /Waits without a deadline\./]) {
+      assert.match(guest, text);
+      assert.doesNotMatch(ordinary, text);
+    }
     assert.deepStrictEqual(stepsOf(cellar, batchId), ['taste']);
   });
 
@@ -970,7 +1066,7 @@ describe("the commands that choose a recipe, over a repository's own files", () 
     const project = projectGit({ [clone]: { [NOW]: own, [BEHIND]: {} } });
     const gh = ghOver(api.fetch).exec;
     let fetched = false;
-    const exec: ExecProcess = async (file, args, options) => {
+    const exec: ExecProcess = async (_file, args, options) => {
       const answer = (exitCode: number, stdout: string, stderr = '') => ({
         exitCode,
         stdout,

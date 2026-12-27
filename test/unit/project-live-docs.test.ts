@@ -19,13 +19,18 @@ describe("the docs and schemas of a repository's own files", () => {
   });
 
   it('says on the configuration page how to turn them off, and what that means for a Brewery', () => {
-    const paragraphs = read('recipes', 'configuration.md').split(/\n\s*\n/);
+    const page = read('recipes', 'configuration.md');
+    const paragraphs = page.split(/\n\s*\n/);
     const about = paragraphs.filter((text) => text.includes('projectFiles')).join('\n\n');
 
     assert.match(about, /`projectFiles`/);
     assert.match(about, /false/);
-    assert.match(about, /Brewery/);
     assert.match(about, /\.foedrum/);
+    // The step an existing Brewery takes, in one sentence: the page holds a sentence to a line.
+    const steps = page
+      .split('\n')
+      .filter((line) => /existing Brewery/i.test(line) && line.includes('projectFiles'));
+    assert.match(steps.join('\n'), /false/);
   });
 
   it('lists on the event-store page what a choice of a recipe records of them', () => {
