@@ -704,7 +704,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       // with --blocked-by: its listing may be older than the link that tick added.
       const approvedWaiting =
         subOrder?.plan !== undefined &&
-        (log.state().batches.get(subOrder.plan.batchId)?.approval?.blockedBy?.length ?? 0) > 0;
+        log.state().batches.get(subOrder.plan.batchId)?.approval?.blockedBy !== undefined;
       if (
         hold === undefined &&
         (blockedBy > 0 || (planned?.dropped.length ?? 0) > 0 || approvedWaiting)
