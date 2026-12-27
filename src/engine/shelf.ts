@@ -4,7 +4,7 @@
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import type { State } from './fold.ts';
-import type { LoadedRecipes, ShelvedBrewer, StepBrewers } from './recipe-files.ts';
+import type { LoadedRecipes, ShelvedBrewer, StepBrewers, StepChecks } from './recipe-files.ts';
 import type { Asked, Recipes } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
 import { recordedStocktake } from './stocktake-record.ts';
@@ -17,8 +17,16 @@ export type Repositories = readonly { readonly repo: string }[];
 export interface Shelf {
   readonly recipes: Recipes;
   readonly brewers: StepBrewers & Required<Pick<StepBrewers, 'lens'>>;
-  /** The brewer called `name`, for one Foedrum runs outside every recipe. */
-  brewer(name: string, asked?: Asked): Pick<ShelvedBrewer, 'brewer' | 'instructions'> | undefined;
+  /** The checks of the check steps of its recipes. */
+  readonly checks: StepChecks;
+  /**
+   * The brewer called `name`, for one Foedrum runs outside every recipe, with the path of its file:
+   * a repository's own begins with `.foedrum/`.
+   */
+  brewer(
+    name: string,
+    asked?: Asked,
+  ): (Pick<ShelvedBrewer, 'brewer' | 'instructions'> & { path?: string }) | undefined;
   /** The names of `kind` that a new choice may take: none that is turned off. */
   offers(kind: ShelfKind, asked?: Asked): readonly string[];
 }
@@ -28,7 +36,7 @@ export function shelfOf(
   loaded: Extract<LoadedRecipes, { valid: true }>,
   turnedOff: TurnedOff = {},
 ): Shelf {
-  const { recipes, brewers, catalog, recipeNames } = loaded;
+  const { recipes, brewers, checks, catalog, recipeNames } = loaded;
   const names = {
     recipe: recipeNames,
     brewer: catalog.brewers.map(({ name }) => name),
@@ -38,6 +46,7 @@ export function shelfOf(
   return {
     recipes,
     brewers: { ...brewers, lens: (name, asked) => brewers.lens?.(name, asked) },
+    checks,
     brewer: (name) => catalog.brewers.find((each) => each.name === name),
     offers: (kind) => names[kind].filter((name) => !off[kind]?.includes(name)),
   };
@@ -60,13 +69,16 @@ export function askedFor(repositories: Repositories, repo?: string): Asked {
 /**
  * What the batch `batchId` asks the shelf with, in a Brewery of `repositories`; nothing for a
  * reader with no state to read it from. `base` is the one an attempt was scheduled under, for a
- * batch whose recipe was chosen again since; it defaults to the batch's latest.
+ * batch whose recipe was chosen again since; it defaults to the batch's latest. A batch whose
+ * repository's own files did not count (`projectFiles`, the batch's own by default) asks with no
+ * commit: nothing of the repository is read for it.
  */
 export function askedOf(
   state: State | undefined,
   batchId: string,
   repositories: Repositories = [],
   base: string | undefined = state?.batches.get(batchId)?.base,
+  projectFiles: boolean | undefined = state?.batches.get(batchId)?.projectFiles,
 ): Asked {
   // An id that is no path segment has recorded nothing; whoever builds its path refuses it.
   if (state === undefined || !PathSafeId.safeParse(batchId).success) return {};
@@ -76,7 +88,9 @@ export function askedOf(
   const batch = state.batches.get(batchId);
   const commit =
     batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? base;
-  return asked.repo === undefined || commit === undefined ? asked : { ...asked, commit };
+  return asked.repo === undefined || commit === undefined || projectFiles === false
+    ? asked
+    : { ...asked, commit };
 }
 
 /** What an order in `repo` asks with: as `latest`, its latest batch, does, or with none yet. */
@@ -88,16 +102,17 @@ export const askedOfOrder = (
 ): Asked =>
   latest === undefined ? askedFor(repositories, repo) : askedOf(state, latest.id, repositories);
 
-/** `recipes` as the batch `batchId` asks them, for the readers below that ask by name alone. */
-export function recipesFor(
+/** `recipes` as `asked` asks them, for the readers below that ask by name alone. */
+export const recipesAsked = (recipes: Recipes, asked: Asked): Recipes => ({
+  find: (name) => recipes.find(name, asked),
+  turnedOff: (name) => recipes.turnedOff?.(name, asked),
+  origin: (name) => recipes.origin?.(name, asked),
+});
+
+/** `recipes` as the batch `batchId` asks them. */
+export const recipesFor = (
   recipes: Recipes,
   state: State,
   batchId: string,
   repositories: Repositories = [],
-): Recipes {
-  const asked = askedOf(state, batchId, repositories);
-  return {
-    find: (name) => recipes.find(name, asked),
-    turnedOff: (name) => recipes.turnedOff?.(name, asked),
-  };
-}
+): Recipes => recipesAsked(recipes, askedOf(state, batchId, repositories));

@@ -10,6 +10,7 @@ import { errorCode, messageOf } from '../platform/errors.ts';
 import { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { z } from '../schemas/zod.ts';
+import { type ProjectShelfOptions, projectShelf } from './project-shelf.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -124,6 +125,21 @@ export function loadBrewery(root: string): Extract<LoadedRecipes, { valid: true 
 /** The Brewery's recipes; throws doctor's message when its files are not valid. */
 export function breweryRecipes(root: string): Recipes {
   return loadBrewery(root).recipes;
+}
+
+/**
+ * The Brewery's recipes over the files of its repositories that `options.reads` holds, as serve's
+ * shelf gives them; throws doctor's message when the Brewery's own files are not valid.
+ */
+export function projectRecipes(
+  root: string,
+  options: Pick<ProjectShelfOptions, 'counts' | 'reads' | 'unsandboxed'>,
+): Recipes {
+  const brewery = readBreweryFiles(root);
+  const turnedOff = readTurnedOff(root);
+  const loaded = loadRecipes(brewery, turnedOff);
+  if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
+  return projectShelf(loaded, { ...options, brewery, turnedOff }).recipes;
 }
 
 /**

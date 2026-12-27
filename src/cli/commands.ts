@@ -1890,9 +1890,15 @@ export const commands: readonly RegisteredCommand[] = [
               refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order: ${typed}`,
             };
           }
-          const choosing = askingOf(foldedBatch(state(), batch).lane)?.choosesRecipe === true;
-          const { repo } = askedOf(state(), batch, repositoriesOf(context));
-          const base = choosing ? await baseNow(context, repo) : {};
+          // The step's own recipe says whether it chooses one, as decide reads it.
+          const { lane, recipe } = foldedBatch(state(), batch);
+          const asking = askedOf(state(), batch, repositoriesOf(context));
+          const stepId = askingOf(lane)?.stepId;
+          const choosing =
+            stepId !== undefined &&
+            recipe !== undefined &&
+            context.recipes().find(recipe.name, asking)?.choosesRecipe(stepId) === true;
+          const base = choosing ? await baseNow(context, asking.repo) : {};
           if ('refused' in base) return base;
           return {
             kind: 'answer',
@@ -1965,7 +1971,14 @@ export const commands: readonly RegisteredCommand[] = [
           // Before anything is ordered or claimed; decide checks it again.
           const recipes = context.recipes();
           const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);
-          const asked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
+          const orderAsked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
+          // The recipe is asked at the commit the choice records when its repository's files count.
+          const counted =
+            orderAsked.repo !== undefined && recipes.projectFiles?.(orderAsked.repo) === true;
+          const early = counted ? await baseNow(context, orderAsked.repo) : undefined;
+          if (early !== undefined && 'refused' in early) return failed('recipe', early.refused);
+          const asked: Asked =
+            early?.base === undefined ? orderAsked : { ...orderAsked, commit: early.base };
           const off = recipes.turnedOff?.(recipe, asked);
           if (off !== undefined) return failed('recipe', off);
           if (recipes.find(recipe, asked) === undefined) {
@@ -1982,7 +1995,7 @@ export const commands: readonly RegisteredCommand[] = [
             );
           }
           // Read before anything is ordered or claimed, so a base that cannot be read leaves nothing.
-          const base = await baseNow(context, asked.repo);
+          const base = early ?? (await baseNow(context, asked.repo));
           if ('refused' in base) return failed('recipe', base.refused);
           const lines: string[] = [];
           // Says where the batch is now, and keeps what its effects need once the store is closed.

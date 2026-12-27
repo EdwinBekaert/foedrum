@@ -27,6 +27,8 @@ While no step committed, an attempt starts at the batch's recorded commit, also 
 A retry, a fix round and a merge of the base leave it.
 A recipe chosen again records the base as it is then; once an attempt of the batch committed, it repeats the commit recorded before, if any.
 A stocktake and a claimed pull request start at the commit they record themselves.
+The same event holds `projectFiles`, whether the repository's own recipes, brewers and lenses counted when the recipe was chosen, and `origin`, whose file the recipe is: `project`, `brewery` or `default`.
+The fold keeps `projectFiles` on the batch beside the base, by which the batch asks the shelf for the repository's files at that commit, or for none when it is false; a choice that records no base records neither, and the base and `projectFiles` repeat together once an attempt committed ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
 
 ## State outside the event store
 
@@ -39,6 +41,7 @@ No other mutable state exists, except:
 - how many commits `main` has beyond the commit of an installed package, with that commit, which serve records at its start and `foedrum status` and the watch board say for the same installed package ([ADR 2316a](../../adr/2316a-ci-keeps-the-package-of-a-commit-of-main-and-an-installed-package-says-how-far-it-is-behind.md));
 - the work root's Brewery marker and driver locks ([ADR 0037](../../adr/0037-attempt-worktrees-in-the-engine-and-driver-locks.md)), the state worktree's writer lock ([ADR 0107](../../adr/0107-one-writer-of-the-state-worktree-at-a-time-and-its-stale-index-lock.md)) and the lock files of a brewer's test runs, which hold a check slot ([ADR 1788](../../adr/1788-a-brewer-s-own-test-run-takes-a-check-slot-while-it-runs.md));
 - the folder of each `foedrum barkeeper` session under the work root, with its settings, prompt and checkouts, and its lock file, which the session removes when it ends and the next `foedrum barkeeper` removes after a kill ([the Barkeeper's session](../humans/barkeeper.md#checkouts), [ADR 1211a](../../adr/1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md));
+- the files read of each repository's own `.foedrum/` folder at each commit a batch records, which serve and `foedrum brew` read before the engine decides and keep in memory, so a decision reads no file: a restart reads them again from git at the recorded commits ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md));
 - each target repository's visibility, which a driver reads when it opens and again after each tick while the read failed ([ADR 0300](../../adr/0300-a-public-pull-request-names-a-sibling-in-a-private-repository-by-its-place-only.md));
 - the time of each status comment's last edit, which a driver keeps to edit an order at most once a minute ([ADR 0072](../../adr/0072-the-status-comment-edits-as-revisions-in-the-ledger.md));
 - when serve first read the newest head of each reviewed pull request, which it keeps to wait out a push's quiet period before it starts a later round ([ADR 2058](../../adr/2058-serve-starts-the-later-round-of-a-reviewed-pull-request-once-it-is-ready-green-and-quiet.md));

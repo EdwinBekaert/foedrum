@@ -740,7 +740,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       else if (notice.kind === 'command_failed') sayCommandFailure(notice);
       else report(notice);
     },
-    acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
+    // A batch it lets be keeps its lease and its deadline, which the supervisor reads when the
+    // batch is its own again: a lost attempt refused for want of a recipe would lose its lease.
+    acts: (batchId) => !others.has(batchId) && !untaken.has(batchId) && holds(batchId),
     get openOrders() {
       return openOrders();
     },

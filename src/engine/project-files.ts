@@ -1,5 +1,5 @@
 // A repository's own recipes, brewers and lenses over the Brewery's and Foedrum's defaults
-// (docs/design/recipes/recipes.md). Nothing calls it yet.
+// (docs/design/recipes/recipes.md).
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -27,6 +27,11 @@ export interface ProjectSettings {
   turnedOff?: TurnedOff;
   /** Whether check steps run with no OS sandbox here. */
   unsandboxed: boolean;
+  /**
+   * The load is of a batch that runs already: what the Brewery turned off since it began does not
+   * break the project's files for it, as it does for a new order.
+   */
+  running?: true;
 }
 
 /** The Brewery's files with each file of a repository's own in place of the one of its name. */
@@ -159,18 +164,18 @@ const holding = (loaded: Loaded, ownPaths: ReadonlySet<string>, repo: string): L
 };
 
 /** The load for the orders of `repo`: invalid when its own files make it so. */
-function loadProject(
+export function loadProject(
   brewery: BreweryFiles,
   repo: string,
   own: ProjectFiles,
-  { turnedOff = {}, unsandboxed }: ProjectSettings,
+  { turnedOff = {}, unsandboxed, running }: ProjectSettings,
 ): LoadedRecipes {
   const loaded = loadRecipes(over(own, brewery), turnedOff);
   const refused = refusedSteps(own.recipes, unsandboxed);
   if (!loaded.valid) return { valid: false, problems: [...loaded.problems, ...refused] };
   const ownPaths = new Set(Object.values(own).flatMap((files) => files.map(({ path }) => path)));
   const problems = [
-    ...turnedOffNeeds(loaded, own, turnedOff),
+    ...(running === undefined ? turnedOffNeeds(loaded, own, turnedOff) : []),
     ...outsideRules(loaded, ownPaths),
     ...refused,
   ];

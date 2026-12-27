@@ -472,7 +472,17 @@ export const runBrew = async (
     let recipe: string | undefined;
     // Whether the batch is routed to the Brewery's default recipe, for want of a label.
     let byDefault = false;
-    const asked = askedOfOrder(log.state(), latest, order.repo, repositories);
+    const orderAsked = askedOfOrder(log.state(), latest, order.repo, repositories);
+    // An order not chosen yet is asked at the commit its choice will record, whose files count when
+    // its repository's do. A base that cannot be read is said by the choice, which reads it again.
+    const { repo: askedRepo } = orderAsked;
+    const commit =
+      askedRepo === undefined ||
+      orderAsked.commit !== undefined ||
+      recipes.projectFiles?.(askedRepo) !== true
+        ? undefined
+        : await lively('routing', () => baseOf(askedRepo, signal)).catch(() => undefined);
+    const asked: Asked = commit === undefined ? orderAsked : { ...orderAsked, commit };
     if (request.mash === true) {
       const refused = mashRefusal(setup, live, override, named, called(log.state()), asked);
       if (refused !== undefined) return refuse(refused);

@@ -10,6 +10,7 @@ import { breweryMapPath } from '../checks/test-map.ts';
 import { brewerBaseEnv, type Env } from '../engine/brewer-env.ts';
 import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
 import { DEFAULT_OPEN_ORDERS } from '../engine/limits.ts';
+import { type ProjectReads, projectReads, projectShelf } from '../engine/project-shelf.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -24,7 +25,7 @@ import {
 import type { Asked, RecipeDuties, Recipes } from '../engine/recipes.ts';
 import { rolesOf } from '../engine/roles.ts';
 import { missingSchedules, scheduleOrderProblems } from '../engine/schedules.ts';
-import { askedFor, shelfOf } from '../engine/shelf.ts';
+import { askedFor } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
@@ -76,6 +77,8 @@ export interface ServeInputs {
     testMaps?: readonly BreweryFile[];
   };
   diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'problems'>;
+  /** What was read of each repository's own files, kept by the serve whose setups these are. */
+  projects?: ProjectReads;
 }
 
 /** A target repository the attempts write in. */
@@ -118,6 +121,8 @@ export interface ServeRepository {
   orderDependabot?: boolean;
   /** What it is for, in a line, which the system map shows the planners. */
   description?: string;
+  /** Set when its own recipes, brewers and lenses do not count for its new orders. */
+  projectFiles?: false;
 }
 
 /**
@@ -159,6 +164,9 @@ export interface ServeIntake {
   repositories: readonly IntakeRepository[];
 }
 
+/** A sanitizer brewer's file and where it is from: a repository's own file has its path in `.foedrum/`. */
+export type SanitizerBrewer = Pick<ShelvedBrewer, 'brewer' | 'instructions'> & { path?: string };
+
 export interface ServeSetup {
   /** The files the setup was made from, as they were read. */
   files: ServeInputs['files'];
@@ -196,7 +204,14 @@ export interface ServeSetup {
    * The sanitizer brewer that cleans the text of a claimed issue: the Brewery's own file
    * or Foedrum's default, which no recipe names; absent when the Brewery's files hold none.
    */
-  sanitizer?: Pick<ShelvedBrewer, 'brewer' | 'instructions'>;
+  sanitizer?: SanitizerBrewer;
+  /**
+   * The sanitizer brewer of the claimed issues of the repository and commit `asked` names, which
+   * is the repository's own file when it has one at that commit.
+   */
+  sanitizerAt?: (asked: Asked) => SanitizerBrewer | undefined;
+  /** The files read of each repository, which the setups of one serve share. */
+  projects?: ProjectReads;
   /** The Brewery's house-yeast rule files, for the brewers that ask for them. */
   houseYeast?: readonly BreweryFile[];
   /** The checks of the recipes' check steps. */
@@ -641,6 +656,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
           ? {}
           : { orderDependabot: repository.orderDependabot }),
         ...(repository.description === undefined ? {} : { description: repository.description }),
+        ...(repository.projectFiles === false ? { projectFiles: false as const } : {}),
       };
     },
   );
@@ -701,15 +717,26 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   }
   const { brewery } = config;
   const workRoot = workRootOf(local, home, brewery);
-  const shelf = shelfOf(loaded, config.turnedOff);
+  // What was read of each repository's own files outlives every setup of this serve.
+  const projects = inputs.projects ?? projectReads();
+  const shelf = projectShelf(loaded, {
+    brewery: files.brewery,
+    turnedOff: config.turnedOff,
+    unsandboxed: unsandboxedChecks,
+    counts: (repo) =>
+      repositories.find((each) => sameRepo(each.repo, repo))?.projectFiles !== false,
+    reads: projects,
+  });
   const roles = rolesOf(config);
-  // The sanitizer runs outside every batch, so no batch gives its repository.
+  // The sanitizer of an order outside any batch, when no repository is given.
   const sanitizer = shelf.brewer(roles.sanitizerBrewer, askedFor(repositories));
   return {
     kind: 'ready',
     setup: {
       files,
-      again: (next) => serveSetup({ ...inputs, files: next }),
+      again: (next) => serveSetup({ ...inputs, files: next, projects }),
+      projects,
+      sanitizerAt: (asked) => shelf.brewer(roles.sanitizerBrewer, asked),
       brewery,
       workRoot,
       store: storePath(root),
@@ -726,7 +753,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       brewers: shelf.brewers,
       ...(sanitizer === undefined ? {} : { sanitizer }),
       ...(files.houseYeast === undefined ? {} : { houseYeast: files.houseYeast }),
-      checks: loaded.checks,
+      checks: shelf.checks,
       intake: {
         users: config.users ?? [],
         capacity: config.concurrency ?? DEFAULT_CONCURRENCY,

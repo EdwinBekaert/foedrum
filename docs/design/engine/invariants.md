@@ -33,3 +33,4 @@ Property-tested (see [testing](../testing/README.md)):
 - **I6** From every reachable state, a terminal state is reachable.
 
 Checked by examples (`test/unit/recorded-base.test.ts`): a batch's recorded base commit changes only by a choice of its recipe, and by none once an attempt of the batch committed, so the batch's change stays on the base it was built on ([the event store](event-store.md), [ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
+Its recorded `projectFiles` goes the same way, with the base: the files a batch reads of its repository are those at its recorded commit, or none when it is false, whatever the switch says later, and a fold of the events reads no git ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).

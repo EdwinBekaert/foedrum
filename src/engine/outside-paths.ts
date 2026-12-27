@@ -86,14 +86,18 @@ const cutAtCommas = (word: string): string[] => {
     const from = word[at] === '}' ? open.pop() : undefined;
     if (from !== undefined) paired.add(from).add(at);
   }
-  const parts = [''];
+  const parts: string[] = [];
+  let part = '';
   let depth = 0;
   for (let at = 0; at < word.length; at++) {
-    if (paired.has(at)) depth += word[at] === '{' ? 1 : -1;
-    if (word[at] === ',' && depth === 0) parts.push('');
-    else parts[parts.length - 1] += word[at];
+    const char = word.charAt(at);
+    if (paired.has(at)) depth += char === '{' ? 1 : -1;
+    if (char === ',' && depth === 0) {
+      parts.push(part);
+      part = '';
+    } else part += char;
   }
-  return parts;
+  return [...parts, part];
 };
 
 /** What the words of a command may name as a path, without their quotes. */
