@@ -21,6 +21,7 @@ import type {
   MutantRecord,
   OpenFinding,
   OrderRef,
+  PlanBlocker,
   PlanOrigin,
   ProgramReport,
   PullRequestOrigin,
@@ -1007,7 +1008,10 @@ export interface Batch {
   approval?: Approval;
 }
 
-/** A plan signed off: the attempt that wrote it, its digest, who signed it off, from where, when. */
+/**
+ * A plan signed off: the attempt that wrote it, its digest, who signed it off, from where, when,
+ * and the issues its sub-orders wait for, absent for none.
+ */
 export interface Approval {
   stepId: string;
   attempt: number;
@@ -1015,6 +1019,7 @@ export interface Approval {
   by: string;
   via: Surface;
   at: string;
+  blockedBy?: readonly PlanBlocker[];
 }
 
 /** The checks of a finished record as one text, the same in whatever order they were read. */
@@ -2137,12 +2142,13 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.approved': {
-      const { batchId, stepId, attempt, plan, by, via, at } = event;
+      const { batchId, stepId, attempt, plan, by, via, at, blockedBy } = event;
+      const waits = blockedBy === undefined ? {} : { blockedBy };
       // The decider puts it on tap in the same decision.
       return updateBatch(state, batchId, (batch) => ({
         ...resolving(batch, { command: 'approve', by, via }),
         lane: { kind: 'brewing' },
-        approval: { stepId, attempt, plan, by, via, at },
+        approval: { stepId, attempt, plan, by, via, at, ...waits },
       }));
     }
     case 'batch.on_tap':
