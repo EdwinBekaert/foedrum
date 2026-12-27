@@ -678,6 +678,8 @@ const placeOf = (alias: string | undefined, config: BreweryConfig): Place | { re
   return { host: repo, repo, alias, intake: intake?.labels ?? [] };
 };
 
+const NO_GITHUB = 'nothing here reaches GitHub';
+
 // Runs a command on the issues of the repository `alias` names. A call of GitHub that fails stops
 // it where it was, and the same command again finishes it.
 const onIssues = async (
@@ -690,7 +692,7 @@ const onIssues = async (
   const place = placeOf(alias, config);
   if ('refused' in place) return failed(command, place.refused);
   const { issueMarks } = context;
-  if (issueMarks === undefined) return failed(command, 'nothing here reaches GitHub');
+  if (issueMarks === undefined) return failed(command, NO_GITHUB);
   try {
     return await writeBrewery(command, context, async (log) => {
       const outcome = await run(
@@ -766,7 +768,7 @@ const planBlockers = async (
 ): Promise<PlanBlocker[] | { refused: string }> => {
   const config = context.config();
   const { issueMarks } = context;
-  if (issueMarks === undefined) return { refused: 'nothing here reaches GitHub' };
+  if (issueMarks === undefined) return { refused: NO_GITHUB };
   const batch = foldedBatch(state, batchId);
   const order = breweryIssueOf(state, batch);
   const isPullRequest = (repo: string, issue: number) =>
@@ -798,7 +800,8 @@ const planBlockers = async (
       }
       return refused(`${host}#${issue} cannot be read: ${firstLineOf(messageOf(error))}`);
     }
-    blockers.set(`${foreign?.repo ?? ''}#${issue}`, { issue, ...foreign });
+    const blocker = { issue, ...foreign };
+    blockers.set(orderKey(blocker), blocker);
   }
   return [...blockers.values()];
 };

@@ -8,20 +8,18 @@ import type { BatchEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { approvedPlan } from './approved-plan.ts';
 import { effectKey } from './effect-key.ts';
-import type { Batch, State } from './fold.ts';
-
-const named = ({ repo, issue }: PlanBlocker): string => `${repo?.toLowerCase() ?? ''}#${issue}`;
+import { type Batch, orderKey, type State } from './fold.ts';
 
 /** The effect that marks the issue of entry `id` blocked by the awaited `blocker`. */
 export const waitKey = (batchId: string, id: string, blocker: PlanBlocker): BatchEffectKey => ({
   batchId,
-  effect: `plan.${id}.waits-for.${named(blocker)}`,
+  effect: `plan.${id}.waits-for.${orderKey(blocker)}`,
 });
 
 /** The intake's record that `blocker` holds no sub-order of the plan any more. */
 export const freedKey = (batchId: string, blocker: PlanBlocker): BatchEffectKey => ({
   batchId,
-  effect: `waits.freed.${named(blocker)}`,
+  effect: `waits.freed.${orderKey(blocker)}`,
 });
 
 /** What the ledger keeps of a link to an awaited issue: whether that issue was open then. */
