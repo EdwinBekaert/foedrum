@@ -19,8 +19,10 @@ The order cannot be paused meanwhile: it is on tap once approved.
   An issue closed by the time of the link gets the link all the same, and one deleted by then gets none.
   An existing link is found by repository and number.
 - **The intake's own rule then holds the sub-orders** ([ADR 1660](1660-a-sub-order-waits-on-the-blocked-by-links-of-its-brewery-issue.md)): none starts while an issue it is blocked by is open.
+  The intake reads the links of such a sub-order live before it starts it, since its listing of the Brewery may be older than the link the driver's tick added.
 - **What the plan waits for is said** by `foedrum status`, the order's status comment and the plan comment, as `waits for <alias>#<n>` or `waits for #<n>`, until a sub-order starts.
-  An issue stops being named sooner when it was closed or deleted as its link was made, or once the plan has open sub-orders and none has an open link to it: it closed, or a person took its links off.
+  An issue stops being named sooner when it was closed or deleted as its link was made, or once no open sub-order of the plan has an open link to it: it closed, a person took its links off, or every sub-order closed.
+  Only a sub-order decomposed before the intake listed the Brewery counts, and nothing is recorded while that listing fails.
   The intake records that in the ledger, since the comments are made from the log alone; `foedrum status` without `--watch` also reads each named issue as it runs.
 - **A person frees the plan** by taking the links off on GitHub, and Foedrum puts none back.
 
