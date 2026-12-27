@@ -23,9 +23,10 @@ Where the Brewery has that key and does not turn the brewer `barkeeper` off, `fo
 
 claude gets a first message in Foedrum's own words, which asks for the opening, so the session speaks first: what waits on the engineer, or that nothing does.
 
-Foedrum writes the start text from the event log as the session opens: what waits (as `foedrum stuck` prints it), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes.
+Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes.
 What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
-A Brewery with no event store yet has nothing waiting, and a log that does not fold opens no session.
+It says that nothing waits only where no batch is Stuck or marked failing and no ticket is held; where GitHub could not be read it says that instead, and the session opens all the same.
+A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
 
 A note is what the Barkeeper keeps with [`foedrum note`](commands.md#the-barkeepers-notes) for a later session.
 The default brewer file tells it to keep one as a point comes up, and after the conversation was compacted to run `foedrum note`, `foedrum status` and `foedrum decisions` again and rest on nothing in the summary.

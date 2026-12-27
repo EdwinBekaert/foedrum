@@ -1,5 +1,5 @@
 // The Barkeeper's session through cliFromCheckout: a scratch Brewery of two repositories, a fake
-// git that models fetches and worktrees, a fake foreground claude that reads what it was started
+// git that models fetches and worktrees, a fake GitHub behind gh, a fake foreground claude that reads what it was started
 // with, and fake signals. No process starts.
 
 import assert from 'node:assert/strict';
@@ -9,6 +9,8 @@ import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { breweryConfig, repositoryConfig } from './brewery-config.ts';
 import { MADE_UP_GH, noDenylist } from './canned-gh.ts';
+import { ghOver } from './fake-gh.ts';
+import { type FakeApiIssue, fakeGitHubApi, type Instead } from './fake-github-api.ts';
 import { makeTempDir } from './temp-dir.ts';
 
 /** What each repository's base points at before and after a fetch; api's base is develop. */
@@ -138,7 +140,16 @@ export const barkeeperSession = (
     models,
     // What `claude --version` prints, as recorded in test/fixtures/doctor/answers.json.
     claudeVersion = '2.1.310 (Claude Code)\n',
-  }: { models?: string; claudeVersion?: string } = {},
+    issues = [],
+    instead,
+  }: {
+    models?: string;
+    claudeVersion?: string;
+    /** The Brewery repository's issues on the fake GitHub. */
+    issues?: FakeApiIssue[];
+    /** What that GitHub answers in place of its own answer. */
+    instead?: (method: string, url: URL) => Instead | undefined;
+  } = {},
 ) => {
   const dir = makeTempDir('barkeeper-session');
   const brewery = join(dir.path, 'brewery');
@@ -207,7 +218,15 @@ export const barkeeperSession = (
   const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '', output: stdout });
   const fail = (why: string) => ({ exitCode: 128, stdout: '', stderr: why, output: why });
 
+  const github = fakeGitHubApi({
+    login: 'ann',
+    issues: { 'acme/brewery': issues },
+    ...(instead === undefined ? {} : { instead }),
+  });
+  const gh = ghOver(github.fetch).exec;
+
   const exec: ExecProcess = async (file, args, options) => {
+    if (/(^|[\\/])gh(\.exe)?$/.test(file) && args[0] === 'api') return gh(file, args, options);
     if (/(^|[\\/])claude(\.exe)?$/.test(file) && args.join(' ') === '--version') {
       return ok(claudeVersion);
     }

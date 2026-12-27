@@ -51,7 +51,7 @@ A GitHub App comes later, as a second kind of `gh` login.
 The Barkeeper is an assistant that runs `foedrum` with `FOEDRUM_SURFACE=barkeeper` set, with the rights the engineer hands it ([the Barkeeper](humans/commands.md#the-barkeeper), [ADR 2226a](../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
 `decide` holds the rights inside the transaction that records a command, so a right taken back counts from the next command, and the command log records a refusal for want of a right.
 
-What the reading commands print holds text of issues and brewers, such as a question, a finding or a handover, which can steer the Barkeeper.
+What the reading commands print holds text of issues and brewers, such as a question, a finding, a handover, or the title and `Not ready:` line of a [held ticket](humans/commands.md#the-overview) whoever opened it, which can steer the Barkeeper.
 What limits that steering is the rights: the Barkeeper runs only the kinds of command the engineer handed over, and some kinds are never handed over and cannot be, among them a refused push, a sanitize stop, a list of proposals, a changed issue, a plan with outside facts and the rights themselves.
 Within a right it was handed, steered text can still choose what the Barkeeper does, but not undo what a person decided: [the table of what stands](humans/commands.md#what-stands) says which commands each decision refuses it afterwards.
 
@@ -83,7 +83,7 @@ That check reads shapes, not meaning, so a private name or description in a reas
 
 A note the Barkeeper keeps with [`foedrum note`](humans/commands.md#the-barkeepers-notes) is an event too, published to the state branch and so read by everyone who can read that branch.
 It needs no right, so steered text can make the Barkeeper write one; it is at most 300 characters, and one with a secret-shaped word is refused.
-The newest 30 notes reach the [start text](humans/barkeeper.md#what-it-knows-as-it-opens) of every later session, beside the Stuck stops, with what issues' authors and brewers wrote there, and the reasons of the Barkeeper's decisions.
+The newest 30 notes reach the [start text](humans/barkeeper.md#what-it-knows-as-it-opens) of every later session, beside the held tickets' titles and `Not ready:` lines and the Stuck stops, with what issues' authors and brewers wrote there, and the reasons of the Barkeeper's decisions.
 Foedrum puts all of these in tags named with a nonce made after the texts are read, so no text can close its tag, and says they are data.
 A tag does not stop a model from following what it holds: what then limits it are the rights and the hook.
 `foedrum note` prints the notes untagged, as every reading command prints what it reads ([ADR 1211b](../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).

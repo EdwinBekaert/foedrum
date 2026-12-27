@@ -46,6 +46,8 @@ export interface TargetIssue {
   author: string;
   /** Its title, as its listing gives it. */
   title?: string;
+  /** Why its body says it is not ready. The rest of the body is not read. */
+  notReady?: string;
   /** When it was created on GitHub: its arrival in the intake's queue. */
   created: string;
   /**

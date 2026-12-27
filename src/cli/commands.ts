@@ -159,7 +159,13 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
-import { MOST_NOTES, newestDecisions, newestNotes, overviewOf } from './overview.ts';
+import {
+  MOST_NOTES,
+  newestDecisions,
+  newestNotes,
+  overviewOf,
+  readHeldTickets,
+} from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -2508,8 +2514,9 @@ export const commands: readonly RegisteredCommand[] = [
     schema: BarkeeperCommand,
     handler: async ({ json, 'new-window': newWindow }, context) => {
       if (json) {
+        const held = await readHeldTickets(context);
         const show = (events: readonly StoredEvent[], state: State) =>
-          done(`${JSON.stringify(overviewOf(events, state))}\n`);
+          done(`${JSON.stringify(overviewOf(events, state, held))}\n`);
         return readBrewery('barkeeper', context, show, show([], emptyState));
       }
       if (typedByBarkeeper(context.surface)) {

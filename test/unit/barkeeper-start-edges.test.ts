@@ -19,8 +19,11 @@ afterEach(() => {
 });
 
 /** A session of a Brewery whose store holds `events`. */
-const seeded = (events: readonly Event[]): BarkeeperSession => {
-  const made = barkeeperSession();
+const seeded = (
+  events: readonly Event[],
+  github: Parameters<typeof barkeeperSession>[1] = {},
+): BarkeeperSession => {
+  const made = barkeeperSession({}, github);
   opened.push(made);
   const store = openSqliteEventStore(join(made.brewery, '.foedrum', 'index.db'));
   try {
@@ -80,6 +83,46 @@ describe("opening the Barkeeper's session", () => {
       prompt,
       /<(untrusted-input-[0-9a-f]+) source="foedrum stuck">\n[^<]*failing in drive[^<]*the pull request cannot be read[^<]*\n<\/\1>/,
     );
+    assert.doesNotMatch(prompt, /Nothing waits on the engineer/);
+  });
+
+  it('holds a held ticket as data, and not that nothing waits, where no batch is Stuck', async () => {
+    const issue = { author: 'stranger', labels: ['needs-refinement'] };
+    const barkeeper = seeded([ordered], {
+      issues: [
+        { ...issue, number: 5, title: 'Build the store', labels: [] },
+        {
+          ...issue,
+          number: 7,
+          title: 'Choose a queue',
+          body: '- Not ready: no store is named',
+          blockedBy: [5],
+        },
+        { ...issue, number: 8, title: 'Name the port' },
+      ],
+    });
+    const { prompt } = await barkeeper.open();
+    const [, , inside = ''] =
+      /<(untrusted-input-[0-9a-f]+) source="foedrum barkeeper --json">\n([^<]*)\n<\/\1>/.exec(
+        prompt,
+      ) ?? [];
+    assert.match(
+      inside,
+      /#7 Choose a queue; \S+\/issues\/7; not ready: no store is named; blocked by: \S+\/issues\/5$/m,
+    );
+    assert.match(inside, /#8 Name the port; \S+\/issues\/8$/m);
+    assert.doesNotMatch(prompt, /Nothing waits on the engineer/);
+  });
+
+  it('says the held tickets could not be read, and not that nothing waits', async () => {
+    const barkeeper = seeded([ordered], {
+      instead: (_method, url) =>
+        url.pathname.endsWith('/issues')
+          ? { status: 404, body: { message: 'Not Found' } }
+          : undefined,
+    });
+    const { prompt } = await barkeeper.open();
+    assert.match(prompt, /could not be read: the held tickets: /);
     assert.doesNotMatch(prompt, /Nothing waits on the engineer/);
   });
 });

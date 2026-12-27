@@ -154,6 +154,12 @@ const WAITS: Record<Wait['kind'], string> = {
   branch: 'push to the branch of its pull request, before it merges',
 };
 
+const NOT_READY = '- Not ready: ';
+const NOT_READY_LINE = new RegExp(`^${NOT_READY}(.+)`, 'm');
+
+/** Why a sub-issue's `body` says it is not ready, when it says so. */
+export const notReadyOf = (body: string): string | undefined => NOT_READY_LINE.exec(body)?.[1];
+
 /**
  * The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order;
  * for a person's entry, also each issue it waits for.
@@ -189,7 +195,7 @@ export const bodyOf = (
     ...(subOrder.testFirst === false
       ? [`- Test-first off, ${SKIPS_TEST_FIRST}: ${told(subOrder.testFirstOff ?? '')}`]
       : []),
-    ...(subOrder.ready ? [] : [`- Not ready: ${told(subOrder.refinement ?? '')}`]),
+    ...(subOrder.ready ? [] : [`${NOT_READY}${told(subOrder.refinement ?? '')}`]),
     ...(adrId === undefined
       ? []
       : [
