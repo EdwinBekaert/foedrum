@@ -208,6 +208,19 @@ describe('the base commit a batch records as its recipe is chosen', () => {
     assert.equal(log.state().batches.get('b1')?.recipe?.name, 'half');
     assert.equal(recorded(), FIRST);
   });
+
+  it('records none when a batch that committed with no base recorded gets another recipe', () => {
+    accept(ordered);
+    accept({ kind: 'route', batchId: 'b1', recipe: 'built', reason: 'the label', source: 'label' });
+    ran(implement, succeeded, FIRST, TIP);
+    ran({ batchId: 'b1', stepId: 'review', attempt: 1 }, broken, TIP);
+    const tree = log.state().batches.get('b1')?.taskTree;
+    assert.equal(tree?.kind, 'attempt');
+    accept(chosen('half', LATER));
+    assert.equal(log.state().batches.get('b1')?.recipe?.name, 'half');
+    assert.equal(recorded(), undefined);
+    assert.deepStrictEqual(log.state().batches.get('b1')?.taskTree, tree);
+  });
 });
 
 describe('a real intake pass: the base commit its route records', () => {
@@ -519,6 +532,21 @@ describe('foedrum brew: the base commit its route records', () => {
     assert.equal(state.batches.get('12-1')?.recipe?.name, 'stout');
     assert.equal(askedOf(state, '12-1', f.setup.repositories).commit, NOW);
   });
+
+  it('chooses no recipe when the base cannot be read, and says why', async () => {
+    const push = () =>
+      fakeBranchPush({
+        baseTip: async () => {
+          throw new Error('GitHub cannot be reached');
+        },
+      });
+    const code = await runBrew(f.setup, f.shell(behave.succeed(), { push }), request);
+    assert.notEqual(code, 0);
+    assert.match(f.lines.join('\n'), /GitHub cannot be reached/);
+    const batch = f.log().state().batches.get('12-1');
+    assert.equal(batch?.lane.kind, 'ordered');
+    assert.equal(batch.recipe, undefined);
+  });
 });
 
 describe('openDriver: where an attempt of a batch with a recorded base commit starts', () => {
@@ -572,6 +600,24 @@ describe('openDriver: where an attempt of a batch with a recorded base commit st
     await run.tick();
     await run.tick();
     assert.deepStrictEqual(made(app), [at(plan, FIRST), at({ ...plan, attempt: 2 }, FIRST)]);
+  });
+
+  it('fetches before it makes the worktree at that commit', async () => {
+    const app = manager();
+    const order: string[] = [];
+    const { fromCommit } = app;
+    app.fetch = async () => {
+      order.push('fetch');
+    };
+    app.fromCommit = async (ref, sha) => {
+      order.push('fromCommit');
+      return fromCommit?.(ref, sha) ?? { kind: 'gone' };
+    };
+    const run = await driven(app);
+    run.accept(ordered);
+    run.accept(routed('half', FIRST));
+    await run.tick();
+    assert.deepStrictEqual(order, ['fetch', 'fromCommit']);
   });
 
   it('fails the attempt for good, naming the commit, when no clone or remote has it', async () => {

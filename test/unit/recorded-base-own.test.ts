@@ -95,6 +95,41 @@ describe('foedrum recipe and answer while the base cannot be read', () => {
     accept({ kind: 'finish', ...choose, ending: { kind: 'needs_input', questions: [question] } });
     await refused(['answer', '7', 'half']);
   });
+
+  it('foedrum answer of another question is taken', async () => {
+    const question = {
+      q: 'Keep the old flag?',
+      options: ['yes', 'no'],
+      recommended: 'yes',
+      whyBlocking: 'The order says neither.',
+    };
+    const plan = { batchId: '7-1', stepId: 'plan', attempt: 1 };
+    accept(order);
+    accept({
+      kind: 'route',
+      batchId: '7-1',
+      recipe: 'half',
+      reason: 'the label',
+      source: 'label',
+    });
+    accept({
+      kind: 'record',
+      event: eventBuilders['step.started']({ ...plan, at: now.toISOString() }),
+    });
+    accept({ kind: 'finish', ...plan, ending: { kind: 'needs_input', questions: [question] } });
+    const context = storeCliContext(store, recipes, {
+      config: oneRepository,
+      baseOf: async () => {
+        throw new Error('GitHub cannot be reached');
+      },
+    });
+    const { exitCode, stderr } = await runCli(['answer', '7', 'yes'], context);
+    assert.equal(exitCode, 0, stderr);
+    const answered = store
+      .eventsAfter(0)
+      .flatMap(({ event }) => (event.type === 'input.received' ? [event.answers] : []));
+    assert.deepStrictEqual(answered, [[{ q: question.q, answer: 'yes' }]]);
+  });
 });
 
 describe('an intake pass a wind-down comes to as it reads the base', () => {
