@@ -4,6 +4,7 @@
 // read for secrets as it was recorded.
 
 import { flatLine } from '../formats/input-text.ts';
+import type { RepositoryVisibilities } from '../github/repository-visibility.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { ReviewDone } from '../schemas/review.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -19,7 +20,7 @@ import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
 import type { Recipes } from './recipes.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
-import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
+import { mayName } from './sibling-pull-requests.ts';
 import { shortSha } from './status-comment.ts';
 
 /** The most unread files and commands a message names, and the longest of one. */
@@ -127,7 +128,7 @@ export interface VerdictEffectsOptions {
   recipes: Recipes;
   repositories?: Repositories | undefined;
   /** Who can read each of `named`, read as a message is written. */
-  visibility: { of: VisibilityOf; read(signal?: AbortSignal): Promise<void> };
+  visibility: RepositoryVisibilities;
   /** The Brewery's repositories, `owner/name`, which a message names only where `mayName` does. */
   named: readonly string[];
 }

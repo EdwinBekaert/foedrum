@@ -5,6 +5,7 @@
 import type { IsCommit } from '../formats/secrets.ts';
 import {
   ClaudeAssistant,
+  ClaudeDenial,
   ClaudeToolResult,
   ClaudeToolUse,
   ClaudeUser,
@@ -29,11 +30,8 @@ const Init = z.looseObject({
   subtype: z.literal('init'),
   cwd: z.string(),
 });
-const Denied = z.looseObject({
-  type: z.literal('system'),
-  subtype: z.literal('permission_denied'),
-  tool_use_id: z.string(),
-});
+/** A denial, whether or not it names its tool: only the call it refused is read. */
+const Denied = ClaudeDenial.omit({ tool_name: true });
 const Ended = z.looseObject({
   type: z.literal('result'),
   permission_denials: z.array(z.looseObject({ tool_use_id: z.string() })),
@@ -74,8 +72,8 @@ const shownBy = (stream: string): { read: Set<string>; ran: Set<string> } => {
       answered.add(result.data.tool_use_id);
       if (result.data.is_error === true) failed.add(result.data.tool_use_id);
     }
-    const refused = Denied.safeParse(event);
-    if (refused.success) denied.add(refused.data.tool_use_id);
+    const refused = Denied.safeParse(event).data?.tool_use_id;
+    if (refused !== undefined) denied.add(refused);
     for (const each of Ended.safeParse(event).data?.permission_denials ?? []) {
       denied.add(each.tool_use_id);
     }

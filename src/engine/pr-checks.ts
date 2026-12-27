@@ -222,10 +222,20 @@ const claimedOpenOf = (state: State, batch: Batch): string | undefined => {
   return latest === batch && batch.pullRequestEnds?.[url] === undefined ? url : undefined;
 };
 
-/** The open pull request the ledger of `batch`, on tap, opened, whoever pushed to it last. */
-const tappedOpenOf = (state: State, batch: Batch): string | undefined => {
+/**
+ * The open pull request the ledger of `batch`, on tap, opened, whoever pushed to it last, while its
+ * checks are followed past someone else's push.
+ */
+const followedOpenOf = (
+  state: State,
+  batch: Batch,
+  { followsHandPushes, waitsForVerdict }: CheckReadOptions,
+): string | undefined => {
   const url = openedPullRequest(state, batch.id);
-  return batch.lane.kind === 'on_tap' && url !== undefined && !batch.pullRequestEnds?.[url]
+  if (batch.lane.kind !== 'on_tap' || url === undefined || batch.pullRequestEnds?.[url]) {
+    return undefined;
+  }
+  return followsHandPushes === true || waitsForVerdict?.(state, batch, url) === true
     ? url
     : undefined;
 };
@@ -254,15 +264,8 @@ export const recordChecks = async (
     const state = log.state();
     const batch = state.batches.get(batchId);
     const opened = batch && openOf(state, batch)?.url;
-    const tapped = batch && tappedOpenOf(state, batch);
-    const theirs =
-      batch &&
-      tapped &&
-      (options.followsHandPushes === true ||
-        options.waitsForVerdict?.(state, batch, tapped) === true)
-        ? tapped
-        : undefined;
-    const url = opened ?? (theirs || (batch && claimedOpenOf(state, batch)));
+    const url =
+      opened ?? (batch && (followedOpenOf(state, batch, options) ?? claimedOpenOf(state, batch)));
     if (batch === undefined || url === undefined) continue;
     const latest = batch.pullRequestChecks?.[url];
     let head: string;
