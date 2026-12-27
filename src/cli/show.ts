@@ -3,8 +3,8 @@
 // command's own, where it cannot pose as one of them; only a diff's lines start as they are.
 
 import type { State } from '../engine/fold.ts';
+import { checksGreen } from '../engine/later-rounds.ts';
 import { pullRequestsOf } from '../engine/open-pull-requests-input.ts';
-import { checkPassed } from '../engine/pr-checks.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import type { ShowReads } from '../github/show.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -124,11 +124,8 @@ export const waitingOn = async (
         const pull = await reads.pullRequest(repo, number);
         if (pull.mergeable === false) continue;
         const checks = await reads.checks(pull.url, pull.head);
-        // A check still running has no conclusion.
-        const green = checks.every(
-          ({ conclusion }) => conclusion !== undefined && checkPassed(conclusion),
-        );
-        if (!green) continue;
+        // A head with no check is listed, with a note.
+        if (checks.length > 0 && !checksGreen(checks)) continue;
         const notes = [
           ...(pull.mergeable === null ? [`whether it can be merged is ${NOT_WORKED_OUT}`] : []),
           ...(checks.length === 0 ? ['no check ran on its head'] : []),
