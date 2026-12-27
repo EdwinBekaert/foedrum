@@ -1,6 +1,6 @@
 # 1806. The touches limit leaves the decision records folder out of the overlap
 
-Date: 2026-12-12 · Status: Accepted · Amends [0257](0257-sub-orders-whose-touches-overlap-never-brew-side-by-side.md) (what an overlap is)
+Date: 2026-12-12 · Status: Accepted · Amends [0257](0257-sub-orders-whose-touches-overlap-never-brew-side-by-side.md) (what an overlap is) · Amended by [2378](2378-sub-orders-whose-touches-overlap-brew-side-by-side.md)
 
 ## Context
 The touches limit holds a sub-order while one whose `touches` overlap it is Ordered or Brewing (ADR 0257).
