@@ -74,6 +74,15 @@ describe('the plugin and the terminal (ADR 0125)', () => {
     assert.ok(commands.some(({ name }) => name === 'approve'));
   });
 
+  it('has the approve skill take --blocked-by, its issue quoted and before the -- (#2370)', () => {
+    const text = readFileSync(skillFile('approve'), 'utf8');
+    assert.match(text, /^argument-hint: .*--blocked-by/m);
+    // `#` starts a comment in bash, and after `--` an option is read as an argument.
+    const spans = [...text.matchAll(/`foedrum approve\b[^`]*`/g)].map(([span]) => span);
+    const taken = spans.filter((span) => /--blocked-by '[^']+'/.test(span.split(' -- ')[0] ?? ''));
+    assert.notDeepEqual(taken, [], spans.join('\n'));
+  });
+
   for (const name of ['lauter', 'brew']) {
     it(`has the ${name} skill say to leave claude with Ctrl+D twice, not only to exit it`, () => {
       const text = readFileSync(skillFile(name), 'utf8');

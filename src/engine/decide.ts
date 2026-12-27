@@ -25,6 +25,7 @@ import {
   type OrderRef,
   type OrderSecret,
   type OutOfTokens,
+  type PlanBlocker,
   type PlanOrigin,
   type ProgramReport,
   type PullRequestOrigin,
@@ -237,8 +238,11 @@ export type HumanCommand =
       refusedCommit?: string;
     } & Issuer)
   | ({ kind: 'cancel'; labelled?: true } & Issuer)
-  /** A person's sign-off of the plan a batch Stuck as `plan_review` waits with. */
-  | ({ kind: 'approve' } & Issuer)
+  /**
+   * A person's sign-off of the plan a batch Stuck as `plan_review` waits with. `blockedBy`: the
+   * issues its sub-orders wait for, checked on the code host by whoever issues it.
+   */
+  | ({ kind: 'approve'; blockedBy?: PlanBlocker[] } & Issuer)
   /** A person's choice to correct the plan a batch waits with a review of in a session. */
   | ({ kind: 'lauter' } & Issuer)
   /**
@@ -3661,7 +3665,10 @@ function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string
  * batch on tap in the same decision. Read by the lane's reason, not its options, so a
  * batch Stuck for a review whose options lack approve is approved too.
  */
-function approve(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kind: 'approve' }>) {
+function approve(
+  draft: Draft,
+  { batchId, by, via, blockedBy }: Extract<HumanCommand, { kind: 'approve' }>,
+) {
   const batch = draft.batch(batchId);
   const { reason } = requireStuck(batch, 'approve');
   if (reason.kind !== 'plan_review') throw new Refusal(noPlanToReview(batchId, reason.kind));
@@ -3669,6 +3676,15 @@ function approve(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kin
   const plan = planDigest(batch, stepId, attempt);
   if (plan === undefined) {
     throw new Refusal(`the plan of ${stepId} #${attempt} of batch ${batchId} is not recorded`);
+  }
+  const goesOn =
+    recipeOf(draft, batch).action(stepId) === 'gate' || scopeAt(batch, reason) !== undefined;
+  // Only a plan that opens sub-orders has anything to hold: a sub-order's own plan opens none.
+  const subOrder = batch.repo === undefined && draft.state.subOrders.has(batch.issue);
+  if (blockedBy !== undefined && (goesOn || subOrder)) {
+    throw new Refusal(
+      `--blocked-by holds the sub-orders of an approved plan, and batch ${batchId} opens none`,
+    );
   }
   draft.push({
     type: 'batch.approved',
@@ -3679,9 +3695,10 @@ function approve(draft: Draft, { batchId, by, via }: Extract<HumanCommand, { kin
     by,
     via,
     at: draft.after(0),
+    ...(blockedBy === undefined ? {} : { blockedBy }),
   });
   // An approved gate or scope lets the batch go on to its next step.
-  if (recipeOf(draft, batch).action(stepId) === 'gate' || scopeAt(batch, reason) !== undefined) {
+  if (goesOn) {
     continueAfter(draft, batchId, stepId);
     return;
   }

@@ -11,7 +11,7 @@ import type { CommandLog } from './command-log.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { EVALUATION_RECIPE } from './roles.ts';
 import { oneLine } from './stuck-text.ts';
-import type { BreweryIssue, SubIssues } from './sub-issues.ts';
+import { type BreweryIssue, type SubIssues, sameIssue } from './sub-issues.ts';
 
 /** One text file of the batch's change: as the base has it, and as the batch changed it. */
 export interface TextChange {
@@ -294,7 +294,9 @@ export const evaluateText = async (
   );
   if (wait) {
     const holds = async () =>
-      (await issues.blockedBy(original, signal)).some(({ number }) => number === issue.number);
+      (await issues.blockedBy(original, signal)).some((found) =>
+        sameIssue(found, undefined, issue.number),
+      );
     if (!(await holds())) {
       try {
         await issues.addBlockedBy(original, issue.id, signal);

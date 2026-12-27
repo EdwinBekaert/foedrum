@@ -4,9 +4,9 @@
 // repeat answers 422, which is a refusal here like any other; the caller reads the list.
 
 import { same } from '../engine/issue-claims.ts';
-import type { BreweryIssue, SubIssues } from '../engine/sub-issues.ts';
-import { GitHubIssueWithId } from '../schemas/github.ts';
-import { checked, expect, issuePath, repoPath } from './answers.ts';
+import type { BreweryIssue, LinkedIssue, SubIssues } from '../engine/sub-issues.ts';
+import { GitHubIssueWithId, GitHubLinkedIssue } from '../schemas/github.ts';
+import { checked, expect, issuePath, repoOfUrl, repoPath, saysDeleted } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import { openedIssuesQuery } from './opened-issues.ts';
 import { createGitHubReads, pageSize } from './reads.ts';
@@ -40,10 +40,20 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
   };
   const reads = createGitHubReads(client);
   const root = `/repos/${repoPath(brewery)}/issues`;
-  const list = async (path: string, what: string, signal?: AbortSignal) =>
+  const list = async <T>(
+    path: string,
+    what: string,
+    read: (item: unknown, what: string) => T,
+    signal?: AbortSignal,
+  ): Promise<T[]> =>
     (await reads.pages(`${path}?per_page=${pageSize}`, what, signal)).map((item) =>
-      breweryIssue(item, what),
+      read(item, what),
     );
+  const linkedIssue = (item: unknown, what: string): LinkedIssue => {
+    const { number, id, repository_url } = checked(GitHubLinkedIssue, item, what);
+    const repo = repoOfUrl(repository_url, what);
+    return { number, id, ...(same(repo, brewery) ? {} : { repo }) };
+  };
   const add = async (path: string, body: unknown, what: string, signal?: AbortSignal) => {
     expect(await client.rest('POST', path, body, signal), 201, what);
   };
@@ -70,6 +80,7 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
       list(
         `${issuePath(brewery, parent)}/sub_issues`,
         `the sub-issues of ${brewery}#${parent}`,
+        breweryIssue,
         signal,
       ),
     addSubIssue: async (parent, childId, signal) =>
@@ -83,8 +94,16 @@ export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
       list(
         `${issuePath(brewery, issue)}/dependencies/blocked_by`,
         `the issues ${brewery}#${issue} is blocked by`,
+        linkedIssue,
         signal,
       ),
+    linkable: async (repo = brewery, number, signal) => {
+      const what = `the issue ${repo}#${number}`;
+      const answer = await client.rest('GET', issuePath(repo, number), undefined, signal);
+      if (saysDeleted(answer.status, answer.body)) return 'deleted';
+      const { id, state } = checked(GitHubIssueWithId, expect(answer, 200, what).body, what);
+      return { id, open: state === 'open' };
+    },
     addBlockedBy: async (issue, blockerId, signal) =>
       add(
         `${issuePath(brewery, issue)}/dependencies/blocked_by`,

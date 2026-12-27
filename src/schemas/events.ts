@@ -2,7 +2,7 @@
 // (docs/design/engine/events.md).
 
 import { HouseYeastSelection } from './house-yeast.ts';
-import { PathSafeId, Repo } from './ids.ts';
+import { PathSafeId, Repo, RepositoryAlias } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import { ProposalSource } from './lesson.ts';
 import {
@@ -32,6 +32,20 @@ const Timestamp = z.iso.datetime();
 export const IssueNumber = z.int().positive();
 
 export { Repo };
+
+/** The most issues one approval waits for: each is a link on every issue its plan opens. */
+export const MOST_BLOCKERS = 20;
+
+/**
+ * An issue an approved plan waits for: the Brewery's, or that of the target repository `repo`, with
+ * the alias it had then, which the lines that say the wait name it by.
+ */
+export const PlanBlocker = z.strictObject({
+  issue: IssueNumber,
+  repo: Repo.optional(),
+  alias: RepositoryAlias.optional(),
+});
+export type PlanBlocker = z.infer<typeof PlanBlocker>;
 
 /** The longest release notes a release record keeps. */
 export const MAX_RELEASE_NOTES_LENGTH = 4000;
@@ -1368,7 +1382,8 @@ export const Event = z.discriminatedUnion('type', [
       }
     }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its
-  // review; `plan`: the digest of that attempt's recorded out doc.
+  // review; `plan`: the digest of that attempt's recorded out doc; `blockedBy`: the issues its
+  // sub-orders wait for, absent for none.
   z.strictObject({
     type: z.literal('batch.approved'),
     batchId: BatchId,
@@ -1378,6 +1393,7 @@ export const Event = z.discriminatedUnion('type', [
     by: NonEmpty,
     via: Surface,
     at: Timestamp,
+    blockedBy: z.array(PlanBlocker).min(1).max(MOST_BLOCKERS).optional(),
   }),
   orderDecomposed,
   orderRanked,

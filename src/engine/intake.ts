@@ -8,6 +8,7 @@
 // - checks each open pull request whose base's tip moved against that tip;
 // - records the latest release of each repository a merged `release` blocker waits on, once it
 //   holds a merge of every blocker waiting on it;
+// - records each issue an approved plan no longer waits for: closed, or its links taken off;
 // - walks one queue, in rank order and only up to the Brewery's free capacity: the Brewery's own
 //   issues that carry a `recipe:<name>` label, which it orders as `<issue>-1`, the ready sub-orders
 //   of its orders, which it orders as `<issue>-1` under their order's batch, and the candidates of
@@ -53,6 +54,7 @@ import {
 } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import { type EngineCommand, type HumanCommand, orderRefusal } from './decide.ts';
+import { effectKey } from './effect-key.ts';
 import { type Batch, emptyState, orderKey, type State } from './fold.ts';
 import { skipsTasters } from './guest-tasting.ts';
 import {
@@ -82,6 +84,7 @@ import {
 } from './limits.ts';
 import { openingBatchOf } from './open-pull-requests-input.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
+import { freedKey, planWaits } from './plan-waits.ts';
 import { type PullRequestCheckReader, recordChecks } from './pr-checks.ts';
 import { type PullRequestReviewReader, recordReviews } from './pr-reviews.ts';
 import {
@@ -99,6 +102,7 @@ import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 import { askedOf, type Repositories } from './shelf.ts';
+import { sameIssue } from './sub-issues.ts';
 
 /**
  * What the intake reads: the open issues of a target repository (architecture §3.1's `Tracker`)
@@ -698,17 +702,19 @@ export const createIntake = (options: IntakeOptions): Intake => {
       let hold = tally.hold(entry);
       // An issue "blocked by" an open issue waits and keeps its place, nothing written. A sub-order
       // whose plan names a dropped blocker is read though its listing counts none: the drop closed
-      // that blocker's issue, and a link that is still there holds it.
-      if (hold === undefined && (blockedBy > 0 || (planned?.dropped.length ?? 0) > 0)) {
-        try {
-          const blockers = await tracker.blockers(home, number, signal);
-          blockersUnread.delete(`${home}#${number}`);
-          const by = holdingLinks(blockers, home, planned);
-          if (by.length > 0) hold = { kind: 'blocked', by };
-        } catch (error) {
-          blockersUnreadOnce(`${home}#${number}`, error);
-          continue;
-        }
+      // that blocker's issue, and a link that is still there holds it. So is one of a plan approved
+      // with --blocked-by: its listing may be older than the link that tick added.
+      const approvedWaiting =
+        subOrder?.plan !== undefined &&
+        log.state().batches.get(subOrder.plan.batchId)?.approval?.blockedBy !== undefined;
+      if (
+        hold === undefined &&
+        (blockedBy > 0 || (planned?.dropped.length ?? 0) > 0 || approvedWaiting)
+      ) {
+        const blockers = await blockersOf(home, number, signal);
+        if (blockers === undefined) continue;
+        const by = holdingLinks(blockers, home, planned);
+        if (by.length > 0) hold = { kind: 'blocked', by };
       }
       if (hold !== undefined) {
         sayOnce({ kind: 'held', repo: home, issue: number, reason: holdText(hold) });
@@ -974,10 +980,67 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   // The issues whose blockers a read failed on, until one reads them: each said once.
   const blockersUnread = new Set<string>();
-  const blockersUnreadOnce = (issue: string, error: unknown): void => {
-    if (blockersUnread.has(issue)) return;
-    blockersUnread.add(issue);
-    report({ kind: 'failed', what: `reading the blockers of ${issue}`, error });
+  /** The blockers of issue `number` of `repo`, or undefined when they cannot be read. */
+  const blockersOf = async (
+    repo: string,
+    number: number,
+    signal: AbortSignal,
+  ): Promise<readonly Blocker[] | undefined> => {
+    const name = `${repo}#${number}`;
+    try {
+      const blockers = await tracker.blockers(repo, number, signal);
+      blockersUnread.delete(name);
+      return blockers;
+    } catch (error) {
+      if (!blockersUnread.has(name)) {
+        blockersUnread.add(name);
+        report({ kind: 'failed', what: `reading the blockers of ${name}`, error });
+      }
+      return undefined;
+    }
+  };
+
+  /**
+   * Records each issue a plan waits for that no open sub-order of it, of those `listed`, is blocked
+   * by while open any more: its status and its plan comment are written from the ledger alone, and
+   * a sub-order may not start for a while after what it waited for closed. Only the sub-orders
+   * `known` before `listed` was read count: one decomposed since is missing from `listed` for that
+   * reason, not because it closed.
+   */
+  const recordFreed = async (
+    home: string,
+    listed: readonly TargetIssue[],
+    known: ReadonlySet<number>,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    const open = new Set(
+      listed.filter(({ state }) => state === 'open').map(({ number }) => number),
+    );
+    for (const batch of log.state().batches.values()) {
+      const waits = planWaits(log.state(), batch);
+      const own = [...log.state().subOrders.values()].filter(
+        ({ issue: number, plan }) => plan?.batchId === batch.id && known.has(number),
+      );
+      // With no sub-order to judge, nothing says the wait ended.
+      if (waits.length === 0 || own.length === 0) continue;
+      const subOrders = own.filter(({ issue: number }) => open.has(number));
+      const links: Blocker[] = [];
+      let unread = false;
+      for (const { issue: number } of subOrders) {
+        const read = await blockersOf(home, number, signal);
+        if (read === undefined) unread = true;
+        else links.push(...read);
+      }
+      if (unread) continue;
+      for (const blocker of waits) {
+        const held = links.some(
+          (link) => link.state === 'open' && sameIssue(link, blocker.repo ?? home, blocker.issue),
+        );
+        if (held) continue;
+        const key = effectKey.encode(freedKey(batch.id, blocker));
+        issue({ kind: 'record', event: { type: 'effect.applied', key, result: null } });
+      }
+    }
   };
 
   // The batches reported as not routable, with the reason: each once, not at every poll.
@@ -1093,16 +1156,24 @@ export const createIntake = (options: IntakeOptions): Intake => {
     const winding = log.state().windDown !== undefined;
     const free =
       log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
-    // The Brewery's issues read in this pass, for routing: target issues never route.
+    // The Brewery's issues read in this pass, for routing and for what plans wait for: target
+    // issues never route.
     let listed: readonly TargetIssue[] = [];
     let breweryRead = true;
-    if (brewery !== undefined && (free > 0 || awaitsRouting())) {
+    const known = new Set(log.state().subOrders.keys());
+    const planWaiting = [...log.state().batches.values()].some(
+      (batch) => planWaits(log.state(), batch).length > 0,
+    );
+    if (brewery !== undefined && (free > 0 || awaitsRouting() || planWaiting)) {
       try {
         listed = await tracker.issues(brewery, undefined, signal);
       } catch (error) {
         breweryRead = false;
         report({ kind: 'failed', what: `listing ${brewery}`, error });
       }
+    }
+    if (brewery !== undefined && planWaiting && breweryRead) {
+      await recordFreed(brewery, listed, known, signal);
     }
     const ordered =
       free > 0 && !signal.aborted ? await orderQueue(listed, free, signal, breweryRead) : 0;

@@ -67,6 +67,52 @@ const batch = (state: State, id = 'b1'): Batch => {
 };
 
 describe('fold', () => {
+  it('an approval recorded without blockers replays as before', () => {
+    // The fields a log written without the option holds, and no other.
+    const recorded = eventBuilders['batch.approved']({
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+      plan: '0123456789abcdef',
+      by: 'grace',
+      via: 'terminal',
+      at: '2026-10-15T09:10:00.000Z',
+    });
+    const approved = Event.parse(recorded);
+    assert.deepStrictEqual(approved, recorded);
+    const state = fold([
+      ordered,
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'mash', reason: 'label' }),
+      scheduled,
+      eventBuilders['step.started']({ batchId: 'b1', stepId: 'plan', attempt: 1, at: startedAt }),
+      eventBuilders['step.finished']({
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+        at: finishedAt,
+        outcome: { kind: 'succeeded', output: null },
+      }),
+      eventBuilders['batch.stuck']({
+        batchId: 'b1',
+        reason: { kind: 'plan_review', stepId: 'plan', attempt: 1 },
+        options: ['approve', 'cancel'],
+        remindAt: '2026-10-17T12:00:00.000Z',
+        at: finishedAt,
+      }),
+      approved,
+      eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [] }),
+    ]);
+    assert.equal(batch(state).lane.kind, 'on_tap');
+    assert.deepStrictEqual(batch(state).approval, {
+      stepId: 'plan',
+      attempt: 1,
+      plan: '0123456789abcdef',
+      by: 'grace',
+      via: 'terminal',
+      at: '2026-10-15T09:10:00.000Z',
+    });
+  });
+
   it('starts from the empty state', () => {
     const empty = {
       orders: new Map(),
