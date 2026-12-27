@@ -67,4 +67,10 @@ export const claudeAgent: AgentProgram = {
   hasSession: hasClaudeSession,
   insideSession: insideClaudeSession,
   sessionVariables: CLAUDE_SESSION_VARIABLES,
+  canServe: () => {
+    throw new Error('not implemented');
+  },
+  cannot: () => {
+    throw new Error('not implemented');
+  },
 };

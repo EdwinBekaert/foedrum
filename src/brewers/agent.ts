@@ -8,7 +8,7 @@ import type { Env } from '../engine/brewer-env.ts';
 import type { InputSize } from '../engine/brewer-runner.ts';
 import type { ReviewedTree } from '../engine/finding-places.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
-import type { AttemptReads, HeardComments, Usage } from '../schemas/events.ts';
+import type { AttemptReads, HeardComments, OutOfTokens, Usage } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ModelLevel } from '../schemas/models.ts';
 import type { BaseMerge } from '../workspace/attempt-commits-git.ts';
@@ -180,6 +180,33 @@ export interface InsideSession {
   id?: string | undefined;
 }
 
+/** What a command answered: its exit code, `null` when it could not start or was killed. */
+export interface CommandAnswer {
+  exitCode: number | null;
+  output: string;
+}
+
+/** A limit or a refused key an attempt of the agent recorded, with when, which still holds. */
+export type Remembered = { at: string } & ({ outOfTokens: OutOfTokens } | { refusedKey: true });
+
+/** What Foedrum knows of an agent as it asks whether the agent can serve a model. */
+export interface ServeFacts {
+  /** What the version command answered; undefined when the program is not on PATH. */
+  version: CommandAnswer | undefined;
+  /** What the login check answered; undefined for an agent with a login of its own. */
+  login: CommandAnswer | undefined;
+  remembered: readonly Remembered[];
+}
+
+export type ServeAnswer = { serves: true } | { serves: false; why: string };
+
+/** One thing a program cannot do, worded to follow `it cannot`. */
+export interface Cannot {
+  what: string;
+  /** Set when it is a right the program cannot hold a brewer to. */
+  right?: true;
+}
+
 export interface AgentProgram {
   /** The program's name, as a refusal to start names it. */
   readonly name: string;
@@ -219,4 +246,8 @@ export interface AgentProgram {
   ): InsideSession;
   /** The variables that tell a process it runs inside a session of the program. */
   readonly sessionVariables: readonly string[];
+  /** Whether the program can serve `model`, by what Foedrum knows of it. */
+  canServe(model: string, facts: ServeFacts): ServeAnswer;
+  /** What the program cannot do, which the person is shown. */
+  cannot(): readonly Cannot[];
 }

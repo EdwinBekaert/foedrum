@@ -110,6 +110,20 @@ const AgentBlock = z.strictObject({
     .describe('The latest Flight of each brewer, recipe, level and effort'),
 });
 
+/** What models.jsonc takes of one kind of agent. */
+export interface AgentKind {
+  kind: string;
+  /** The words its block translates Foedrum's efforts into. */
+  efforts: z.ZodType<string>;
+  /** What its block's `settings` may hold. */
+  settings: z.ZodType<Record<string, unknown>>;
+}
+
+/** models.jsonc's schema with the kinds `more` known beside claude. */
+export const modelsConfigWith = (_more: readonly AgentKind[]): z.ZodType => {
+  throw new Error('not implemented');
+};
+
 /** A models.jsonc: Foedrum's own, or a Brewery's that merges over it agent by agent. */
 export const ModelsConfig = z
   .object({
