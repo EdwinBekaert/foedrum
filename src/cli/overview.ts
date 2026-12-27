@@ -61,12 +61,10 @@ export const readHeldTickets = async ({ config, queue }: HeldSource): Promise<He
       const ticket = { number, title, url: issueUrl(brewery, number), notReady, questions: [] };
       try {
         const blockers = blockedBy === 0 ? [] : await tracker.blockers(brewery, number);
-        const open = blockers.filter(({ state }) => state === 'open');
-        const on = open.map((each) => ({
-          number: each.number,
-          url: issueUrl(each.repo, each.number),
-        }));
-        return { ticket: { ...ticket, blockedBy: on } };
+        const open = blockers
+          .filter(({ state }) => state === 'open')
+          .map((on) => ({ number: on.number, url: issueUrl(on.repo, on.number) }));
+        return { ticket: { ...ticket, blockedBy: open } };
       } catch (error) {
         return { ticket, why: `the blockers of ${brewery}#${number}: ${messageOf(error)}` };
       }
