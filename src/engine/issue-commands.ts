@@ -119,10 +119,10 @@ const isGrouped = async (desk: Desk, place: Place, issue: number): Promise<boole
 
 const markerOf = (key: BatchEffectKey): string => effectMarker(effectKey.encode(key));
 
-/** The state of the issue, or why it takes no write. */
-const issueThere = async (
-  context: IssueContext,
-  desk: Desk,
+/** The state of the issue, or why it is none a command may work with. */
+export const issueThere = async (
+  context: Pick<IssueContext, 'isPullRequest'>,
+  desk: Pick<Desk, 'issueState'>,
   place: Place,
   issue: number,
 ): Promise<{ state: 'open' | 'closed' } | { refused: string }> => {

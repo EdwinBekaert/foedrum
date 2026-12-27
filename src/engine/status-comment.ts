@@ -8,6 +8,7 @@ import type { IsCommit } from '../formats/secrets.ts';
 import {
   type CoverageListing,
   type GravityReading,
+  type PlanBlocker,
   type RoundsOut,
   reviewName,
   type StuckOption,
@@ -61,6 +62,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
 import { plainWithin } from './plain-within.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
+import { planWaits, waitsFor } from './plan-waits.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues, latestSucceeded } from './pre-existing-issues.ts';
 import { proofStepLink } from './proof.ts';
@@ -791,6 +793,8 @@ const laneText = (
   rows: readonly SubOrderRow[] = [],
   /** What it waits for while none of its open pull requests is ready to merge. */
   unready?: Unready,
+  /** The issues its approved plan still waits for. */
+  awaited: readonly PlanBlocker[] = [],
 ): string[] => {
   const { lane } = batch;
   const state = batchState(batch, rows);
@@ -822,23 +826,29 @@ const laneText = (
     case 'on_tap': {
       // A plan a person signed off is on tap with no pull request.
       const approval = planApproval(batch);
+      const waiting = awaited.length === 0 ? '' : `, ${waitsFor(awaited)}`;
       const approved =
         approval === undefined
           ? []
-          : [`plan approved by ${deciderVia(person(login), approval.via)}`];
+          : [`plan approved by ${deciderVia(person(login), approval.via)}${waiting}`];
       switch (state.kind) {
         case 'waiting': {
           const what =
             unready === undefined
               ? waitingWords(state.for, () => person(login))
               : unreadyWords[unready];
-          return [`🔔 ${head}: ${what}`];
+          return [`🔔 ${head}: ${[what, ...(waiting === '' ? [] : approved)].join('; ')}`];
         }
         case 'running': {
           const numbers = (state.subOrders?.length ?? 0) > 0 ? state.subOrders : subIssues;
           const named =
             numbers === undefined || numbers.length === 0 ? '' : ` (${issueNumbers(numbers)})`;
-          return [`🍺 ${head}: ${[`the sub-orders brew${named}`, ...approved].join('; ')}`];
+          // While the plan waits, no sub-order of it brews.
+          const said =
+            waiting === ''
+              ? [`the sub-orders brew${named}`, ...approved]
+              : [...approved, ...(named === '' ? [] : [`sub-orders${named}`])];
+          return [`🍺 ${head}: ${said.join('; ')}`];
         }
         case 'done':
           return [`🍻 ${head}: ${doneWords(state.how, login)}`];
@@ -945,6 +955,7 @@ const nextLines = (
   open: OpenPullRequest | undefined,
   waits: ReadonlyMap<string, Unready>,
   opened: string | undefined,
+  awaited: readonly PlanBlocker[] = [],
 ): string[] => {
   const { lane } = batch;
   if (lane.kind === 'stuck') {
@@ -1049,8 +1060,9 @@ const nextLines = (
       ? rows.filter(({ state }) => state !== 'dropped').map(({ subOrder }) => subOrder)
       : (subIssues ?? []);
   const named = numbers.length === 0 ? '' : ` (${issueNumbers(numbers)})`;
+  const later = awaited.length === 0 ? '' : ' once what the plan waits for is closed';
   return [
-    `Next: nothing to do; the sub-orders brew${named}, and each pull request comes to you to merge.`,
+    `Next: nothing to do; the sub-orders brew${named}${later}, and each pull request comes to you to merge.`,
   ];
 };
 
@@ -1783,6 +1795,8 @@ interface StatusOptions {
   planComment?: string | undefined;
   /** The sub-issues its approved plan opened, once all are, which the On tap line names. */
   subIssues?: readonly number[] | undefined;
+  /** The issues its approved plan still waits for, which the On tap line names. */
+  awaited?: readonly PlanBlocker[] | undefined;
   /** Its order's sub-orders, in merge order, once it is split. */
   subOrderPulls?: readonly SubOrderRow[] | undefined;
   /** The Brewery issue the comment is on, whose number its session line names; the batch's issue. */
@@ -1827,6 +1841,7 @@ export const renderStatus = (
     stateBranchUrl,
     planComment,
     subIssues,
+    awaited,
     subOrderPulls = [],
     order = batch.issue,
     called = String(order),
@@ -1870,13 +1885,14 @@ export const renderStatus = (
         subIssues,
         subOrderPulls,
         unreadyOnTap(batch, waits),
+        awaited,
       ),
       ...(points.length === 0 ? [] : [...points, '']),
       ...failingLines(batch, told),
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
-      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open, waits, opened),
+      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open, waits, opened, awaited),
     ],
     ...(stuck.length === 0 ? [] : [stuck]),
     [
@@ -2031,6 +2047,7 @@ const statusDue = (
     stateBranchUrl,
     planComment,
     subIssues: allSubIssues(state, batchId),
+    awaited: planWaits(state, batch),
     subOrderPulls: batchRows(state, batch),
     order: issue,
     called: calledAs(state, batch),

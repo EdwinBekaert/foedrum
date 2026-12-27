@@ -20,8 +20,10 @@ export interface FakeApiIssue {
   id?: number;
   /** The numbers of its sub-issues, in their order. */
   subIssues?: number[];
-  /** The numbers of the issues it is blocked by. */
+  /** The numbers of the issues of its own repository it is blocked by. */
   blockedBy?: number[];
+  /** The issues of other repositories it is blocked by, which GitHub lists with its own. */
+  blockedByElsewhere?: { repo: string; number: number }[];
   /** Each edit of its body, which GraphQL's `userContentEdits` lists, newest first. */
   edited?: { by: string; at: string }[];
   /** Whether it is a pull request, which GitHub lists among the issues. */
@@ -286,8 +288,13 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   // What GitHub's issue objects carry of the "blocked by" links: how many blockers there are and
   // how many are open, which `blocked_by` counts alone (trackers.md).
   const summaryOf = (repo: string, found: FakeApiIssue) => {
-    const linked = found.blockedBy ?? [];
-    const open = linked.filter((number) => (issue(repo, number)?.state ?? 'open') === 'open');
+    const linked = [
+      ...(found.blockedBy ?? []).map((number) => ({ repo, number })),
+      ...(found.blockedByElsewhere ?? []),
+    ];
+    const open = linked.filter(
+      (each) => (issue(each.repo, each.number)?.state ?? 'open') === 'open',
+    );
     return {
       blocked_by: open.length,
       total_blocked_by: linked.length,
@@ -403,6 +410,14 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     return json(200, { data: { updateRefs: { clientMutationId: null } } });
   };
 
+  // The issue of any repository but `repo` with the REST id `id`, which a "blocked by" link may
+  // name: an id is GitHub's, not the repository's.
+  const elsewhere = (repo: string, id: number | undefined) =>
+    Object.entries(options.issues)
+      .filter(([key]) => key !== repo.toLowerCase())
+      .flatMap(([key, list]) => list.map((each) => ({ repo: key, found: each })))
+      .find(({ found }) => (found.id ?? idOf(found.number)) === id);
+
   // An issue's sub-issues and "blocked by" links: each names the other issue by its
   // REST id, a number where the id belongs is not found, and a repeated add answers 422.
   const onLinks = (
@@ -421,13 +436,31 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
         const each = issue(repo, number);
         return each === undefined ? [] : [asIssue(repo, each)];
       });
-      return paged(url, listed);
+      const others = what === 'blocked_by' ? (found.blockedByElsewhere ?? []) : [];
+      const listedOthers = others.flatMap((other) => {
+        const each = issue(other.repo, other.number);
+        return each === undefined ? [] : [asIssue(other.repo, each)];
+      });
+      return paged(url, [...listed, ...listedOthers]);
     }
     if (method !== 'POST') return notFound();
     const fields = (body ?? {}) as { sub_issue_id?: number; issue_id?: number };
     const id = what === 'sub_issues' ? fields.sub_issue_id : fields.issue_id;
     const other = repoIssues(repo).find((each) => (each.id ?? idOf(each.number)) === id);
-    if (other === undefined) return notFound();
+    if (other === undefined) {
+      const foreign = what === 'blocked_by' ? elsewhere(repo, id) : undefined;
+      if (foreign === undefined) return notFound();
+      const blockers = found.blockedByElsewhere ?? [];
+      const { number } = foreign.found;
+      if (blockers.some((each) => each.repo === foreign.repo && each.number === number)) {
+        return json(422, {
+          message:
+            'An error occurred while adding the blocking issue to the issue. Validation failed: Target issue has already been taken',
+        });
+      }
+      found.blockedByElsewhere = [...blockers, { repo: foreign.repo, number }];
+      return json(201, asIssue(repo, found));
+    }
     if (what === 'sub_issues') {
       const parented = repoIssues(repo).some((each) => each.subIssues?.includes(other.number));
       if (parented) {

@@ -60,6 +60,9 @@ export const GitHubOrderIssue = GitHubIssue.extend({
 /** An issue with its REST id, which a sub-issue or "blocked by" link names it by. */
 export const GitHubIssueWithId = GitHubIssue.extend({ id: z.number().int().positive() });
 
+/** A linked issue of the Brewery's list, which may be of any repository `repository_url` names. */
+export const GitHubLinkedIssue = GitHubIssueWithId.extend({ repository_url: z.string() });
+
 /**
  * One item of the intake's listing: with its creation time, its arrival in the queue, and how many
  * open issues it is "blocked by", which decides whether its links are read.
