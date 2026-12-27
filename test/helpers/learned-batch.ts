@@ -5,21 +5,21 @@ import { type Event, pullRequestOf } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from './events.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
 
-const at = '2026-10-15T12:00:00.000Z';
-
-export const learningRecipes = fakeRecipes({
-  repitch: fakeRecipe({
-    steps: ['write'],
-    actions: { write: 'writeLearnings' },
-    pullRequests: [],
-  }),
+/** The learning recipe: its one step writes, and opens the pull requests itself. */
+export const learningRecipe = fakeRecipe({
+  steps: ['write'],
+  actions: { write: 'writeLearnings' },
+  pullRequests: [],
 });
 
-/** Batch `batchId` of Brewery issue `issue`, whose write step opened `pullRequests`. */
+export const learningRecipes = fakeRecipes({ repitch: learningRecipe });
+
+/** Batch `batchId` of Brewery issue `issue`, whose write step opened `pullRequests` at `at`. */
 export const learnedBatch = (
   batchId: string,
   issue: number,
   pullRequests: readonly string[],
+  at = '2026-10-15T12:00:00.000Z',
 ): Event[] => {
   const ref = { batchId, stepId: 'write', attempt: 1 };
   return [

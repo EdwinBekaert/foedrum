@@ -14,7 +14,9 @@ import { noDenylist } from '../helpers/canned-gh.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { learnedBatch } from '../helpers/learned-batch.ts';
 import { notifying, recordingRunner, waiting } from '../helpers/notify.ts';
+import { endedAs } from '../helpers/pull-request-ledger.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 describe('the notify messages: what is held back', () => {
@@ -71,6 +73,22 @@ describe('what waits in a state', () => {
     assert.deepStrictEqual(
       waitingIn(state, where).map(({ url }) => url),
       [pull(2)],
+    );
+  });
+
+  it('tells of each open pull request a learning batch opened, and of none that ended', () => {
+    const api = 'https://github.com/acme/api/pull/8';
+    const own = 'https://github.com/acme/brewery/pull/4';
+    const state = fold([
+      ...learnedBatch('7-1', 7, [pull(1), api, own]),
+      endedAs('7-1', api, 'merged', '2026-10-16T12:00:00.000Z'),
+    ]);
+    assert.deepStrictEqual(
+      waitingIn(state, where).map(({ kind, name, url }) => ({ kind, name, url })),
+      [
+        { kind: 'merge', name: 'brewery#7', url: pull(1) },
+        { kind: 'merge', name: 'brewery#7', url: own },
+      ],
     );
   });
 

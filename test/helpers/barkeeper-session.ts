@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import type { BarkeeperShell } from '../../src/cli/barkeeper-main.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { breweryConfig, repositoryConfig } from './brewery-config.ts';
@@ -132,6 +133,8 @@ export interface StartOptions {
   platform?: NodeJS.Platform;
   /** Runs while claude runs; its result is claude's exit code, 0 when it gives none. */
   during?: (start: ClaudeStart) => unknown;
+  /** The signal of the deadline of the read of GitHub; absent, this machine's. */
+  deadline?: BarkeeperShell['deadline'];
 }
 
 export const barkeeperSession = (
@@ -340,6 +343,7 @@ export const barkeeperSession = (
     tty = true,
     platform = process.platform,
     during,
+    deadline,
   }: StartOptions = {}) =>
     cliFromCheckout(argv, brewery, {
       exec,
@@ -352,6 +356,7 @@ export const barkeeperSession = (
         home,
         tty,
         signals,
+        ...(deadline === undefined ? {} : { deadline }),
         say: (line) => {
           said.push(line);
           events.push(line);

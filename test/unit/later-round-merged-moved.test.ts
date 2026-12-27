@@ -124,7 +124,7 @@ describe('a round with testFiles whose new file inherits a test its midway merge
     });
   }
 
-  it('takes the inherited test for no added one, the class in a language no list of code files names', async () => {
+  it('takes the inherited test for no added one, the shared class in a .cfc', async () => {
     const base = 'tests/BaseTest.cfc';
     const newTest = 'tests/NewTest.cfc';
     const shared = [
