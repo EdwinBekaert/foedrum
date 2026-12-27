@@ -16,11 +16,11 @@ A decision record is never edited once merged: a change is a new ADR whose statu
 Because: A merged ADR is the record of what was decided at that moment; editing it hides the history later ADRs build on.
 Do not apply when: the change is the index rebuild by scripts/adr-index.ts at a milestone's last call, which only writes the generated back links and the README table, never a record's decision text (case: that last call's index rebuild)
 
-## comments-follow-a-redefined-glossary-term (semantic)
+## comments-follow-the-change (semantic)
 
-A change that redefines a glossary term also rewrites the code comments and schema docs that use the old meaning, not only the design pages, since a reader of the source takes the term from there; the reworded comment replaces the old meaning, never adds to it.
+A change that alters what a run does or redefines a glossary term rewrites, in the same change, every comment and schema doc with the old count, name or meaning, found by searching for the old words; the new wording replaces the old and never adds to it.
 
-Because: A reader of the source takes a term's meaning from the comments there, not from the design pages.
+Because: A reader of the source takes counts and terms from comments, so one left behind misleads.
 
 ## commits-carry-no-attribution (semantic)
 
@@ -39,6 +39,12 @@ Because: Before the first publish there is no user whose data must keep working,
 Public text (code, comments, docs, ADRs, commit messages, pull requests, issues) never names the maintainer: it says "the maintainer".
 
 Because: Public text stays published and copied, so a person's name does not belong in it where the role says as much.
+
+## sandbox-lint-noise-is-no-finding (semantic)
+
+Permission or read-only errors the lint run prints for the sandbox's placeholder files (untracked agent configuration files the change does not touch) are not findings: do not chase or hand them over, and judge the run by its other errors.
+
+Because: The sandbox protects these files, so the errors show in every batch and say nothing about the code.
 
 ## scratch-files-in-the-checkout-tmp (semantic)
 

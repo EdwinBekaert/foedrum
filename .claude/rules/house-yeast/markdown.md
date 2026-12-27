@@ -21,8 +21,8 @@ When a change alters what a section lists or allows (a count, a budget, the rows
 
 Because: A reader who meets two framings of one section cannot tell which one holds.
 
-## short-version-keeps-the-owners-conditions (semantic)
+## restated-facts-match-their-owner (semantic)
 
-A short version of a fact another file owns (CLAUDE.md, an ADR) keeps every exception, bound and reason the owner states (which files an exemption covers, every exempt kind of change), or leaves that part out and links the owner.
+Text that restates a fact another file owns (a page, a decision record, a prompt) says it as the owner does, with every condition, exception, bound and reason, or leaves that part out, and links the owner. A lens or brewer prompt's own rules may simply stay there.
 
-Because: A reader acts on the short version, so a dropped exception or bound becomes a wrong action.
+Because: A shortened or drifted copy of a fact reads as the rule and contradicts its owner.
