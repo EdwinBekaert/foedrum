@@ -460,20 +460,30 @@ describe('foedrum recipe from the checkout: the base commit it reads from git', 
   });
   afterEach(() => removeTree(brewery.path));
 
+  /** Where the clone's own origin/main still is: behind the remote, which is at NOW. */
+  const BEHIND = '9'.repeat(40);
   /**
-   * A git whose every ref, local or on the remote, is at NOW, whichever way it is asked; it runs
-   * nothing, and no gh call has an answer.
+   * A git of a clone that is behind its remote: the clone's origin/main is at BEHIND until a fetch
+   * runs in the clone itself, while the remote, and a fetch into a git directory of the call's own,
+   * answer NOW. It runs nothing, and no gh call has an answer.
    */
-  const git: ExecProcess = async (file, args) => {
-    if (file !== 'git') return { exitCode: 1, stdout: '', stderr: 'no answer', output: '' };
-    const stdout = args.includes('--git-common-dir')
-      ? `${join(clone, '.git')}\nsha1\n`
-      : args.includes('ls-remote')
-        ? `${NOW}\trefs/heads/main\n`
-        : args.includes('rev-parse')
-          ? `${NOW}\n`
-          : '';
-    return { exitCode: 0, stdout, stderr: '', output: stdout };
+  const behindClone = (): ExecProcess => {
+    let fetched = false;
+    return async (file, args) => {
+      if (file !== 'git') return { exitCode: 1, stdout: '', stderr: 'no answer', output: '' };
+      if (args.includes('fetch') && !args.some((arg) => arg.startsWith('--git-dir='))) {
+        fetched = true;
+      }
+      const tracked = !fetched && args.some((arg) => arg.includes('origin/main'));
+      const stdout = args.includes('--git-common-dir')
+        ? `${join(clone, '.git')}\nsha1\n`
+        : args.includes('ls-remote')
+          ? `${NOW}\trefs/heads/main\n`
+          : args.includes('rev-parse')
+            ? `${tracked ? BEHIND : NOW}\n`
+            : '';
+      return { exitCode: 0, stdout, stderr: '', output: stdout };
+    };
   };
 
   it('records the commit git says the base is at', async () => {
@@ -481,7 +491,7 @@ describe('foedrum recipe from the checkout: the base commit it reads from git', 
       ['recipe', '7', 'nip', 'a small fix'],
       brewery.path,
       {
-        exec: cannedGhLogin(git),
+        exec: cannedGhLogin(behindClone()),
         resolve: (name) => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`),
         denylist: noDenylist,
         user: () => 'ann',
