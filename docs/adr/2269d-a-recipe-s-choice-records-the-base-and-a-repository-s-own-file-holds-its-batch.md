@@ -26,6 +26,7 @@ The files are read at one commit, and the batch has to build on that same commit
 - An existing Brewery changes nothing by hand. No batch asks for a repository's files yet.
   A batch whose recipe was chosen before records no base and starts as before.
 - A choice whose base cannot be read records nothing: a command is refused, and the intake routes the order on a later pass.
+  With no clone of the repository there yet, as before `serve` made a managed one, a command chooses the recipe and records no base.
 
 ## Alternatives considered
 

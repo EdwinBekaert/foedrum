@@ -199,6 +199,54 @@ describe('foedrum recipe for an order of a repository foedrum.jsonc does not lis
   });
 });
 
+describe('foedrum recipe before any clone of the repository is there', () => {
+  let brewery: TempDir;
+  const store = () => join(brewery.path, '.foedrum', 'index.db');
+
+  beforeEach(() => {
+    brewery = makeTempDir('recorded-base-no-clone');
+    mkdirSync(join(brewery.path, '.foedrum'));
+    writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
+    writeFileSync(
+      join(brewery.path, '.foedrum', 'local.jsonc'),
+      JSON.stringify({
+        clones: { [WEB]: join(brewery.path, 'web') },
+        workRoot: join(brewery.path, 'work'),
+      }),
+    );
+    const writer = openSqliteEventStore(store());
+    writer.withTransaction((tx) =>
+      tx.append(eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 } })),
+    );
+    writer.close();
+  });
+  afterEach(() => removeTree(brewery.path));
+
+  it('chooses the recipe and records no base', async () => {
+    const { exitCode, stderr } = await cliFromCheckout(
+      ['recipe', '7', 'nip', 'a small fix'],
+      brewery.path,
+      {
+        exec: cannedGhLogin(async () => ({ exitCode: 1, stdout: '', stderr: '', output: '' })),
+        resolve: (name) => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`),
+        denylist: noDenylist,
+        user: () => 'ann',
+        env: {},
+      },
+    );
+    assert.equal(exitCode, 0, stderr);
+    const reader = openSqliteEventStore(store(), { readOnly: true });
+    const chosen = reader
+      .eventsAfter(0)
+      .flatMap(({ event }) => (event.type === 'batch.recipe_chosen' ? [event] : []));
+    reader.close();
+    assert.deepStrictEqual(
+      chosen.map(({ recipe, base }) => [recipe, base]),
+      [['nip', undefined]],
+    );
+  });
+});
+
 describe("the driver's read of a base", () => {
   const f = serveFixture();
 

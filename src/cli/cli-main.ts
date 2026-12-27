@@ -155,13 +155,15 @@ export const cliFromCheckout = async (
   // A rewind's commits are read there.
   const rewindSources = { git: runGitWith(options?.exec), cloneOf: repoClone, exists: existsSync };
   // The commit the remote has for the base of `repo`, read as the base merge reads it.
-  const remoteBase = async (repo: string): Promise<string> => {
+  const remoteBase = async (repo: string): Promise<string | undefined> => {
     const root = workRoot();
     const clone = repoClone(repo);
     const ref = attemptBase(readText('foedrum.jsonc'), repo);
     if (root === undefined || clone === undefined || ref === undefined) {
       throw new Error(`foedrum.jsonc and .foedrum/local.jsonc name no clone of ${repo}`);
     }
+    // serve makes a managed clone when it first drives: until then no command is held up.
+    if (!existsSync(clone)) return undefined;
     const git = runGitWith(options?.exec);
     const push = openBranchPush({ git, clone, own: ownRemote(root, repo) });
     return push.baseTip(ref.slice(ref.indexOf('origin/') + 'origin/'.length));

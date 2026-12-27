@@ -100,9 +100,9 @@ export interface CliContext {
   firstParentLine?: ReadLine;
   /**
    * The commit the base branch of `repo` is at on the remote now, which a command that chooses a
-   * recipe for an order of that repository records.
+   * recipe for an order of that repository records; undefined while no clone of it is there.
    */
-  baseOf?: (repo: string) => Promise<string>;
+  baseOf?: (repo: string) => Promise<string | undefined>;
   /**
    * The names of the labels on an order's issue, read through gh's own login; it rejects when they
    * cannot be read. Only a command of the Barkeeper on a batch not yet routed calls it.

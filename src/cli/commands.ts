@@ -317,7 +317,8 @@ const baseNow = async (
 ): Promise<{ base?: string } | { refused: string }> => {
   if (repo === undefined || baseOf === undefined) return {};
   try {
-    return { base: await baseOf(repo) };
+    const base = await baseOf(repo);
+    return base === undefined ? {} : { base };
   } catch (error) {
     const why = firstLineOf(messageOf(error));
     return { refused: `the base of ${repo} could not be read: ${why}` };
