@@ -14,8 +14,10 @@ import { pathInside } from '../../src/platform/paths.ts';
 import type { ExecOptions, ExecResult } from '../../src/platform/processes.ts';
 import { fakeGit, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { handHead, reviewStream, webSetup } from '../helpers/review-verdict.ts';
+import { agentSetup, home } from '../helpers/serve-brewery.ts';
 
-const CHANGED = ['src/price.js', 'src/receipt.js'];
+// What git lists as changed. The record names all but the last, so the two can be told apart.
+const CHANGED = ['src/price.js', 'src/receipt.js', 'src/total.js'];
 
 const RECORD: ReviewRecord = {
   items: [{ item: 'a discount from 100 euro', found: 'src/price.js' }],
@@ -88,7 +90,13 @@ interface ClaudeRun {
   options: ExecOptions;
   /** The settings file as claude would read it when it starts. */
   settings: {
-    sandbox?: { enabled?: boolean; failIfUnavailable?: boolean };
+    apiKeyHelper?: string;
+    env?: Record<string, string>;
+    sandbox?: {
+      enabled?: boolean;
+      failIfUnavailable?: boolean;
+      credentials?: { envVars?: { name: string; mode: string }[] };
+    };
     permissions?: { blockReadsOutsideWorkingDirectories?: boolean };
   };
 }
@@ -109,7 +117,8 @@ describe('serveShell: the session of a review of a pull request', () => {
   /** Runs the review `asked` through serveShell's session, whose claude answers with `answer`. */
   const reviewed = async (
     asked: ReviewRequest = request(),
-    answer: (cwd: string) => ExecResult = answered,
+    answer: (cwd: string, options: ExecOptions) => ExecResult = answered,
+    signal: AbortSignal = new AbortController().signal,
   ) => {
     const runs: ClaudeRun[] = [];
     const printed: string[] = [];
@@ -140,14 +149,14 @@ describe('serveShell: the session of a review of a pull request', () => {
         const settingsFile = optionValue(args, '--settings') ?? assert.fail('no --settings');
         const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as ClaudeRun['settings'];
         runs.push({ file, args, options, settings });
-        const result = answer(options.cwd);
+        const result = answer(options.cwd, options);
         printed.push(result.stdout);
         return result;
       },
     });
     const session = shell.reviewSession;
     assert.ok(session, 'serveShell gives no review session');
-    const result = await session(asked, new AbortController().signal);
+    const result = await session(asked, signal);
     const [run, ...others] = runs;
     assert.ok(run, JSON.stringify(result));
     assert.deepEqual(others, []);
@@ -187,13 +196,58 @@ describe('serveShell: the session of a review of a pull request', () => {
     assert.equal(pathInside(run.options.cwd, settingsFile), undefined, settingsFile);
   });
 
-  it('gives claude no login of the machine in its environment', async () => {
+  it('gives claude no login of the machine in its environment', async (t) => {
+    // What the shell that started serve may export, set here so no machine lacks it.
+    for (const name of ['GH_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'FOEDRUM_REVIEW_SHELL_MARK']) {
+      const before = process.env[name];
+      process.env[name] = 'exported by the shell';
+      t.after(() => {
+        if (before === undefined) delete process.env[name];
+        else process.env[name] = before;
+      });
+    }
+
     const { run } = await reviewed();
     const { env } = run.options;
     assert.ok(env, 'claude gets the environment of serve itself');
-    for (const login of ['GH_TOKEN', 'AWS_SECRET_ACCESS_KEY']) {
-      assert.equal(env[login], undefined, login);
-    }
+    assert.equal(env.HOME, home);
+    assert.equal(env.PATH, '/usr/bin');
+    const { base, forced } = setup.brewerEnv;
+    const given = new Set([...Object.keys(base), ...Object.keys(forced)]);
+    assert.deepEqual(
+      Object.keys(process.env).filter(
+        (name) => !given.has(name) && env[name] === process.env[name],
+      ),
+      [],
+    );
+  });
+
+  it('gives a review the settings of the agent in use and denies its key to commands', async () => {
+    const apiKeyHelper = '/home/ann/bin/anthropic-key-helper';
+    const env = { ANTHROPIC_API_KEY: 'a key of the agent' };
+    setup = { ...setup, models: agentSetup({ apiKeyHelper, env }).models };
+
+    const { run } = await reviewed();
+    const { settings } = run;
+    assert.equal(settings.apiKeyHelper, apiKeyHelper);
+    assert.deepEqual(settings.env, env);
+    assert.deepEqual(settings.sandbox?.credentials?.envVars, [
+      { name: 'ANTHROPIC_API_KEY', mode: 'deny' },
+    ]);
+  });
+
+  it('stops the running claude when serve stops the review', async () => {
+    const stop = new AbortController();
+    const aborted: (boolean | undefined)[] = [];
+    const stoppedMidway = (cwd: string, options: ExecOptions): ExecResult => {
+      aborted.push(options.signal?.aborted);
+      stop.abort();
+      aborted.push(options.signal?.aborted);
+      return answered(cwd);
+    };
+
+    await reviewed(request(), stoppedMidway, stop.signal);
+    assert.deepEqual(aborted, [false, true]);
   });
 
   it('gives claude the texts of the order and its pull request as tagged data', async () => {
