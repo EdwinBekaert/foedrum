@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import {
   type BarkeeperSession,
   barkeeperSession,
@@ -211,8 +212,9 @@ describe("the checkouts of the Barkeeper's session", () => {
         ...(start.settings.permissions?.additionalDirectories ?? []),
         ...valuesOf(start.args, '--add-dir'),
       ];
-      // Beside the Brewery, no folder is named that holds no checkout.
-      const may = [resolve(barkeeper.brewery), ...start.checkouts.map(({ path }) => path)];
+      // Beside the Brewery and the shipped docs, no folder is named that holds no checkout.
+      const docs = resolve(FOEDRUM_DEFAULTS, '..', 'docs');
+      const may = [resolve(barkeeper.brewery), docs, ...start.checkouts.map(({ path }) => path)];
       assert.deepEqual(
         added.map((folder) => resolve(start.cwd, folder)).filter((folder) => !may.includes(folder)),
         [],
