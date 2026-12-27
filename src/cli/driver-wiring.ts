@@ -130,7 +130,7 @@ import { attemptBrewers } from './attempt-brewers.ts';
 import { generations } from './generations.ts';
 import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
 import type { BaseFilesRead, ServeShell } from './serve.ts';
-import { repositoryIn, type ServeSetup } from './serve-config.ts';
+import { branchOf, repositoryIn, type ServeSetup } from './serve-config.ts';
 
 /**
  * One tick of the driver, as every command that runs one ticks it: a tick that fails is reported
@@ -175,9 +175,6 @@ export interface LearningDestinations {
   /** What each destination's clone holds at its base, for the destinations whose clone reads it. */
   files: ReadonlyMap<LearningDestination, BaseFilesRead>;
 }
-
-/** The branch a repository's `origin/<branch>` base names. */
-const branchOf = (base: string): string => base.slice(base.indexOf('/') + 1);
 
 /** A repository's sensitive paths, its test map's among them where the repository keeps it. */
 const sensitivePathsFor = (repository: ServeSetup['repositories'][number]): string[] =>

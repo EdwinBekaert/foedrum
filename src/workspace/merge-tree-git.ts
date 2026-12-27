@@ -166,15 +166,20 @@ const checkedOut = async <T>(
   await writeFile(join(dir.path, 'objects', 'info', 'alternates'), `${dir.objects}\n`);
   const worktree = dir.path.replace(/\.git$/, '.tree');
   try {
-    const added = await dir.read(
-      ['worktree', 'add', '--quiet', '--detach', '--end-of-options', worktree, commit],
-      { timeoutMs: CHECKOUT_TIMEOUT_MS },
-    );
-    if (added.code !== 0) throw new Error(`git worktree add failed: ${gitFailure(added)}`);
+    await addWorktree(dir, worktree, commit);
     return await use(worktree);
   } finally {
     await removeTree(worktree);
   }
+};
+
+/** A detached worktree of `commit` at `path`, checked out from `dir`. */
+const addWorktree = async (dir: OwnGitDir, path: string, commit: string): Promise<void> => {
+  const added = await dir.read(
+    ['worktree', 'add', '--quiet', '--detach', '--end-of-options', path, commit],
+    { timeoutMs: CHECKOUT_TIMEOUT_MS },
+  );
+  if (added.code !== 0) throw new Error(`git worktree add failed: ${gitFailure(added)}`);
 };
 
 /**
@@ -340,11 +345,7 @@ export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions & { ow
           if (taken !== undefined) {
             throw new Error(`The pull request holds ${baseFolder}, where the base goes`);
           }
-          const added = await dir.read(
-            ['worktree', 'add', '--quiet', '--detach', '--end-of-options', base, tip],
-            { timeoutMs: CHECKOUT_TIMEOUT_MS },
-          );
-          if (added.code !== 0) throw new Error(`git worktree add failed: ${gitFailure(added)}`);
+          await addWorktree(dir, base, tip);
           return use(worktree, found);
         },
         signal,

@@ -415,6 +415,9 @@ export const attemptClone = (
   return managedClonePath(workRootOf(local, home, config.brewery), repo);
 };
 
+/** The branch a repository's `origin/<branch>` base names. */
+export const branchOf = (base: string): string => base.slice(base.indexOf('/') + 1);
+
 /** The ref of a repository's base in a clone of it. */
 export const baseRef = ({ base }: { base?: string | undefined }): string =>
   `refs/remotes/origin/${base ?? DEFAULT_BASE}`;

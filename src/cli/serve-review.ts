@@ -21,7 +21,7 @@ import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import type { Git } from '../workspace/git.ts';
 import { openPullRequestTree } from '../workspace/merge-tree-git.ts';
-import { repositoryIn, type ServeSetup } from './serve-config.ts';
+import { branchOf, repositoryIn, type ServeSetup } from './serve-config.ts';
 
 /** How long one review may take. */
 const REVIEW_TIMEOUT_MS = 30 * 60_000;
@@ -80,8 +80,10 @@ export const reviewSessionOf = ({
       }
       const clone = worktreeClonePath(workRoot, repository);
       const own = ownRemote(workRoot, repository.repo);
-      const base = repository.base.replace(/^origin\//, '');
-      const tip = await openBranchPush({ git, clone, own }).baseTip(base, signal);
+      const tip = await openBranchPush({ git, clone, own }).baseTip(
+        branchOf(repository.base),
+        signal,
+      );
       const tree = openPullRequestTree({ git, clone, own });
       const at = { number, head, tip, baseFolder: BASE_FOLDER };
       return await tree(
