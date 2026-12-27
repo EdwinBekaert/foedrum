@@ -147,6 +147,63 @@ describe('a survivor round with no test for the unchanged test files to declare'
   });
 });
 
+describe('a round with testFiles beside an unchanged test file of an older namesake', () => {
+  const zero = ['def test_zero():', '    assert add(0, 0) == 0'];
+  const far = ['def test_far():', '    assert add(0, 2) == 2'];
+  const addFile = 'tests/test_add.py';
+  const farFile = 'tests/test_far.py';
+  const newTestFile = 'tests/test_new.py';
+
+  /**
+   * The proof of a round on the Cellarman's code that writes `lines` into a file of their own, which
+   * reports `name`; `held` lists more files, unchanged since before the round.
+   */
+  const prove = (lines: readonly string[], name: string, held: Record<string, object> = {}) =>
+    proveSurvivorRound({
+      from: 'implement',
+      first: newFile(addFile, zero),
+      round: newFile(newTestFile, lines),
+      files: {
+        [addFile]: { before: fileText(zero), after: fileText(zero) },
+        [farFile]: { before: fileText(far), after: fileText(far) },
+        [newTestFile]: { after: fileText(lines) },
+        ...(held as Record<string, { after: string }>),
+      },
+      listed: ['src/add.mjs', addFile, farFile, newTestFile, ...Object.keys(held)],
+      atBase: ['src/add.mjs'],
+      testFiles: 'pytest {files}',
+      map: junitMap({ name: 'api', tests: ['tests/**'] }),
+      onCode: junitTests(
+        testsuite(
+          'pytest',
+          testcase({ classname: 'tests.test_add', name: 'test_zero' }),
+          testcase({ classname: 'tests.test_new', name }),
+        ),
+      ),
+    });
+
+  // No line declares the test by its name, so the files the round left alone are searched.
+  const built = ['def check():', '    assert add(0, 2) == 2', "globals()['test_' + 'far'] = check"];
+
+  it('counts its test as added when the run skips the file of the namesake', async () => {
+    const end = await prove(built, 'test_far');
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+
+  it('takes its test for no added one when the run loads the file of the namesake', async () => {
+    const end = await prove(['from tests.test_far import add', ...built], 'test_far');
+    assert.ok(end.ending.kind === 'failed', JSON.stringify(end.ending));
+    assert.match(end.ending.reason, /no test fails/);
+  });
+
+  it('reads no loadable file with no merge and no test to search for', async () => {
+    const written = ['def test_more():', '    assert add(1, 1) == 2'];
+    // Listed, and held by no commit.
+    const end = await prove(written, 'test_more', { 'tests/shared.py': {} });
+    assert.equal(end.ending.kind, 'succeeded', JSON.stringify(end.ending));
+  });
+});
+
 describe('a test file the survivor round changed, beside the unchanged ones', () => {
   it('is not searched again, so a namesake added through a shared function counts as added', async () => {
     const lines = [

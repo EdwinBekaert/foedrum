@@ -19,6 +19,7 @@ import {
 import {
   assistantLine as assistant,
   initLine as init,
+  modelLine,
   resultLine as result,
   streamSession as session,
   toolResultLine as toolResult,
@@ -526,6 +527,28 @@ describe('readClaudeStream turns', () => {
     const after = [reader.facts().turns, reader.receipt().turns, reader.progress().turn];
     assert.deepEqual(before, [2, 2, 2]);
     assert.deepEqual(after, before);
+  });
+
+  it('counts a message whose model is not a string, with its turn and its tool call', () => {
+    const reader = readClaudeStream(asked, started);
+    const content = [toolUse('t1', 'Read', { file_path: 'a' })];
+    const unread = assistant('msg_1', [], {
+      message: { id: 'msg_1', role: 'assistant', model: 7, content },
+    });
+    [init(), unread].forEach((line, index) => {
+      reader.read(line, at(index + 1));
+    });
+    assert.equal(reader.facts().turns, 1);
+    assert.equal(reader.progress().lastTool?.name, 'Read');
+  });
+
+  it('reads nothing after a switched model, so a later message renames none', () => {
+    const { facts, answers } = readAll(
+      [init(), modelLine('msg_1', 'claude-sonnet-5-5'), modelLine('msg_2', 'claude-fable-5-2')],
+      { ...asked, model: 'opus' },
+    );
+    assert.deepEqual(answers, ['go', 'stop', 'stop']);
+    assert.deepEqual(facts.switchedModel, { ran: 'claude-sonnet-5-5' });
   });
 
   it('adds no turns for a result that follows no message', () => {

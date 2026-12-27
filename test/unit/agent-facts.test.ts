@@ -55,12 +55,17 @@ describe('the names a model goes by', () => {
     for (const ran of [
       'us.anthropic.claude-opus-4-1-20250805-v1:0',
       'anthropic.claude-opus-4-1-20250805-v1:0',
+      'anthropic.claude-opus-4-1-20250805-v1',
       'claude-opus-4-1@20250805',
     ]) {
       assert.equal(isAskedModel('claude-opus-4-1', {}, ran), true, ran);
       assert.equal(isAskedModel('claude-opus-4', {}, ran), false, ran);
     }
     assert.equal(isAskedModel('claude-3-5-haiku-latest', {}, 'claude-3-5-haiku-20241022'), true);
+  });
+
+  it('reads every dot of a gateway’s dotted version as a dash', () => {
+    assert.equal(isAskedModel('claude-opus-4-1-2', {}, 'gateway/claude-opus-4.1.2'), true);
   });
 
   it('takes a named default that is no claude id as that name or any model of the family', () => {
@@ -83,6 +88,12 @@ describe('a refused key claude names in its result', () => {
       assert.equal(facts.environment, undefined);
       assert.equal(facts.unresumed, undefined);
     }
+  });
+
+  it('is the fact when whitespace leads the result', () => {
+    const facts = factsOf([resultLine({ is_error: true, result: `\n  ${said}` })]);
+    assert.equal(facts.refusedKey, true);
+    assert.equal(facts.environment, undefined);
   });
 
   it('is not read from a result that only mentions it', () => {

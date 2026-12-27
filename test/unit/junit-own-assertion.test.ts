@@ -190,6 +190,13 @@ describe("the own-assertion mark of an xunit assert's own message", () => {
     assert.deepEqual(marksOf(text), [true, true, false, true]);
   });
 
+  it('is given to a failure whose message is empty or missing', () => {
+    const empty = 'type="failure" message=""';
+    const text = assertsSaying('', '', '').replace(empty, 'type="failure"');
+    assert.equal(text.split(empty).length, 3);
+    assert.deepEqual(marksOf(text), [true, true, false, true]);
+  });
+
   it('is not given to an exception with no namespace, a nested one or a generic one', () => {
     const generic = 'Calc.Refused`1[[System.Int32, System.Private.CoreLib]] : boom';
     const text = assertsSaying('why', 'Boom : boom', generic).replace(

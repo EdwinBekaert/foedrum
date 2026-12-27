@@ -806,6 +806,19 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     return { judged, places: placed.places, roots, realRoot, owesKills };
   };
 
+  /** Which test files the proof's `testFiles` run can load; nothing without one. */
+  const readRunLoads = async ({ modules, worktree, signal, only, testFiles }: Proof) =>
+    only === undefined
+      ? undefined
+      : readLoadable(
+          git,
+          clone(worktree.repo),
+          worktree.commit,
+          testFiles,
+          (path) => isTestFile(modules, path),
+          signal,
+        );
+
   /**
    * A test the report places at no line is judged by the files as they were at the round's start:
    * those the round changed, and the test files the step changed that the round did not add. What a
@@ -815,10 +828,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    * start are read only then, each once.
    */
   const readAtStart = async (
-    { modules, worktree, signal, diff, sentBack, only, testFiles }: Proof,
+    proof: Proof,
     { judged }: Placed,
     { stuck }: Ends,
   ): Promise<StartTexts | AttemptEnd> => {
+    const { modules, worktree, signal, diff, sentBack } = proof;
     let texts: string[] = [];
     let mergedAway: readonly string[] = [];
     const paths = new Set<string>();
@@ -836,19 +850,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         if (!made.has(path) && isTestFile(modules, path)) paths.add(path);
       }
       const started = await textsAt(worktree.repo, sentBack.from, paths, signal, changed);
-      const isTest = (path: string): boolean => isTestFile(modules, path);
       // With no merge there is nothing to count, so nothing is read for it.
-      const run =
-        only === undefined || sentBack.ranges.length < 2
-          ? undefined
-          : await readLoadable(
-              git,
-              clone(worktree.repo),
-              worktree.commit,
-              testFiles,
-              isTest,
-              signal,
-            );
+      const run = sentBack.ranges.length < 2 ? undefined : await readRunLoads(proof);
       if (run !== undefined && 'why' in run) return stuck(run.why);
       const read =
         'why' in started
@@ -858,7 +861,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
               clone(worktree.repo),
               started.texts,
               sentBack.ranges,
-              (path) => isTest(path) && (run === undefined || run.loads(path) || changed.has(path)),
+              (path) =>
+                isTestFile(modules, path) &&
+                (run === undefined || run.loads(path) || changed.has(path)),
               signal,
               paths,
             );
@@ -871,11 +876,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /** What a sent-back round did to the tests: those it added, and whether it changed a kind's. */
   const roundTests = async (
-    { modules, worktree, signal, diff, sentBack }: Proof,
+    proof: Proof,
     { judged, places, realRoot }: Placed,
     atStart: StartTexts,
     { stuck }: Ends,
   ): Promise<RoundTests | AttemptEnd> => {
+    const { modules, worktree, signal, diff, sentBack } = proof;
     // A kind's run names no test, so a file of a kind the round changed is proven by the kind failing,
     // unless the round may correct (`corrects`) and only edited a held file where it declares no
     // more tests than before.
@@ -911,8 +917,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       // A test no added line declares may be one of a test file nothing changed: they are read then.
       const unwritten = addedByNoLine(judged, sentBack.diff, added);
       if (unwritten.length > 0) {
+        // A namesake in a file a `testFiles` run never executes hides no new test.
+        const run = await readRunLoads(proof);
+        if (run !== undefined && 'why' in run) return stuck(run.why);
         const others = sentBack.startFiles.filter(
-          (path) => !atStart.paths.has(path) && isTestFile(modules, path),
+          (path) =>
+            !atStart.paths.has(path) && isTestFile(modules, path) && (run?.loads(path) ?? true),
         );
         const read = await textsAt(worktree.repo, sentBack.from, others, signal);
         if ('why' in read) return stuck(read.why);

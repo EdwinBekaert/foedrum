@@ -36,6 +36,39 @@ describe('readLoadable', () => {
     );
   });
 
+  /** What a run of `named` can load, where git lists `files` and holds each one's text. */
+  const loadableIn = async (files: Readonly<Record<string, string>>, named: string) => {
+    const { git } = fakeGit((_cwd, args) => {
+      if (args[0] === 'ls-tree') return ok(Object.keys(files).join('\0'));
+      const spec = args.at(-1) ?? '';
+      return ok(files[spec.slice(spec.indexOf(':') + 1)] ?? '');
+    });
+    const read = await readLoadable(git, '/clone', commit, [named], isTest, signal);
+    assert.ok('loads' in read);
+    return read.loads;
+  };
+
+  it('takes no mention in a code file outside the test area for a load', async () => {
+    const loads = await loadableIn(
+      { 'src/add.py': 'see test_far\n', 'tests/test_far.py': '', 'tests/test_add.py': '' },
+      'tests/test_add.py',
+    );
+    assert.equal(loads('tests/test_add.py'), true);
+    assert.equal(loads('tests/test_far.py'), false);
+  });
+
+  it('loads a test file that a shared .cfc file with no test-like name mentions', async () => {
+    const loads = await loadableIn(
+      {
+        'tests/BaseSpec.cfc': 'component {}\n',
+        'tests/NewSpec.cfc': 'component extends="Shared" {}\n',
+        'tests/Shared.cfc': 'component extends="BaseSpec" {}\n',
+      },
+      'tests/NewSpec.cfc',
+    );
+    assert.equal(loads('tests/BaseSpec.cfc'), true);
+  });
+
   it('reads a named file the commit does not hold as empty', async () => {
     const { git } = fakeGit((_cwd, args) =>
       args[0] === 'ls-tree' ? ok('tests/test_far.py\0') : failed('fatal: path does not exist\n'),
