@@ -8,6 +8,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append } from '../helpers/barkeeper.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { learnedBatch, learningRecipes } from '../helpers/learned-batch.ts';
 import { endedAs } from '../helpers/pull-request-ledger.ts';
 
@@ -29,6 +30,27 @@ describe('foedrum status <order> of a learning batch', () => {
     const text = await status(learnedBatch('7-1', 7, [web, own]));
     assert.ok(text.includes(web) && text.includes(own), text);
     assert.doesNotMatch(text, /no pull request/);
+  });
+
+  it('shows what the write step opened on its second success, not on its first', async () => {
+    const events = learnedBatch('7-1', 7, [web]);
+    const ref = { batchId: '7-1', stepId: 'write', attempt: 2 };
+    const at = '2026-10-15T13:00:00.000Z';
+    // The step runs again before the batch goes on tap, which is the last event.
+    events.splice(
+      -1,
+      0,
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({ ...ref, at }),
+      eventBuilders['step.finished']({
+        ...ref,
+        at,
+        outcome: { kind: 'succeeded', output: { pullRequests: [api] } },
+      }),
+    );
+    const text = await status(events);
+    assert.ok(text.includes(api), text);
+    assert.ok(!text.includes(web), text);
   });
 
   it('says which of them merged and which closed without merging', async () => {

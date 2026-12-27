@@ -90,6 +90,11 @@ describe('the text of the status line', () => {
     assert.equal(shown.replace(/\n$/, ''), 'barkeeper session | 7d 41% (5 h 30 min)');
   });
 
+  it('shows a time left of exactly one day as a day, not as 24 hours', () => {
+    const shown = statusLineText({ weekUsed: 41, weekLeftMs: 24 * HOUR_S * 1000 });
+    assert.equal(shown.replace(/\n$/, ''), 'barkeeper session | 7d 41% (1 d)');
+  });
+
   it('is barkeeper session alone where it has no field', () => {
     assert.equal(statusLineText({}).replace(/\n$/, ''), 'barkeeper session');
   });
@@ -145,6 +150,11 @@ describe("what the status line reads of claude's input", () => {
 
   it('leaves out the time left of a 7-day window whose reset has passed', () => {
     const [first] = linesOf(given(nowSeconds - HOUR_S)).split('\n');
+    assert.equal(first, 'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% | 7d 41%');
+  });
+
+  it('leaves out the time left of a 7-day window that resets at this very moment', () => {
+    const [first] = linesOf(given(nowSeconds)).split('\n');
     assert.equal(first, 'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% | 7d 41%');
   });
 
