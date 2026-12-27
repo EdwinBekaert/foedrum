@@ -56,7 +56,8 @@ describe('runServe with a notify command and a recipe with no way back (#1062)',
         pullRequests: [],
       }),
     });
-    f.setup = { ...f.setup, recipes, notify: { command: 'send' } };
+    const notify = { command: 'send' };
+    f.setup = { ...f.setup, recipes, notify, barkeeperDecidesReady: false };
     // A store of its own: the fixture's batch is routed to a recipe these do not have.
     f.store = openSqliteEventStore(':memory:');
     const log = createCommandLog({ store: f.store, recipes });

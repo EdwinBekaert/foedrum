@@ -341,8 +341,10 @@ describe('runServe', () => {
       // What serve had done when the maintainer marked the pull request ready.
       let held: { draft: boolean | undefined; merges: number; trees: string[] } | undefined;
       const checked = () => log.state().batches.get('13-1')?.baseChecks ?? [];
+      // Foedrum's ready mark, which makes the draft a person's, is the setting off's.
+      const intake = { ...f.setup.intake, pollEveryMs: 0 };
       const code = await runServe(
-        { ...f.setup, intake: { ...f.setup.intake, pollEveryMs: 0 } },
+        { ...f.setup, intake, barkeeperDecidesReady: false },
         shell({
           runner: () => succeeding,
           exec,

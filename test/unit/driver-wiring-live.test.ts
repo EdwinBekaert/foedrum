@@ -180,7 +180,9 @@ describe('wireDriver: settings taken over while the driver runs', () => {
       draft: false,
     });
     let dropped = false;
-    const { driver, takeOver } = await wired(f.setup, {
+    // A draft is due for an outdated brief alone only with the setting off.
+    const off = { ...f.setup, barkeeperDecidesReady: false };
+    const { driver, takeOver } = await wired(off, {
       // GitHub turns it into a draft, and its answer is lost on the way back, once.
       fetch: async (input, init) => {
         const response = await f.api.fetch(input, init);

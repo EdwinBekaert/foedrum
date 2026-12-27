@@ -25,6 +25,7 @@ import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engin
 import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
+import type { ReviewSession } from '../engine/review-session.ts';
 import { createSchedules, learningAsked } from '../engine/schedules.ts';
 import { askedFor, askedOf } from '../engine/shelf.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
@@ -200,6 +201,8 @@ export interface ServeShell {
    * absent, the sanitizer brewer runs on `runner`.
    */
   sanitize?: OrderSanitizer;
+  /** One review of a pull request's head, asked for by a person; absent, no review runs. */
+  reviewSession?: ReviewSession;
   /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
   /** The process runner a repository's setup runs through: the check sandbox, network kept. */

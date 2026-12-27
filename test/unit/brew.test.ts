@@ -645,7 +645,9 @@ describe('runBrew', () => {
       beforeAfter: [{ case: '`status --json`', before: 'refused', after: 'JSON' }],
     };
     const brewing = shell(behave.succeedWith(sections, 'Added --json'));
-    assert.equal(await runBrew(writing.setup, brewing, request), 0);
+    // The body of the pull request says what Foedrum does with the setting off.
+    const off = { ...writing.setup, barkeeperDecidesReady: false };
+    assert.equal(await runBrew(off, brewing, request), 0);
     assert.equal(f.api.pulls.length, 1);
     const [pull] = f.api.pulls;
     assert.equal(pull?.draft, true);

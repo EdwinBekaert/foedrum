@@ -37,7 +37,7 @@ import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
-import { openedOnTap } from '../helpers/open-pull-request.ts';
+import { firstHead, openedOnTap } from '../helpers/open-pull-request.ts';
 import { config as foedrumJsonc } from '../helpers/serve-brewery.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 import { windDownStarted } from '../helpers/wind-down.ts';
@@ -328,6 +328,9 @@ describe('foedrum: commands that change state', () => {
       close: ['close', '34'],
       // 93-1 is on tap with its pull request acme/api#12.
       'send-back': ['send-back', 'api#12', 'Name the flag.'],
+      // 94-1 is on tap with its pull request acme/api#13.
+      ready: ['ready', 'api#13', '--head', firstHead, '--reviewed', 'all of it'],
+      review: ['review', 'api#13'],
       // The Barkeeper's alone.
       note: ['note', 'ask about the cache'],
     };
@@ -422,6 +425,8 @@ describe('foedrum: commands that change state', () => {
       label: onIssues,
       close: onIssues,
       'send-back': sentBack,
+      ready: { config: () => issuesConfig },
+      review: { config: () => issuesConfig },
       note: { surface: BARKEEPER },
     };
     store.withTransaction((tx) => {
@@ -439,6 +444,8 @@ describe('foedrum: commands that change state', () => {
         }),
       );
       for (const event of openedOnTap('93-1')) tx.append(event);
+      const another = 'https://github.com/acme/api/pull/13';
+      for (const event of openedOnTap('94-1', 'ale', firstHead, another)) tx.append(event);
     });
     // concurrency is the Barkeeper's here, with the right it needs and a foedrum.jsonc in memory.
     append(store, grantsOf(['settings']));

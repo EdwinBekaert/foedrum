@@ -172,6 +172,8 @@ Commands:
   label <issue> <labels>...                               Add labels to an issue
   close <issue>                                           Close an issue
   send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
+  ready <pull-request> --head <sha> --reviewed <what>     Record the verdict that a pull request is ready to merge, and what was reviewed
+  review <pull-request> [--files <paths>...] [--show]     Ask for a review of a pull request's head, or with --show read its record
   barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
   note [<text>]                                           Keep a note of the Barkeeper's, or without a text print the newest 30
 
@@ -190,6 +192,15 @@ init takes:
   [--push <y|n>]
   [--shim <n|number>]
   [--repoint <y|n>]
+
+ready takes:
+  [--head <sha>]
+  [--reviewed <what>]
+  [--left-out <what and why>]
+  [--as <name>]
+
+review takes:
+  [--files <paths>]...
 
 answer takes, by the stop the batch waits at:
   questions   foedrum answer <issue> "<answer 1>" "<answer 2>" [--note "<text>"]

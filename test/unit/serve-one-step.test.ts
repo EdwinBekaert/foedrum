@@ -45,7 +45,8 @@ describe('runServe brews one step end to end', () => {
     let now = t0.getTime();
     let waits = 0;
     const code = await runServe(
-      f.setup,
+      // The body of the pull request says what Foedrum does with the setting off.
+      { ...f.setup, barkeeperDecidesReady: false },
       f.shell({
         fetch: github.fetch,
         stateBranch: (opened) => branch.handle(living, opened),

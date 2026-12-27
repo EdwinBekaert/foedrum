@@ -220,6 +220,10 @@ export interface ServeSetup {
   notify?: { command: string; quietHours?: QuietHours };
   /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
+  /** Whether the Barkeeper, or an assistant session, decides when a pull request is ready. */
+  barkeeperDecidesReady?: boolean;
+  /** How many review sessions may run at once; they take no brewing slot. */
+  reviewConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
   lessonRepeats: number;
   /** The changed lines a plan aims each sub-order at, which plans and their sizing lens read. */
