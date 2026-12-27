@@ -11,10 +11,12 @@ import { sameRepo } from './task-tree.ts';
  * A repository of the Brewery, its clone, and the commit a plan's paths in it are checked at, or
  * why that commit could not be read: its base could not be fetched.
  */
-export type PlanRepository = { repo: string; clone: string } & (
-  | { commit: string }
-  | { unread: string }
-);
+export type PlanRepository = {
+  repo: string;
+  clone: string;
+  /** Set when the batch may plan for this repository alone. */
+  only?: true;
+} & ({ commit: string } | { unread: string });
 
 /** The paths git found at a commit, or why it could not read them. */
 export type PathsRead =
@@ -66,8 +68,12 @@ export async function touchesChecked(
     toRead.set(repository, paths);
   }
   if (unknown.length > 0) {
-    const reason = `the plan names repositories the Brewery does not list: ${listed(unknown)}`;
-    return { kind: 'failed', retryable: true, reason };
+    const own = repositories.find(({ only }) => only);
+    const refused =
+      own === undefined
+        ? 'the plan names repositories the Brewery does not list'
+        : `this batch may plan only for its own repository, ${own.repo}, not for`;
+    return { kind: 'failed', retryable: true, reason: `${refused}: ${listed(unknown)}` };
   }
   const missing: string[] = [];
   for (const [repository, touched] of toRead) {

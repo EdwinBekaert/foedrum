@@ -21,6 +21,13 @@ A command that still finds the database busy after the timeout ends with the dat
 Serve's own writes that find it busy, its startup's included, say `the database is busy, another command holds its write lock; trying again`, wait a pass and go again until they succeed or serve is stopped, never ending serve, and a wait that lasts says so again every five minutes (`retried`, `src/cli/serve.ts`; [ADR 1623](../../adr/1623-no-command-holds-the-write-lock-while-it-folds-and-serve-waits-out-a-busy-database.md), [ADR 1640](../../adr/1640-serve-reminds-every-five-minutes-while-the-database-stays-busy.md), [ADR 1750](../../adr/1750-forget-reads-the-log-before-its-write-lock-and-serve-s-startup-writes-wait-out-a-busy-database.md)).
 The store reads no clock: callers pass `now`.
 
+`batch.recipe_chosen` holds `base`, the base commit of the batch's one repository as the caller read it before the command; an order with no single repository records none, and neither does a command of a person while no clone of the repository is there yet ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
+The fold keeps it on the batch, and on each attempt the one the batch had when the attempt was scheduled, by which a [held step](../recipes/brewers.md#held-batches) judges that attempt.
+While no step committed, an attempt starts at the batch's recorded commit, also when the base moved since.
+A retry, a fix round and a merge of the base leave it.
+A recipe chosen again records the base as it is then; once an attempt of the batch committed, it repeats the commit recorded before, if any.
+A stocktake and a claimed pull request start at the commit they record themselves.
+
 ## State outside the event store
 
 State changes only by appending events, and the current state is a pure fold of them.

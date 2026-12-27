@@ -13,9 +13,11 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStoreTransaction as Transaction } from '../../src/engine/event-store.ts';
 import type { BreweryFile } from '../../src/engine/recipe-files.ts';
+import { askedOf } from '../../src/engine/shelf.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -97,6 +99,18 @@ describe('runBrew', () => {
         'foedrum mash:      why it blocks: The recipe decides what runs next',
         'foedrum mash: answer them in order with foedrum answer 13 <answer 1>, then brew again',
       ]);
+    });
+
+    it('records the commit the remote has for the base as foedrum mash chooses the recipe', async () => {
+      const tip = '9'.repeat(40);
+      const push = () =>
+        fakeBranchPush({
+          baseTip: async (name) => (name === 'main' ? tip : assert.fail(`no branch ${name}`)),
+        });
+      const setup = mashSetup();
+      const asks = shell(behave.needInput([which(13)]), { push });
+      assert.equal(await runBrew(setup, asks, mash(13)), 4, f.lines.join('\n'));
+      assert.equal(askedOf(log().state(), '13-1', setup.repositories).commit, tip);
     });
 
     /** The test Brewery with a copy of mash-in as its own, which defaultRecipe names. */

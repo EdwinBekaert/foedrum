@@ -13,6 +13,7 @@ import {
   recipeFile as recipe,
   writerFile,
 } from '../helpers/brewery-files.ts';
+import { about, ownFiles, project, valid } from '../helpers/project-files.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { lensFile, tastedRecipe, tasterFile } from '../helpers/shelf.ts';
 
@@ -20,7 +21,6 @@ const APP = 'owner/app';
 const SITE = 'owner/site';
 const app = { repo: APP };
 
-const inProject = (file: BreweryFile): BreweryFile => ({ ...file, path: `.foedrum/${file.path}` });
 const asDefault = (file: BreweryFile): BreweryFile => ({ ...file, path: `defaults/${file.path}` });
 const inputFrom = (lens: string) => ({
   inputs: [{ name: 'checks', from: `lens:${lens}`, trusted: false }],
@@ -34,38 +34,11 @@ const house: BreweryFiles = {
   lenses: [lensFile('diff/malt', 'The Brewery minds the malt.\n')],
 };
 
-const project = (files: Partial<ProjectFiles> = {}): ProjectFiles => ({
-  recipes: [],
-  brewers: [],
-  lenses: [],
-  ...files,
-});
-/** A project's files, as its folder holds them: each under `.foedrum/`. */
-const ownFiles = (files: Partial<ProjectFiles>): ProjectFiles =>
-  project({
-    recipes: (files.recipes ?? []).map(inProject),
-    brewers: (files.brewers ?? []).map(inProject),
-    lenses: (files.lenses ?? []).map(inProject),
-  });
-
 const loadsFor = (
   projects: Record<string, ProjectFiles>,
   settings: { turnedOff?: TurnedOff; unsandboxed?: boolean } = {},
   brewery: BreweryFiles = house,
 ) => loadProjects(brewery, new Map(Object.entries(projects)), { unsandboxed: false, ...settings });
-
-const valid = (loaded: LoadedRecipes): Extract<LoadedRecipes, { valid: true }> => {
-  assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-  return loaded;
-};
-
-/** What the problem lines of `file` say after its path; fails when there is none. */
-const about = (loaded: LoadedRecipes, file: string): string => {
-  assert.ok(!loaded.valid, 'the project should not load');
-  const lines = loaded.problems.filter((line) => line.startsWith(`${file}: `));
-  assert.ok(lines.length > 0, `no problem of ${file} in: ${loaded.problems.join('\n')}`);
-  return lines.map((line) => line.slice(file.length + 2)).join('\n');
-};
 
 describe('loadProjects: the closest file of a name wins', () => {
   it("takes the project's lens before the Brewery's and the default's", () => {

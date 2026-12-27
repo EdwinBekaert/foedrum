@@ -18,20 +18,37 @@ export interface ReleaseInput {
 const notesOf = (notes: string): string[] => notes.split(/\r?\n/);
 
 /** The section of one release `issue` waited for, with the pull requests of `blockedBy` it holds. */
-const sectionOf = (issue: number, blockedBy: number, release: Release, pulls: string[]) => [
-  `#### The release of ${release.repo} that #${issue} waited for`,
-  `- Tag, as written: ${release.version}`,
-  // A record says nothing of a page it did not keep: a bare tag, an older record or a refused URL.
-  release.url === undefined ? '- No release page recorded' : `- Release: ${release.url}`,
-  ...pulls.map((pull) => `- Merged pull request of #${blockedBy}: ${pull}`),
-  ...(release.notes === undefined ? [] : ['- Notes:', '', ...notesOf(release.notes)]),
-];
+const sectionOf = (
+  issue: number,
+  blockedBy: number,
+  release: Release,
+  pulls: string[],
+  bare: boolean,
+) => {
+  const named = [
+    `#### The release of ${release.repo} that #${issue} waited for`,
+    `- Tag, as written: ${release.version}`,
+  ];
+  if (bare) return named;
+  return [
+    ...named,
+    // A record says nothing of a page it did not keep: a bare tag, an older record or a refused URL.
+    release.url === undefined ? '- No release page recorded' : `- Release: ${release.url}`,
+    ...pulls.map((pull) => `- Merged pull request of #${blockedBy}: ${pull}`),
+    ...(release.notes === undefined ? [] : ['- Notes:', '', ...notesOf(release.notes)]),
+  ];
+};
 
 /**
  * The `release` input of `batch`, or undefined when it is no sub-order's or its sub-order waits on
- * no release: for each `release` blocker, the release the ready set counted.
+ * no release: for each `release` blocker, the release the ready set counted. With `bare`, only the
+ * repository and the tag of each.
  */
-export const releaseInput = (state: State, batch: Batch): ReleaseInput | undefined => {
+export const releaseInput = (
+  state: State,
+  batch: Batch,
+  bare = false,
+): ReleaseInput | undefined => {
   if (batch.parentBatchId === undefined) return undefined;
   const subOrder = state.subOrders.get(batch.issue);
   if (subOrder === undefined) return undefined;
@@ -44,7 +61,7 @@ export const releaseInput = (state: State, batch: Batch): ReleaseInput | undefin
     if (release === undefined) continue;
     releases.push({ repo: release.repo, version: release.version });
     sections.push(
-      sectionOf(issue, blockedBy, release, mergedBefore(state, blockedBy, release.seq)),
+      sectionOf(issue, blockedBy, release, mergedBefore(state, blockedBy, release.seq), bare),
     );
   }
   if (releases.length === 0) return undefined;

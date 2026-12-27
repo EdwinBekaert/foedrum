@@ -182,6 +182,11 @@ export interface StepBrewer {
   outsideQuestions?: number;
   /** Its recipe's cap on the house-yeast rules of every file, in tokens, when it sets one. */
   houseYeastTokens?: number;
+  /**
+   * Set by a project's load when the step's batch is held: the one repository its inputs and plans
+   * hold text of (docs/design/recipes/brewers.md).
+   */
+  held?: string;
 }
 
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */

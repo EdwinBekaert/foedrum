@@ -160,6 +160,8 @@ export type Attempt =
       recipe?: string;
       /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
+      /** The base its batch recorded when it was scheduled: a later choice may record another. */
+      base?: string;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       /** A prove attempt's: what it proves, recorded before it starts. */
@@ -189,6 +191,8 @@ export type Attempt =
       recipe?: string;
       /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
+      /** The base its batch recorded when it was scheduled: a later choice may record another. */
+      base?: string;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -230,6 +234,8 @@ export type Attempt =
       recipe?: string;
       /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
+      /** The base its batch recorded when it was scheduled: a later choice may record another. */
+      base?: string;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -819,6 +825,11 @@ export interface Batch {
   claimedTitle?: string;
   /** The pull request it claimed with `foedrum pr`, as it stood then; absent otherwise. */
   claimedPullRequest?: PullRequestOrigin;
+  /**
+   * The commit of its repository's base that the latest choice of its recipe recorded, where its
+   * first attempt starts; absent for an order with no single repository.
+   */
+  base?: string;
   /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.
@@ -1558,7 +1569,7 @@ function apply(state: State, event: Event): State {
       // findings stops. The findings a person ignored and the fix list stay, as they do after a
       // rewind: the commits of every run are on the head.
       return updateBatch(
-        state,
+        updateBatch(state, event.batchId, (batch) => rebased(batch, event.base)),
         event.batchId,
         ({
           skipped: _,
@@ -1680,6 +1691,7 @@ function apply(state: State, event: Event): State {
               ...(rewound === undefined ? {} : { rewound }),
               ...(recipe === undefined ? {} : { recipe }),
               ...(recipeType === undefined ? {} : { recipeType }),
+              ...(batch.base === undefined ? {} : { base: batch.base }),
               ...(chosen === undefined ? {} : { chosen }),
             }),
           }),
@@ -2901,6 +2913,16 @@ function settle(batch: Batch, stepId: string | undefined, worked: boolean): Batc
 function setLane(state: State, batchId: string, lane: Lane): State {
   return updateBatch(state, batchId, (batch) => ({ ...batch, lane }));
 }
+
+/**
+ * `batch` once a choice of its recipe recorded `base`. Another base than before is recorded only
+ * while nothing is committed, so the next attempt starts there, not at a task tree with no commit.
+ */
+const rebased = (batch: Batch, base: string | undefined): Batch => {
+  if (base === undefined || base === batch.base) return batch;
+  const { taskTree: _tree, starts: _starts, ...rest } = batch;
+  return { ...rest, base };
+};
 
 /**
  * `batch` started at `commit` in `repo` unless it has a start there already: its first attempt

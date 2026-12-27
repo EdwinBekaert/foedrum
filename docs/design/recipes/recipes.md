@@ -163,14 +163,15 @@ A project's recipe is written by whoever merges into its repository, so it may n
 | an `interactive` step | it opens a session on the engineer's terminal |
 | a brewer or lens that is turned off | what is turned off starts nothing new, also from a project's own file |
 
-A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces.
+A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces, but no `allow` rule of it may name a path outside its worktree or be longer than 500 characters ([held batches](brewers.md#held-batches)).
+A batch that uses a repository's own file is [held](brewers.md#held-batches) to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
 
 **Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, and `loadProjects` in `src/engine/project-files.ts` loads them over the Brewery's.
 
 **Finding by name.** One object gives a batch its recipes, brewers and lenses, so all three are asked the same way ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
 A batch asks with its own repository, or with the Brewery's only one when it has none of its own.
 A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
-A commit is asked with only where one is recorded already: a claimed pull request's head and a stocktake's commit.
+A commit is asked with only where one is recorded already: a claimed pull request's head, a stocktake's commit, or else the base commit [the choice of the batch's recipe recorded](../engine/event-store.md).
 Today the answer is the same whatever a batch asks with.
 
 **Code, finding by name:** `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; which repository and commit are asked with, `askedOf`, `askedOfOrder` and `askedFor` in `src/engine/shelf.ts`; a command that reads the files for itself asks `loadBrewery` (`src/engine/brewery-files.ts`)

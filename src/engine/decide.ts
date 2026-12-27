@@ -195,10 +195,12 @@ export type HumanCommand =
    * of questions, of proposals or of findings, which the fix round, the session that asked or the
    * step after a choice of proposals is given. `findings.gauger`: the numbers of the open findings
    * about a test file the batch's Gauger committed, as the reader of the batch's commits found them;
-   * a `fix` of one goes to the Gauger; none when none is.
+   * a `fix` of one goes to the Gauger; none when none is. `base`: on the answer that chooses a
+   * recipe, as the `recipe` command's.
    */
   | ({
       kind: 'answer';
+      base?: string;
       answers: readonly Answer[];
       why?: string;
       findings?: {
@@ -215,10 +217,12 @@ export type HumanCommand =
     } & Issuer)
   /**
    * `labelled`, here and on cancel, and `orders`: as `KindCommand`'s, only on the Barkeeper's.
-   * `refusedText`: why its reader refuses it, so that it is never accepted.
+   * `refusedText`: why its reader refuses it, so that it is never accepted. `base`: the commit the
+   * base branch of the order's repository is at as the recipe is chosen.
    */
   | ({
       kind: 'recipe';
+      base?: string;
       recipe: string;
       reason: string;
       labelled?: true;
@@ -337,7 +341,15 @@ export type EngineCommand =
       /** The proven Dependabot bump serve claimed, as it stood: no person ordered it. */
       claimedPullRequest?: PullRequestOrigin;
     }
-  | { kind: 'route'; batchId: string; recipe: string; reason: string; source: 'label' | 'router' }
+  | {
+      kind: 'route';
+      batchId: string;
+      recipe: string;
+      reason: string;
+      source: 'label' | 'router';
+      /** As the `recipe` command's. */
+      base?: string;
+    }
   | {
       kind: 'finish';
       batchId: string;
@@ -1231,7 +1243,15 @@ function run(draft: Draft, command: Command): Event[] {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
       const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
-      draft.push({ type: 'batch.recipe_chosen', batchId, recipe, recipeType, reason, source });
+      draft.push({
+        type: 'batch.recipe_chosen',
+        batchId,
+        recipe,
+        recipeType,
+        reason,
+        source,
+        ...baseRecorded(draft.batch(batchId), command.base),
+      });
       enter(draft, batchId, firstStep);
       break;
     }
@@ -1253,6 +1273,7 @@ function run(draft: Draft, command: Command): Event[] {
         source: 'human',
         by,
         via,
+        ...baseRecorded(batch, command.base),
       });
       if (batch.lane.kind === 'stuck') {
         draft.push({ type: 'batch.resumed', batchId, by, via, action: 'recipe' });
@@ -2257,8 +2278,7 @@ function skipSender(recipe: Recipe, batch: Batch, stepId: string): string | unde
         later.some((at) => at.stepId === each.id && at.attempt === attempt.attempt) &&
         attempt.phase === 'finished' &&
         attempt.outcome.kind === 'succeeded' &&
-        attempt.tip !== undefined &&
-        attempt.tip !== ranIn(each, attempt)?.worktree.commit,
+        committed(each, attempt),
     ),
   );
   return moved || !recipe.has(route.from) ? undefined : route.from;
@@ -2271,6 +2291,24 @@ function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefin
   const next = recipe.after(batch, recipe.group(sender) ?? sender);
   return next.kind === 'step' ? next.stepId : undefined;
 }
+
+/**
+ * The base a choice of a recipe for `batch` records, read by its caller as `base`: once an attempt
+ * committed, the batch's change is built on the one it recorded, which stays.
+ */
+const baseRecorded = (batch: Batch, base: string | undefined): { base?: string } => {
+  const built = [...batch.steps.values()].some((step) =>
+    [...step.attempts.values()].some((attempt) => committed(step, attempt)),
+  );
+  const kept = built ? batch.base : base;
+  return kept === undefined ? {} : { base: kept };
+};
+
+/** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
+const committed = (step: Step, attempt: Attempt): boolean =>
+  attempt.phase === 'finished' &&
+  attempt.tip !== undefined &&
+  attempt.tip !== ranIn(step, attempt)?.worktree.commit;
 
 /**
  * Goes on after the success of attempt `attempt` of `stepId`. An
@@ -3399,7 +3437,7 @@ function answerVerdict(
  */
 function chooseRecipe(
   draft: Draft,
-  { batchId, by, via, answers }: Extract<Command, { kind: 'answer' }>,
+  { batchId, by, via, answers, base }: Extract<Command, { kind: 'answer' }>,
   { stepId, questions }: Extract<StuckReason, { kind: 'needs_input' }>,
 ): void {
   const [question] = questions;
@@ -3439,6 +3477,7 @@ function chooseRecipe(
     via,
     askedBy: stepId,
     suggested: recommended,
+    ...baseRecorded(draft.batch(batchId), base),
   });
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
   enter(draft, batchId, firstStep);
