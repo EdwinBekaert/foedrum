@@ -459,6 +459,20 @@ describe('learningQuestion: a single run may be luck (ADR 1192h)', () => {
     assert.match(textOf(question), /luck/);
   });
 
+  it('says so of a list of two rules, each proved by a run of its own', () => {
+    const second = 'a-handle-is-closed';
+    const state = fold([...store(), ...proof({}, 2, { proposal: second })]);
+    const question = withProofMarks(
+      learningQuestion([rule(), proposalOf(second, 'A handle is closed', [SOURCE])], [], state),
+      state,
+      roundProofs(state),
+      1,
+    );
+    assert.match(question.options[0] ?? '', /proof: mistake gone/);
+    assert.match(question.options[1] ?? '', /proof: mistake gone/);
+    assert.match(question.whyBlocking, /luck/);
+  });
+
   it('says nothing of luck once the repeat setting is 2', () => {
     const question = questionOf(store(), 2);
     assert.match(question.options[0] ?? '', /^1\. rule: A poll needs a deadline/);
