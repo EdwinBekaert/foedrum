@@ -447,7 +447,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             touches: heldTo(
               await planRepositories(own, own === undefined ? checkouts : []),
               found.held,
-            ),
+            ).map((each) => (found.held === undefined ? each : { ...each, only: true as const })),
           }
         : reviewsHead && own !== undefined
           ? // Its findings are checked at the head it reviewed, in its clone.

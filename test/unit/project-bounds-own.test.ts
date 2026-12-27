@@ -10,6 +10,7 @@ import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/res
 import type { ServeRepository } from '../../src/cli/serve-config.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { namesOutside } from '../../src/engine/outside-paths.ts';
+import { touchesChecked } from '../../src/engine/plan-touches.ts';
 import { loadProjects } from '../../src/engine/project-files.ts';
 import { loadRecipes, type StepBrewer, type StepBrewers } from '../../src/engine/recipe-files.ts';
 import { shelfOf } from '../../src/engine/shelf.ts';
@@ -18,10 +19,22 @@ import type { Event } from '../../src/schemas/events.ts';
 import { brewerFile, brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
-import { ownFiles, valid } from '../helpers/project-files.ts';
-import { APP, attemptStarted, plansOver, SESSION, SITE } from '../helpers/project-plans.ts';
+import { about, ownFiles, valid } from '../helpers/project-files.ts';
+import {
+  APP,
+  attemptStarted,
+  HEAD,
+  planned,
+  plansOver,
+  SESSION,
+  SITE,
+  startedOn,
+  WORKTREE,
+} from '../helpers/project-plans.ts';
+import { CROP, cropEvents, PROVE, RULE, ruleQuestion, SOURCE } from '../helpers/proof-store.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { claudeOnDisk } from '../helpers/session-agent.ts';
+import { planTouching } from '../helpers/sub-order-plan.ts';
 
 const repositories = [{ repo: APP }, { repo: SITE }];
 
@@ -211,6 +224,13 @@ describe('namesOutside', () => {
     'run(cat $(pwd))',
     'run(cat </etc/passwd)',
     'run(echo ok >/etc/motd)',
+    'powershell(Get-Content ..\\..\\notes.md)',
+    'powershell(Get-Content .\\..\\notes.md)',
+    'powershell(Get-Content src\\..\\..\\notes.md)',
+    'powershell(Get-Content -Path:..\\notes.md)',
+    'powershell(Get-Content -Path:C:\\notes.md)',
+    'run(tar -xf/etc/notes.md)',
+    'run(tar -xf../notes.md)',
   ]) {
     it(`finds that ${rule} leads out`, () => assert.equal(namesOutside(rule), true));
   }
@@ -221,9 +241,141 @@ describe('namesOutside', () => {
     'read(.env*)',
     'run(grep -n "end$" src)',
     'run(npm run test:unit -- --grep=a,b)',
+    'run(node --test src\\.env)',
+    'run(cc -I./src main.c)',
+    'run(tar -xf./notes.tar)',
+    'powershell(Get-Content -Path:src\\notes.md)',
   ]) {
     it(`finds that ${rule} stays inside`, () => assert.equal(namesOutside(rule), false));
   }
+});
+
+describe("the length of a project brewer's allow rule", () => {
+  /** A rule of `length` characters that reads inside the worktree. */
+  const ofLength = (length: number): string => `read(src/${'a'.repeat(length - 10)})`;
+  const asker = (allow: readonly string[]) => brewerFile('asker', { tools: { allow } });
+  const loadedWith = (house: readonly string[], own?: readonly string[]) => {
+    const brewery = {
+      recipes: [recipeFile('stout', [brewerStep('ask', 'asker')])],
+      brewers: [asker(house)],
+    };
+    const files = ownFiles(own === undefined ? {} : { brewers: [asker(own)] });
+    return loadProjects(brewery, new Map([[APP, files]]), { unsandboxed: false })({ repo: APP });
+  };
+
+  it('takes a rule of 500 characters', () => {
+    valid(loadedWith([], [ofLength(500)]));
+  });
+
+  it('refuses each longer one without reading or quoting it', () => {
+    const outside = `read(/${'a'.repeat(500)})`;
+    assert.equal(
+      about(loadedWith([], [ofLength(501), outside]), '.foedrum/brewers/asker.md'),
+      [501, outside.length]
+        .map(
+          (length) =>
+            `an allow rule of ${length} characters is longer than the 500 a rule of a project's brewer may be`,
+        )
+        .join('\n'),
+    );
+  });
+
+  it("holds no brewer of the Brewery's to it", () => {
+    valid(loadedWith([ofLength(501)]));
+  });
+});
+
+describe('a held plan that names another repository', () => {
+  it('is told that the batch may plan only for its own', async () => {
+    const planner = brewerFile('planner', { output: { doc: 'plan.md', schema: 'plan' } });
+    const brewery = {
+      recipes: [recipeFile('planning', [brewerStep('plan', 'planner')])],
+      brewers: [planner],
+    };
+    const load = loadProjects(brewery, new Map([[APP, ownFiles({ brewers: [planner] })]]), {
+      unsandboxed: false,
+    });
+    const shelf = shelfOf(valid(load({ repo: APP }))).brewers;
+    const plans = plansOver(startedOn('planning', 'plan'), shelf);
+    const { touches } = await planned(plans, 'plan');
+    const ending = await touchesChecked(
+      async () => assert.fail('no path is read'),
+      { kind: 'succeeded', output: planTouching(['src/a.ts']) },
+      touches,
+    );
+    assert.deepStrictEqual(ending, {
+      kind: 'failed',
+      retryable: true,
+      reason: `this batch may plan only for its own repository, ${APP}, not for: sub-order api, acme/api`,
+    });
+  });
+});
+
+describe('a prove attempt whose source has a question from before the limits', () => {
+  const scribe = brewerFile('scribe');
+  const brewery = {
+    recipes: [
+      recipeFile('early', [brewerStep(SOURCE.step, 'asker')]),
+      recipeFile('stout', [brewerStep(SOURCE.step, 'scribe')]),
+      recipeFile('pale', [brewerStep(CROP.stepId, 'scribe')]),
+    ],
+    brewers: [brewerFile('asker'), scribe],
+  };
+  const question = {
+    q: 'Does the site keep the old format?',
+    options: ['yes', 'no'],
+    recommended: 'yes',
+    whyBlocking: 'The order says neither.',
+  };
+  const answer = 'As the site parser does';
+  const source = { batchId: SOURCE.batch, stepId: SOURCE.step };
+  const again = { ...source, attempt: 2 };
+  const session = '1f8fad5b-d9cb-469f-a165-70867728950e';
+  const worktree = (path: string, commit = HEAD) => ({
+    session: { id: session, agent: 'claude_sub' as const, worktree: path },
+    worktree: { repo: APP, path, branch: 'foedrum/b/step/1', commit },
+  });
+  const events: Event[] = [
+    eventBuilders['batch.ordered']({ batchId: SOURCE.batch, order: { issue: 1, repo: APP } }),
+    recipeChosenBy.label({ batchId: SOURCE.batch, recipe: 'early' }),
+    ...attemptStarted(SOURCE.step, { batchId: SOURCE.batch }),
+    eventBuilders['step.finished']({
+      ...source,
+      outcome: { kind: 'needs_input', questions: [question] },
+    }),
+    eventBuilders['input.received']({ ...source, answers: [{ q: question.q, answer }] }),
+    recipeChosenBy.label({ batchId: SOURCE.batch, recipe: 'stout' }),
+    eventBuilders['step.scheduled'](again),
+    eventBuilders['step.started']({ ...again, ...worktree(WORKTREE) }),
+    eventBuilders['step.finished'](again),
+    ...cropEvents(),
+    eventBuilders['step.finished']({
+      ...CROP,
+      outcome: { kind: 'needs_input', questions: [ruleQuestion()] },
+    }),
+    eventBuilders['step.scheduled'](PROVE),
+    proofChosenEvent({ ...PROVE, proposal: RULE, source: { ...SOURCE, attempt: 2 } }),
+    eventBuilders['step.started']({ ...PROVE, ...worktree(join('/work', 'prove')) }),
+  ];
+  const promptOfProof = async (own: { path: string; text: string }[]): Promise<string> => {
+    const load = loadProjects(brewery, new Map([[APP, ownFiles({ brewers: own })]]), {
+      unsandboxed: false,
+    });
+    const plans = plansOver(events, shelfOf(valid(load({ repo: APP }))).brewers);
+    return (await planned(plans, PROVE.stepId, PROVE.batchId)).prompt;
+  };
+
+  it('is not given it or its answer when it is held', async () => {
+    const prompt = await promptOfProof([scribe]);
+    assert.ok(!prompt.includes(question.q), prompt);
+    assert.ok(!prompt.includes(answer), prompt);
+  });
+
+  it('is given both when it is not held: regression test', async () => {
+    const prompt = await promptOfProof([]);
+    assert.ok(prompt.includes(question.q), prompt);
+    assert.ok(prompt.includes(answer), prompt);
+  });
 });
 
 describe('a recipe chosen again at another base', () => {

@@ -5,7 +5,7 @@ import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
-import { namesOutside } from './outside-paths.ts';
+import { LONGEST_RULE, namesOutside } from './outside-paths.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -105,16 +105,25 @@ function turnedOffNeeds(
   });
 }
 
-/** One line for each rule of a project's brewer that names a path outside its worktree. */
+/**
+ * One line for each rule of a project's brewer that names a path outside its worktree, or is too
+ * long to be read for one.
+ */
 const outsideRules = ({ catalog }: Loaded, ownPaths: ReadonlySet<string>): string[] =>
   catalog.brewers.flatMap(({ path, brewer }) =>
     ownPaths.has(path)
-      ? brewer.tools.allow
-          .filter(namesOutside)
-          .map(
-            (rule) =>
-              `${path}: the rule "${rule}" names a path outside the worktree, which no rule of a project's brewer may`,
-          )
+      ? brewer.tools.allow.flatMap((rule) => {
+          if (rule.length > LONGEST_RULE) {
+            return [
+              `${path}: an allow rule of ${rule.length} characters is longer than the ${LONGEST_RULE} a rule of a project's brewer may be`,
+            ];
+          }
+          return namesOutside(rule)
+            ? [
+                `${path}: the rule "${rule}" names a path outside the worktree, which no rule of a project's brewer may`,
+              ]
+            : [];
+        })
       : [],
   );
 

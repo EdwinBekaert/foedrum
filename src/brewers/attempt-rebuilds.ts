@@ -14,6 +14,7 @@ import {
 import { PathSafeId } from '../schemas/ids.ts';
 import type { Lesson } from '../schemas/lesson.ts';
 import { RecipeGuidance } from '../schemas/recipe.ts';
+import { heldBatch } from './attempt-held.ts';
 import type { createHouseYeastReads } from './attempt-house-yeast.ts';
 import type { createInputsFor } from './attempt-input-list.ts';
 import { answersOf } from './attempt-notes.ts';
@@ -114,7 +115,7 @@ const withGuidance = (
 };
 
 export function createRebuilds(
-  options: Pick<AttemptPlansOptions, 'state' | 'houseYeast'>,
+  options: Pick<AttemptPlansOptions, 'state' | 'houseYeast' | 'brewers' | 'repositories'>,
   {
     brewerOf,
     inputsFor,
@@ -187,7 +188,11 @@ export function createRebuilds(
     );
     // The answers a person gave before the source are the one engine-added input a rebuild makes
     // again: the notes of a retry or a route are not.
-    const answers = answersOf(batch, ref.stepId, 'every', ref.attempt);
+    const readable =
+      found.held === undefined
+        ? batch
+        : heldBatch(state(), batch, options.brewers, options.repositories);
+    const answers = answersOf(readable, ref.stepId, 'every', ref.attempt);
     return {
       inputs: answers === undefined ? inputs : [...inputs, answers],
       atStart,
