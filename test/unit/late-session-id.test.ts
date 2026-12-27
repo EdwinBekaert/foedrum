@@ -358,7 +358,8 @@ describe('a session id the agent picks, in a headless run', () => {
   it('never records nor passes on an id the agent does not take, and ends blocked on its environment', async (t) => {
     const b = brewery(t);
     b.order('pale');
-    const { runner } = b.headless([{ lines: [sessionLine(REFUSED_ID)] }]);
+    // A run that goes on after the line: the attempt ends only when the runner stops it.
+    const { runner } = b.headless([{ lines: [sessionLine(REFUSED_ID)], hang: true }]);
     const driver = await b.open(runner);
 
     await b.until(driver, () => b.finishes().length === 1, 'finished the attempt');

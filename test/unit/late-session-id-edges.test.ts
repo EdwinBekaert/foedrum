@@ -234,6 +234,31 @@ describe('a session with the engineer of a late-id agent', () => {
     assert.deepStrictEqual(recorded, [LATE_ID]);
   });
 
+  it('asks no more after the session has closed, for an id that never came', async () => {
+    let asks = 0;
+    let waits = 0;
+    await session(
+      {
+        // As waitFor: a wait ends once the session has closed. Only the first few end, so a watch
+        // that goes on fails the counts below instead of hanging the test.
+        wait: (_ms, signal) =>
+          new Promise<void>((done) => {
+            waits += 1;
+            if (waits > 3) return;
+            if (signal.aborted) done();
+            else signal.addEventListener('abort', () => done(), { once: true });
+          }),
+      },
+      undefined,
+      () => {
+        asks += 1;
+        return undefined;
+      },
+    );
+    await new Promise(setImmediate);
+    assert.deepStrictEqual({ asks, waits }, { asks: 1, waits: 1 });
+  });
+
   it('takes a session whose id nothing records', async () => {
     const end = await session({}, undefined, () => LATE_ID);
     assert.equal(end.ending.kind, 'succeeded');
