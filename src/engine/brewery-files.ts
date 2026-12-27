@@ -111,14 +111,12 @@ const SettingsInConfig = z.looseObject({
  * throws when it cannot be read, so a file in error never turns a recipe back on.
  */
 function readSettings(root: string): { turnedOff: TurnedOff | undefined; sanitizer: string } {
-  let text: string;
+  // A missing file sets nothing.
+  let text = '{}';
   try {
     text = readFileSync(join(root, 'foedrum.jsonc'), 'utf8');
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
-      return { turnedOff: undefined, sanitizer: rolesOf().sanitizerBrewer };
-    }
-    throw error;
+    if (errorCode(error) !== 'ENOENT') throw error;
   }
   const read = readJsonc(text, SettingsInConfig);
   if (!read.valid) throw new Error(`foedrum.jsonc: ${read.reason.replaceAll('\n', ' ')}`);

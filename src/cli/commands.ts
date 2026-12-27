@@ -2005,11 +2005,9 @@ export const commands: readonly RegisteredCommand[] = [
                   ordering.order.issue,
                   ordering.order.repo,
                 );
-          const keeps =
-            earlier !== undefined &&
-            earlier.lane.kind !== 'on_tap' &&
-            earlier.lane.kind !== 'cancelled' &&
-            hasCommitted(earlier);
+          const orderedAnew = ({ lane }: Batch): boolean =>
+            lane.kind === 'on_tap' || lane.kind === 'cancelled';
+          const keeps = earlier !== undefined && !orderedAnew(earlier) && hasCommitted(earlier);
           if (keeps) await context.pinFiles?.(log.state(), earlier.id);
           // Otherwise the recipe is asked at the commit the choice records, when its repository's
           // files count.
@@ -2051,11 +2049,7 @@ export const commands: readonly RegisteredCommand[] = [
             return done(`${lines.join('\n')}\n`);
           };
           let batchId: string;
-          if (
-            latest === undefined ||
-            latest.lane.kind === 'on_tap' ||
-            latest.lane.kind === 'cancelled'
-          ) {
+          if (latest === undefined || orderedAnew(latest)) {
             if (typedByBarkeeper(context.surface)) {
               // Before the claim. The default name on an issue with no batch reads no
               // foedrum.jsonc here, so a dry run of it needs none: orderNip holds it to the setting.
