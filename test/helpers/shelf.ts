@@ -137,6 +137,22 @@ export const recordedChecks = (checks: StepChecks, lookups: Lookup[]): StepCheck
   };
 };
 
+/**
+ * Fails unless `lookups` are some asked with `repo` alone, made before the batch's recipe was
+ * chosen, and then some asked with the `commit` that choice recorded too, with no lookup of the
+ * repository alone among them.
+ */
+export const assertCommitAskedOnceChosen = (
+  lookups: readonly Lookup[],
+  repo: string,
+  commit: string,
+): void => {
+  const first = lookups.findIndex(({ asked }) => asked?.commit !== undefined);
+  assert.ok(first > 0, `the first lookup with a commit is at ${first}`);
+  assertAllAsked(lookups.slice(0, first), { repo });
+  assertAllAsked(lookups.slice(first), { repo, commit });
+};
+
 /** Fails unless every lookup of `lookups`, of which there is at least one, was asked with `asked`. */
 export const assertAllAsked = (lookups: readonly Lookup[], asked: Asked): void => {
   assert.ok(lookups.length > 0, 'nothing was looked up');

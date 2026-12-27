@@ -1143,6 +1143,9 @@ const chosen = {
   // change what its attempts were; absent on events recorded without it.
   recipeType: RecipeType.optional(),
   reason: NonEmpty,
+  // The commit of the base of the batch's repository that its change starts at (docs/design/engine/
+  // invariants.md); absent on an order with no single repository.
+  base: CommitSha.optional(),
 };
 const recipeChosen = z.discriminatedUnion('source', [
   z.strictObject({ ...chosen, source: z.enum(['label', 'router']) }),

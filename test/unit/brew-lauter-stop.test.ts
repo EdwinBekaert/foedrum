@@ -783,6 +783,10 @@ describe('runBrew and a stop while a session is open (#616)', () => {
                 if (ref.stepId === 'lauter') stop();
                 return manager.create(ref, base);
               },
+              fromCommit: (ref, sha) => {
+                if (ref.stepId === 'lauter') stop();
+                return manager.fromCommit(ref, sha);
+              },
             };
           },
           runner: (claude, plan) =>

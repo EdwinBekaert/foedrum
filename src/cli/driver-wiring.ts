@@ -177,6 +177,15 @@ export interface LearningDestinations {
 /** The branch a repository's `origin/<branch>` base names. */
 const branchOf = (base: string): string => base.slice(base.indexOf('/') + 1);
 
+/** Reads the base of one of the repositories `branches` names, as the base merge reads it. */
+const remoteBases =
+  (branches: readonly Pick<PullRequestRepository, 'repo' | 'base' | 'push'>[]): Wired['baseOf'] =>
+  async (repo, signal) => {
+    const branch = branches.find((each) => sameRepo(each.repo, repo));
+    if (branch === undefined) throw new Error(`${repo} is no repository of this Brewery`);
+    return branch.push.baseTip(branch.base, signal);
+  };
+
 /** A repository's sensitive paths, its test map's among them where the repository keeps it. */
 const sensitivePathsFor = (repository: ServeSetup['repositories'][number]): string[] =>
   sensitivePathsOf({
@@ -330,6 +339,8 @@ export interface Wired {
   /** The claim refs on GitHub. */
   claims: ClaimHost;
   claimant: Claimant;
+  /** The commit the remote's base of a repository is at, which a choice of a recipe records. */
+  baseOf: (repo: string, signal?: AbortSignal) => Promise<string>;
   /** Each repository's base and pushes, as the openPullRequest action has them. */
   pushes: readonly PullRequestRepository[];
   /** The checks of a tree as the check runner reads a check step's. */
@@ -1224,6 +1235,7 @@ export const wireDriver = async (
     client,
     claims,
     claimant,
+    baseOf: remoteBases(branches),
     pushes: first.pushes,
     checkTree,
     recipes,

@@ -42,7 +42,7 @@ const brewerIn =
     const recipe = attemptRecipeOf(state(), of);
     return recipe === undefined
       ? undefined
-      : brewers.find(recipe, of.stepId, askedOf(state(), ref.batchId, repositories));
+      : brewers.find(recipe, of.stepId, askedOf(state(), of.batchId, repositories));
   };
 
 /**

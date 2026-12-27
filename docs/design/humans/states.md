@@ -66,5 +66,6 @@ While the latest push pushed nothing and the pull request is still [the batch's 
 `foedrum recipe`, `retry`, `skip` and `answer` end with `nothing runs it until foedrum serve or foedrum brew <n>` when no driver runs the batch: serve's lock is not held, and no driver whose lock is held has the batch's lease (`driverRuns`, `src/engine/driver-lock.ts`).
 A `foedrum brew` of another batch runs nothing of it.
 `foedrum recipe` and `foedrum order` refuse, before they record anything, with each problem of the Brewery's own files that serve's setup finds, but for gh's login (`setupFileProblems`, `src/cli/serve-config.ts`), so an order can still be placed offline.
+`foedrum recipe`, and a `foedrum answer` that chooses the recipe, also refuse when [the base of the order's repository](../intake/routing.md) cannot be read, so for an order of one repository with a clone there they need the remote.
 
 **Code, batch state:** `batchState` and `waitingWords` in `src/engine/batch-state.ts`, shown by the status comment (`laneText`, `src/engine/status-comment.ts`), the plan comment's Gate, `foedrum status` (`describeState`, `src/cli/status.ts`) and `foedrum stuck` ([ADR 0385](../../adr/0385-a-person-reads-a-batch-as-one-of-four-states.md))

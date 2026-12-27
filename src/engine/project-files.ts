@@ -4,6 +4,8 @@
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
+import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
+import { LONGEST_RULE, namesOutside } from './outside-paths.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -13,6 +15,7 @@ import {
   type LoadedRecipes,
   loadRecipes,
   nameOf,
+  type StepBrewers,
 } from './recipe-files.ts';
 import type { Asked } from './recipes.ts';
 
@@ -67,12 +70,19 @@ const refusedSteps = (recipes: readonly BreweryFile[], unsandboxed: boolean): st
     });
   });
 
+type Loaded = Extract<LoadedRecipes, { valid: true }>;
+
+/** The lenses a recipe's step reads: its step's and those its brewer's inputs name. */
+const lensesRead = ({ brewers }: Loaded, recipe: string, id: string): string[] => [
+  ...new Map(brewers.find(recipe, id)?.lenses).keys(),
+];
+
 /**
  * One line for each brewer or lens turned off that a repository's own recipe or brewer brings into
  * a recipe in use. The Brewery's own needs are `turnedOffProblems`'.
  */
 function turnedOffNeeds(
-  loaded: Extract<LoadedRecipes, { valid: true }>,
+  loaded: Loaded,
   own: ProjectFiles,
   { recipes = [], brewers = [], lenses = [] }: TurnedOff,
 ): string[] {
@@ -82,11 +92,11 @@ function turnedOffNeeds(
     const recipe = nameOf(path);
     const file = ownRecipes.has(path) ? path : ownBrewers.get(brewer);
     if (file === undefined || recipes.includes(recipe)) return [];
-    // Its step's lenses and those its inputs name.
-    const read = [...new Map(loaded.brewers.find(recipe, id)?.lenses).keys()];
     const needs = [
       ...(brewers.includes(brewer) ? [`brewer ${brewer}`] : []),
-      ...read.filter((lens) => lenses.includes(lens)).map((lens) => `lens ${lens}`),
+      ...lensesRead(loaded, recipe, id)
+        .filter((lens) => lenses.includes(lens))
+        .map((lens) => `lens ${lens}`),
     ];
     return needs.map(
       (need) =>
@@ -95,18 +105,76 @@ function turnedOffNeeds(
   });
 }
 
-/** The load for one repository's orders: invalid when its own files make it so. */
+/**
+ * One line for each rule of a project's brewer that names a path outside its worktree, or is too
+ * long to be read for one.
+ */
+const outsideRules = ({ catalog }: Loaded, ownPaths: ReadonlySet<string>): string[] =>
+  catalog.brewers.flatMap(({ path, brewer }) =>
+    ownPaths.has(path)
+      ? brewer.tools.allow.flatMap((rule) => {
+          if (rule.length > LONGEST_RULE) {
+            return [
+              `${path}: an allow rule of ${rule.length} characters is longer than the ${LONGEST_RULE} a rule of a project's brewer may be`,
+            ];
+          }
+          return namesOutside(rule)
+            ? [
+                `${path}: the rule "${rule}" names a path outside the worktree, which no rule of a project's brewer may`,
+              ]
+            : [];
+        })
+      : [],
+  );
+
+/** The recipes whose batches are held: a project's own, and those naming a brewer or lens of one. */
+const heldRecipes = (loaded: Loaded, ownPaths: ReadonlySet<string>): ReadonlySet<string> => {
+  const owned = (files: readonly { name: string; path: string }[]) =>
+    new Set(files.filter(({ path }) => ownPaths.has(path)).map(({ name }) => name));
+  const ownBrewers = owned(loaded.catalog.brewers);
+  const ownLenses = owned(loaded.catalog.lenses);
+  return new Set(
+    loaded.catalog.stepLevels.flatMap(({ path, stepId: id, brewer }) => {
+      const recipe = nameOf(path);
+      return ownPaths.has(path) ||
+        ownBrewers.has(brewer) ||
+        lensesRead(loaded, recipe, id).some((lens) => ownLenses.has(lens))
+        ? [recipe]
+        : [];
+    }),
+  );
+};
+
+/** `loaded` with the brewer of each step marked when its batch is held to `repo`. */
+const holding = (loaded: Loaded, ownPaths: ReadonlySet<string>, repo: string): Loaded => {
+  const recipes = heldRecipes(loaded, ownPaths);
+  const find: StepBrewers['find'] = (recipe, id, asked) => {
+    const found = loaded.brewers.find(recipe, id, asked);
+    // The step that chooses the recipe reads what every recipe of the repository's own says.
+    const held =
+      recipes.has(recipe) || (ownPaths.size > 0 && found?.brewer.output.schema === RECIPE_CHOICE);
+    return found !== undefined && held ? { ...found, held: repo } : found;
+  };
+  return { ...loaded, brewers: { ...loaded.brewers, find } };
+};
+
+/** The load for the orders of `repo`: invalid when its own files make it so. */
 function loadProject(
   brewery: BreweryFiles,
+  repo: string,
   own: ProjectFiles,
   { turnedOff = {}, unsandboxed }: ProjectSettings,
 ): LoadedRecipes {
   const loaded = loadRecipes(over(own, brewery), turnedOff);
+  const refused = refusedSteps(own.recipes, unsandboxed);
+  if (!loaded.valid) return { valid: false, problems: [...loaded.problems, ...refused] };
+  const ownPaths = new Set(Object.values(own).flatMap((files) => files.map(({ path }) => path)));
   const problems = [
-    ...(loaded.valid ? turnedOffNeeds(loaded, own, turnedOff) : loaded.problems),
-    ...refusedSteps(own.recipes, unsandboxed),
+    ...turnedOffNeeds(loaded, own, turnedOff),
+    ...outsideRules(loaded, ownPaths),
+    ...refused,
   ];
-  return problems.length > 0 ? { valid: false, problems } : loaded;
+  return problems.length > 0 ? { valid: false, problems } : holding(loaded, ownPaths, repo);
 }
 
 /** The load that answers what is asked, from each repository's files by `owner/name`. */
@@ -117,7 +185,7 @@ export function loadProjects(
 ): (asked: Asked) => LoadedRecipes {
   const house = loadRecipes(brewery, settings.turnedOff);
   const loads = new Map<string | undefined, LoadedRecipes>(
-    [...projects].map(([repo, own]) => [repo, loadProject(brewery, own, settings)]),
+    [...projects].map(([repo, own]) => [repo, loadProject(brewery, repo, own, settings)]),
   );
   return ({ repo }) => loads.get(repo) ?? house;
 }

@@ -61,6 +61,7 @@ import { PLAN } from '../schemas/plan.ts';
 import { SCOUTING } from '../schemas/scouting.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { createChangeReads } from './attempt-changes.ts';
+import { batchReadBy, heldState, heldTo } from './attempt-held.ts';
 import type { createHouseYeastReads, ExpectedPaths } from './attempt-house-yeast.ts';
 import type { createInputTexts } from './attempt-input-texts.ts';
 import {
@@ -183,12 +184,15 @@ export function createInputsFor(
    * GitHub for a brewer that asks for them: a rebuild reads neither, and a read that fails fails the
    * plan.
    */
-  const listsFor = async (batch: Batch, inputs: BrewerFrontmatter['inputs']) => {
-    const { orderParts, openPullRequests, users } = options;
-    const asks = (from: string) => inputs.some((input) => input.from === from);
+  const listsFor = async (
+    batch: Batch,
+    inputs: BrewerFrontmatter['inputs'],
     // The state as it stands before any read: a check recorded after an issue was read never
     // vouches for the text read, which may be older than what it checked.
-    const folded = state();
+    folded: State,
+  ) => {
+    const { orderParts, openPullRequests, users } = options;
+    const asks = (from: string) => inputs.some((input) => input.from === from);
     const at = now();
     let orders: OrdersInput | undefined;
     if (asks('orders') && orderParts !== undefined) {
@@ -296,7 +300,8 @@ export function createInputsFor(
     resumed?: Rebuilding['maps'],
   ) => {
     if (!found.brewer.inputs.some(({ from }) => from === 'learnings')) return undefined;
-    const { houseYeast, repositories = [] } = options;
+    const { houseYeast } = options;
+    const repositories = heldTo(options.repositories ?? [], found.held);
     if (houseYeast === undefined) return { rules: [], unread: [] };
     const own = repositories.filter(({ repo }) => houseYeast.keptIn(repo) === 'repo');
     const read = await repositoryLayers(
@@ -339,7 +344,7 @@ export function createInputsFor(
    * started, and the list ends with the change and the earlier findings.
    */
   const inputsFor = async (
-    batch: Batch,
+    recorded: Batch,
     ref: AttemptRef,
     found: StepBrewer,
     worktree: WorktreeRef | { path: string },
@@ -357,6 +362,11 @@ export function createInputsFor(
     /** With `rebuilding`: the paths the rules of a test-writing attempt are chosen for. */
     expected?: ExpectedPaths;
   }> => {
+    const { held } = found;
+    const batch = batchReadBy(found, state(), recorded, brewers, options.repositories);
+    /** The state as this step reads the words of batches in it. */
+    const seen = (): State =>
+      held === undefined ? state() : heldState(state(), batch, held, options.repositories);
     // The recipe this attempt brews; an earlier attempt's out doc is named by its own.
     const recipe = attemptRecipeOf(state(), ref) ?? '';
     const asked = askedOf(state(), batch.id, options.repositories);
@@ -388,7 +398,7 @@ export function createInputsFor(
             }),
           );
     const repositories = {
-      repositories: options.repositories ?? [],
+      repositories: heldTo(options.repositories ?? [], held),
       map,
       own: own?.repo,
       ...(checkouts === undefined ? {} : { checkouts }),
@@ -398,9 +408,12 @@ export function createInputsFor(
       return commit === undefined ? [] : [{ repo, commit }];
     });
     const asks = found.brewer.inputs.some(({ from }) => from === 'plan-entry');
-    const entry = asks && batch.plan !== undefined ? planEntryText(state(), batch.plan) : undefined;
+    // A held step's entry and release come from the whole record, cut to what it may read.
+    const bare = held !== undefined;
+    const entry =
+      asks && batch.plan !== undefined ? planEntryText(state(), batch.plan, bare) : undefined;
     const asksRelease = found.brewer.inputs.some(({ from }) => from === 'release');
-    const release = asksRelease ? releaseInput(state(), batch) : undefined;
+    const release = asksRelease ? releaseInput(state(), batch, bare) : undefined;
     const asksChecks = found.brewer.inputs.some(({ from }) => from === 'checks');
     const checks = asksChecks ? checksInput(state(), batch, own?.commit) : undefined;
     // Read only by a brewer that asks for them.
@@ -418,7 +431,8 @@ export function createInputsFor(
     // fresh retry of it too.
     const routedStep = batch.steps.get(ref.stepId);
     const routed = routedStep === undefined ? undefined : roundRouteOf(routedStep, ref.attempt);
-    const lists = rebuilding === undefined ? await listsFor(batch, found.brewer.inputs) : undefined;
+    const lists =
+      rebuilding === undefined ? await listsFor(batch, found.brewer.inputs, seen()) : undefined;
     // A stocktake that rechecks the last one: its open findings, and for a brewer that asks, the
     // names of the files changed since its commit, read from git between two full shas.
     const asksFrom = (from: string) => found.brewer.inputs.some((input) => input.from === from);
@@ -452,7 +466,7 @@ export function createInputsFor(
               : { changedFiles: changedFilesText(filesRead.names, filesRead.cut) }),
           };
     // The walk-through of a stocktake: what the report left open, as the batch's steps settled it.
-    const stocked = asksFrom('stocktake-findings') ? stocktakePlan(state(), ref) : undefined;
+    const stocked = asksFrom('stocktake-findings') ? stocktakePlan(seen(), ref) : undefined;
     const walkThrough: WalkThroughInput | undefined =
       stocked === undefined
         ? undefined
@@ -484,7 +498,7 @@ export function createInputsFor(
         curatable === undefined
           ? undefined
           : learningsInput(
-              state(),
+              seen(),
               curatable.rules,
               rebuilding?.startedAt,
               undefined,
@@ -547,8 +561,8 @@ export function createInputsFor(
       }
     }
     // Every brewer that reads its plan entry gets what is around it, each input apart from the entry,
-    // which alone is its scope.
-    if (entry !== undefined && batch.plan !== undefined) {
+    // which alone is its scope; a held step gets none of it, which is of the plan's other parts.
+    if (entry !== undefined && batch.plan !== undefined && !bare) {
       const origin = batch.plan;
       const rest = planRestText(state(), origin);
       const notes = planNotesText(state(), origin);

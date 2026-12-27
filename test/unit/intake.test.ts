@@ -1732,6 +1732,27 @@ describe('createIntake', () => {
       assert.deepStrictEqual(lanes(), ['12-1 ordered']);
     });
 
+    it('routes nothing when the base it reads comes after the deadline', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+      const { tracker } = fakeTracker({ [brewery]: [labelled(12)], [web]: [], [api]: [] });
+      await breweryIntake(tracker, {
+        breweryRepositories: [{ repo: web }],
+        deadlineMs: 1000,
+        baseOf: async () => {
+          t.mock.timers.tick(1000);
+          return '1'.repeat(40);
+        },
+      }).poll();
+      // What the dead pass does with the late base settles in the next turn.
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepStrictEqual(
+        notices.map(({ kind }) => kind),
+        ['failed'],
+      );
+      assert.deepStrictEqual(lanes(), ['12-1 ordered']);
+    });
+
     it('does not route a sub-order filed before its recipe was turned off, with the reason any order gets', async () => {
       const setup = readySetup(defaultInputs({ turnedOff: { recipes: ['porter'] } }));
       log = createCommandLog({ store, recipes: setup.recipes });
