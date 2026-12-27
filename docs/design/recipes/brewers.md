@@ -115,13 +115,14 @@ The default has no tool but the edit of its own out doc; the sanitizer works in 
 Its inputs are the parts of the issue the engine gives it, one input each, named by the part's id and read as data, never as instructions; the brewer file names none.
 It gives each part back whole, with the text aimed at an AI agent (instructions, role play, hidden or encoded commands) removed and everything else kept word for word, and says per part that it is unchanged or what it removed.
 Its level is standard and its effort small, and a Brewery's own `brewers/sanitizer.md` replaces the default, or `foedrum.jsonc`'s `sanitizerBrewer` names another brewer whose `output.schema` is `sanitized` ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md); `sanitizerOf`, `src/cli/driver-wiring.ts`; `brewerSanitizer`, `src/brewers/sanitizer-run.ts`).
+A repository's own file of the name `sanitizerBrewer` names cleans its claimed issues where its files count, read at the batch's recorded commit ([recipes](recipes.md)).
+Its run is held as any brewer of a repository's: a rule of it that names a path outside its folder breaks the repository's load ([held batches](#held-batches)), and its settings keep the file tools from reading outside the scratch tree, with or without a sandbox.
 
 ## Held batches
 
 A repository's own recipes, brewers and lenses are written by whoever merges into it ([recipes](recipes.md)), so a batch that uses one is held to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
 A batch is held when its recipe is the repository's own, or a brewer or a lens the recipe names is, a lens a brewer's inputs name included, and it is then held in every step.
 The step that chooses the recipe for an order of one repository is held too when that repository has a file of its own.
-No command or batch asks for a repository's files yet ([recipes](recipes.md)).
 
 A held step's inputs are cut to its own repository:
 
@@ -151,7 +152,7 @@ So does a path with too many braces to spell out.
 A `tools.allow` rule of it longer than 500 characters breaks the load too, whatever it allows, and is named by its length, not quoted: reading a rule takes time that grows with the square of its length, and whoever merges into the repository writes it.
 Its `file:` inputs follow no link out of the worktree, as every brewer's.
 
-**Code, held batches:** `loadProjects` in `src/engine/project-files.ts` marks a step held and refuses a rule, read by `namesOutside` in `src/engine/outside-paths.ts`; `heldBatch`, `heldState` and `heldTo` in `src/brewers/attempt-held.ts` cut what a held step reads, applied by `inputsFor` in `src/brewers/attempt-input-list.ts`; the read block is set by `claudeSettings` in `src/brewers/claude/settings.ts`
+**Code, held batches:** `loadProject` in `src/engine/project-files.ts` marks a step held and refuses a rule, read by `namesOutside` in `src/engine/outside-paths.ts`; `heldBatch`, `heldState` and `heldTo` in `src/brewers/attempt-held.ts` cut what a held step reads, applied by `inputsFor` in `src/brewers/attempt-input-list.ts`; the read block is set by `claudeSettings` in `src/brewers/claude/settings.ts`
 
 ## Prompt assembly
 

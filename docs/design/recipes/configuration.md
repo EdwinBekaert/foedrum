@@ -34,6 +34,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "tools": ["run(dotnet test*)", "run(dotnet build*)"],      // added to every brewer's allowlist but a pilot's and a Hop scout's (ADR 1981d, ADR 0841b)
       "houseYeast": "repo",                                      // or "brewery" (ADR 0018)
       "testMap": "repo",                                         // or "brewery" (ADR 0274)
+      "projectFiles": true,                                      // false: not the recipes, brewers and lenses of its .foedrum/; default true (ADR 2269e)
       "alias": "billing",                                        // batches billing-<issue>
       "intake": { "labels": ["foedrum"] },                      // claim and brew its labelled issues
       "sensitivePaths": [".github/workflows/**", "src/Auth/**"], // named when a batch touches them, and to the brewers that read the repositories (ADR 0201, ADR 2028)
@@ -141,7 +142,9 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   They count by themselves: with nothing set, an order in the repository runs the recipe, brewers and lenses its base commit holds.
   An existing Brewery that does not want that sets `projectFiles` to `false` on the entry of each repository, and its orders use the Brewery's and Foedrum's files as before.
   A batch keeps the files it began with: the choice of its recipe records `projectFiles` and the base commit, so a change of the switch or a new commit of the base reaches the next order only, and a restart reads the same files again.
-  A repository whose files cannot be read or do not load holds its new orders alone, one line for each, with the file and its problem, while the other repositories' orders go on; no other version is used in their place.
+  The one exception is a stocktake of a Brewery with several repositories, which follows the switch as it is when its files are read ([recipes](recipes.md)).
+  A repository whose files do not load holds its new orders alone, one line for each, with the file and its problem, and one whose files cannot be read leaves them unrouted, with why; the other repositories' orders go on, and no other version is used in their place.
+  A batch under way whose files cannot be read waits.
   A claimed pull request's guest tasting never reads the repository's files, whoever wrote them.
 - At the top level, `concurrency` (1 to 20, default 1) is how many batches may be Ordered or Brewing at once ([ADR 0068](../../adr/0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md)), `openOrders` (1 to 20, default 3) how many orders may be planned or built at once ([limits](../intake/limits.md)), and `checkConcurrency` (1 to 20, no cap by default) how many check steps, checks of an open pull request's merged tree, and a brewer's own runs of Foedrum's `scripts/test-changed.ts`, may run at once across every batch ([the cap on check steps](../intake/limits.md#the-cap-on-check-steps)).
 - `agent` (optional, default `claude_sub`) names the agent of `models.jsonc` that every brewer step runs on.

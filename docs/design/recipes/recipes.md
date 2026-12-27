@@ -148,9 +148,20 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
 **A repository's own files.** A repository keeps files of its own in `.foedrum/recipes/`, `.foedrum/brewers/` and `.foedrum/lenses/diff/` and `plan/`, loaded for its orders only, over the Brewery's and the defaults: the closest file of a name wins whole, and a turned-off name stays off ([ADR 2269c](../../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
+They count by themselves, unless the repository's entry in `foedrum.jsonc` sets [`projectFiles`](configuration.md) to `false` ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
 They are read from git's objects at a commit, never from a worktree, and a link, a submodule or a file over 1 MiB there is refused.
-A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other.
-No command or batch asks for these files yet.
+A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other: its new orders are not routed, and no file of the same name from the Brewery or the defaults stands in.
+
+**Which commit.** The choice of a batch's recipe records `projectFiles`, whether the files counted, beside the base commit ([the event store](../engine/event-store.md)); the batch then reads the files at that commit for as long as it runs, whatever the switch says later and wherever the base moves.
+A batch whose choice recorded no base reads none of them.
+A stocktake reads them at the commit it recorded itself, and a claimed pull request's guest tasting reads none.
+A stocktake of a Brewery with several repositories records no `projectFiles`, since no repository is known at its choice: it follows the switch as it is when its files are read.
+
+**Reading.** The files are read before the engine decides, and kept in memory.
+`foedrum serve` reads what each batch works with as its driver opens and again before each tick, `foedrum brew` and `foedrum resume` as theirs opens, and each reads the files at the base a choice is to record before the choice.
+Any other command typed at the terminal decides with them only as it chooses a recipe, at the base as it is then: what else it decides about a batch under way, it decides with the Brewery's and Foedrum's files.
+A batch whose files cannot be read waits: nothing starts, expires or is lost for it, `serve` says why in one line and reads again at its next tick, and other batches go on.
+An order whose files cannot be read at its choice stays unrouted.
 
 A project's recipe is written by whoever merges into its repository, so it may not use:
 
@@ -161,20 +172,21 @@ A project's recipe is written by whoever merges into its repository, so it may n
 | the checks `systemRun` and `measureText` | Foedrum runs them on its own, not as the repository's checks |
 | a literal command, where checks run outside the sandbox | it would run with the engineer's rights; a named check runs what the Brewery maps it to |
 | an `interactive` step | it opens a session on the engineer's terminal |
-| a brewer or lens that is turned off | what is turned off starts nothing new, also from a project's own file |
+| a brewer or lens that is turned off | what is turned off starts nothing new, also from a project's own file; a batch already on the recipe goes on |
 
 A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces, but no `allow` rule of it may name a path outside its worktree or be longer than 500 characters ([held batches](brewers.md#held-batches)).
 A batch that uses a repository's own file is [held](brewers.md#held-batches) to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
 
-**Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, and `loadProjects` in `src/engine/project-files.ts` loads them over the Brewery's.
+**Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, `loadProject` in `src/engine/project-files.ts` loads them over the Brewery's, and `projectShelf` in `src/engine/project-shelf.ts` answers from what was read; a driver reads through `projectLoader` (`src/cli/project-loader.ts`), and what a choice records is `choosing`'s in `src/engine/decide.ts`
 
 **Finding by name.** One object gives a batch its recipes, brewers and lenses, so all three are asked the same way ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
 A batch asks with its own repository, or with the Brewery's only one when it has none of its own.
 A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
-A commit is asked with only where one is recorded already: a claimed pull request's head, a stocktake's commit, or else the base commit [the choice of the batch's recipe recorded](../engine/event-store.md).
-Today the answer is the same whatever a batch asks with.
+The commit is a claimed pull request's head, a stocktake's commit, or else the base commit [the choice of the batch's recipe recorded](../engine/event-store.md); a batch whose `projectFiles` is false asks with none.
+A choice that is yet to be recorded is asked with the base it is to record.
+Asked with no commit, or one nothing was read at, the answer is from the Brewery's and Foedrum's files; asked with a commit whose read failed or whose files do not load, there is none, so no other version is used.
 
-**Code, finding by name:** `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; which repository and commit are asked with, `askedOf`, `askedOfOrder` and `askedFor` in `src/engine/shelf.ts`; a command that reads the files for itself asks `loadBrewery` (`src/engine/brewery-files.ts`)
+**Code, finding by name:** `projectShelf` in `src/engine/project-shelf.ts` over `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; which repository and commit are asked with, `askedOf`, `askedOfOrder` and `askedFor` in `src/engine/shelf.ts`; a command that reads the files for itself asks `projectRecipes` for recipes and `loadBrewery` for brewers and lenses (`src/engine/brewery-files.ts`)
 
 **Code, recipe type:** `RecipeType` in `src/schemas/recipe.ts`; what each step is offered by type in `loadRecipes` (`src/engine/recipe-files.ts`); a plan's sub-orders checked by `planOutDocOf` (`src/schemas/plan.ts`); `recipeType` on `batch.recipe_chosen`, read by status through `attemptRecipeTypeOf` ([ADR 0365](../../adr/0365-a-recipe-has-a-type-mash-or-brew.md))
 

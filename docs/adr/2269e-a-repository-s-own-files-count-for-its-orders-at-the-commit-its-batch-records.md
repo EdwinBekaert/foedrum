@@ -1,6 +1,6 @@
 # 2269e. A repository's own files count for its orders at the commit its batch records
 
-Date: 2026-12-27 · Status: Accepted · Amends [2269c](2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md) (the files of a repository's `.foedrum/` folder are now read, and count for its new orders unless the repository turns them off) and [2269d](2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md) (`batch.recipe_chosen` also records `projectFiles` and `origin`; a batch now asks for its repository's files)
+Date: 2026-12-27 · Status: Accepted · Amends [0044](0044-batch-leases-held-by-the-driver-and-one-command-log.md) (a driver's supervisor does not act on a batch the driver lets be), [2269b](2269b-one-object-answers-for-recipes-brewers-and-lenses.md) (the answer now depends on what it is asked with, and the sanitizer is asked with its claimed issue's batch), [2269c](2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md) (the files of a repository's `.foedrum/` folder are now read, and count for its new orders unless the repository turns them off) and [2269d](2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md) (`batch.recipe_chosen` also records `projectFiles` and `origin`; a batch now asks for its repository's files)
 
 ## Context
 
@@ -16,10 +16,13 @@ A repository's files are written by whoever merges into it, so the same switch h
 - **The choice records it.** `batch.recipe_chosen` holds `projectFiles`, whether the files counted, and `origin`, whose file the recipe is (`project`, `brewery` or `default`).
   The batch asks for its repository's files at its recorded base when `projectFiles` is true, and for none when it is false, whatever the switch says later.
   Once an attempt of the batch committed, a recipe chosen again repeats both, as it repeats the base.
-- **Files are read before the engine decides.** Serve and `foedrum brew` read the files of each batch at its recorded commit when they start, the files at the base a choice will record before the choice, and those of a stocktake at the commit it recorded, from git objects in the repository's clone, never from its worktree.
+  A stocktake of a Brewery with several repositories records no `projectFiles`, since no repository is known at its choice: it follows the switch as it is when its files are read.
+- **Files are read before the engine decides.** Serve reads the files of each batch at its recorded commit, and those of a stocktake at the commit it recorded, when it opens its driver and before each tick; `foedrum brew` and `foedrum resume` read them when they open theirs.
+  The files at the base a choice will record are read before the choice.
+  They come from git objects in the repository's clone, never from its worktree.
   The shelf answers from what was read.
   A restart reads them again, so a fold of the recorded events reads no git.
-- **A batch whose files cannot be read waits.** Nothing starts, expires or is lost for it, one line says why, and the next tick reads again.
+- **A batch whose files cannot be read waits.** Its driver lets it be: nothing starts, expires or is lost for it, serve says why in one line and reads again at its next tick.
   No other version of the files stands in for them.
   Another repository's batches go on.
 - **A repository whose files are broken holds its new orders.** The order is not routed, with one line that names the file and its problem.
@@ -32,7 +35,8 @@ A repository's files are written by whoever merges into it, so the same switch h
 
 - An existing Brewery whose repositories have a `.foedrum/` folder finds those files counting at its next serve; one that does not want that sets `projectFiles` to `false` on each repository's entry.
 - A repository with no `.foedrum/` folder changes nothing, except that a read of its folder at each base is made.
-- A change of the switch, or of the files at the base, reaches the next order of the repository and no batch under way; a restart keeps both.
+- A change of the switch, or of the files at the base, reaches the next order of the repository and no batch under way, but for the stocktake above; a restart keeps both.
+- A command typed at the terminal, other than `brew` and `resume`, decides with a repository's files only as it chooses a recipe, at the base as it is then: what else it decides about a batch under way, it decides with the Brewery's and Foedrum's files.
 - A choice whose files cannot be read leaves the order unrouted for that pass, as one whose base cannot be read.
 - The files of the repositories read are kept in memory for the life of one serve or command, a small state outside the event store.
 
