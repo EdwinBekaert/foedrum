@@ -1,6 +1,6 @@
 # 2370. `foedrum approve --blocked-by` signs off a plan that waits for issues
 
-Date: 2026-12-27 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (`approve` may name the issues the plan's sub-orders wait for, and `batch.approved` records them), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (every issue the approval opens is also linked to each of them before `order.decomposed`) and [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the intake also lists the Brewery's issues while a plan waits)
+Date: 2026-12-27 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (`approve` may name the issues the plan's sub-orders wait for, and `batch.approved` records them), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (every issue the approval opens is also linked to each of them before `order.decomposed`), [1660](1660-a-sub-order-waits-on-the-blocked-by-links-of-its-brewery-issue.md) (the intake reads the links of a sub-order of such a plan though its listing counts none) and [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the intake also lists the Brewery's issues while a plan waits)
 
 ## Context
 
