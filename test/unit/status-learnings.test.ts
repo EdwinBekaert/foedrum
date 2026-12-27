@@ -13,6 +13,7 @@ import { endedAs } from '../helpers/pull-request-ledger.ts';
 
 const web = 'https://github.com/acme/web/pull/3';
 const own = 'https://github.com/acme/brewery/pull/4';
+const api = 'https://github.com/acme/api/pull/8';
 
 /** What `foedrum status 7` prints over `events`. */
 const status = async (events: readonly Event[]): Promise<string> => {
@@ -38,6 +39,17 @@ describe('foedrum status <order> of a learning batch', () => {
     ]);
     assert.match(text, new RegExp(`merged: ${web}`));
     assert.match(text, new RegExp(`closed without merging: ${own}`));
+  });
+
+  it('waits for the one still open, and names how each other one ended', async () => {
+    const text = await status([
+      ...learnedBatch('7-1', 7, [web, api, own]),
+      endedAs('7-1', own, 'closed', '2026-10-16T12:00:00.000Z'),
+      endedAs('7-1', web, 'merged', '2026-10-16T13:00:00.000Z'),
+    ]);
+    const ended = `merged: ${web}; closed without merging: ${own}`;
+    assert.match(text, new RegExp(`merge a pull request: ${api}; ${ended}`));
+    assert.doesNotMatch(text, /\bdone\b/);
   });
 
   it('regression: says there is no pull request where the write step opened none', async () => {

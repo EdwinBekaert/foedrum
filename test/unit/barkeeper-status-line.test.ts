@@ -20,9 +20,10 @@ const nowSeconds = now.getTime() / 1000;
 /** claude's input after a few turns; `resetsAt` is when the 7-day window resets, in seconds. */
 const given = (resetsAt = nowSeconds + 98 * HOUR_S) => ({
   session_id: 'ab12',
-  cwd: '/work/acme-brewery',
+  // The folder shown is the workspace's current one; the others differ, so neither passes for it.
+  cwd: '/work/started-here',
   model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' },
-  workspace: { current_dir: '/work/acme-brewery', project_dir: '/work/acme-brewery' },
+  workspace: { current_dir: '/work/acme-brewery', project_dir: '/work/acme-project' },
   version: '2.1.358',
   effort: { level: 'high' },
   cost: { total_cost_usd: 0.4, total_lines_added: 156, total_lines_removed: 23 },
@@ -84,6 +85,11 @@ describe('the text of the status line', () => {
     );
   });
 
+  it('shows a time left under a day in hours and minutes, with no days', () => {
+    const shown = statusLineText({ weekUsed: 41, weekLeftMs: 5.5 * HOUR_S * 1000 });
+    assert.equal(shown.replace(/\n$/, ''), 'barkeeper session | 7d 41% (5 h 30 min)');
+  });
+
   it('is barkeeper session alone where it has no field', () => {
     assert.equal(statusLineText({}).replace(/\n$/, ''), 'barkeeper session');
   });
@@ -105,8 +111,9 @@ describe('the text of the status line', () => {
 });
 
 describe("what the status line reads of claude's input", () => {
-  // The cache hit is what was read from the cache, of every input token of the latest call.
-  it('shows the model, effort, context, cache hit, 7-day window, folder, lines and version', () => {
+  // The cache hit is what was read from the cache, of every input token of the latest call. claude's
+  // input is taken to give no time left for the cache and no newer version, so neither shows.
+  it('shows each value claude gives, and no cache time left or newer version, which it gives none of', () => {
     assert.equal(
       linesOf(given()),
       'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% | 7d 41% (4 d 2 h)\n' +

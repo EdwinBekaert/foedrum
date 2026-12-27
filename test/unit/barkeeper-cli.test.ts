@@ -175,6 +175,18 @@ describe('foedrum grant and revoke', () => {
     assert.deepEqual(eventsOf(store), grantsOf(['pause']));
   });
 
+  it('hands over a kind named twice in one command once', async () => {
+    const store = storeOf();
+    succeeded(await terminal(store, 'grant', 'pause', 'pause'));
+    assert.deepEqual(eventsOf(store), [rightGrantedEvent({ kind: 'pause', at })]);
+  });
+
+  it('takes back a kind named twice in one command once', async () => {
+    const store = storeOf(grantsOf(['skip']));
+    succeeded(await terminal(store, 'revoke', 'skip', 'skip'));
+    assert.deepEqual(eventsOf(store).slice(1), [rightRevokedEvent({ kind: 'skip', at })]);
+  });
+
   it('takes back each of several kinds named in one command, and no other', async () => {
     const held = grantsOf(['skip', 'pause', 'retry']);
     const store = storeOf(held);
