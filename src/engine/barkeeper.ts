@@ -1,7 +1,7 @@
 // What the Barkeeper, an assistant that runs `foedrum` with FOEDRUM_SURFACE=barkeeper set, may do:
-// each command read as reading, of a kind the engineer hands over, or refused
-// (docs/design/humans/commands.md). Whatever no kind names is refused. `foedrum once` needs no
-// right for a command of a kind.
+// each command read as reading, as its own memory, of a kind the engineer hands over, or refused
+// (docs/design/humans/commands.md). Its memory needs no right. Whatever else no kind names is
+// refused. `foedrum once` needs no right for a command of a kind.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
@@ -29,7 +29,7 @@ import { MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { latestPlan } from './plan-comment.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 
-export type BarkeeperClass = 'reading' | 'kind' | 'refused';
+export type BarkeeperClass = 'reading' | 'memory' | 'kind' | 'refused';
 
 const classed = (of: BarkeeperClass, names: string) =>
   names.split(' ').map((name) => [name, of] as const);
@@ -40,6 +40,7 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
     'reading',
     'doctor status stuck brewers lenses handover decisions picks replay barkeeper',
   ),
+  ...classed('memory', 'note'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
   ...classed('kind', 'group file label close send-back'),
   ...classed(
@@ -204,7 +205,13 @@ const ROWS = [
   row('command on an issue', ['effect.applied'], [], 'changed an issue'),
   row(
     'command of the Barkeeper',
-    ['command.refused', 'barkeeper.decided', 'barkeeper.picked', 'barkeeper.compared'],
+    [
+      'command.refused',
+      'barkeeper.decided',
+      'barkeeper.picked',
+      'barkeeper.compared',
+      'barkeeper.noted',
+    ],
     [],
     'ran it',
   ),

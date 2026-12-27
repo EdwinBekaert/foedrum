@@ -15,6 +15,14 @@ import { messageOf } from '../platform/errors.ts';
 import { RightKind } from '../schemas/events.ts';
 import type { CliContext } from './run.ts';
 
+/** Where the held tickets are read: the Brewery's settings and its issues on GitHub. */
+interface HeldSource {
+  config: CliContext['config'];
+  queue: (
+    ...given: Parameters<CliContext['queue']>
+  ) => Pick<ReturnType<CliContext['queue']>, 'tracker'>;
+}
+
 /** A Brewery issue a person must settle before it is brewed. */
 interface HeldTicket {
   number: number;
@@ -28,15 +36,12 @@ interface HeldTicket {
 }
 
 /** The held tickets, and what of them could not be read. */
-interface HeldRead {
+export interface HeldRead {
   held: HeldTicket[];
   unread: string[];
 }
 
-export const readHeldTickets = async ({
-  config,
-  queue,
-}: Pick<CliContext, 'config' | 'queue'>): Promise<HeldRead> => {
+export const readHeldTickets = async ({ config, queue }: HeldSource): Promise<HeldRead> => {
   const held: HeldTicket[] = [];
   const unread: string[] = [];
   try {
@@ -84,8 +89,19 @@ export const newestDecisions = (events: readonly StoredEvent[]) =>
     .flatMap(({ event }) => (event.type === 'barkeeper.decided' ? [event] : []))
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
+// The notes only grow, and each later session reads them.
+export const MOST_NOTES = 30;
+
+/** The newest notes of the Barkeeper, the newest first; of two of one time the later in the log. */
+export const newestNotes = (events: readonly StoredEvent[]) =>
+  events
+    .flatMap(({ event }) => (event.type === 'barkeeper.noted' ? [event] : []))
+    .reverse()
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, MOST_NOTES);
+
 // The log only grows, and the side view reads the overview at each refresh.
-const MOST_DECIDED = 20;
+export const MOST_DECIDED = 20;
 
 export const overviewOf = (
   events: readonly StoredEvent[],

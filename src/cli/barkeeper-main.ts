@@ -10,8 +10,14 @@ import {
   barkeeperEnv,
   barkeeperSettings,
   barkeeperTools,
+  SHIPPED_DOCS,
 } from '../brewers/barkeeper-session.ts';
-import { loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
+import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
+import { emptyState } from '../engine/fold.ts';
+import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
+import { createGitHubClient } from '../github/client.ts';
+import { createGitHubReads } from '../github/reads.ts';
+import { githubTargetTracker } from '../github/tracker.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow } from '../platform/new-window.ts';
 import {
@@ -31,8 +37,10 @@ import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf } from '../schemas/models.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
+import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
 import { done, failed } from './commands.ts';
+import { type HeldRead, readHeldTickets } from './overview.ts';
 import { oneLine, printable } from './printable.ts';
 import type { CliResult } from './run.ts';
 import {
@@ -40,12 +48,15 @@ import {
   barkeeperChoice,
   barkeeperTurnedOff,
   baseRef,
+  githubHostname,
   mergedModels,
   readBreweryConfig,
+  storePath,
   undefinedAgent,
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';
+import { readFolded } from './wait-mark.ts';
 
 /** What of this machine the Barkeeper's session opens on, where a test gives fakes. */
 export interface BarkeeperShell {
@@ -168,6 +179,39 @@ const claudeRefusal = async (
   return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
 };
 
+/** The held tickets of the Brewery `config` names, read with gh until `signal` stops it. */
+const heldTicketsOf = (
+  cwd: string,
+  config: BreweryConfig,
+  exec: ExecProcess,
+  signal: AbortSignal,
+): Promise<HeldRead> => {
+  const client = createGitHubClient({
+    exec: (file, args, options) =>
+      exec(file, args, { ...options, signal: options.signal ?? signal }),
+    hostname: githubHostname(config),
+    cwd,
+  });
+  return readHeldTickets({
+    config: () => config,
+    queue: () => ({ tracker: githubTargetTracker(createGitHubReads(client)) }),
+  });
+};
+
+/** The start text from `tickets` and the Brewery's event log; one with no store yet holds nothing. */
+const startTextOf = async (cwd: string, tickets: HeldRead): Promise<string> => {
+  const path = storePath(cwd);
+  if (!existsSync(path)) return startText([], emptyState, tickets);
+  // Closed before claude opens, whose commands write to it.
+  const store = openSqliteEventStore(path, { readOnly: true });
+  try {
+    const { events, state } = await readFolded(undefined, store);
+    return startText(events, state, tickets);
+  } finally {
+    store.close();
+  }
+};
+
 /**
  * Runs `foedrum barkeeper` in the Brewery checkout `cwd`: the checkouts, claude in the foreground
  * until the engineer ends it, and the checkouts removed.
@@ -245,7 +289,19 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
       const promptFile = join(folder.path, 'prompt.md');
       const listed = checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('');
-      writeFileSync(promptFile, `${instructions}\n\n## Checkouts\n\n${listed}`);
+      const guide = readFileSync(join(FOEDRUM_DEFAULTS, 'barkeeper', 'guide.md'), 'utf8');
+      const tickets = await heldTicketsOf(cwd, config, run.exec ?? execProcess, stopped);
+      const sections = [
+        instructions,
+        guide.trim(),
+        `## Shipped docs\n\nThe folder ${SHIPPED_DOCS} holds Foedrum's design pages, its glossary and its architecture page.`,
+        `## Checkouts\n\n${listed}`,
+        // Read last, so it is as fresh as claude's start.
+        await startTextOf(cwd, tickets),
+      ];
+      // A signal during the read of GitHub or of a long log only aborts `stopped`.
+      if (stopped.aborted) return stoppedBeforeOpen();
+      writeFileSync(promptFile, `${sections.join('\n\n')}\n`);
       shell.say(TRUST);
       const tools = barkeeperTools(webAccess);
       const args = barkeeperArgs({ model, effort, tools, settingsFile, promptFile });

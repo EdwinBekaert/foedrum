@@ -23,7 +23,15 @@ interface StreamEvent {
   is_error?: boolean;
   parent_tool_use_id?: string | null;
   tool_use_id?: string;
-  message?: { content: { type: string; is_error?: boolean; content?: unknown }[] };
+  message?: {
+    content: {
+      type: string;
+      is_error?: boolean;
+      content?: unknown;
+      name?: string;
+      input?: Record<string, unknown>;
+    }[];
+  };
   num_turns?: number;
   terminal_reason?: string;
   permission_denials?: { tool_use_id: string }[];
@@ -46,6 +54,7 @@ const strings = (value: unknown): string[] => {
 const synthetic = [
   'C:\\work\\brewery\\worktree',
   'C:/work/brewery/worktree',
+  '/work/brewery/',
   'C:\\Windows\\System32\\',
   '\\\\.\\pipe\\',
 ];
@@ -105,7 +114,8 @@ describe('claude stream fixtures', () => {
       });
 
       it('names only synthetic paths: every absolute path starts with a scrubbed prefix', () => {
-        const absolute = (v: string) => /^([A-Za-z]:[\\/]|\/|\\\\)/.test(v);
+        // `//` starts a comment in a file's text, not a path.
+        const absolute = (v: string) => /^([A-Za-z]:[\\/]|\/(?!\/)|\\\\)/.test(v);
         for (const value of stream.flatMap(strings).filter(absolute)) {
           assert.ok(
             synthetic.some((prefix) => value.startsWith(prefix)),
@@ -144,7 +154,11 @@ describe('claude stream fixtures', () => {
         });
       }
 
-      // Every captured turn made at most one tool call; a turn with parallel calls would differ.
+      it('holds no commit id, which the secret scan would refuse', () => {
+        assert.doesNotMatch(text, /\b[0-9a-f]{40}\b/);
+      });
+
+      // claude counts a turn per tool result: parallel calls of one message count one each.
       it('counts one turn more than its tool results when it started, none when it did not', () => {
         const toolResults = stream
           .filter((e) => e.type === 'user' && e.parent_tool_use_id === null)
@@ -187,6 +201,24 @@ describe('claude stream fixtures', () => {
       stream.some((e) => e.subtype === 'permission_denied'),
       false,
     );
+  });
+
+  it('shows each file a review read and each command it ran, parallel calls included', () => {
+    const calls = events(readFileSync(join(dir, 'review.jsonl'), 'utf8'))
+      .filter((e) => e.type === 'assistant')
+      .flatMap((e) => e.message?.content ?? [])
+      .filter((block) => block.type === 'tool_use');
+    const inputs = (tool: string, key: string) =>
+      calls.filter((call) => call.name === tool).map((call) => call.input?.[key]);
+    assert.deepEqual(inputs('Read', 'file_path'), [
+      '/work/brewery/worktree/src/price.js',
+      '/work/brewery/worktree/src/receipt.js',
+      '/work/brewery/worktree/readme.md',
+    ]);
+    assert.deepEqual(inputs('Bash', 'command'), [
+      'git log --format=%H%x20%s',
+      'git diff --stat HEAD~1 HEAD',
+    ]);
   });
 
   it('ends a run at --max-turns as error_max_turns', () => {

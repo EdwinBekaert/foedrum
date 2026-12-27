@@ -117,6 +117,7 @@ import {
   LensesCommand,
   MashCommand,
   MergedCommand,
+  NoteCommand,
   NotifyCommand,
   OrderCommand,
   type OrderTarget,
@@ -158,7 +159,13 @@ import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
-import { newestDecisions, overviewOf, readHeldTickets } from './overview.ts';
+import {
+  MOST_NOTES,
+  newestDecisions,
+  newestNotes,
+  overviewOf,
+  readHeldTickets,
+} from './overview.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
@@ -405,7 +412,7 @@ const suggestionText = (suggested: NonNullable<Decided['suggested']>): string =>
 };
 
 /** One decision as one line, whatever line breaks a model wrote into it. */
-const decisionLine = (state: State, decided: Decided): string => {
+export const decisionLine = (state: State, decided: Decided): string => {
   const { at, order, asked, suggested, command, answer, reason } = decided;
   const parts = [
     asked &&
@@ -421,13 +428,25 @@ const decisionLine = (state: State, decided: Decided): string => {
   return `${at} ${marked}: ${parts.filter(Boolean).join('; ')}`.replace(/\s+/g, ' ');
 };
 
-const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
+export const NO_DECISIONS = 'No decisions of the Barkeeper yet.\n';
 
 /** The Barkeeper's decisions, the newest first. */
 const formatDecisions = (state: State, events: readonly StoredEvent[]): string => {
   const decided = newestDecisions(events);
   if (decided.length === 0) return NO_DECISIONS;
   return decided.map((each) => `${decisionLine(state, each)}\n`).join('');
+};
+
+export const NO_NOTES = 'No notes of the Barkeeper yet.\n';
+
+// A note goes into the start text of each later session.
+const MOST_NOTE_LENGTH = 300;
+
+/** The newest notes, one line each. */
+export const formatNotes = (events: readonly StoredEvent[]): string => {
+  const noted = newestNotes(events);
+  if (noted.length === 0) return NO_NOTES;
+  return noted.map(({ at, text }) => `${`${at} ${text}`.replace(/\s+/g, ' ')}\n`).join('');
 };
 
 const NO_PICKS = 'No pick of the Barkeeper has had your answer yet.\n';
@@ -2509,6 +2528,35 @@ export const commands: readonly RegisteredCommand[] = [
       return (
         context.barkeeper?.(newWindow === true) ?? failed('barkeeper', 'no session can open here')
       );
+    },
+  }),
+  define({
+    name: 'note',
+    summary: `Keep a note of the Barkeeper's, or without a text print the newest ${MOST_NOTES}`,
+    changesState: true,
+    positionals: [],
+    optional: ['text'],
+    terminalOnly: "The Barkeeper's memory, which only its session writes and reads",
+    schema: NoteCommand,
+    handler: async ({ text }, context) => {
+      if (!typedByBarkeeper(context.surface)) {
+        return failed('note', "only the Barkeeper's session keeps and reads notes");
+      }
+      if (text === undefined) {
+        return readBrewery('note', context, (events) => done(formatNotes(events)), done(NO_NOTES));
+      }
+      if (text.length > MOST_NOTE_LENGTH) {
+        return failed(
+          'note',
+          `a note takes at most ${MOST_NOTE_LENGTH} characters, and this one has ${text.length}`,
+        );
+      }
+      return writeBrewery('note', context, async (log) => {
+        const { user, surface, now } = context;
+        // Nothing refuses a note: it changes no batch and needs no right.
+        log.issue({ kind: 'note', text, by: user(), via: surface }, now());
+        return done('noted\n');
+      });
     },
   }),
 ];

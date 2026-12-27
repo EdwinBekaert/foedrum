@@ -60,6 +60,28 @@ describe("the Barkeeper's brewer file", () => {
   it('says to ask the engineer one question at a time, in every conversation', () => {
     sentence(/\bone question at a time\b/i, /\b(every|each|any) conversation\b/i);
   });
+
+  const brewer = ['defaults', 'brewers', 'barkeeper.md'];
+
+  it('says to look things up in the shipped docs and never to read them all', () => {
+    says(brewer, [/\bshipped\b/i, /\blook\b/i, /\bnever\b/i, /\ball\b/i]);
+  });
+
+  it('says to keep a note with foedrum note as a point comes up', () => {
+    says(brewer, [/\bfoedrum note\b/, /\bcomes? up\b/i]);
+  });
+
+  it('says to read a decision record on GitHub when asked why', () => {
+    says(brewer, [/\bdecision records?\b|\bADRs?\b/i, /\bGitHub\b/, /\bwhy\b/i]);
+  });
+
+  it('says to run foedrum note, status and decisions again after a compaction', () => {
+    says(brewer, [/\bcompact/i, /\bfoedrum note\b/, /\bstatus\b/, /\bdecisions\b/, /\bagain\b/i]);
+  });
+
+  it('says to rest on nothing in the summary of a compaction', () => {
+    says(brewer, [/\bcompact/i, /\brest\b|\brely\b/i, /\bnothing\b/i, /\bsummary\b/i]);
+  });
 });
 
 describe('the plugin skill /foedrum:barkeeper', () => {
@@ -124,6 +146,62 @@ describe("the pages of the Barkeeper's session", () => {
 
   it("the glossary says the Barkeeper's session reads checkouts", () => {
     says(['docs', 'glossary.md'], [/Barkeeper/, /\bsession\b/i, /\bcheckouts?\b/i]);
+  });
+
+  const own = ['docs', 'design', 'humans', 'barkeeper.md'];
+  const security = ['docs', 'design', 'security.md'];
+  const glossary = ['docs', 'glossary.md'];
+
+  it("the session's page describes the notes, the start text and the shipped docs", () => {
+    says(own, [/\bfoedrum note\b/]);
+    says(own, [/\bstart text\b/i]);
+    says(own, [/\bshipped\b/i, /\bdocs\b/i]);
+  });
+
+  it('commands.md describes foedrum note and the newest 30 it prints', () => {
+    says(
+      ['docs', 'design', 'humans', 'commands.md'],
+      [/\bfoedrum note\b/, /Barkeeper/, /\bnewest 30\b/i],
+    );
+  });
+
+  it('events.md has a row for a note', () => {
+    const rows = read('docs', 'design', 'engine', 'events.md').split('\n');
+    assert.ok(
+      rows.some((line) => line.startsWith('| `barkeeper.noted` |')),
+      'events.md has no row for barkeeper.noted',
+    );
+  });
+
+  it('delivery.md names the docs the package holds', () => {
+    says(
+      ['docs', 'design', 'delivery.md'],
+      [/`files`/, /docs\/design/, /glossary/, /architecture/],
+    );
+  });
+
+  it('security.md says where a note goes and describes the shipped docs', () => {
+    says(security, [/\bfoedrum note\b/, /state branch/i]);
+    says(security, [/\bnotes?\b/i, /\bstart text\b/i]);
+    says(security, [/\bshipped\b/i, /\bdocs\b/i]);
+  });
+
+  it('the glossary describes the note, the start text and the shipped docs', () => {
+    says(glossary, [/\bfoedrum note\b/]);
+    says(glossary, [/\bstart text\b/i]);
+    says(glossary, [/\bshipped docs\b/i]);
+  });
+
+  it('one ADR numbered 1211b, titled with its number, records the memory', () => {
+    const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>
+      name.startsWith('1211b-'),
+    );
+    assert.equal(found.length, 1, `docs/adr/ holds ${found.length} records numbered 1211b`);
+    const text = read('docs', 'adr', found[0] ?? '');
+    assert.match(text.split('\n')[0] ?? '', /^# 1211b\. \S/);
+    for (const word of [/\bfoedrum note\b/, /\bstart text\b/i, /\bshipped\b/i]) {
+      assert.match(text, word);
+    }
   });
 
   it('one ADR numbered 1211a, titled with its number, records why', () => {

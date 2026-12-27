@@ -27,6 +27,7 @@ import {
   attemptReadEvent,
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
+  barkeeperNotedEvent,
   barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
@@ -132,7 +133,12 @@ describe('logPathOf', () => {
     'barkeeper.picked': [barkeeperPickedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
     'barkeeper.compared': [barkeeperComparedEvent(), 'events.jsonl'],
   };
+  // A note of the Barkeeper is the Brewery's, spread in the same way.
+  const notedPlaced: { 'barkeeper.noted': [Event, string] } = {
+    'barkeeper.noted': [barkeeperNotedEvent(), 'events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
+    ...notedPlaced,
     ...picksPlaced,
     ...attemptReadPlaced,
     ...proofChosenPlaced,

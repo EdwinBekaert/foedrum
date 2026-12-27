@@ -1,6 +1,6 @@
 # 2366. The overview lists held tickets, read from GitHub
 
-Date: 2026-12-27 · Status: Accepted · Amends [2228](2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md) (`foedrum barkeeper --json` reads the held tickets from GitHub, not the event log alone)
+Date: 2026-12-27 · Status: Accepted · Amends [2228](2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md) (`foedrum barkeeper --json` reads the held tickets from GitHub, not the event log alone) and [1211b](1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md) (the start text holds the held tickets too)
 
 ## Context
 
@@ -15,6 +15,7 @@ The event log does not say whether a person has taken the label off, or whether 
 - **The held tickets are read from GitHub at each call**, their blockers too where GitHub counts an open one.
   The rest of the overview still comes from the event log.
 - **An unread part is said, never guessed.** The command prints what it could read, `heldUnread` says what it could not and why, and a ticket whose blockers were not read has no `blockedBy` rather than an empty one.
+- **The start text of the Barkeeper's session** lists the held tickets, in its tags as data, and says that nothing waits only when no ticket is held either and all of them were read.
 - **The default Barkeeper prompt** names each held ticket when asked what waits and says whether it can be answered now, and writes every issue and pull request number as a link.
 
 ## Consequences

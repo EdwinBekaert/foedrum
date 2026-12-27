@@ -328,6 +328,8 @@ describe('foedrum: commands that change state', () => {
       close: ['close', '34'],
       // 93-1 is on tap with its pull request acme/api#12.
       'send-back': ['send-back', 'api#12', 'Name the flag.'],
+      // The Barkeeper's alone.
+      note: ['note', 'ask about the cache'],
     };
     // group, file, label and close write the issues of a fake GitHub; send-back reads the alias of
     // its repository and needs the recipe that takes a note back.
@@ -420,6 +422,7 @@ describe('foedrum: commands that change state', () => {
       label: onIssues,
       close: onIssues,
       'send-back': sentBack,
+      note: { surface: BARKEEPER },
     };
     store.withTransaction((tx) => {
       tx.append(

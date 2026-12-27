@@ -32,8 +32,8 @@ const isHelper = (path: string): boolean => path.startsWith('test/helpers/');
 const isDocs = (path: string): boolean =>
   path.startsWith('docs/') || (!path.includes('/') && path.endsWith('.md'));
 
-// Whether the file at `at` may read the file at `path`: the package ships no docs, so a src/ file
-// never reads one, and one that names a page cites it in a comment.
+// Whether the file at `at` may read the file at `path`: no src/ file reads a page of the docs, so
+// one that names a page cites it in a comment.
 const mayRead = (at: string, path: string): boolean => !(isDocs(path) && at.startsWith('src/'));
 
 // The JSON schemas scripts/generate-schemas.ts writes from src/schemas/, whose test files import the
