@@ -263,6 +263,10 @@ describe('a plan approved with --blocked-by, and what it waits for (#2370)', () 
       );
     });
 
+    it('refuses a command on issues in the same words', async () => {
+      await refuses(run(['close', '3'], {}, withoutIssues()), /nothing here reaches GitHub/);
+    });
+
     it('refuses an issue a person deleted', async () => {
       planOrder(entry('api'));
       answers.set('GET /repos/acme/api/issues/12', DELETED);
