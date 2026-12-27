@@ -305,7 +305,7 @@ It only reads, the Barkeeper needs no right for it, and it still lists a decisio
 
 `foedrum note '<text>'` keeps a note of the Barkeeper's for its later sessions, and `foedrum note` without a text prints the newest 30, the newest first, one line each, one just kept included ([ADR 1211b](../../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).
 It needs no right and takes no `--reason`; it records `barkeeper.noted`, which changes no batch.
-Keeping one needs an event store; without one, `foedrum note` prints that there are none.
+Keeping one needs an event store; in a Brewery with none, `foedrum note` without a text prints that there are no notes.
 From the terminal and the plugin it is refused with one line, with a text or without.
 A blank note, one over 300 characters and one with a secret-shaped word are refused, the last without repeating it.
 

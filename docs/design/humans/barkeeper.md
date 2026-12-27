@@ -27,8 +27,8 @@ Foedrum writes the start text from the event log as the session opens: what wait
 What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
 A Brewery with no event store yet has nothing waiting, and a log that does not fold opens no session.
 
-A note is what the Barkeeper keeps with [`foedrum note`](commands.md#the-barkeepers-notes) as a point comes up, for a later session.
-After the conversation was compacted it runs `foedrum note`, `foedrum status` and `foedrum decisions` again, and rests on nothing in the summary.
+A note is what the Barkeeper keeps with [`foedrum note`](commands.md#the-barkeepers-notes) for a later session.
+The default brewer file tells it to keep one as a point comes up, and after the conversation was compacted to run `foedrum note`, `foedrum status` and `foedrum decisions` again and rest on nothing in the summary.
 
 ## What it runs
 
@@ -46,9 +46,9 @@ It runs in permission mode `default`, never `auto`, and without `--safe-mode`, w
 
 It reads the Brewery's checkout, a read-only checkout of each target repository and the shipped docs; a read outside them is refused, not asked about.
 The shipped docs are the `docs/` folder of the Foedrum that runs: in an installed package the design pages, the glossary and the architecture page, which are [what the package holds](../delivery.md) of the docs.
-The package holds no decision record, so the Barkeeper reads one on GitHub when asked why.
+The package holds no decision record, so the default brewer file tells it to read one on GitHub when asked why, with a web fetch the engineer allows; with `webAccess` false it has no web fetch.
 In a checkout of Foedrum that folder holds every page under `docs/`, the decision records among them.
-It searches the shipped docs for what it needs and does not read them all.
+The default brewer file tells it to search the shipped docs for what it needs and never to read them all.
 `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied to the read and search tools wherever they lie.
 No `CLAUDE.md` or auto memory is loaded, the engineer's, the Brewery's or a checkout's.
 
