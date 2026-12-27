@@ -1061,7 +1061,7 @@ const agentLine = (agent: string, lastRun: string | undefined): string =>
     lastRun === undefined ? '' : `; last run: ${lastRun}`
   }`;
 
-// The npm package ships no docs/, so a Brewery has no such file: the page is named by its address.
+// A Brewery has no docs/ of Foedrum's, so the page is named by its address.
 const EVALUATION_PAGE =
   'https://github.com/EdwinBekaert/foedrum/blob/main/docs/design/evaluation.md';
 
