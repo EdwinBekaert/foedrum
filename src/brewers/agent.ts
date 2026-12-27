@@ -198,7 +198,11 @@ export interface ServeFacts {
   remembered: readonly Remembered[];
 }
 
-export type ServeAnswer = { serves: true } | { serves: false; why: string };
+/**
+ * Yes, or no with its reason. A `fix` marks a no that a person must put right before any brewer
+ * runs; a no without one is what the agent's own earlier attempts remember.
+ */
+export type ServeAnswer = { serves: true } | { serves: false; why: string; fix?: string };
 
 /** One thing a program cannot do, worded to follow `it cannot`. */
 export interface Cannot {
@@ -250,4 +254,6 @@ export interface AgentProgram {
   canServe(model: string, facts: ServeFacts): ServeAnswer;
   /** What the program cannot do, which the person is shown. */
   cannot(): readonly Cannot[];
+  /** What the person should know before a step runs on `model`, if the program has any. */
+  modelNote?(model: string): string | undefined;
 }

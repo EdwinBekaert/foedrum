@@ -1,7 +1,8 @@
 // models.jsonc: what a recipe step's model level and effort run as on each agent
 // (docs/design/recipes/configuration.md).
 
-import { AgentSettings } from './attempt-settings.ts';
+import { CLAUDE_KIND, type ClaudeEffort } from '../brewers/claude/kind.ts';
+import { isGitHubTokenName } from './brewer.ts';
 import { ModelId, PathSafeId } from './ids.ts';
 import { z } from './zod.ts';
 
@@ -12,10 +13,6 @@ export type ModelLevel = z.infer<typeof ModelLevel>;
 /** How hard a brewer step thinks, in Foedrum's words. */
 export const Effort = z.enum(['small', 'moderate', 'larger', 'full']);
 export type Effort = z.infer<typeof Effort>;
-
-/** Claude Code's effort words, which models.jsonc translates Foedrum's into (`claude --effort`). */
-export const ClaudeEffort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
-export type ClaudeEffort = z.infer<typeof ClaudeEffort>;
 
 /** How many orders a Flight passed every run of, out of the orders both Flights measured. */
 const OrderCount = z.number().int().nonnegative();
@@ -82,34 +79,6 @@ export type Agents = Readonly<Record<string, Agent>>;
 export const agentOf = (agents: Agents, name: string): Agent | undefined =>
   Object.hasOwn(agents, name) ? agents[name] : undefined;
 
-/** One agent of models.jsonc: the kind it is, its login and its translations. */
-const AgentBlock = z.strictObject({
-  kind: z.literal('claude').describe('What the agent is: claude is the only kind for now'),
-  settings: AgentSettings.optional().describe(
-    'Settings added to every attempt’s own, as written: the agent’s login, kept by the engineer',
-  ),
-  models: z
-    .partialRecord(ModelLevel, ModelId)
-    .default({})
-    .describe('The model id or family `claude --model` gets for each level'),
-  efforts: z
-    .partialRecord(Effort, ClaudeEffort)
-    .default({})
-    .describe("The word `claude --effort` gets for each of Foedrum's efforts"),
-  tasted: z
-    .array(TastedEntry)
-    .default([])
-    .superRefine((entries, context) => {
-      const seen = new Set<string>();
-      for (const entry of entries) {
-        const key = tastedKey(entry);
-        if (seen.has(key)) context.addIssue({ code: 'custom', message: `${key} is tasted twice` });
-        seen.add(key);
-      }
-    })
-    .describe('The latest Flight of each brewer, recipe, level and effort'),
-});
-
 /** What models.jsonc takes of one kind of agent. */
 export interface AgentKind {
   kind: string;
@@ -119,27 +88,95 @@ export interface AgentKind {
   settings: z.ZodType<Record<string, unknown>>;
 }
 
-/** models.jsonc's schema with the kinds `more` known beside claude. */
-export const modelsConfigWith = (_more: readonly AgentKind[]): z.ZodType => {
-  throw new Error('not implemented');
+/** One agent of models.jsonc: the kind it is, its login and its translations. */
+const agentBlock = <
+  K extends string,
+  E extends z.ZodType<string>,
+  S extends z.ZodType<Record<string, unknown>>,
+>({
+  kind,
+  efforts,
+  settings,
+}: {
+  kind: K;
+  efforts: E;
+  settings: S;
+}) =>
+  z.strictObject({
+    kind: z.literal(kind).describe('What the agent is: claude is the only kind for now'),
+    settings: settings
+      .optional()
+      .describe(
+        'Settings added to every attempt’s own, as written: the agent’s login, kept by the engineer',
+      ),
+    models: z
+      .partialRecord(ModelLevel, ModelId)
+      .default({})
+      .describe('The model id or family `claude --model` gets for each level'),
+    efforts: z
+      .partialRecord(Effort, efforts)
+      .default({})
+      .describe("The word `claude --effort` gets for each of Foedrum's efforts"),
+    tasted: z
+      .array(TastedEntry)
+      .default([])
+      .superRefine((entries, context) => {
+        const seen = new Set<string>();
+        for (const entry of entries) {
+          const key = tastedKey(entry);
+          if (seen.has(key))
+            context.addIssue({ code: 'custom', message: `${key} is tasted twice` });
+          seen.add(key);
+        }
+      })
+      .describe('The latest Flight of each brewer, recipe, level and effort'),
+  });
+
+/** models.jsonc's file, each of its agents one `block`. */
+const configOf = <B extends z.ZodType>(block: B) =>
+  z
+    .object({
+      $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
+    })
+    .catchall(block.describe('An agent: its kind, its login settings and its levels'))
+    .superRefine((models, context) => {
+      for (const name of Object.keys(models)) {
+        const named = PathSafeId.safeParse(name);
+        if (name !== '$schema' && !named.success) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: `Agent name: ${named.error.message}`,
+          });
+        }
+      }
+    });
+
+const claudeBlock = agentBlock(CLAUDE_KIND);
+
+/** A push could carry a GitHub token, so no kind's own settings shape may take one. */
+const noGitHubToken = (settings: Record<string, unknown>, context: z.RefinementCtx): void => {
+  for (const name of Object.keys(Object(settings.env))) {
+    if (!isGitHubTokenName(name)) continue;
+    context.addIssue({
+      code: 'custom',
+      path: ['env', name],
+      message: 'Reserved: a push could carry a GitHub token',
+    });
+  }
 };
 
+/** models.jsonc's schema with the kinds `more` known beside claude. */
+export const modelsConfigWith = (more: readonly AgentKind[]): z.ZodType =>
+  configOf(
+    z.discriminatedUnion('kind', [
+      claudeBlock,
+      ...more.map((other) =>
+        agentBlock({ ...other, settings: other.settings.superRefine(noGitHubToken) }),
+      ),
+    ]),
+  );
+
 /** A models.jsonc: Foedrum's own, or a Brewery's that merges over it agent by agent. */
-export const ModelsConfig = z
-  .object({
-    $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
-  })
-  .catchall(AgentBlock.describe('An agent: its kind, its login settings and its levels'))
-  .superRefine((models, context) => {
-    for (const name of Object.keys(models)) {
-      const named = PathSafeId.safeParse(name);
-      if (name !== '$schema' && !named.success) {
-        context.addIssue({
-          code: 'custom',
-          path: [name],
-          message: `Agent name: ${named.error.message}`,
-        });
-      }
-    }
-  });
+export const ModelsConfig = configOf(claudeBlock);
 export type ModelsConfig = z.infer<typeof ModelsConfig>;

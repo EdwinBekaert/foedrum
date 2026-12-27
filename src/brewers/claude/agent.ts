@@ -7,6 +7,7 @@ import { readClaudeStream } from '../claude-stream.ts';
 import type { BrewerPrompt } from '../prompt.ts';
 import { CLAUDE_LOGIN } from './login.ts';
 import { claudePermissions } from './permissions.ts';
+import { claudeCannot, claudeCanServe, claudeModelNote } from './serving.ts';
 import {
   CLAUDE_SESSION_VARIABLES,
   hasClaudeSession,
@@ -67,10 +68,7 @@ export const claudeAgent: AgentProgram = {
   hasSession: hasClaudeSession,
   insideSession: insideClaudeSession,
   sessionVariables: CLAUDE_SESSION_VARIABLES,
-  canServe: () => {
-    throw new Error('not implemented');
-  },
-  cannot: () => {
-    throw new Error('not implemented');
-  },
+  canServe: claudeCanServe,
+  cannot: claudeCannot,
+  modelNote: claudeModelNote,
 };

@@ -17,7 +17,7 @@ import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Surface } from '../schemas/events.ts';
 import { INFECTION_VERDICT, infectionVerdictOutDoc } from '../schemas/infection-verdict.ts';
 import { LEARNING_LIST, type Proposed } from '../schemas/learning-list.ts';
-import type { Agent, ClaudeEffort } from '../schemas/models.ts';
+import type { Agent } from '../schemas/models.ts';
 import {
   AUDIT,
   AuditOutDoc,
@@ -66,6 +66,7 @@ import { SCOUTING, scoutingOutDocOf } from '../schemas/scouting.ts';
 import { attemptFolder } from '../workspace/attempt-worktrees.ts';
 import type { AgentProgram } from './agent.ts';
 import { type AttemptPermissions, toolchainOf } from './attempt-settings.ts';
+import type { ClaudeEffort } from './claude/kind.ts';
 import { claudePermissions } from './claude/permissions.ts';
 
 /** What `attemptLimits` reads the limits of an attempt of `brewer` from. */
