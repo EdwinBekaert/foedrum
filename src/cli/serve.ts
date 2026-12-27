@@ -56,6 +56,7 @@ import { liveSettings } from './live-settings.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { createNotifier, waitingIn } from './notify.ts';
 import { printable } from './printable.ts';
+import { waitSayer } from './project-loader.ts';
 import {
   defaultRefusal,
   type ServeInputs,
@@ -888,18 +889,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     };
     // Reads the files each batch works with, before the tick decides anything for one: a batch
     // whose files cannot be read waits, said once for each reason, and the next tick reads again.
-    const waiting = new Map<string, string>();
+    const sayWaits = waitSayer(say);
     const readProjects = async (): Promise<void> => {
       const state = driver.state();
       await projects.readFor(state, signal);
       for (const id of state.batches.keys()) {
-        const why = projects.unread(state, id);
-        if (why === waiting.get(id)) continue;
-        if (why === undefined) waiting.delete(id);
-        else {
-          waiting.set(id, why);
-          say(`batch ${id} waits: ${why}`);
-        }
+        sayWaits(id, `batch ${id}`, projects.unread(state, id));
       }
     };
     // The counts in force, as the driver has them.

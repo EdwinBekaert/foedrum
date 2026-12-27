@@ -22,6 +22,7 @@ import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { drivenBy } from './brew.ts';
 import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import { oneLine, printable } from './printable.ts';
+import { waitSayer } from './project-loader.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
 import type { ServeSetup } from './serve-config.ts';
 import { describeLane } from './status.ts';
@@ -148,8 +149,7 @@ export const runResumeRunning = async (
         say(decision.reason);
         return 1;
       }
-      // Why the batch's files could not be read at the last tick, so it is said once.
-      let waiting: string | undefined;
+      const sayWaits = waitSayer(say);
       for (;;) {
         // Held from the takeover on, also before the driver claims it for an attempt or an effect.
         store.withTransaction((tx) => holdBatch(tx, { batchId, owner, now: clock(), leaseMs }));
@@ -160,11 +160,7 @@ export const runResumeRunning = async (
         const resumed = batch.steps.get(stepId)?.attempts.get(attempt);
         const { lane, detail } = describeLane(batch, calledAs(driver.state(), batch));
         const said = saidAs(driver.state(), batch);
-        const unread = projects.unread(driver.state(), batchId);
-        if (unread !== waiting) {
-          waiting = unread;
-          if (unread !== undefined) say(`${said} waits: ${unread}`);
-        }
+        sayWaits(batchId, said, projects.unread(driver.state(), batchId));
         const where = `${said} is ${lane}${detail === '' ? '' : `: ${detail}`}`;
         if (resumed?.phase === 'finished') {
           const next =

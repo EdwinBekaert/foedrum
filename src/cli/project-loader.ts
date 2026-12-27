@@ -37,7 +37,7 @@ export interface ProjectLoader {
    * records, and notes the batches whose files cannot be read.
    */
   readFor(state: State, signal?: AbortSignal): Promise<void>;
-  /** `readFor` for the batch `batchId` alone, which ends it as it began: a stocktake just recorded its commit. */
+  /** `readFor` for the batch `batchId` alone: a stocktake just recorded its commit. */
   readOf(state: State, batchId: string, signal?: AbortSignal): Promise<void>;
   /** Why the files of a batch are not at hand, when they are not: it waits until they are. */
   unread(state: State, batchId: string): string | undefined;
@@ -45,6 +45,24 @@ export interface ProjectLoader {
   pinning(
     baseOf: (repo: string, signal?: AbortSignal) => Promise<string>,
   ): (repo: string, signal?: AbortSignal) => Promise<string>;
+}
+
+/**
+ * Says with `say` that a batch, by the name `called`, waits for its files, once for each reason:
+ * given what `unread` says of it at each tick.
+ */
+export function waitSayer(
+  say: (line: string) => void,
+): (batchId: string, called: string, why: string | undefined) => void {
+  const waiting = new Map<string, string>();
+  return (batchId, called, why) => {
+    if (why === waiting.get(batchId)) return;
+    if (why === undefined) waiting.delete(batchId);
+    else {
+      waiting.set(batchId, why);
+      say(`${called} waits: ${why}`);
+    }
+  };
 }
 
 /** The loader of the setup `setup()` gives, which reads through `git`. */

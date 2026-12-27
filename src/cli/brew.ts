@@ -55,6 +55,7 @@ import {
   runningAttempts,
 } from './live-line.ts';
 import { oneLine, printable } from './printable.ts';
+import { waitSayer } from './project-loader.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
 import { defaultRefusal, offered, type ServeSetup } from './serve-config.ts';
 import { describeLane } from './status.ts';
@@ -731,8 +732,7 @@ export const runBrew = async (
     // The Stuck lane brew last ticked once more after: a person may move the batch on in that tick,
     // and it may stick again before brew reads another lane.
     let settled: string | undefined;
-    // Why the batch's files could not be read at the last tick, so it is said once.
-    let waiting: string | undefined;
+    const sayWaits = waitSayer(say);
     for (;;) {
       // A batch whose files cannot be read waits: they are read again before each tick.
       await projects.readOf(driver.state(), batchId, signal);
@@ -746,11 +746,7 @@ export const runBrew = async (
       const now = foldedBatch(driver.state(), batchId);
       const { lane, detail } = describeLane(now, calledAs(driver.state(), now));
       const said = saidAs(driver.state(), now);
-      const unread = projects.unread(driver.state(), batchId);
-      if (unread !== waiting) {
-        waiting = unread;
-        if (unread !== undefined) say(`${said} waits: ${unread}`);
-      }
+      sayWaits(batchId, said, projects.unread(driver.state(), batchId));
       // An attempt that started and ended since the last pass is named, though the lane no longer
       // says it ran: a group's Tasters all started, on a terminal or not.
       const running = runningAttempts(now);
