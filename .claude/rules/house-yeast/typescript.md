@@ -9,12 +9,6 @@ paths:
 
 Rules learned from reviews of Foedrum's own pull requests (ADR 0122), for the files this session reads or changes (ADR 0271). Follow them where your change meets them: /brew-review looks for what they describe.
 
-## comments-count-what-the-change-runs (semantic)
-
-A comment that counts or names what a run does (its attempts, its recipe) is reworded in the change that alters the run, in every file that repeats the count, found by searching for the old words; the new wording replaces the old, never adds to it.
-
-Because: A count or a name left behind by a change to the run tells the next reader about a run that no longer happens.
-
 ## compare-paths-in-one-normal-form (semantic)
 
 Code that compares two paths brings both sides to one form first (normalized, no trailing slash, and lower-cased where a case-insensitive file system such as macOS's can hold them), never only the side it builds itself.
