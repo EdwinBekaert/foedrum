@@ -51,7 +51,7 @@ A GitHub App comes later, as a second kind of `gh` login.
 The Barkeeper is an assistant that runs `foedrum` with `FOEDRUM_SURFACE=barkeeper` set, with the rights the engineer hands it ([the Barkeeper](humans/commands.md#the-barkeeper), [ADR 2226a](../adr/2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md)).
 `decide` holds the rights inside the transaction that records a command, so a right taken back counts from the next command, and the command log records a refusal for want of a right.
 
-What the reading commands print holds text of issues and brewers, such as a question, a finding or a handover, which can steer the Barkeeper.
+What the reading commands print holds text of issues and brewers, such as a question, a finding, a handover, or the title and `Not ready:` line of a [held ticket](humans/commands.md#the-overview) whoever opened it, which can steer the Barkeeper.
 What limits that steering is the rights: the Barkeeper runs only the kinds of command the engineer handed over, and some kinds are never handed over and cannot be, among them a refused push, a sanitize stop, a list of proposals, a changed issue, a plan with outside facts and the rights themselves.
 Within a right it was handed, steered text can still choose what the Barkeeper does, but not undo what a person decided: [the table of what stands](humans/commands.md#what-stands) says which commands each decision refuses it afterwards.
 

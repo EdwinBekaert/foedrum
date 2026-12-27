@@ -252,11 +252,15 @@ A line that looks like a secret is left out of what they post, and of the note `
 
 ### The overview
 
-`foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions), `decided` (the Barkeeper's twenty newest decisions, the newest first), `moreDecided` (how many older ones `foedrum decisions` lists besides), `brewing`, `pullRequests` (the open ones) and `rights` (who handed each over and since when).
-It reads the event log alone, nothing of GitHub, and a Brewery with no event store has empty lists.
+`foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions, then each held ticket), `decided` (the Barkeeper's twenty newest decisions, the newest first), `moreDecided` (how many older ones `foedrum decisions` lists besides), `brewing`, `pullRequests` (the open ones) and `rights` (who handed each over and since when).
+It reads the held tickets from GitHub and the rest from the event log, so a Brewery with no event store still lists its held tickets, and nothing else ([ADR 2366](../../adr/2366-the-overview-lists-held-tickets-read-from-github.md)).
+A held ticket is an open issue of the Brewery repository labelled `needs-refinement`, the label compared without case, whoever opened it, and never a pull request.
+Its entry holds `number`, `title`, `url`, `notReady` (what its body's `- Not ready:` line says, left out where no such line says anything), `questions` (always empty) and `blockedBy` (the `number` and `url` of each open blocker GitHub lists, of any repository).
+`heldUnread` says what of the held tickets could not be read and why, and is left out when all of it was read; the command prints the rest all the same.
+A ticket whose blockers could not be read has no `blockedBy`, so only an empty one says that GitHub lists no open blocker.
 Without `--json`, `foedrum barkeeper` opens [the Barkeeper's session](barkeeper.md).
 
-**Code, overview:** `src/cli/overview.ts`
+**Code, overview:** `src/cli/overview.ts`; **the `Not ready:` line:** `notReadyOf` (`src/engine/plan-issues.ts`)
 
 ### `foedrum once`
 
