@@ -551,7 +551,10 @@ describe('foedrum resume (ADR 0126)', () => {
 
   it('says plainly when the session is not on this machine, and opens nothing', async (t) => {
     const asked = t.mock.method(claudeAgent, 'hasSession', () => false).mock;
-    const result = await resume();
+    // The person's own, unlike the shell's default: the agent may keep its sessions where a
+    // variable says.
+    const env = { TERM: 'xterm-256color', CLAUDE_CONFIG_DIR: join(sep, 'home', 'ada', 'work') };
+    const result = await resume(undefined, { env, platform: 'darwin' });
     assert.deepEqual(
       result,
       refused(
@@ -559,8 +562,8 @@ describe('foedrum resume (ADR 0126)', () => {
       ),
     );
     assert.deepEqual(
-      asked.calls.map(({ arguments: [id] }) => id),
-      [S2],
+      asked.calls.map(({ arguments: [id, machine] }) => [id, machine?.env, machine?.platform]),
+      [[S2, env, 'darwin']],
     );
     nothingOpened();
   });
