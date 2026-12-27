@@ -881,6 +881,17 @@ describe('foedrum: commands that change state', () => {
       });
     });
 
+    it('accepts for a claimed order another issue of its target repository', async () => {
+      waitingClaimed();
+      api.issues['acme/web']?.push(blockerIssue(4));
+      const result = await run(['approve', '30', '--blocked-by', 'web#4'], githubReadsOf(api));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.partialDeepStrictEqual(appended(2)[0], {
+        batchId: 'web-3',
+        blockedBy: [{ repo: 'acme/web', issue: 4 }],
+      });
+    });
+
     it('approve --blocked-by refuses a repository foedrum.jsonc does not name', async () => {
       await refusesBlockers(['zzz#4'], /foedrum\.jsonc/, /zzz/);
     });

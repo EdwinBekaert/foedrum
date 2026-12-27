@@ -11,6 +11,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { type EvaluateDeps, evaluateText } from '../../src/engine/evaluate-text.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { createIntake } from '../../src/engine/intake.ts';
+import { batchRows } from '../../src/engine/order-end.ts';
 import { planIssueEffects } from '../../src/engine/plan-issues.ts';
 import { planWaits } from '../../src/engine/plan-waits.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -365,6 +366,17 @@ describe('a plan approved with --blocked-by, and what it waits for (#2370)', () 
       }
     });
 
+    it('records that a person took the link off the open sub-order, a closed one keeping its own', async () => {
+      await opened('api#12');
+      close(BREWERY, 8);
+      const found = api.issue(BREWERY, 9);
+      assert.ok(found !== undefined);
+      found.blockedByElsewhere = [];
+      await intakePass();
+      assert.deepStrictEqual(elsewhere(8), [{ repo: 'acme/api', number: 12 }]);
+      assert.deepStrictEqual(waits(), []);
+    });
+
     it('records each issue apart, two that share a number', async () => {
       await opened('#3', 'api#3');
       close('acme/api', 3);
@@ -421,6 +433,21 @@ describe('a plan approved with --blocked-by, and what it waits for (#2370)', () 
       assert.ok(
         lines.includes(
           'Next: nothing to do; the sub-orders brew once what the plan waits for is closed, and each pull request comes to you to merge.',
+        ),
+        lines.join('\n'),
+      );
+    });
+
+    it('says it on the status comment beside what else keeps the order open', async () => {
+      await opened('api#12');
+      const batch = log.state().batches.get('7-1');
+      assert.ok(batch !== undefined);
+      const awaited = planWaits(log.state(), batch);
+      const subOrderPulls = batchRows(log.state(), batch);
+      const lines = renderStatus(batch, [], { awaited, subOrderPulls }).split('\n');
+      assert.ok(
+        lines.includes(
+          '🔔 **Waiting for you**: see to what keeps the order open; plan approved by a person (terminal), waits for api#12',
         ),
         lines.join('\n'),
       );
