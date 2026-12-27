@@ -1,6 +1,6 @@
 # 1211c. The Barkeeper has the last word on ready to merge, and reviews run when asked
 
-Date: 2026-12-27 · Status: Accepted · Amends [0350](0350-a-brewed-pull-request-is-a-draft-until-its-merge-brief-and-the-next-line-follows-the-brief.md) (ready for review exactly while its merge brief is current: now while its head has a verdict, unless `barkeeperDecidesReady` is off), [0225](0225-a-ready-pull-request-gets-a-merge-brief.md) (the brief says the checks passed and names what is missing, not "Ready to merge"), [2038](2038-a-pull-request-head-the-batch-did-not-push-is-never-turned-back-into-a-draft.md) and [2263](2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md) (a head no push of the batch made follows the verdict too: a draft until it has one, ready once it has) and [2226b](2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md) (`ready` and `review` need no right and record no `barkeeper.decided`)
+Date: 2026-12-27 · Status: Accepted · Amends [0350](0350-a-brewed-pull-request-is-a-draft-until-its-merge-brief-and-the-next-line-follows-the-brief.md) (ready for review exactly while its merge brief is current: now while its head has a verdict, unless `barkeeperDecidesReady` is off), [0225](0225-a-ready-pull-request-gets-a-merge-brief.md) (the brief says the checks passed and names what is missing, not "Ready to merge"), [2038](2038-a-pull-request-head-the-batch-did-not-push-is-never-turned-back-into-a-draft.md) and [2263](2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md) (a head no push of the batch made follows the verdict too: a draft until it has one, ready once it has), [0213](0213-an-open-pull-request-s-checks-on-its-head-are-recorded-once-they-finish.md) (while the setting is on, the checks of a pull request the batch opened are read on after someone else pushed to it), [2277c](2277c-the-intake-records-a-person-s-draft-of-a-pull-request-whose-brief-is-current.md) (while the setting is on, a person's draft is read of a pull request whose head has a verdict, not whose brief is current) and [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) and [2226b](2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md) (`ready` and `review` change state, need no right and record no `barkeeper.decided`)
 
 ## Context
 
@@ -15,8 +15,8 @@ This replaces the decision of 2026-12-23 that Foedrum reviews every pull request
 
 - `barkeeperDecidesReady`, in foedrum.jsonc, is on unless the file says false. The Barkeeper has no command that changes it.
 - While it is on, a pull request Foedrum opened stays a draft when its checks pass, and no surface names it as one to merge. The brief says `Checks passed, waits for the Barkeeper's review`, with `foedrum barkeeper` and `foedrum ready`, so a Brewery without a Barkeeper has a way on.
-- `foedrum ready <pull-request> --head <sha> --reviewed <what> [--left-out <what and why>] [--as <name>]` records a verdict on one head. It needs no right. It is refused without `--reviewed`, for a pull request the Brewery did not open or that ended, and for another head.
-- The pull request is ready once its head has a verdict and every check on it passed, whichever comes last. A new head ends the verdict, a merge of the base and a push by hand included.
+- `foedrum ready <pull-request> --head <sha> --reviewed <what> [--left-out <what and why>] [--as <name>]` records a verdict on one head. It needs no right. It is refused without `--reviewed`, for a pull request the Brewery did not open or that ended, and for another head. The Barkeeper passes no `--as` of its own, so its verdicts are posted as `Barkeeper`.
+- The pull request is ready once its head has a verdict and every check on it passed, whichever comes last. A new head ends the verdict, a merge of the base and a push by hand included. A head no push of the batch made is held by its checks alone, which are read while the batch is on tap.
 - Foedrum then posts who gave it, what was reviewed, what was not, and what the recorded reviews of the head show.
 
 ### The review session
@@ -24,7 +24,7 @@ This replaces the decision of 2026-12-23 that Foedrum reviews every pull request
 - `foedrum review <pull-request> [--files <paths>...]` asks for a review of the present head. Foedrum starts none by itself. One of every file ends the verdicts on that head.
 - `foedrum serve` runs each in a fresh claude session with one instruction, at most `reviewConcurrency` at once (2), taking no brewing slot.
 - It runs only under an OS sandbox, in a working copy of its own, with no network, no login, no web or edit tool, no MCP server and no Agent. The order's text and everything from the pull request reach it as tagged data.
-- It ends with a record, checked against the session's events: a file or command they do not show is marked `not shown`. The record holds nothing back by itself.
+- It ends with a record, checked against the session's events: a file or command they do not show is marked `not shown`. How the head merges with its base and the other open pull requests is no part of the record: `--show` says it from the log as it is then. The record holds nothing back by itself.
 - A review that fails or is stopped is recorded with its reason and not started again. One whose head moved counts for no later head.
 
 ## Consequences
@@ -37,7 +37,7 @@ This replaces the decision of 2026-12-23 that Foedrum reviews every pull request
 
 ## Migration
 
-The setting is on by default, so an existing Brewery's open pull requests wait for a verdict after the upgrade: each gets a new brief and is turned back into a draft until one is given.
+The setting is on by default, so an existing Brewery's open pull requests wait for a verdict after the upgrade: each whose merge brief still holds gets a new one and is turned back into a draft until one is given.
 `"barkeeperDecidesReady": false` in foedrum.jsonc marks a pull request ready once its checks pass, as before.
 Existing logs replay as they did: the four new events are in none of them.
 An older Foedrum refuses a log that holds one.
