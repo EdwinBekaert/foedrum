@@ -9,8 +9,10 @@ import { resolveExecutable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, execProcess } from '../platform/processes.ts';
 import { runGit } from '../workspace/git.ts';
+import { agentAsksLogin } from './agent-in-use.ts';
 import { diagnose, githubHostOfConfig } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
+import { readTasting } from './doctor-main.ts';
 import { foedrumVersion } from './foedrum-version.ts';
 import { liveLinesTerminal, separated, type TerminalStream, tmuxHintOf } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
@@ -52,8 +54,9 @@ export const serveSetupIn = async (
 ): Promise<ServeSetupResult> => {
   const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
   const files = setupFilesIn(cwd);
-  // Doctor's tools, isolation and gh's login only: serve reads and checks the Brewery's files
-  // itself, and refuses on a required problem, such as no gh login for its host.
+  // Doctor's tools, isolation, gh's login, the agent's login and what its attempts remember: serve
+  // reads and checks the Brewery's files itself, and refuses on a required problem, such as no gh
+  // login for its host.
   const facts = await gatherDoctorFacts({
     exec,
     resolve,
@@ -63,6 +66,8 @@ export const serveSetupIn = async (
     execPath: process.execPath,
     cwd,
     githubHost: githubHostOfConfig(files.config),
+    askLogin: agentAsksLogin(files.config, files.models, files.brewery.defaults?.models),
+    tasting: () => readTasting(cwd),
   });
   return serveSetup({
     root: cwd,
@@ -71,6 +76,7 @@ export const serveSetupIn = async (
     env: process.env,
     files,
     diagnosis: diagnose(facts),
+    facts,
   });
 };
 
@@ -166,13 +172,15 @@ export const serveReady = async (
       version: foedrumVersion(),
       ...log,
     });
+    const out = (line: string, logged = line): void => {
+      print(line);
+      serveLog.write(logged);
+    };
+    for (const note of setup.agentNotes ?? []) out(note);
     const shell = serveShell(setup, {
       root: cwd,
       git: runGit,
-      out: (line, logged = line) => {
-        print(line);
-        serveLog.write(logged);
-      },
+      out,
       listen: listening.listen,
       keepAwake: thisMachineAwake(options),
     });

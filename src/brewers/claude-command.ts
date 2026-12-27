@@ -3,8 +3,8 @@
 // docs/design/recipes/how-a-brewer-runs.md's.
 
 import { ModelId } from '../schemas/ids.ts';
-import type { ClaudeEffort } from '../schemas/models.ts';
 import { mcpOnly, skillsOff } from '../schemas/primitives.ts';
+import type { ClaudeEffort } from './claude/kind.ts';
 
 /** A session the attempt starts with the id the runner chose, or one it resumes. */
 export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: string };

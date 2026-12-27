@@ -159,6 +159,33 @@ describe('writeJsonSchemas', () => {
     }
   });
 
+  it('gives each session id of an event the shape of one path segment', () => {
+    type Field = { pattern?: string };
+    const event = JSON.parse(generated['event.json'] ?? '{}') as {
+      oneOf?: {
+        properties?: {
+          type: { const?: string };
+          sessionId?: Field;
+          session?: { properties?: { id?: Field; resumes?: Field } };
+        };
+      }[];
+    };
+    const of = (type: string) =>
+      event.oneOf?.find((variant) => variant.properties?.type.const === type)?.properties;
+    const started = of('step.started')?.session?.properties;
+    for (const [where, field] of [
+      ['the id of step.started', started?.id],
+      ['the resumes of step.started', started?.resumes],
+      ['the sessionId of attempt.session', of('attempt.session')?.sessionId],
+    ] as const) {
+      assert.ok(field?.pattern, `a pattern for ${where}`);
+      const id = new RegExp(field.pattern);
+      // A pattern holds no flag of its regex, so both cases of a UUID stand in it.
+      assert.match('0F8E2C1A-7B3D-4E5F-9A6B-1C2D3E4F5A6B', id, where);
+      assert.doesNotMatch('../x', id, where);
+    }
+  });
+
   it('is reproducible', () => {
     assert.deepEqual(readAll(second.path), generated);
   });

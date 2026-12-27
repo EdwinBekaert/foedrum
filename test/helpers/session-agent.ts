@@ -57,6 +57,8 @@ export const sessionAgent = () => {
       id: env.OTHER_SESSION,
     }),
     sessionVariables: ['OTHER_IN_SESSION', 'OTHER_SESSION'],
+    canServe: () => assert.fail('it is not asked whether it can serve'),
+    cannot: () => [],
   };
   return { agent, opened, looked };
 };

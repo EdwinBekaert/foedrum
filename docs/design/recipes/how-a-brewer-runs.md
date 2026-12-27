@@ -114,9 +114,10 @@ claude --print --verbose --output-format stream-json
 
 ## The agent object
 
-What the runners and `foedrum resume` know of an agent program is one object, `AgentProgram` (`src/brewers/agent.ts`); `claude`'s is `claudeAgent` (`src/brewers/claude/agent.ts`), and the headless runner drives any object the same way ([ADR 1600a](../../adr/1600a-each-agent-is-one-object-and-claude-is-the-first.md)).
+What the runners, `foedrum resume`, doctor and serve's setup ask of an agent program is one object, `AgentProgram` (`src/brewers/agent.ts`); `claude`'s is `claudeAgent` (`src/brewers/claude/agent.ts`), and the headless runner drives any object the same way ([ADR 1600a](../../adr/1600a-each-agent-is-one-object-and-claude-is-the-first.md)).
 The program is this code; the named agent is a block of `models.jsonc`, whose models, efforts and login settings reach the object in the attempt's plan.
-Nothing picks an object by the block's `kind` yet: `claude` is the only kind, and the headless runner is always given `claudeAgent` (`headlessRunner`, `src/brewers/interactive-runner.ts`).
+`claude` is the only kind.
+Doctor and serve's setup take the object of the block's `kind` (`programOf`, `src/brewers/agents.ts`); the headless runner is still always given `claudeAgent` (`headlessRunner`, `src/brewers/interactive-runner.ts`).
 
 - `name` is the program's, as a refusal to start and the summaries and reasons of `settleAttempt` name it.
 - `permissions` gives the program's allow rules, deny rules and tool list for an attempt's rights, its brewer's rules.
@@ -133,14 +134,19 @@ Nothing picks an object by the block's `kind` yet: `claude` is the only kind, an
 - `sessionId`, which an object may leave out, says that its program picks its own session ids, and finds the id of a session opened in a folder since a time.
   The driver then chooses no id for a new session, and `step.started` records none.
   A headless run's reader gives the id as its session's: the runner records it in an `attempt.session` event as soon as it reads it, so a retry after a stopped driver, a deadline or a hung process continues that session.
-  An id `takesSessionId` refuses stops the run as `blocked` + `environment`, and reaches neither the log nor a command line.
+  An id that `takesSessionId` or the event log's [session id rule](../engine/events.md) refuses stops the run as `blocked` + `environment`, and reaches neither the log nor a command line ([ADR 2376a](../../adr/2376a-a-session-id-in-the-event-log-is-one-path-segment.md)).
   An attempt whose id never came is not sent back after a failed check before its end, and a retry that would have resumed it starts a fresh session, with the reason recorded ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
+- `canServe` says whether the program can serve a model, yes or no with a reason, from what Foedrum knows: what its version command and login check answered and what the agent's attempts recorded ([isolation](../platform/isolation.md), [ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)).
+- `cannot` lists what the program cannot do, which doctor shows; an entry can be marked as a right it cannot hold a brewer to.
+  `claude` cannot list the models a login may use, tell the tokens left before a limit, be woken by a message, see a 5-hour limit, or check the model of a session with the engineer or of a helper agent on another model than its step.
+- `modelNote`, which an object may leave out, is what a person should know before a step runs on a model: `claude`'s is that a Fable model may be billed to usage credits.
 
 The facts are typed, and `settleAttempt` reads those alone, never a text of one program ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)): `outOfTokens` (a `window` with its reset, a `spend` limit or `credit`, and the models it holds for, every model when it names none), `refusedKey`, `outOfTurns`, `refusedModel`, `switchedModel` and `unresumed`, a lost session.
 
 The setup, the retry after a passing failure, the commit count, the secret scan, the checks before the end and the lockfile refresh are the runner's, the same for every agent.
 The runner writes a run's settings and system prompt files before it starts the run.
-`foedrum resume` and interactive steps open their sessions through an object too, which is `claudeAgent` in both, and `foedrum doctor` knows `claude` alone.
+`foedrum resume` and interactive steps open their sessions through an object too, which is `claudeAgent` in both.
+The version command and login check that doctor and serve's setup run, and doctor's warning of a login in `env`, are still `claude`'s.
 
 ## The runner in the engine
 
@@ -161,7 +167,7 @@ It holds no `ANTHROPIC_*` variable either, so a brewer's login is its agent's an
 
 An interactive step's attempt runs as a person's `claude` session in `foedrum brew`'s terminal instead, and ends by the out doc it wrote through the same `settleAttempt`: [interactive steps](interactive-steps.md).
 
-**Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, its rules and the check of its settings file in `src/brewers/claude/permissions.ts`, its sessions in `src/brewers/claude/sessions.ts`, that file's content in `claudeSettings` (`src/brewers/claude/settings.ts`), which `attemptSettings` (`src/brewers/attempt-settings.ts`) also gives without an agent run or session, for tests alone today, over `claudeArgs` (`src/brewers/claude-command.ts`), `readClaudeStream` (`src/brewers/claude-stream.ts`) and `isAskedModel` (`src/brewers/claude/model.ts`)
+**Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, its rules and the check of its settings file in `src/brewers/claude/permissions.ts`, its sessions in `src/brewers/claude/sessions.ts`, its `canServe`, `cannot` and `modelNote` in `src/brewers/claude/serving.ts`, what models.jsonc takes of it in `src/brewers/claude/kind.ts`, the object of a kind in `src/brewers/agents.ts`, that file's content in `claudeSettings` (`src/brewers/claude/settings.ts`), which `attemptSettings` (`src/brewers/attempt-settings.ts`) also gives without an agent run or session, for tests alone today, over `claudeArgs` (`src/brewers/claude-command.ts`), `readClaudeStream` (`src/brewers/claude-stream.ts`) and `isAskedModel` (`src/brewers/claude/model.ts`)
 
 **Code, the runner's run:** `attemptRun` in `src/brewers/runner.ts` holds the order of its steps, which share one `AttemptRun` that the stall clock reads too ([ADR 2244c](../../adr/2244c-the-mapped-red-proof-and-the-claude-runner-run-as-named-steps-and-one-function-reads-a-file-at-a-commit.md))
 
