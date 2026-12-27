@@ -73,6 +73,12 @@ export interface CheckReadOptions {
    * for a verdict on their head. None of its log text is read. Off by default.
    */
   followsHandPushes?: boolean;
+  /**
+   * Whether the pull request `url` still waits for a verdict: its checks are followed past
+   * someone else's push also then, so that turning `followsHandPushes` off never leaves it waiting
+   * on checks read before.
+   */
+  waitsForVerdict?: (state: State, batch: Batch, url: string) => boolean;
 }
 
 /** Whether a check that finished with `conclusion` passed. */
@@ -248,7 +254,14 @@ export const recordChecks = async (
     const state = log.state();
     const batch = state.batches.get(batchId);
     const opened = batch && openOf(state, batch)?.url;
-    const theirs = batch && options.followsHandPushes && tappedOpenOf(state, batch);
+    const tapped = batch && tappedOpenOf(state, batch);
+    const theirs =
+      batch &&
+      tapped &&
+      (options.followsHandPushes === true ||
+        options.waitsForVerdict?.(state, batch, tapped) === true)
+        ? tapped
+        : undefined;
     const url = opened ?? (theirs || (batch && claimedOpenOf(state, batch)));
     if (batch === undefined || url === undefined) continue;
     const latest = batch.pullRequestChecks?.[url];

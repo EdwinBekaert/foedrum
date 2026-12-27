@@ -717,6 +717,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             },
             limit: () => live.setup().reviewConcurrency ?? DEFAULT_REVIEWS,
             signal: runs,
+            failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
           });
     const drafts = githubPullRequestDrafts({ client, reads });
     const bases = baseChecks(checked, shell, pushes, merged, drafts.isDraft, () => log.state());

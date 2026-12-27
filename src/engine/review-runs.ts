@@ -29,6 +29,8 @@ export interface ReviewRunsOptions {
   limit: () => number;
   /** Stops the reviews that run. */
   signal: AbortSignal;
+  /** Told when a review's start or end could not be recorded; it is not started again by itself. */
+  failed?: (what: string, error: unknown) => void;
 }
 
 export const createReviewRuns = ({
@@ -39,6 +41,7 @@ export const createReviewRuns = ({
   inputs,
   limit,
   signal,
+  failed,
 }: ReviewRunsOptions) => {
   const running = new Map<string, Promise<unknown>>();
   const ended = (batchId: string, review: number, end: ReviewEnd) =>
@@ -94,7 +97,11 @@ export const createReviewRuns = ({
               : ended(batch.id, review, { kind: 'failed', reason: why });
           running.set(
             key,
-            work.finally(() => running.delete(key)),
+            work
+              .catch((error: unknown) =>
+                failed?.(`recording review ${review} of ${batch.id}`, error),
+              )
+              .finally(() => running.delete(key)),
           );
         }
       }

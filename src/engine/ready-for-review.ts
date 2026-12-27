@@ -154,7 +154,8 @@ const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | unde
  * The mark the draft state of the pull request of `batchId` can bring: a ready one while it is open
  * and either a person holds it or it is still a draft after a push that pushed nothing, which no
  * brief follows to mark it ready; else a person's hold of one Foedrum marked ready. The latter only
- * while the brief is current: else the driver turns it into a draft itself, under that key.
+ * while Foedrum holds it ready (`madeReady`: its brief is current, or its checked head has a
+ * verdict): else the driver turns it into a draft itself, under that key.
  */
 const awaitedMark = (
   state: State,

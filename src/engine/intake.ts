@@ -101,6 +101,7 @@ import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
+import { awaitsVerdict } from './review-verdict.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import { sameIssue } from './sub-issues.ts';
 
@@ -1145,6 +1146,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
           failed,
           ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
           followsHandPushes: options.followsHandPushes === true,
+          waitsForVerdict: awaitsVerdict,
         },
         signal,
       );

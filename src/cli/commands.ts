@@ -75,7 +75,7 @@ import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-
 import { ORDER_CLEANED_QUESTION, ORDER_SECRET_QUESTION } from '../engine/order-secrets.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { freedKey, planWaits } from '../engine/plan-waits.ts';
-import { openedPullRequest } from '../engine/pull-request.ts';
+import { headNotPushed, openedPullRequest } from '../engine/pull-request.ts';
 import type { PullRequestFacts } from '../engine/pull-request-claims.ts';
 import { shownPause } from '../engine/pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
@@ -83,7 +83,7 @@ import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
 import { reviewShown } from '../engine/review-show.ts';
-import { presentHead } from '../engine/review-verdict.ts';
+import { awaitsVerdict, presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
 import {
   askedFor,
@@ -836,12 +836,6 @@ const openAs = (
 const giveVerdict = async (input: ReadyCommand, context: CliContext): Promise<CliResult> => {
   const { 'pull-request': given, head, reviewed, 'left-out': leftOut, as } = input;
   const config = context.config();
-  if (config.barkeeperDecidesReady === false) {
-    return failed(
-      'ready',
-      'foedrum.jsonc sets barkeeperDecidesReady to false: serve marks a pull request ready once its checks pass, and takes no verdict',
-    );
-  }
   // As a note is read: without the lines that look like a secret, which the log would keep.
   const said = readNote(reviewed);
   if (!said.hasWords) return failed('ready', 'give --reviewed <what> you reviewed');
@@ -853,6 +847,16 @@ const giveVerdict = async (input: ReadyCommand, context: CliContext): Promise<Cl
     const found = openAs(log.state(), given, config);
     if ('refused' in found) return failed('ready', found.refused);
     const { batch, url } = found;
+    // A head someone pushed gets no new brief, so one that still waits for its verdict is given it
+    // also after the setting went off.
+    const stillWaits =
+      awaitsVerdict(log.state(), batch, url) && headNotPushed(log.state(), batch, url);
+    if (config.barkeeperDecidesReady === false && !stillWaits) {
+      return failed(
+        'ready',
+        'foedrum.jsonc sets barkeeperDecidesReady to false: serve marks a pull request ready once its checks pass, and takes no verdict',
+      );
+    }
     if (head !== found.head) {
       return failed('ready', `${given} has another head now, ${found.head}: review that one`);
     }
