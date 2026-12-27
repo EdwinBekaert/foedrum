@@ -526,18 +526,21 @@ const setUp = async (run: AttemptRun, plan: AttemptPlan): Promise<AttemptEnd | u
   return undefined;
 };
 
+/** Whether a session id an agent gave is one to use: it takes it and the event log accepts it. */
+export const usableSessionId = (agent: AgentProgram, id: string): boolean =>
+  agent.takesSessionId(id) && SessionId.safeParse(id).success;
+
 /**
- * For a plan with no session id, from an agent that picks its own: once `stream` gives one the agent
- * takes, records it and puts it in the plan, which every later command line is built from. One it
- * does not take, or the event log refuses, stops the run before it reaches the log or a command
- * line.
+ * For a plan with no session id, from an agent that picks its own: once `stream` gives a usable one,
+ * records it and puts it in the plan, which every later command line is built from. Any other stops
+ * the run before it reaches the log or a command line.
  */
 const noteSessionId = (run: AttemptRun, plan: AttemptPlan, stream: OutputReader): void => {
   const { deps, attempt, stopping } = run;
   if (plan.call.session.id !== '') return;
   const id = stream.facts().session?.sessionId;
   if (id === undefined) return;
-  if (!deps.agent.takesSessionId(id) || !SessionId.safeParse(id).success) {
+  if (!usableSessionId(deps.agent, id)) {
     run.refusedId = `${deps.agent.name} gave a session id it does not take`;
     stopping.abort();
     return;

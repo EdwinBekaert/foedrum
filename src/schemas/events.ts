@@ -21,7 +21,6 @@ import { CommitSha, EffectKeyText, MAX_CONFLICTS, ScanFinding } from './store.ts
 import { SystemMapEntry } from './system-map.ts';
 import { z } from './zod.ts';
 
-const Id = NonEmpty;
 // Batch and step ids are path segments on the state branch.
 const BatchId = PathSafeId;
 const StepId = PathSafeId;
@@ -1388,7 +1387,7 @@ export const Event = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('bottle.opened'),
-    bottleId: Id,
+    bottleId: NonEmpty,
     repo: Repo,
     subOrders: z.array(IssueNumber).min(1),
     pullRequest: PullRequestUrl,
