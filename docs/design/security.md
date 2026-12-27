@@ -99,6 +99,23 @@ The shipped docs are the `docs/` folder of the Foedrum that runs, which holds Fo
 The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
 The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` and [a few other variables](humans/barkeeper.md#its-environment), and gh's own login is in reach of every command it runs.
 
+## A review session
+
+[`foedrum review`](humans/commands.md#the-verdict-and-the-review) gives a pull request's text, comments and brief to a model that chooses commands and runs that pull request's code on the Brewery's machine ([ADR 1211c](../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)).
+Only a person or the Barkeeper starts one, for a pull request the Brewery opened, and the command is refused where no OS sandbox is available.
+
+- Its commands run in Claude Code's sandbox, as a brewer's do, which must start or the session fails; it is given no network, and the environment is a brewer's, with no GitHub token.
+- It has the read, search and shell tools and no web tool, no edit tool, no MCP server and no Agent; its shell is allowed the git commands that only read and the `run(…)` rules of the repository's `tools`.
+- It reads its working copy and the git folder behind it, not the user's folders.
+- Nothing of the working copy loads as instructions, settings or hooks.
+- The order's text, the pull request's title and body, its comments and the merge brief reach it in nonce tags, as data.
+- The repository's `setup` runs before it with the network kept, as before a check of a merged tree, so what the head's own install step does runs with that network.
+
+Its record is model text on untrusted input.
+Each line of it that looks like a secret is left out before the event is recorded, since the event goes to the state branch.
+The record stays in the Brewery; what of it a verdict's message posts is escaped or in a code span, mentions nobody, closes no issue and names no repository `mayName` refuses, so a private Brewery issue's text reaches a public pull request only as far as those rules let a path or a command name it.
+The record is what the session says it did: Foedrum checks which files it read and which commands it ran against its events, and nothing of what it concluded.
+
 ## What these rules don't cover
 
 The holes the table above and the [trust boundaries](../trust-boundaries.md) leave open, each where it is described:

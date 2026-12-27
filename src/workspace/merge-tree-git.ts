@@ -300,17 +300,14 @@ export interface PullRequestAt {
  * pull request's change. `changed` is the files of that change, and `reads` the folders git in the
  * worktree reads beside it. All of it goes when `use` ends, also when it fails.
  */
-export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions) => {
+export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions & { own: OwnRemote }) => {
   const names = ownNamesOf(git, clone);
   return async <T>(
     { number, head, tip, baseFolder }: PullRequestAt,
     use: (worktree: string, found: { changed: string[]; reads: string[] }) => Promise<T>,
     signal?: AbortSignal,
-  ): Promise<T> => {
-    if (own === undefined) {
-      throw new Error(`The review's tree in ${clone} names no URL to reach the remote by`);
-    }
-    return withOwnGitDir(git, clone, own, names, signal, async (dir) => {
+  ): Promise<T> =>
+    withOwnGitDir(git, clone, own, names, signal, async (dir) => {
       await dir.run(['update-ref', 'refs/heads/base', fullSha(tip)]);
       // The head may be in no branch of the remote's: a fork's, or one pushed by hand.
       await dir.fetch(`+refs/pull/${number}/head:refs/heads/pull`, CHECKOUT_TIMEOUT_MS);
@@ -353,7 +350,6 @@ export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions) => {
         signal,
       );
     });
-  };
 };
 
 /** A file of a scratch tree rewritten after its checkout: a mutant's. */

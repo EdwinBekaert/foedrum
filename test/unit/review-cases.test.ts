@@ -58,8 +58,12 @@ describe('the session of a review: what it refuses and fails on', () => {
     setupExit = 0,
     onHead = (_worktree: string) => {},
     gitFails = false,
+    baseFails = false,
   } = {}) => {
     const { git } = fakeGit((cwd, args) => {
+      if (baseFails && args.some((arg) => arg.endsWith('.foedrum-base'))) {
+        return failed('fatal: cannot add\n');
+      }
       if (args.includes('diff')) return ok('a.js\0');
       if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
       if (args.includes('merge-base') || args.includes('rev-parse')) {
@@ -151,6 +155,12 @@ describe('the session of a review: what it refuses and fails on', () => {
       mkdirSync(join(worktree, '.foedrum-base'), { recursive: true });
     const { result, started } = await run({ onHead });
     assert.match(reasonOf(result), /holds \.foedrum-base/);
+    assert.deepEqual(started, []);
+  });
+
+  it('starts no session when the base cannot be checked out', async () => {
+    const { result, started } = await run({ baseFails: true });
+    assert.match(reasonOf(result), /git worktree add failed: .*cannot add/);
     assert.deepEqual(started, []);
   });
 
@@ -300,6 +310,25 @@ describe('the record of a review at its edges', () => {
     );
   });
 
+  it('says that none was asked for of a batch with no review at all', () => {
+    assert.equal(shown({}), `No review of ${URL_1} was asked for.\n`);
+  });
+
+  it('says of each file whether it was read, and why one was not', () => {
+    const end = done({
+      changed: ['src/a.js', 'src/b.js', 'src/c.js'],
+      files: [
+        { path: 'src/a.js', read: true },
+        { path: 'src/b.js', read: false, why: 'too large' },
+        { path: 'src/c.js', read: false },
+      ],
+    });
+    const text = shown({ headReviews: [{ ...asked, end }] });
+    assert.match(text, /^- src\/a\.js: read$/m);
+    assert.match(text, /^- src\/b\.js: not read: too large$/m);
+    assert.match(text, /^- src\/c\.js: not read$/m);
+  });
+
   it('says of a review with no end whether it waits or runs', () => {
     const text = shown({ headReviews: [asked, { ...asked, started: true }] });
     assert.match(text, /It waits for `foedrum serve` to start it\./);
@@ -352,6 +381,14 @@ describe('the record of a review at its edges', () => {
     assert.match(text, /0 of 2 changed files read\. The reviews were of named files only\./);
     assert.match(text, /- Nothing was run\./);
     assert.match(text, /Not read: `src\/b\.js` \(too large\), `src\/a+…`/);
+  });
+
+  it('names as run no command the events of the session do not show', () => {
+    const rules: ReviewDone['rules'] = [
+      { rule: 'a', main: 'node one', mainNotShown: true, branch: 'node two' },
+      { rule: 'b', main: 'node three', branch: 'node four', branchNotShown: true },
+    ];
+    assert.match(message([done({ rules })]), /^- Ran: `node two`, `node three`$/m);
   });
 
   it('leaves out what names a repository the pull request may not name', () => {

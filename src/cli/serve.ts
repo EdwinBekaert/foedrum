@@ -711,10 +711,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             record: (event) => whenFree(() => void log.issue({ kind: 'record', event }, clock())),
             clock,
             session: shell.reviewSession,
-            inputs: async ({ id, repo, issue }, url, stopped) => {
-              const order = repo === undefined ? { issue } : { issue, repo };
-              const brief = latestBrief(log.state(), id).latest?.comment;
-              return reviewInputs(url, await orderText(order, stopped), brief, stopped);
+            inputs: async (batch, url, stopped) => {
+              const brief = latestBrief(log.state(), batch.id).latest?.comment;
+              return reviewInputs(url, await orderText(batch, stopped), brief, stopped);
             },
             limit: () => live.setup().reviewConcurrency ?? DEFAULT_REVIEWS,
             signal: runs,

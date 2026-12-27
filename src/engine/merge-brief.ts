@@ -1,9 +1,9 @@
 // When a brewed pull request is ready to merge: the latest record of the checks on the head the
 // batch pushed finished with none failed, its latest base check of that head found no conflict and
 // no failing check on the merged tree, no recorded review of it has to start a fix round, and the
-// batch is On tap. And the merge briefs the ledger recorded, one per ready record, and those
-// outdated, to be hidden (docs/design/humans/github.md). Pure: the brief's effects and the status
-// comment read it.
+// batch is On tap. While the Barkeeper decides, the head also needs a verdict (review-verdict.ts).
+// And the merge briefs the ledger recorded, one per ready record, and those outdated, to be hidden
+// (docs/design/humans/github.md). Pure: the brief's effects and the status comment read it.
 
 import { createHash } from 'node:crypto';
 import type { HeadCheck } from '../schemas/events.ts';

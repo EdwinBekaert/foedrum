@@ -255,6 +255,29 @@ A line that looks like a secret is left out of what they post, and of the note `
 
 **Code, issues:** `src/engine/issue-commands.ts`; **the originals' closes:** `originalCloses` (`src/engine/brewery-closes.ts`); **send-back:** `sendBack` (`src/engine/decide.ts`)
 
+### The verdict and the review
+
+While `barkeeperDecidesReady` is on, its default, a pull request Foedrum opened waits for a verdict ([the last word](github.md#the-last-word), [ADR 1211c](../../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)).
+Both commands below take `<alias>#<n>` or the pull request's URL, run from a terminal and from the Barkeeper, who needs no right and no `--reason` for them, and are refused from the plugin.
+
+`foedrum ready <pull-request> --head <sha> --reviewed <what> [--left-out <what and why>] [--as <name>]` records the verdict that the pull request is ready to merge at that head, posted as `Barkeeper` without `--as`, a name of at most 40 letters, digits, dots, hyphens and underscores.
+It is refused without `--head` or `--reviewed`, for a text over 2,000 characters, for a pull request the Brewery did not open or that ended, for another head than the present one, and while the setting is off.
+It may be given while the checks run.
+What has to be fixed goes back to the brewers with `send-back`.
+
+`foedrum review <pull-request> [--files <paths>...]` asks for a review of the present head, of the files named or of every changed file, also while the checks run and after a verdict; a review of every file ends the verdicts on that head.
+Foedrum starts none by itself.
+It is refused where no OS sandbox is available, since a review runs the pull request's code.
+`foedrum serve` runs each in a fresh claude session, at most `reviewConcurrency` at once and none while the Brewery winds down; `foedrum review <pull-request> --show` prints the reviews of the head last asked about.
+
+The session works in a working copy of its own at the head, the base's files beside it in `.foedrum-base/`, after the repository's `setup`; [the security model](../security.md#a-review-session) says what it can reach.
+Its record holds the commit, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.
+A file or command the session's own events do not show is marked `not shown`; beside the record stand how the head merges with the base and with the other open pull requests, `not checked` where no check has looked.
+The record holds nothing back by itself.
+A review that fails or that serve stopped under is recorded with its reason and not started again; one whose head moved keeps the commit it read and counts for no later head.
+
+**Code, the verdict and the review:** the `ready` and `review` commands (`src/cli/commands.ts`), `src/engine/review-runs.ts`, `src/engine/review-record.ts`, `src/cli/serve-review.ts` and `src/brewers/review-session.ts`
+
 ### The overview
 
 `foedrum barkeeper --json` prints one JSON object: `waits` (each Stuck batch with its stop, its options and its questions, then each held ticket), `decided` (the Barkeeper's twenty newest decisions, the newest first), `moreDecided` (how many older ones `foedrum decisions` lists besides), `brewing`, `pullRequests` (the open ones, [those a learning batch's write step opened](states.md) included) and `rights` (who handed each over and since when).
