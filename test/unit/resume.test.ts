@@ -8,14 +8,9 @@ import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { settingsFileOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
-import {
-  claudeConfigDir,
-  type ResumeSetup,
-  type ResumeShell,
-  runResume,
-  sessionFoundIn,
-} from '../../src/cli/resume.ts';
+import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/resume.ts';
 import type { ServeRepository } from '../../src/cli/serve-config.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
@@ -32,8 +27,14 @@ import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
+import { claudeOnDisk, knowSecondAgent, sessionAgent } from '../helpers/session-agent.ts';
 import { assertAllAsked, type Lookup, recordedBrewers } from '../helpers/shelf.ts';
 
+/** A shell inside a Claude Code session, as its variable and as its terminal say it. */
+const IN_CLAUDE = {
+  env: { CLAUDE_CODE_CHILD_SESSION: '1' },
+  terminal: { claudeCode: true, tty: false },
+};
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
 const t0 = new Date('2026-10-22T12:00:00.000Z');
@@ -209,14 +210,14 @@ describe('foedrum resume (ADR 0126)', () => {
         checkout: () => assert.fail('no Brewery order is resumed here'),
       };
     },
-    sessionFound: () => true,
+    ...claudeOnDisk,
     writeSettings: (file, written) => {
-      settings.push({ file, settings: written });
+      settings.push({ file, settings: written as AttemptSettings });
     },
     writeSystemPrompt: (file, text) => {
       systemPrompts.push({ file, text });
     },
-    terminal: { claudeCode: false, tty: true },
+    terminal: { tty: true },
     env: { TERM: 'xterm-256color', LANG: 'C.UTF-8', GH_TOKEN: 'a token', HOME: '/home/ada' },
     platform: 'linux',
     claude: async (program, args, folder, env) => {
@@ -548,14 +549,43 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.equal((await resume(undefined, { claude: async () => 130 })).exitCode, 130);
   });
 
-  it('says plainly when the session is not on this machine, and opens nothing', async () => {
-    const result = await resume(undefined, { sessionFound: () => false });
+  it('says plainly when the session is not on this machine, and opens nothing', async (t) => {
+    const asked = t.mock.method(claudeAgent, 'hasSession', () => false).mock;
+    const result = await resume();
     assert.deepEqual(
       result,
       refused(
         `the session ${S2} of 21-1 implement#1 is not on this machine: Claude Code keeps a session where it ran, for 30 days by default`,
       ),
     );
+    assert.deepEqual(
+      asked.calls.map(({ arguments: [id] }) => id),
+      [S2],
+    );
+    nothingOpened();
+  });
+
+  it('refuses a session id from the log that the agent would not take, before it reaches a path or a command line', async () => {
+    const { agent, opened, looked } = sessionAgent();
+    // S1 is a UUID, which claude takes and the agent in use does not.
+    assert.deepEqual(
+      await resume('plan', { agent }),
+      refused(
+        `attempt plan#1 of batch 21-1 records the session id "${S1}", which is no session id`,
+      ),
+    );
+    assert.deepEqual([looked, opened], [[], []]);
+    nothingOpened();
+  });
+
+  it('asks every kind of agent Foedrum knows whether it runs inside a session, and then prints the line to run in a terminal', async (t) => {
+    knowSecondAgent(t);
+    const result = await resume(undefined, {
+      env: { OTHER_IN_SESSION: 'yes' },
+      terminal: { tty: false },
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.match(result.stdout, /\n {2}foedrum resume 21 implement#1\n$/);
     nothingOpened();
   });
 
@@ -770,9 +800,7 @@ describe('foedrum resume (ADR 0126)', () => {
         const ending = { kind: 'succeeded', output: {} } as const;
         issue({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending });
         issue({ kind: 'cancel', batchId, by: 'ada', via: 'terminal' });
-        const { stdout } = await resumeOf(batchId, 'plan#1', {
-          terminal: { claudeCode: true, tty: false },
-        });
+        const { stdout } = await resumeOf(batchId, 'plan#1', IN_CLAUDE);
         assert.match(stdout, /\n {2}foedrum resume 77 plan#1\n$/);
       });
 
@@ -794,7 +822,7 @@ describe('foedrum resume (ADR 0126)', () => {
         assert.deepEqual(await resumeOf('30-1', 'talk', takes), held);
         assert.deepEqual(await resumeOf('30-1', undefined, takes), held);
         // Before the Claude Code and terminal checks: a terminal would wait the same.
-        const inClaudeCode = { ...takes, terminal: { claudeCode: true, tty: false } };
+        const inClaudeCode = { ...takes, ...IN_CLAUDE };
         assert.deepEqual(await resumeOf('30-1', 'talk', inClaudeCode), held);
         assert.deepEqual([handed, takenOver()], [[], []]);
         opened();
@@ -948,7 +976,8 @@ describe('foedrum resume (ADR 0126)', () => {
     it('inside a Claude Code session, prints the line to run in a terminal and takes nothing over', async () => {
       const result = await resumeOf('23-1', undefined, {
         ...takes,
-        terminal: { claudeCode: true, tty: false },
+        env: { CLAUDE_CODE_CHILD_SESSION: '1' },
+        terminal: { tty: false },
       });
       assert.deepEqual(result, {
         exitCode: 0,
@@ -960,9 +989,10 @@ describe('foedrum resume (ADR 0126)', () => {
       assert.deepEqual(handed, []);
     });
 
-    it('says plainly when the session is not on this machine, and takes nothing over', async () => {
+    it('says plainly when the session is not on this machine, and takes nothing over', async (t) => {
+      t.mock.method(claudeAgent, 'hasSession', () => false);
       assert.deepEqual(
-        await resumeOf('23-1', undefined, { ...takes, sessionFound: () => false }),
+        await resumeOf('23-1', undefined, takes),
         refused(
           `the session ${S3} of 23-1 plan#1 is not on this machine: Claude Code keeps a session where it ran, for 30 days by default`,
         ),
@@ -1273,13 +1303,19 @@ describe('foedrum resume (ADR 0126)', () => {
         }),
       ),
     );
-    const result = await resume(undefined, { terminal: { claudeCode: true, tty: false } });
+    const result = await resume(undefined, {
+      env: { CLAUDE_CODE_CHILD_SESSION: '1' },
+      terminal: { tty: false },
+    });
     assert.match(result.stdout, /\n {2}foedrum resume 21 implement#1\n$/);
     nothingOpened();
   });
 
   it('inside a Claude Code session, prints the line to run in a terminal and opens nothing', async () => {
-    const result = await resume(undefined, { terminal: { claudeCode: true, tty: false } });
+    const result = await resume(undefined, {
+      env: { CLAUDE_CODE_CHILD_SESSION: '1' },
+      terminal: { tty: false },
+    });
     assert.deepEqual(result, {
       exitCode: 0,
       stdout: `foedrum resume opens claude in a terminal, which a Claude Code session cannot hand over; run this in a terminal in ${cwd}:\n  foedrum resume 21 implement#1\n`,
@@ -1302,10 +1338,9 @@ describe('foedrum resume (ADR 0126)', () => {
     nothingOpened();
   });
 
-  it('refuses a session id that is no UUID before it looks for a transcript', async () => {
-    const result = await resumeOf('28-1', undefined, {
-      sessionFound: () => assert.fail('no transcript to look for'),
-    });
+  it('refuses a session id that is no UUID before it looks for a transcript', async (t) => {
+    t.mock.method(claudeAgent, 'hasSession', () => assert.fail('no transcript to look for'));
+    const result = await resumeOf('28-1');
     assert.deepEqual(
       result,
       refused(
@@ -1335,7 +1370,7 @@ describe('foedrum resume (ADR 0126)', () => {
   });
 
   it('refuses when stdin is not a terminal, and opens nothing', async () => {
-    const result = await resume(undefined, { terminal: { claudeCode: false, tty: false } });
+    const result = await resume(undefined, { terminal: { tty: false } });
     assert.deepEqual(
       result,
       refused(
@@ -1347,28 +1382,39 @@ describe('foedrum resume (ADR 0126)', () => {
 });
 
 describe("foedrum resume: where Claude Code keeps a session's transcript (ADR 0116)", () => {
+  const home = join(sep, 'home', 'ada');
+  /** A disk whose one transcript, of S2, is in the project folder D--work-b under `config`. */
+  const diskWith = (config: string) => ({
+    home,
+    folders: (path: string) =>
+      path === join(config, 'projects') ? ['D--work-a', 'D--work-b'] : [],
+    exists: (path: string) => path === join(config, 'projects', 'D--work-b', `${S2}.jsonl`),
+  });
+
   it('is CLAUDE_CONFIG_DIR, in any case on Windows, else .claude in the home folder', () => {
-    const home = join(sep, 'home', 'ada');
-    assert.equal(claudeConfigDir({ CLAUDE_CONFIG_DIR: '/cfg' }, 'linux', home), '/cfg');
-    assert.equal(
-      claudeConfigDir({ claude_config_dir: '/cfg' }, 'linux', home),
-      join(home, '.claude'),
-    );
-    assert.equal(claudeConfigDir({ Claude_Config_Dir: 'C:\\cfg' }, 'win32', home), 'C:\\cfg');
-    assert.equal(claudeConfigDir({ CLAUDE_CONFIG_DIR: '' }, 'linux', home), join(home, '.claude'));
-    assert.equal(claudeConfigDir({}, 'darwin', home), join(home, '.claude'));
+    const own = join(home, '.claude');
+    const cases: [Record<string, string>, NodeJS.Platform, string][] = [
+      [{ CLAUDE_CONFIG_DIR: '/cfg' }, 'linux', '/cfg'],
+      [{ claude_config_dir: '/cfg' }, 'linux', own],
+      [{ Claude_Config_Dir: 'C:\\cfg' }, 'win32', 'C:\\cfg'],
+      [{ CLAUDE_CONFIG_DIR: '' }, 'linux', own],
+      [{}, 'darwin', own],
+    ];
+    for (const [env, platform, config] of cases) {
+      const machine = { ...diskWith(config), env, platform };
+      assert.equal(claudeAgent.hasSession(S2, machine), true, JSON.stringify([env, platform]));
+    }
   });
 
   it('is found as <id>.jsonl in any project folder under projects/', () => {
     const config = join(sep, 'cfg');
-    const files = new Set([join(config, 'projects', 'D--work-b', `${S2}.jsonl`)]);
-    const fs = {
-      folders: (path: string) =>
-        path === join(config, 'projects') ? ['D--work-a', 'D--work-b'] : [],
-      exists: (path: string) => files.has(path),
-    };
-    assert.equal(sessionFoundIn(config, S2, fs), true);
-    assert.equal(sessionFoundIn(config, S1, fs), false);
-    assert.equal(sessionFoundIn(join(sep, 'elsewhere'), S2, fs), false);
+    const at = (folder: string) => ({
+      ...diskWith(config),
+      env: { CLAUDE_CONFIG_DIR: folder },
+      platform: 'linux' as const,
+    });
+    assert.equal(claudeAgent.hasSession(S2, at(config)), true);
+    assert.equal(claudeAgent.hasSession(S1, at(config)), false);
+    assert.equal(claudeAgent.hasSession(S2, at(join(sep, 'elsewhere'))), false);
   });
 });

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { writeAttemptSettings } from '../brewers/attempt-settings.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import { writeSystemPromptFile } from '../brewers/runner.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -109,6 +110,8 @@ export const resumeFromCheckout = async (
         own: ownRemote(workRoot, repo),
       });
     },
+    agent: claudeAgent,
+    disk: { home: homedir(), folders, exists: existsSync },
     sessionFound: (id) =>
       sessionFoundIn(claudeConfigDir(process.env, process.platform, homedir()), id, {
         folders,

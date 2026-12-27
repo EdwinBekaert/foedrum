@@ -5,6 +5,7 @@
 
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { AgentProgram, SessionMachine } from '../brewers/agent.ts';
 import {
   attemptPermissions,
   attemptSystemPrompt,
@@ -69,6 +70,10 @@ export interface ResumeShell {
     repository: ServeRepository,
     workRoot: string,
   ) => Promise<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
+  /** The object of the agent whose session resume opens. */
+  agent: AgentProgram;
+  /** What of this machine the object reads, with `env` and `platform`, to find a session. */
+  disk: Pick<SessionMachine, 'home' | 'folders' | 'exists'>;
   /** Whether Claude Code keeps the session `id` on this machine. */
   sessionFound: (id: string) => boolean;
   /** Writes an attempt's settings file, making its folder. */
@@ -79,7 +84,7 @@ export interface ResumeShell {
    * Whether this runs inside a Claude Code session (`CLAUDE_CODE_CHILD_SESSION=1`), which cannot
    * hand its terminal over, and whether stdin is a terminal.
    */
-  terminal: { claudeCode: boolean; tty: boolean };
+  terminal: { claudeCode?: boolean; tty: boolean };
   /** This process's environment: only the terminal's own variables reach claude from it. */
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;

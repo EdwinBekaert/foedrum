@@ -4,6 +4,8 @@
 // docs/design/humans/brew.md's.
 
 import { existsSync } from 'node:fs';
+import type { AgentProgram } from '../brewers/agent.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
@@ -200,6 +202,8 @@ export const brewInNewWindow = async (
   input: BrewCommand,
   owner: string,
   deps: NewWindowDeps,
+  /** The agent whose session the window opens. */
+  _agent: AgentProgram = claudeAgent,
 ): Promise<CliResult> => {
   const { alias, issue } = input.issue;
   const target = `${alias === undefined ? '' : `${alias}#`}${issue}`;

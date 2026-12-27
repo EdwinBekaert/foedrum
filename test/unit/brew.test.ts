@@ -46,6 +46,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { aborted, fakeScreen } from '../helpers/fake-screen.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
+import { knowSecondAgent, sessionAgent } from '../helpers/session-agent.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 import { defaultInputs, readySetup } from '../helpers/turned-off.ts';
 
@@ -108,6 +109,24 @@ describe('brewOwner', () => {
     const owner = brewOwner(undefined, { CLAUDE_CODE_SESSION_ID: '../x' });
     assert.ok('refused' in owner);
     assert.match(owner.refused, /--as <name>/);
+  });
+
+  it('asks every kind of agent Foedrum knows for the id of the session it runs in', (t) => {
+    knowSecondAgent(t);
+    assert.deepStrictEqual(brewOwner(undefined, { OTHER_SESSION: 'AB-7' }), {
+      owner: 'session-ab-7',
+    });
+  });
+
+  it('refuses a session id that names no driver for every kind of agent, before a new window gets a command line', async (t) => {
+    knowSecondAgent(t);
+    const input = { command: 'brew', issue: { issue: 12 }, 'new-window': true } as const;
+    const issued = { by: 'ann', via: 'plugin' } as const;
+    // An SSH session opens no window, so no launcher runs whatever the owner.
+    const env = { OTHER_SESSION: '../x', SSH_CONNECTION: 'from elsewhere' };
+    const result = await brewFromCheckout('no-brewery', input, issued, undefined, env);
+    assert.deepStrictEqual([result.exitCode, result.stdout], [2, '']);
+    assert.match(result.stderr, /^foedrum brew: .*"\.\.\/x" names no driver; give --as <name>\n$/);
   });
 });
 
@@ -344,6 +363,25 @@ describe("brew-main's shell, request and new window (ADR 0222)", () => {
       assert.deepStrictEqual(launched[0]?.env, { PATH: 'C:\\Windows' });
     });
 
+    it('leaves out the session variables of every kind of agent Foedrum knows', async (t) => {
+      knowSecondAgent(t);
+      launched.length = 0;
+      const env = {
+        DISPLAY: ':0',
+        CLAUDE_CODE_CHILD_SESSION: '1',
+        OTHER_IN_SESSION: 'yes',
+        OTHER_SESSION: 'ab-7',
+      };
+      await brewInNewWindow('/home/ann/brewery', command, 'ann', { ...deps(0), env });
+      assert.deepStrictEqual(launched[0]?.env, { DISPLAY: ':0' });
+    });
+
+    it('names the program from the object in the line that says how to leave the session', async () => {
+      const { agent } = sessionAgent();
+      const result = await brewInNewWindow('/home/ann/brewery', command, 'ann', deps(0), agent);
+      assert.match(result.stdout, /; leave its other session there with Ctrl\+D twice when /);
+    });
+
     it('says the command to run in a terminal when no window opens: exit 5', async () => {
       const result = await brewInNewWindow('/home/ann/brewery', command, 'session-ab12', deps(1));
       assert.equal(result.exitCode, 5);
@@ -375,6 +413,13 @@ describe('noSessionsOf (ADR 0222)', () => {
   it('opens none inside Claude Code, whose session keeps the terminal, by the name as Windows reads it', () => {
     assert.equal(noSessionsOf({ CLAUDE_CODE_CHILD_SESSION: '1' }, 'linux', true), 'claude-code');
     assert.equal(noSessionsOf({ claude_code_child_session: '1' }, 'win32', true), 'claude-code');
+  });
+
+  it('asks every kind of agent Foedrum knows whether its session keeps the terminal', (t) => {
+    knowSecondAgent(t);
+    const why = noSessionsOf({ OTHER_IN_SESSION: 'yes' }, 'linux', true);
+    assert.ok(why !== undefined, 'a session is opened inside a session of the second agent');
+    assert.notEqual(why, 'no-terminal');
   });
 
   it('opens none when stdin is no terminal: a pipe, CI, or mintty without a console', () => {

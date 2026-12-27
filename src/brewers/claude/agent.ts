@@ -56,4 +56,19 @@ export const claudeAgent: AgentProgram = {
   continueTask: (plan, message) =>
     runOf(plan, { kind: 'resume', id: plan.call.session.id }, message),
   read: readClaudeStream,
+  openSession: () => {
+    throw new Error('not implemented');
+  },
+  takesSessionId: () => {
+    throw new Error('not implemented');
+  },
+  hasSession: () => {
+    throw new Error('not implemented');
+  },
+  insideSession: () => {
+    throw new Error('not implemented');
+  },
+  get sessionVariables(): readonly string[] {
+    throw new Error('not implemented');
+  },
 };

@@ -29,7 +29,7 @@ import {
 } from '../workspace/attempt-commits-git.ts';
 import { runGit } from '../workspace/git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
-import type { AttemptPlan } from './agent.ts';
+import type { AgentProgram, AttemptPlan } from './agent.ts';
 import { attemptSettings, writeAttemptSettings } from './attempt-settings.ts';
 import { claudeAgent } from './claude/agent.ts';
 import type { AttemptSettings } from './claude/permissions.ts';
@@ -50,6 +50,8 @@ import {
 export interface InteractiveRunnerDeps {
   /** The `claude` program to start. */
   claude: string;
+  /** The object of the agent whose sessions open here. */
+  agent: AgentProgram;
   /**
    * Whether an attempt that resumes a session opens it in the foreground: `foedrum resume`'s, by
    * default; `foedrum brew`'s runs it headless and opens only interactive steps.
@@ -348,6 +350,7 @@ export function interactiveBrewerRunner(
 ): BrewerRunner {
   return interactiveBrewerRunnerWith({
     ...options,
+    agent: claudeAgent,
     headless: headlessRunner(options.claude, options.setup, options.checks),
     files: {
       writeSettings: writeAttemptSettings,

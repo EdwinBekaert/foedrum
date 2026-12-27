@@ -133,6 +133,48 @@ export interface AgentPermissions {
   tools: readonly string[];
 }
 
+/** What a session with the engineer is opened with, in Foedrum's words. */
+export interface SessionOpening {
+  /** The worktree the session runs in. */
+  cwd: string;
+  model: string;
+  effort: ClaudeCall['effort'];
+  /** What the session may do. */
+  rights: AttemptPermissions;
+  /** The engine's fixed rules. */
+  rules?: AttemptSystemPrompt | undefined;
+  /** The session's first message, one line of the engine's own. */
+  firstMessage?: string | undefined;
+  /** A session that starts with the id the runner chose, or one that goes on. */
+  session: { kind: 'new' | 'resume'; id: string };
+  /** The attempt's settings file. */
+  settingsFile: string;
+  /** The environment the runner built for the session. */
+  env: NodeJS.ProcessEnv;
+}
+
+/** What a session with the engineer is started with, and the files written for it first. */
+export type AgentSession = Omit<AgentRun, 'stdin'>;
+
+/** What of this machine an agent reads to find a session it keeps. */
+export interface SessionMachine {
+  env: Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
+  /** The person's home folder. */
+  home: string;
+  /** A folder's subfolders, none when it is missing. */
+  folders: (path: string) => readonly string[];
+  exists: (path: string) => boolean;
+}
+
+/** What the variables of a process say of the agent's session it runs inside, if any. */
+export interface InsideSession {
+  /** The session keeps the terminal, so no other session can open in it. */
+  keepsTerminal: boolean;
+  /** The session's id, which names a driver run inside it. */
+  id?: string | undefined;
+}
+
 export interface AgentProgram {
   /** The program's name, as a refusal to start names it. */
   readonly name: string;
@@ -153,4 +195,17 @@ export interface AgentProgram {
   continueTask(plan: AttemptPlan, message: BrewerPrompt): AgentRun;
   /** A reader of one run's output, which started at `startedAt`. */
   read(asked: OutputAsk, startedAt: Date): OutputReader;
+  /** A session with the engineer, in the foreground: a new one, or one that goes on. */
+  openSession(opening: SessionOpening): AgentSession;
+  /** Whether `id` is a session id the program takes. */
+  takesSessionId(id: string): boolean;
+  /** Whether the program keeps the session `id` on this machine. */
+  hasSession(id: string, machine: SessionMachine): boolean;
+  /** What `env` says of a session of the program that this process runs inside. */
+  insideSession(
+    env: Readonly<Record<string, string | undefined>>,
+    platform: NodeJS.Platform,
+  ): InsideSession;
+  /** The variables that tell a process it runs inside a session of the program. */
+  readonly sessionVariables: readonly string[];
 }

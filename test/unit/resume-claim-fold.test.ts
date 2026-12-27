@@ -15,6 +15,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { claudeOnDisk } from '../helpers/session-agent.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -119,10 +120,10 @@ describe('foedrum resume claim (#1623)', () => {
           recreate: async (_ref, at) => ({ path: folder, branch: 'foedrum/21-1', commit: at }),
           checkout: () => assert.fail('no Brewery order is resumed here'),
         }),
-        sessionFound: () => true,
+        ...claudeOnDisk,
         writeSettings: () => {},
         writeSystemPrompt: () => {},
-        terminal: { claudeCode: false, tty: true },
+        terminal: { tty: true },
         env: {},
         platform: 'linux',
         claude: async () => 0,

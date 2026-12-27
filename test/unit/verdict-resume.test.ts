@@ -16,6 +16,7 @@ import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { claudeOnDisk } from '../helpers/session-agent.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -119,10 +120,10 @@ describe('foedrum resume at a verdict stop (ADR 1730)', () => {
           }),
           checkout: () => assert.fail('no Brewery order is resumed here'),
         }),
-        sessionFound: () => true,
+        ...claudeOnDisk,
         writeSettings: () => {},
         writeSystemPrompt: () => {},
-        terminal: { claudeCode: false, tty: true },
+        terminal: { tty: true },
         env: { TERM: 'xterm-256color', LANG: 'C.UTF-8', HOME: '/home/ada' },
         platform: 'linux',
         claude: async (_program, _args, folder) => {

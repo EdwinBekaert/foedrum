@@ -9,6 +9,7 @@ import type { WaitMark } from '../../src/cli/wait-mark.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { claudeOnDisk } from '../helpers/session-agent.ts';
 
 const cwd = join(sep, 'brewery');
 
@@ -40,10 +41,11 @@ const traced = () => {
     openStore: () => store,
     setup: () => assert.fail('nothing is resumed'),
     worktrees: () => assert.fail('nothing is resumed'),
+    ...claudeOnDisk,
     sessionFound: () => assert.fail('nothing is resumed'),
     writeSettings: () => assert.fail('nothing is resumed'),
     writeSystemPrompt: () => assert.fail('nothing is resumed'),
-    terminal: { claudeCode: false, tty: true },
+    terminal: { tty: true },
     env: {},
     platform: 'linux' as const,
     claude: () => assert.fail('nothing is resumed'),
