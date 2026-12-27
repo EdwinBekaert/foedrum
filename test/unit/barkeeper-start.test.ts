@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { startText as written } from '../../src/cli/barkeeper-start.ts';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { stuckOptions } from '../../src/engine/decide.ts';
+import { emptyState } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
@@ -141,6 +143,49 @@ describe("the start text of the Barkeeper's session", () => {
     assert.match(text, /#21\b/);
     assert.ok(text.includes('the runner is being moved'), text);
     assert.ok(text.includes('ask about the mail queue on Friday'), text);
+  });
+
+  /** The line of the one held ticket, as the start text writes it with `title` and `notReady`. */
+  const heldLine = (title: string, notReady: string): string => {
+    const url = 'https://github.com/acme/brewery/issues/7';
+    const blockedBy = [{ number: 5, url: 'https://github.com/acme/brewery/issues/5' }];
+    const held = [{ number: 7, title, url, notReady, questions: [], blockedBy }];
+    const text = written([], emptyState, { held, unread: [] });
+    return text.split('\n').find((line) => line.startsWith('- held ticket #7')) ?? '';
+  };
+  /** How many of `letter` the longest run of it in `line` holds. */
+  const runOf = (line: string, letter: string): number =>
+    Math.max(0, ...(line.match(new RegExp(`${letter}+`, 'g')) ?? []).map((run) => run.length));
+
+  /** How many characters `line` holds of the title, and of the Not ready line. */
+  const lengthsOf = (line: string): number[] =>
+    (/^- held ticket #7 ([^;]*); [^;]*; not ready: ([^;]*); blocked by: /.exec(line) ?? [])
+      .slice(1)
+      .map((text) => Array.from(text).length);
+
+  it("cuts a held ticket's title and its Not ready line to 300 characters each", () => {
+    const line = heldLine('Q'.repeat(301), 'Z'.repeat(5000));
+    for (const letter of ['Q', 'Z']) {
+      const run = runOf(line, letter);
+      assert.ok(run >= 280, `${run} of ${letter}`);
+    }
+    // The mark of the cut counts within the 300.
+    assert.deepEqual(lengthsOf(line), [300, 300]);
+    // What follows each cut text stays.
+    assert.match(line, /\/issues\/7; not ready: Z+[^;]*; blocked by: \S+\/issues\/5$/);
+  });
+
+  it("counts the escapes of control characters within a held ticket's 300 characters", () => {
+    // 300 characters as written, 400 once each control character shows as its escape.
+    const text = `${'Q'.repeat(280)}${'\u001b'.repeat(20)}`;
+    const line = heldLine(text, text);
+    assert.deepEqual(lengthsOf(line), [300, 300]);
+    assert.equal(count(line, `${'Q'.repeat(280)}\\u001b`), 2, line);
+  });
+
+  it("keeps a held ticket's title and Not ready line of 300 characters whole: regression test", () => {
+    const line = heldLine('Q'.repeat(300), 'Z'.repeat(300));
+    assert.deepEqual([runOf(line, 'Q'), runOf(line, 'Z')], [300, 300]);
   });
 
   it('lists the running batches and the rights handed over', async () => {

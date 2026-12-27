@@ -3,10 +3,11 @@
 // no text of an issue or a model, since it may go to an outside service.
 
 import { commandLine } from '../checks/gravity.ts';
+import { openFollowedPullRequests } from '../engine/approved-plan.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import { claimedName } from '../engine/claim-orders.ts';
 import { effectKey } from '../engine/effect-key.ts';
-import { type State, unendedPullRequests } from '../engine/fold.ts';
+import type { State } from '../engine/fold.ts';
 import { kindOfStop } from '../engine/lane-labels.ts';
 import { mergeWaits } from '../engine/merge-wait.ts';
 import type { Recipes } from '../engine/recipes.ts';
@@ -193,7 +194,7 @@ export const waitingIn = (
     const attempts = [...batch.steps.values()].reduce((sum, step) => sum + step.attempts.size, 0);
     const bound = recipes && recipesFor(recipes, state, batchId, repositories);
     const waits = mergeWaits(state, batch, bound);
-    return unendedPullRequests(batch)
+    return openFollowedPullRequests(batch)
       .filter((url) => !waits.has(url))
       .map((url) => ({ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }));
   });

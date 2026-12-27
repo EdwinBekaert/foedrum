@@ -6,6 +6,7 @@
 import type { StuckReason } from '../schemas/events.ts';
 import { LaneLabelName, LaneLabelRevision, RetiredLaneLabel } from '../schemas/lane-label.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
+import { openFollowedPullRequests } from './approved-plan.ts';
 import type { IssueMarks } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { latestOf } from './claim-orders.ts';
@@ -81,9 +82,7 @@ export const laneLabel = (
     case 'stuck':
       return stuckLabels[kindOfStop(lane.reason)];
     case 'on_tap': {
-      if (lane.pullRequests.some((url) => batch.pullRequestEnds?.[url] === undefined)) {
-        return 'foedrum:awaiting-merge';
-      }
+      if (openFollowedPullRequests(batch).length > 0) return 'foedrum:awaiting-merge';
       // A plan a person approved: its sub-orders brew until every one merged.
       return lane.pullRequests.length === 0 &&
         planApproval(batch) !== undefined &&

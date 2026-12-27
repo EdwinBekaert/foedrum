@@ -73,6 +73,8 @@ export interface BarkeeperShell {
   say: (line: string) => void;
   /** Starts the launcher of a new terminal window. */
   launch: LaunchProcess;
+  /** A signal that aborts once `ms` have passed. */
+  deadline: (ms: number) => AbortSignal;
 }
 
 /** This process's terminal, signals and runners. */
@@ -84,6 +86,7 @@ export const thisShell = (): BarkeeperShell => ({
   signals: process,
   say: (line) => void process.stderr.write(`${line}\n`),
   launch: launchProcess,
+  deadline: (ms) => AbortSignal.timeout(ms),
 });
 
 export interface BarkeeperRun {
@@ -149,6 +152,9 @@ const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | und
 // (docs/design/humans/barkeeper.md, Limits).
 const CLAUDE_NEEDED = [2, 1, 295] as const;
 const VERSION_TIMEOUT_MS = 10_000;
+// The session waits for the held tickets, so the whole read of them has one limit: gh's own is per
+// request, and there are as many requests as pages and held tickets.
+const HELD_READ_MS = 60_000;
 
 /** How a `claude --version` that gave no version went wrong; empty where it ended well. */
 const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string => {
@@ -183,8 +189,8 @@ const claudeRefusal = async (
 const heldTicketsOf = (
   cwd: string,
   config: BreweryConfig,
-  exec: ExecProcess,
   signal: AbortSignal,
+  exec: ExecProcess = execProcess,
 ): Promise<HeldRead> => {
   const client = createGitHubClient({
     exec: (file, args, options) =>
@@ -290,7 +296,13 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       const promptFile = join(folder.path, 'prompt.md');
       const listed = checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('');
       const guide = readFileSync(join(FOEDRUM_DEFAULTS, 'barkeeper', 'guide.md'), 'utf8');
-      const tickets = await heldTicketsOf(cwd, config, run.exec ?? execProcess, stopped);
+      shell.say('foedrum barkeeper: reading the held tickets from GitHub');
+      const tickets = await heldTicketsOf(
+        cwd,
+        config,
+        AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]),
+        run.exec,
+      );
       const sections = [
         instructions,
         guide.trim(),

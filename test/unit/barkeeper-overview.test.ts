@@ -4,9 +4,13 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { readHeldTickets } from '../../src/cli/overview.ts';
 import { type CliContext, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
+import type { TargetTracker } from '../../src/engine/intake.ts';
+import type { Blocker, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { bodyOf } from '../../src/engine/plan-issues.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
@@ -352,6 +356,58 @@ describe('foedrum barkeeper --json, the held tickets', () => {
         { number: 8, blockedBy: [{ number: 5, url: issueLink(5) }] },
       ],
     );
+  });
+
+  it('reads the blockers of several held tickets side by side, and lists the tickets in their order', async () => {
+    const asked: number[] = [];
+    const answers = new Map<number, PromiseWithResolvers<readonly Blocker[]>>();
+    const issue = (number: number): TargetIssue => ({
+      number,
+      state: 'open',
+      pullRequest: false,
+      labels: ['needs-refinement'],
+      milestone: undefined,
+      assignees: [],
+      author: 'ann',
+      created: older,
+      blockedBy: 1,
+    });
+    const tracker: TargetTracker = {
+      issues: async () => [7, 8, 9].map(issue),
+      pullRequest: async (url) => assert.fail(`no read of ${url}`),
+      labelsAdded: async () => assert.fail('no read of labels'),
+      blockers: (_repo, number) => {
+        asked.push(number);
+        const answer = Promise.withResolvers<readonly Blocker[]>();
+        answers.set(number, answer);
+        return answer.promise;
+      },
+    };
+    const config = () =>
+      BreweryConfig.parse(breweryConfig({ brewery: 'acme/brewery', users: ['ann'] }));
+    const read = readHeldTickets({ config, queue: () => ({ tracker }) });
+    await setImmediate();
+    assert.deepEqual(asked, [7, 8, 9], 'a read waited for the one before it');
+
+    // Answered from the last to the first, one of them with a failure.
+    const open = (number: number): Blocker => ({ repo: 'acme/brewery', number, state: 'open' });
+    answers.get(9)?.resolve([open(3)]);
+    await setImmediate();
+    answers.get(8)?.reject(new Error('GitHub answered 500'));
+    await setImmediate();
+    answers.get(7)?.resolve([open(2)]);
+    const { held, unread } = await read;
+
+    assert.deepEqual(
+      held.map(({ number, blockedBy }) => [number, blockedBy?.map((on) => on.number)]),
+      [
+        [7, [2]],
+        [8, undefined],
+        [9, [3]],
+      ],
+    );
+    assert.equal(unread.length, 1, unread.join('\n'));
+    assert.match(unread[0] ?? '', /acme\/brewery#8.*GitHub answered 500/);
   });
 
   it("lists a held ticket opened by someone outside the Brewery's users", async () => {

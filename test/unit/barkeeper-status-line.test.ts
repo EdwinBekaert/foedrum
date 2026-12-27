@@ -116,9 +116,10 @@ describe('the text of the status line', () => {
 });
 
 describe("what the status line reads of claude's input", () => {
-  // The cache hit is what was read from the cache, of every input token of the latest call. claude's
-  // input is taken to give no time left for the cache and no newer version, so neither shows.
-  it('shows each value claude gives, and no cache time left or newer version, which it gives none of', () => {
+  // The cache hit is what was read from the cache, of every input token of the latest call. This
+  // input has no prompt_cache, so no time left for the cache shows; claude's input is taken to give
+  // no newer version, so none shows.
+  it('shows each value of an input with no prompt_cache, with no cache time left and no newer version', () => {
     assert.equal(
       linesOf(given()),
       'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% | 7d 41% (4 d 2 h)\n' +
@@ -216,6 +217,15 @@ describe("the prompt cache in claude's input", () => {
     assert.equal(
       firstLineOf(input),
       'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% (4 min) | 7d 41% (4 d 2 h)',
+    );
+  });
+
+  it('rounds the minutes left of the prompt cache up to a whole number: regression test', () => {
+    // One second past a minute: rounding down or to the nearest minute would show 1.
+    const input = { ...given(), prompt_cache: { expires_at: nowSeconds + 61 } };
+    assert.equal(
+      firstLineOf(input),
+      'barkeeper session + Opus 5.6 high | ctx 8% | cache 80% (2 min) | 7d 41% (4 d 2 h)',
     );
   });
 

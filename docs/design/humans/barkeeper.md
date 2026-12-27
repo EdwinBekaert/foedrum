@@ -25,8 +25,12 @@ claude gets a first message in Foedrum's own words, which asks for the opening, 
 
 Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes.
 What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
+A held ticket's title and its `Not ready:` line are each cut to 300 characters.
+`foedrum barkeeper` says that it reads the held tickets from GitHub before it does, and the whole read of the held tickets has one deadline of 60 seconds: what it has not read by then, the start text says could not be read, and the session opens ([ADR 2372a](../../adr/2372a-the-label-notify-message-watch-board-and-rack-follow-a-learning-batch-s-pull-requests.md)).
+The blockers of the held tickets are read ten tickets at a time, and the tickets keep the order GitHub lists them in.
 It says that nothing waits only where no batch is Stuck or marked failing and no ticket is held; where GitHub could not be read it says that instead, and the session opens all the same.
 A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
+The start text does not list the pull requests that wait, so the default brewer file tells it to run [`foedrum show`](commands.md#foedrum-show) before it says that nothing waits, in its opening too ([ADR 2362a](../../adr/2362a-the-barkeeper-reads-github-through-foedrum-show.md)).
 
 A note is what the Barkeeper keeps with [`foedrum note`](commands.md#the-barkeepers-notes) for a later session.
 The default brewer file tells it to keep one as a point comes up, and after the conversation was compacted to run `foedrum note`, `foedrum status` and `foedrum decisions` again and rest on nothing in the summary.
@@ -55,6 +59,7 @@ In a checkout of Foedrum that folder holds every page under `docs/`, the decisio
 The default brewer file tells it to search the shipped docs for what it needs and never to read them all.
 `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied to the read and search tools wherever they lie.
 No `CLAUDE.md` or auto memory is loaded, the engineer's, the Brewery's or a checkout's.
+An issue or pull request on GitHub it reads with [`foedrum show`](commands.md#foedrum-show), and the default brewer file tells it to answer from that whether a named pull request can be merged.
 
 ## Its environment
 

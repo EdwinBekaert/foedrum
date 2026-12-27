@@ -19,15 +19,26 @@ import { formatStuck, markedFailing } from './stuck.ts';
 const listed = (items: readonly string[], none: string): string =>
   items.length === 0 ? none : items.map((item) => `- ${item}`).join('\n');
 
+/** The most of a held ticket's title, and of its Not ready line, that the prompt holds. */
+const MOST_OF_A_TICKET_TEXT = 300;
+
+/** An issue author's `text` as the prompt holds it: escaped first, so the limit counts the escapes. */
+const short = (text: string): string => {
+  const characters = Array.from(oneLine(printable(text)));
+  return characters.length <= MOST_OF_A_TICKET_TEXT
+    ? characters.join('')
+    : `${characters.slice(0, MOST_OF_A_TICKET_TEXT - 1).join('')}…`;
+};
+
 /** The held tickets a line each, then what of them could not be read. */
 const heldLines = ({ held, unread }: HeldRead): string =>
   [
     ...held.map(({ number, title = '', url, notReady, blockedBy }) => {
       const blockers = blockedBy?.map((on) => on.url).join(', ');
       return [
-        `- held ticket #${number} ${title}`.trimEnd(),
+        `- held ticket #${number} ${short(title)}`.trimEnd(),
         url,
-        ...(notReady === undefined ? [] : [`not ready: ${notReady}`]),
+        ...(notReady === undefined ? [] : [`not ready: ${short(notReady)}`]),
         ...(blockers === '' ? [] : [`blocked by: ${blockers ?? 'could not be read'}`]),
       ].join('; ');
     }),

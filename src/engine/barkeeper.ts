@@ -38,7 +38,7 @@ const classed = (of: BarkeeperClass, names: string) =>
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ...classed(
     'reading',
-    'doctor status stuck brewers lenses handover decisions picks replay barkeeper',
+    'doctor status show stuck brewers lenses handover decisions picks replay barkeeper',
   ),
   ...classed('memory', 'note'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
