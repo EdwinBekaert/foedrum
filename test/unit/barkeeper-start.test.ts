@@ -157,15 +157,30 @@ describe("the start text of the Barkeeper's session", () => {
   const runOf = (line: string, letter: string): number =>
     Math.max(0, ...(line.match(new RegExp(`${letter}+`, 'g')) ?? []).map((run) => run.length));
 
+  /** How many characters `line` holds of the title, and of the Not ready line. */
+  const lengthsOf = (line: string): number[] =>
+    (/^- held ticket #7 ([^;]*); [^;]*; not ready: ([^;]*); blocked by: /.exec(line) ?? [])
+      .slice(1)
+      .map((text) => Array.from(text).length);
+
   it("cuts a held ticket's title and its Not ready line to 300 characters each", () => {
     const line = heldLine('Q'.repeat(301), 'Z'.repeat(5000));
-    // A mark of the cut may count within the 300.
     for (const letter of ['Q', 'Z']) {
       const run = runOf(line, letter);
-      assert.ok(run >= 280 && run <= 300, `${run} of ${letter}`);
+      assert.ok(run >= 280, `${run} of ${letter}`);
     }
+    // The mark of the cut counts within the 300.
+    assert.deepEqual(lengthsOf(line), [300, 300]);
     // What follows each cut text stays.
     assert.match(line, /\/issues\/7; not ready: Z+[^;]*; blocked by: \S+\/issues\/5$/);
+  });
+
+  it("counts the escapes of control characters within a held ticket's 300 characters", () => {
+    // 300 characters as written, 400 once each control character shows as its escape.
+    const text = `${'Q'.repeat(280)}${'\u001b'.repeat(20)}`;
+    const line = heldLine(text, text);
+    assert.deepEqual(lengthsOf(line), [300, 300]);
+    assert.equal(count(line, `${'Q'.repeat(280)}\\u001b`), 2, line);
   });
 
   it("keeps a held ticket's title and Not ready line of 300 characters whole: regression test", () => {
