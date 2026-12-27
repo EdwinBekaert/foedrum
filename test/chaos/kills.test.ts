@@ -36,7 +36,9 @@ const maxSeeds = 30;
 
 /**
  * Runs `seed`'s scenario with its kill plan, recorded into `scenario`, or replays `scenario`, on a
- * database file of its own, or in memory.
+ * database file of its own, or in memory. With `worktrees` the attempts run in attempt worktrees,
+ * so their starts have sessions: with new random ids, so no replay of such a run appends the same
+ * events.
  */
 const chaos = async <T>(
   seed: number,
@@ -44,11 +46,11 @@ const chaos = async <T>(
   replay: boolean,
   what: (run: ChaosRun) => T,
   store: 'file' | 'memory' = 'memory',
+  { worktrees = false }: { worktrees?: boolean } = {},
 ): Promise<T> => {
   // A database of its own: a run that found another's events would not start from scratch.
   const path =
     store === 'memory' ? ':memory:' : join(dir.path, `run-${++runs}-seed-${seed}.sqlite`);
-  // With session ids recorded after a start, which every restart must read back.
   const source = replay
     ? replaying(scenario)
     : recording(generateScenario(seed, 40, false, true), scenario);
@@ -58,7 +60,8 @@ const chaos = async <T>(
     (attempt) => source.play(attempt),
     killPlan(seed),
     host,
-    { lateIds: true },
+    // With session ids recorded after a start, which every restart must read back.
+    { lateIds: true, worktrees },
   );
   try {
     const run: ChaosRun = { engine, host, scenario, moves: [] };
@@ -139,7 +142,7 @@ describe('chaos runs', () => {
     // until every goal is reached, within a bound, so a change to the generator or the driver
     // needs no seeds picked by hand.
     for (let seed = 1; seed <= maxSeeds && wanted.some((what) => !seen.has(what)); seed++) {
-      await chaos(seed, { moves: [], plays: [] }, false, ({ engine }) => {
+      const reached = ({ engine }: ChaosRun) => {
         for (const { point } of engine.kills) seen.add(`killed ${point}`);
         if (engine.found > 0) seen.add('an effect found on the code host, not applied again');
         const killedAt = new Set(engine.kills.map(({ move }) => move));
@@ -193,7 +196,8 @@ describe('chaos runs', () => {
             );
           }
         }
-      });
+      };
+      await chaos(seed, { moves: [], plays: [] }, false, reached, 'memory', { worktrees: true });
     }
     assert.deepStrictEqual(
       wanted.filter((what) => !seen.has(what)),

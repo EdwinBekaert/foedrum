@@ -307,7 +307,12 @@ describe('a session id the agent picks, in a headless run', () => {
       .events()
       .filter((event) => 'attempt' in event && event.attempt === 1)
       .map((event) => event.type);
-    assert.deepStrictEqual(ofFirst.slice(-3), ['step.started', 'attempt.session', 'step.finished']);
+    assert.deepStrictEqual(ofFirst.slice(-4), [
+      'step.started',
+      'attempt.session',
+      'attempt.read',
+      'step.finished',
+    ]);
     assert.deepStrictEqual(
       b.finishes().map(({ outcome }) => outcome.kind),
       ['failed', 'succeeded'],

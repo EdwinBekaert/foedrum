@@ -62,9 +62,11 @@ const attemptReadBuilder = { 'attempt.read': attemptReadEvent };
 
 /**
  * An attempt.session event: the session id an agent that picks its own gave for a started attempt.
- * Any Event, so the typecheck passes before and after the union holds it.
+ * Typed as it is, so the typecheck passes before and after the union holds the event.
  */
-export const attemptSessionEvent = (overrides: Record<string, unknown> = {}): Event =>
+export const attemptSessionEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'attempt.session'> =>
   ({
     type: 'attempt.session',
     batchId: 'b1',
@@ -73,7 +75,7 @@ export const attemptSessionEvent = (overrides: Record<string, unknown> = {}): Ev
     at,
     sessionId: 'other-7',
     ...overrides,
-  }) as unknown as Event;
+  }) as unknown as EventNamed<'attempt.session'>;
 
 const attemptSessionBuilder = { 'attempt.session': attemptSessionEvent };
 

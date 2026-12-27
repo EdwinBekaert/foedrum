@@ -1,12 +1,10 @@
 // An agent that picks its own session id, where an id is missing, late or fails to record: the fold,
-// the runners, foedrum resume, the driver's order of events and a chaos run with worktrees. No
-// process starts.
+// the runners and foedrum resume. No process starts.
 
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { scoutFolderOf } from '../../src/brewers/attempt-session.ts';
 import {
   type InteractiveRunnerDeps,
@@ -18,35 +16,13 @@ import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/res
 import type { AttemptLimits } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { RecordedEvent } from '../../src/engine/decide.ts';
-import { openDriver } from '../../src/engine/driver.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
-import { brewerFile, recipeFile } from '../helpers/brewery-files.ts';
-import {
-  type ChaosRun,
-  fakeCodeHost,
-  killPlan,
-  openChaosEngine,
-  runChaos,
-} from '../helpers/chaos.ts';
-import { generateScenario, recording } from '../helpers/event-sequences.ts';
 import { attemptSessionEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
-import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
-import {
-  LATE_ID,
-  lateIdAgent,
-  lateSession,
-  OUT_OF_TURNS_LINE,
-  sessionLine,
-} from '../helpers/late-id-agent.ts';
-import { claudeModels } from '../helpers/models.ts';
-import { brewerStep } from '../helpers/recipe-steps.ts';
+import { LATE_ID, lateIdAgent, lateSession, sessionLine } from '../helpers/late-id-agent.ts';
 
 const t0 = new Date('2026-10-15T12:00:00.000Z');
 const deadlineAt = '2026-10-16T12:00:00.000Z';
@@ -342,132 +318,5 @@ describe('foedrum resume of an attempt whose agent has given no session id', () 
     });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /implement#1 of batch 31-1 has no session id/);
-  });
-});
-
-describe('a driver with a late-id agent', () => {
-  it('records the id between the start and the end of the attempt, and retries with it', async (t) => {
-    const loaded = loadRecipes({
-      recipes: [recipeFile('pale', [brewerStep('brew', 'brewmaster')])],
-      brewers: [brewerFile('brewmaster', { maxAttempts: 3 })],
-    });
-    assert.ok(loaded.valid);
-    const store = openSqliteEventStore(':memory:');
-    const intake = createCommandLog({ store, recipes: loaded.recipes });
-    const other = lateIdAgent();
-    const plans = createAttemptPlans({
-      state: () => intake.state(),
-      brewers: loaded.brewers,
-      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
-      repoTools: () => [],
-      clone: (repo) => join('/clones', repo),
-      git: async () => ({ code: 0, stdout: '', stderr: '' }),
-      sandbox: false,
-      workRoot: join('/work-root', 'acme.brewery'),
-      env: { base: {}, forced: {} },
-      platform: 'linux',
-      orderText: async () => 'Keep the live lines in place.',
-      orderComments: async () => [],
-      files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
-      repositories: [{ repo: 'acme/app', base: 'origin/main' }],
-    });
-    let runs = 0;
-    const runner = brewerRunnerWith({
-      agent: other.agent,
-      program: '/opt/other/bin/other',
-      plan: plans.plan,
-      stream: async (_file, _args, { onLine }) => {
-        runs += 1;
-        onLine(sessionLine(LATE_ID));
-        if (runs === 1) onLine(OUT_OF_TURNS_LINE);
-        return { exitCode: 0, stderr: '' };
-      },
-      files: {
-        writeSettings: () => {},
-        writeSystemPrompt: () => {},
-        readOutDoc: () => ({ kind: 'text', text: report }),
-        clearOutDoc: () => {},
-        restoreOutDoc: () => {},
-        copyOutDoc: () => {},
-      },
-      now: () => t0,
-      wait: async () => {},
-      commits: async () => ({ kind: 'counted', count: 0 }),
-      ...clean,
-    });
-    for (const command of [
-      { kind: 'order', batchId: 'b1', order: { issue: 1 } },
-      { kind: 'route', batchId: 'b1', recipe: 'pale', reason: 'label', source: 'label' },
-    ] as const) {
-      assert.equal(intake.issue(command, t0).kind, 'accepted');
-    }
-    const driver = await openDriver({
-      store,
-      recipes: loaded.recipes,
-      clock: () => t0,
-      lock: () => fakeLock('cellar'),
-      takes: () => true,
-      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
-      limits: (of) => plans.limits(of),
-      worktrees: [{ repo: 'acme/app', base: 'origin/main', manager: fakeWorktrees() }],
-      runner,
-      agent: 'other_sub',
-      sessionId: () => undefined,
-    });
-    t.after(() => {
-      driver.close();
-      store.close();
-    });
-    const events = (): Event[] => store.eventsAfter(0).map(({ event }) => event);
-    const finishes = () =>
-      events().flatMap((event) => (event.type === 'step.finished' ? [event] : []));
-    for (let turn = 0; turn < 40 && finishes().length < 2; turn += 1) {
-      await driver.tick();
-      await new Promise(setImmediate);
-    }
-
-    assert.deepStrictEqual(
-      finishes().map(({ outcome }) => outcome.kind),
-      ['failed', 'succeeded'],
-    );
-    const ofFirst = events()
-      .filter((event) => 'attempt' in event && event.attempt === 1)
-      .map((event) => event.type);
-    assert.deepStrictEqual(ofFirst.slice(-4), [
-      'step.started',
-      'attempt.session',
-      'attempt.read',
-      'step.finished',
-    ]);
-  });
-});
-
-describe('chaos runs with worktrees and a late-id agent', () => {
-  it('record a session id after its start, and restart from a log that holds it', async () => {
-    let recorded = false;
-    let killed = false;
-    for (let seed = 1; seed <= 30 && !(recorded && killed); seed++) {
-      const scenario = { moves: [], plays: [] };
-      const source = recording(generateScenario(seed, 40, false, true), scenario);
-      const host = fakeCodeHost();
-      const engine = await openChaosEngine(
-        ':memory:',
-        (attempt) => source.play(attempt),
-        killPlan(seed),
-        host,
-        { lateIds: true, worktrees: true },
-      );
-      try {
-        const run: ChaosRun = { engine, host, scenario, moves: [] };
-        await runChaos(run, source);
-        if (engine.events().some((event) => event.type === 'attempt.session')) {
-          recorded = true;
-          killed ||= engine.kills.length > 0;
-        }
-      } finally {
-        engine.close();
-      }
-    }
-    assert.deepStrictEqual({ recorded, killed }, { recorded: true, killed: true });
   });
 });
