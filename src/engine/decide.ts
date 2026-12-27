@@ -1891,7 +1891,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       stick(draft, batchId, {
         kind: 'needs_input',
         stepId,
-        questions: [...asking],
+        questions: asking,
         ...(recipe.choosesRecipe(stepId) ? { choosesRecipe: true } : {}),
         ...(recipe.choosesVerdict(stepId) ? { choosesVerdict: true } : {}),
       });
@@ -2059,8 +2059,8 @@ function proveRules(
   draft: Draft,
   batchId: string,
   stepId: string,
-  questions: readonly Question[],
-): readonly Question[] | undefined {
+  questions: Question[],
+): Question[] | undefined {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   const proveId = recipe.proveStep(stepId);
@@ -2070,24 +2070,37 @@ function proveRules(
     draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
     return questions;
   }
-  const repo = ownRepoOf(draft.state, batchId);
-  const proofs = questions.flatMap((question) =>
-    (question.lessons ?? []).flatMap(({ id }) => {
-      const [source] = provableSources(draft, question, id, repo);
-      return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
-    }),
-  );
+  const proofsWithin = (repo: string | undefined) =>
+    questions.flatMap((question) =>
+      (question.lessons ?? []).flatMap(({ id }) => {
+        const [source] = provableSources(draft, question, id, repo);
+        return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
+      }),
+    );
+  const proofs = proofsWithin(ownRepoOf(draft.state, batchId));
   for (const proof of proofs) schedule(draft, batchId, proveId, { proof });
   if (proofs.length > 0) return undefined;
-  const { lessonRepeats } = draft.context;
-  const barred = questions.some((question) =>
-    (question.lessons ?? []).some(
-      ({ id }) => provableSources(draft, question, id, undefined).length > 0,
-    ),
-  );
-  return lessonRepeats === undefined || !barred
+  return proofsWithin(undefined).length === 0
     ? questions
-    : questions.map((question) => withProofMarks(question, draft.state, [], lessonRepeats, repo));
+    : markedByProofs(draft, batchId, questions, []);
+}
+
+/**
+ * `questions` with the marks of the prove attempts `proofs`, as the list of `batchId` is asked with;
+ * as they are when no repeat setting is given.
+ */
+function markedByProofs(
+  draft: Draft,
+  batchId: string,
+  questions: Question[],
+  proofs: readonly Attempt[],
+): Question[] {
+  const { lessonRepeats } = draft.context;
+  if (lessonRepeats === undefined) return questions;
+  const repo = ownRepoOf(draft.state, batchId);
+  return questions.map((question) =>
+    withProofMarks(question, draft.state, proofs, lessonRepeats, repo),
+  );
 }
 
 const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
@@ -2261,25 +2274,13 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
   if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
-    const { lessonRepeats } = draft.context;
     // This round's proofs only, as inListRound counts them: the list's latest attempt is this round.
     const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
     const round = attempts.filter((each) => each.proofAfter !== undefined && each.proofAfter > at);
     stick(draft, batchId, {
       kind: 'needs_input',
       stepId: listed,
-      questions:
-        lessonRepeats === undefined
-          ? asked.outcome.questions
-          : asked.outcome.questions.map((question) =>
-              withProofMarks(
-                question,
-                draft.state,
-                round,
-                lessonRepeats,
-                ownRepoOf(draft.state, batchId),
-              ),
-            ),
+      questions: markedByProofs(draft, batchId, asked.outcome.questions, round),
     });
   } else {
     continueAfter(draft, batchId, proveId);
