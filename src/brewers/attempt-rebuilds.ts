@@ -6,7 +6,6 @@ import { type Attempt, type Batch, type Proof, type Step, startAt } from '../eng
 import { ranIn } from '../engine/ran-in.ts';
 import type { RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import {
-  checkoutsOf,
   commentsReadBefore,
   commentsReadBy,
   highestHeard,
@@ -150,10 +149,7 @@ export function createRebuilds(
     const found = brewerOf(first);
     const session = original?.session;
     // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
-    const checkouts =
-      step === undefined || session === undefined
-        ? undefined
-        : checkoutsOf(step, session.id)?.checkouts;
+    const checkouts = original?.checkouts;
     const own = original?.worktree;
     const worktree =
       own ??

@@ -239,10 +239,11 @@ export type RightKind = z.infer<typeof RightKind>;
 const StoredRightKind = z.string().regex(new RegExp(`^(${RightKind.options.join('|')})$`));
 
 /**
- * The Claude Code session of a brewer's attempt, so any action can resume the right session: the
- * id the driver chose before claude started, the agent of foedrum.jsonc it ran as (the setup's, also
- * when it resumes an older session), and the worktree it runs in. `resumes`: the session it
- * continues; `fallback`: why it started a new session where its brewer would have resumed one.
+ * The session of a brewer's attempt, so any action can resume the right session: its id, which the
+ * driver chose before claude started or the agent gave later, the agent of foedrum.jsonc it ran as
+ * (the setup's, also when it resumes an older session), and the worktree it runs in. `resumes`: the
+ * session it continues; `fallback`: why it started a new session where its brewer would have
+ * resumed one.
  */
 export const SessionRef = z.strictObject({
   id: Id,
@@ -252,6 +253,13 @@ export const SessionRef = z.strictObject({
   fallback: NonEmpty.optional(),
 });
 export type SessionRef = z.infer<typeof SessionRef>;
+
+/**
+ * The session as its attempt starts: an agent that picks its own id has none yet, and
+ * `attempt.session` records it once the agent gave it.
+ */
+export const StartedSession = SessionRef.partial({ id: true });
+export type StartedSession = z.infer<typeof StartedSession>;
 
 /** The highest id of an issue's comments that an attempt's prompt told its session. */
 export const HeardComments = z.strictObject({
@@ -1200,7 +1208,7 @@ export const Event = z.discriminatedUnion('type', [
     ...step,
     // When the engine started the attempt, by the driver's clock.
     at: Timestamp,
-    session: SessionRef.optional(),
+    session: StartedSession.optional(),
     worktree: WorktreeRef.optional(),
     checkouts: z.array(CheckoutRef).min(2).optional(),
     // An interactive step's: when its session opened, a person's wait.
@@ -1764,6 +1772,8 @@ export const Event = z.discriminatedUnion('type', [
     at: Timestamp,
     ...AttemptReads.shape,
   }),
+  // The session id of a started attempt whose agent picks its own, once the agent gave it.
+  z.strictObject({ type: z.literal('attempt.session'), ...step, at: Timestamp, sessionId: Id }),
   // The proposal a scheduled prove attempt proves, and the attempt of an earlier batch it runs
   // again, recorded before the attempt starts.
   z.strictObject({

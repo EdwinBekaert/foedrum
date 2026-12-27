@@ -147,6 +147,24 @@ export const GitHubClaimedPullRequest = GitHubPullRequest.pick({
   base: z.object({ ref: z.string().min(1) }),
 });
 
+/** An issue as `foedrum show` prints it, a pull request's entry among the issues too. */
+export const GitHubShownIssue = GitHubIssue.extend({ title: z.string() });
+
+/** `GET /repos/{owner}/{repo}/pulls/{n}` as far as `foedrum show` reads it. */
+export const GitHubShownPullRequest = GitHubPullRequest.pick({
+  state: true,
+  merged: true,
+  draft: true,
+}).extend({
+  html_url: z.string(),
+  title: z.string(),
+  labels: z.array(z.object({ name: z.string() })),
+  /** null until GitHub has worked it out. */
+  mergeable: z.boolean().nullable(),
+  changed_files: z.number().int().nonnegative(),
+  head: z.object({ sha: CommitSha }),
+});
+
 /**
  * `GET /repos/{owner}/{repo}/pulls/{n}` as far as the Dependabot skip reads it: who opened it, the
  * repositories its head and base branches live in (the head's is null once its fork is deleted),

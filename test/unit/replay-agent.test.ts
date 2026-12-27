@@ -8,7 +8,7 @@ import { formatReplay } from '../../src/cli/replay.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { attemptSessionEvent, eventBuilders } from '../helpers/events.ts';
 import { crashed, id } from '../helpers/session-events.ts';
 
 const deadlineAt = '2026-11-03T12:20:00.000Z';
@@ -113,6 +113,59 @@ describe('foedrum replay, the agent of a finished brewer attempt (ADR 1671d)', (
       /^ {4}plan {2,}#1 finished: succeeded, agent claude_sub; #2 finished: succeeded, agent claude_api$/,
     );
   });
+
+  /**
+   * `foedrum replay` of a batch whose attempt plan#1 started with no session id, as an agent that
+   * picks its own has none then; `sessionId` is the id an event recorded after, if one came.
+   */
+  const lateReplayOf = (sessionId?: string): string => {
+    const at = { batchId: '1-1', stepId: 'plan', attempt: 1 };
+    const session = { agent: 'other_sub', worktree: 'work/1-1/plan/1' };
+    const events = [
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt }),
+      eventBuilders['step.scheduled']({ ...at, deadlineAt }),
+      eventBuilders['step.started']({
+        at: when,
+        ...at,
+        session: session as typeof session & { id: string },
+      }),
+      ...(sessionId === undefined ? [] : [attemptSessionEvent({ at: when, ...at, sessionId })]),
+      eventBuilders['step.finished']({ at: when, ...at, outcome: succeeded }),
+    ];
+    assert.deepStrictEqual(
+      events.filter((event) => !Event.safeParse(event).success).map((event) => event.type),
+      [],
+      'events the log does not take',
+    );
+    const batch = fold(events).batches.get('1-1');
+    assert.ok(batch);
+    return formatReplay(
+      batch,
+      events.map((event, i) => ({ id: i + 1, event })),
+    );
+  };
+
+  it('prints the event that gives a session its id on a line of its own, with type, step, attempt and id', () => {
+    const lines = lateReplayOf('other-7')
+      .split('\n')
+      .filter((line) => /^ *\d+ +attempt\.session /.test(line));
+    assert.equal(lines.length, 1, lines.join('\n'));
+    for (const field of ['"stepId":"plan"', '"attempt":1', '"sessionId":"other-7"']) {
+      assert.ok(lines[0]?.includes(field), `${field} is not in ${lines[0]}`);
+    }
+  });
+
+  for (const [what, sessionId] of [
+    ['whose id came after its start', 'other-7'],
+    ['whose id never came', undefined],
+  ] as const) {
+    it(`ends the finished line of an attempt ${what} with its agent`, () => {
+      assert.match(
+        stepLine(lateReplayOf(sessionId), 'plan'),
+        /^ {4}plan {2,}#1 finished: succeeded, agent other_sub$/,
+      );
+    });
+  }
 
   it('gives a check step’s finished line no agent part: regression test', () => {
     const text = replayOf(

@@ -442,6 +442,7 @@ const commandLine = (
     case 'step.skipped':
     case 'step.started':
     case 'step.finished':
+    case 'attempt.session':
     case 'attempt.read':
     case 'proof.chosen':
     case 'step.rescheduled':

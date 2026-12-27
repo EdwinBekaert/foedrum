@@ -35,6 +35,7 @@ You run one command at a time. What you may run is this: the commands that only 
 Commands that only read:
 
 - `foedrum status`: the open batches and their lanes, or one order's batches.
+- `foedrum show`: an issue or pull request as GitHub has it, with `--diff` its diff; without a number, the pull requests that wait.
 - `foedrum stuck`: the Stuck batches with their options and questions.
 - `foedrum brewers`: each brewer's attempts, outcomes and tokens.
 - `foedrum lenses`: each lens's findings and how they ended.
