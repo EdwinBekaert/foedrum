@@ -940,8 +940,6 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       ? recipes.notices
       : [...(recipes.notices ?? []), ...houseYeast.notices];
   const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
-  // The setup's own rule: the agent foedrum.jsonc names, else Foedrum's default. Only an agent
-  // doctor read whole counts: a file it could not read may set another address.
   const { name: agent, agent: inUse } = agentInUse(
     facts.config,
     facts.models,
@@ -972,7 +970,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...gitProblems(tools.git),
     ...githubProblems(facts),
     // The agent's own line names it, so it stands for the plain one where it is known.
-    ...(checks?.notInstalled === true
+    ...(checks !== undefined && tools.claude === undefined
       ? []
       : requiredProblems('claude', tools.claude, CLAUDE_INSTALL)),
     ...(checks?.problems ?? []),

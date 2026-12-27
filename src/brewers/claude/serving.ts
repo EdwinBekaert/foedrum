@@ -1,5 +1,5 @@
 // Whether claude can serve a model, by what Foedrum knows of it, and what it cannot do. The rules
-// are docs/design/recipes/how-a-brewer-runs.md's and docs/design/engine/usage-window.md's.
+// are docs/design/platform/isolation.md's and docs/design/engine/usage-window.md's.
 
 import { utcMinute } from '../../engine/wall-clock.ts';
 import { printedVersion } from '../../platform/tool-versions.ts';

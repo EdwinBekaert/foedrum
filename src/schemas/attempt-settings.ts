@@ -1,5 +1,4 @@
-// What an agent adds to an attempt's settings file, as the Brewery wrote it in models.jsonc, and
-// which of it is a login.
+// What an agent adds to an attempt's settings file, as the Brewery wrote it in models.jsonc.
 
 import { isRunnerEnvName } from './brewer.ts';
 import { isRunnerSetName } from './runner-env.ts';

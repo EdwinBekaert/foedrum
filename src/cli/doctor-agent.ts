@@ -15,8 +15,6 @@ export interface AgentChecks {
   lines: string[];
   /** What serve's start says: a login not checked and what the agent remembers. */
   startNotes: string[];
-  /** A required problem of the agent says that its program is not installed. */
-  notInstalled: boolean;
 }
 
 /** The agent's answers for the levels in use; undefined when no program of its kind is known. */
@@ -87,10 +85,5 @@ export const agentChecks = (
       .filter(({ right }) => right)
       .map(({ what }) => `${name} is more open: it cannot ${what}`),
   );
-  return {
-    problems,
-    lines,
-    startNotes,
-    notInstalled: problems.some(({ required }) => required) && facts.tools.claude === undefined,
-  };
+  return { problems, lines, startNotes };
 };
