@@ -158,9 +158,12 @@ A stocktake reads them at the commit it recorded itself, and a claimed pull requ
 A stocktake of a Brewery with several repositories records no `projectFiles`, since no repository is known at its choice: it follows the switch as it is when its files are read.
 
 **Reading.** The files are read before the engine decides, and kept in memory.
-`foedrum serve` reads what each batch works with as its driver opens and again before each tick, `foedrum brew` and `foedrum resume` as theirs opens, and each reads the files at the base a choice is to record before the choice.
-Any other command typed at the terminal decides with them only as it chooses a recipe, at the base as it is then: what else it decides about a batch under way, it decides with the Brewery's and Foedrum's files.
+`foedrum serve`, `foedrum brew` and `foedrum resume` read what each batch works with as their driver opens, and again before each tick: `serve` for every batch, `brew` and `resume` for their own.
+Their driver also reads before it starts an attempt, since a stocktake records its commit only then, and each reads the files at the base a choice is to record before the choice.
+Typed at the terminal, `foedrum retry`, `skip`, `answer`, `approve`, `rewind` and `cancel` read the files their batch recorded before they decide, as `foedrum recipe` does for a batch that committed; a choice of a recipe reads them at the base as it is then.
+Any other command decides about a batch under way with the Brewery's and Foedrum's files.
 A batch whose files cannot be read waits: nothing starts, expires or is lost for it, `serve` says why in one line and reads again at its next tick, and other batches go on.
+It is one of the waits with no deadline [the invariants](../engine/invariants.md) list.
 An order whose files cannot be read at its choice stays unrouted.
 
 A project's recipe is written by whoever merges into its repository, so it may not use:
@@ -177,7 +180,7 @@ A project's recipe is written by whoever merges into its repository, so it may n
 A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces, but no `allow` rule of it may name a path outside its worktree or be longer than 500 characters ([held batches](brewers.md#held-batches)).
 A batch that uses a repository's own file is [held](brewers.md#held-batches) to that repository ([ADR 2269d](../../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)).
 
-**Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, `loadProject` in `src/engine/project-files.ts` loads them over the Brewery's, and `projectShelf` in `src/engine/project-shelf.ts` answers from what was read; a driver reads through `projectLoader` (`src/cli/project-loader.ts`), and what a choice records is `choosing`'s in `src/engine/decide.ts`
+**Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, `loadProject` in `src/engine/project-files.ts` loads them over the Brewery's, and `projectShelf` in `src/engine/project-shelf.ts` answers from what was read; a driver reads through `projectLoader` (`src/cli/project-loader.ts`), a command at the terminal through `pinFiles` (`src/cli/cli-main.ts`), and what a choice records is `choosing`'s in `src/engine/decide.ts`
 
 **Finding by name.** One object gives a batch its recipes, brewers and lenses, so all three are asked the same way ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
 A batch asks with its own repository, or with the Brewery's only one when it has none of its own.

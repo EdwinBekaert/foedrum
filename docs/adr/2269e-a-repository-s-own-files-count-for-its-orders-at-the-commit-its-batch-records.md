@@ -17,14 +17,17 @@ A repository's files are written by whoever merges into it, so the same switch h
   The batch asks for its repository's files at its recorded base when `projectFiles` is true, and for none when it is false, whatever the switch says later.
   Once an attempt of the batch committed, a recipe chosen again repeats both, as it repeats the base.
   A stocktake of a Brewery with several repositories records no `projectFiles`, since no repository is known at its choice: it follows the switch as it is when its files are read.
-- **Files are read before the engine decides.** Serve reads the files of each batch at its recorded commit, and those of a stocktake at the commit it recorded, when it opens its driver and before each tick; `foedrum brew` and `foedrum resume` read them when they open theirs.
+- **Files are read before the engine decides.** Serve reads the files of each batch at its recorded commit, and those of a stocktake at the commit it recorded, when it opens its driver and before each tick; `foedrum brew` and `foedrum resume` read them when they open theirs, and those of their own batch again before each tick.
+  A driver also reads before it starts an attempt, since a stocktake records its commit only then.
   The files at the base a choice will record are read before the choice.
+  `foedrum retry`, `skip`, `answer`, `approve`, `rewind` and `cancel`, and `recipe` for a batch that committed, read the files their batch recorded before they decide.
   They come from git objects in the repository's clone, never from its worktree.
   The shelf answers from what was read.
   A restart reads them again, so a fold of the recorded events reads no git.
 - **A batch whose files cannot be read waits.** Its driver lets it be: nothing starts, expires or is lost for it, serve says why in one line and reads again at its next tick.
   No other version of the files stands in for them.
   Another repository's batches go on.
+  The wait has no deadline, so [the invariants](../design/engine/invariants.md) list it among their written exceptions.
 - **A repository whose files are broken holds its new orders.** The order is not routed, with one line that names the file and its problem.
   A batch already on its recipe goes on, also when the Brewery turned off a brewer or lens that recipe needs afterwards.
 - **A claimed pull request's guest tasting reads none of the repository's files**, and records `projectFiles` false: whoever opened the pull request wrote them.
@@ -36,7 +39,7 @@ A repository's files are written by whoever merges into it, so the same switch h
 - An existing Brewery whose repositories have a `.foedrum/` folder finds those files counting at its next serve; one that does not want that sets `projectFiles` to `false` on each repository's entry.
 - A repository with no `.foedrum/` folder changes nothing, except that a read of its folder at each base is made.
 - A change of the switch, or of the files at the base, reaches the next order of the repository and no batch under way, but for the stocktake above; a restart keeps both.
-- A command typed at the terminal, other than `brew` and `resume`, decides with a repository's files only as it chooses a recipe, at the base as it is then: what else it decides about a batch under way, it decides with the Brewery's and Foedrum's files.
+- A command typed at the terminal that the reading above does not name decides about a batch under way with the Brewery's and Foedrum's files.
 - A choice whose files cannot be read leaves the order unrouted for that pass, as one whose base cannot be read.
 - The files of the repositories read are kept in memory for the life of one serve or command, a small state outside the event store.
 
