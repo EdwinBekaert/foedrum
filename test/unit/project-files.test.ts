@@ -167,6 +167,19 @@ describe('loadProjects: what the Brewery turned off stays off', () => {
     assert.deepEqual(loaded.recipes.find('stout', app)?.steps, ['mine']);
   });
 
+  it('keeps a recipe off for another repository and for an order with no single repository', () => {
+    const brewery = {
+      ...house,
+      recipes: [...house.recipes, recipe('stout', [brewerStep('only', 'maltster')])],
+    };
+    const turnedOff = { recipes: ['stout'] };
+    const load = loadsFor({ [APP]: ownFiles(writes) }, { turnedOff }, brewery);
+    for (const asked of [{ repo: SITE }, {}]) {
+      const { recipes } = valid(load(asked));
+      assert.match(recipes.turnedOff?.('stout', asked) ?? '', /turned the recipe stout off/);
+    }
+  });
+
   it('keeps a brewer off when a project has a file of its name', () => {
     const turnedOff = { recipes: ['stout'], brewers: ['packager'] };
     const own = ownFiles({

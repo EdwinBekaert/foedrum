@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { ProjectFiles } from '../../src/engine/project-files.ts';
@@ -215,6 +216,9 @@ describe('projectFilesReader', () => {
     const { git } = repository({
       [START]: {
         '.foedrum/recipes/notes.txt': other,
+        '.foedrum/recipes/pale.jsonc.orig': other,
+        '.foedrum/brewers/taster.md.bak': other,
+        '.foedrum/lenses/diff/security.md.bak': other,
         '.foedrum/recipes/old/deep.jsonc': other,
         '.foedrum/recipes-old/pale.jsonc': other,
         '.foedrum/brewers/taster.jsonc': other,
@@ -332,6 +336,26 @@ describe('projectFilesReader', () => {
       paths.map((path) => ({ path, unreadable: 'it is not UTF-8 text' })),
     );
     assert.equal(calls.filter((call) => call.includes('--batch')).length, 3);
+  });
+
+  it("runs git in the clone with no hook or fsmonitor of the clone's", async () => {
+    const { git, options } = repository({ [START]: soundLens });
+    await projectFilesReader(git)('/work/clone', START);
+    const inClone = { 'core.hooksPath': devNull, 'core.fsmonitor': 'false' };
+    assert.deepEqual(
+      options.map((given) => given?.config),
+      [inClone, inClone],
+    );
+  });
+
+  it("runs every git call under the caller's abort signal", async () => {
+    const { signal } = new AbortController();
+    const { git, options } = repository({ [START]: soundLens });
+    await projectFilesReader(git)('/work/clone', START, signal);
+    assert.deepEqual(
+      options.map((given) => given?.signal === signal),
+      [true, true],
+    );
   });
 
   it('reads a commit it has read from git no more', async () => {
