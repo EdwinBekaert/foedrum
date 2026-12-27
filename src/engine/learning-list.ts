@@ -209,7 +209,7 @@ const runnable = (
 ): Finished | undefined => {
   const ran = state.batches.get(batch)?.steps.get(step);
   const found = ran?.attempts.get(attempt);
-  const where = ran !== undefined && found !== undefined ? ranIn(ran, found) : undefined;
+  const where = ran && found && ranIn(ran, found);
   return found?.phase === 'finished' &&
     where !== undefined &&
     (repo === undefined || sameRepo(where.worktree.repo, repo)) &&
