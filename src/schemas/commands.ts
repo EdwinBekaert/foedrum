@@ -2,7 +2,7 @@
 // surface it came from. The registry says which are read-only; the others change state, and parse
 // untrusted input into the engine's human commands (docs/design/humans/commands.md).
 
-import { PullRequestUrl, Repo } from './events.ts';
+import { MOST_BLOCKERS, PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
 import { Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
@@ -51,7 +51,13 @@ export interface OrderTarget {
 }
 
 /** An order as a person wrote it: `<alias>#<n>` or `#<n>`. */
-export const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? ''}#${issue}`;
+export const givenName = ({
+  alias,
+  issue,
+}: {
+  alias?: string | undefined;
+  issue: number;
+}): string => `${alias ?? ''}#${issue}`;
 
 // `<alias>#<n>`, `#<n>` or `<n>`; `undefined` when it is none of them. `#` starts a comment in
 // bash and PowerShell, so a Brewery issue may go without it.
@@ -171,6 +177,8 @@ export type SkipCommand = z.infer<typeof SkipCommand>;
 export const ApproveCommand = z.strictObject({
   command: z.literal('approve'),
   issue: BatchOrIssue,
+  /** `--blocked-by <issue>`, once for each issue the plan's sub-orders wait for. */
+  'blocked-by': z.array(IssueTarget).max(MOST_BLOCKERS).optional(),
 });
 export type ApproveCommand = z.infer<typeof ApproveCommand>;
 

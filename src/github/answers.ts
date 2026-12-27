@@ -55,6 +55,13 @@ export const graphqlData = (
   return answer.data;
 };
 
+/** The `owner/name` an issue's `repository_url` names, or an error that names `what`. */
+export const repoOfUrl = (url: string, what: string): string => {
+  const named = Repo.safeParse(/\/repos\/([^/]+\/[^/]+)$/.exec(url)?.[1]);
+  if (!named.success) throw new Error(`GitHub's answer to ${what} is not what it should be`);
+  return named.data;
+};
+
 /** The names of an issue's labels, which GitHub gives as names or as objects. */
 export const labelNames = (labels: z.infer<typeof GitHubIssue>['labels']): string[] =>
   labels.map((label) => (typeof label === 'string' ? label : label.name));
@@ -75,9 +82,12 @@ export const saysDeleted = (status: number, body: unknown): boolean => {
 /** An answer a read did not expect, and whether it says a person deleted the issue. */
 export class GitHubRefusal extends Error {
   readonly deleted: boolean;
-  constructor(message: string, deleted: boolean) {
+  /** The answer's status, when the refusal is of one. */
+  readonly status: number | undefined;
+  constructor(message: string, deleted: boolean, status?: number) {
     super(message);
     this.deleted = deleted;
+    this.status = status;
   }
 }
 
@@ -90,5 +100,6 @@ export const refused = (status: number, body: unknown, what: string): GitHubRefu
   return new GitHubRefusal(
     `GitHub answered ${status} to ${what}${said}`,
     saysDeleted(status, body),
+    status,
   );
 };

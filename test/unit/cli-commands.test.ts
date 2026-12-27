@@ -27,14 +27,21 @@ import {
   githubWith,
   issueDesk,
   issuesConfig,
+  LOGIN,
   sendBackRecipes,
 } from '../helpers/barkeeper-issues.ts';
+import { blockerIssue, githubReadsOf } from '../helpers/blocked-approval.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
+import {
+  type FakeGitHubApi,
+  type FakeGitHubApiOptions,
+  fakeGitHubApi,
+} from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
 import { openedOnTap } from '../helpers/open-pull-request.ts';
@@ -736,6 +743,227 @@ describe('foedrum: commands that change state', () => {
       const approve = commands.find(({ name }) => name === 'approve');
       assert.equal(approve?.changesState, true);
       assert.deepStrictEqual(approve?.positionals, ['issue']);
+    });
+  });
+
+  describe('approve --blocked-by (#2370)', () => {
+    const githubWithBlockers = (instead?: FakeGitHubApiOptions['instead']) =>
+      fakeGitHubApi({
+        login: LOGIN,
+        issues: {
+          [BREWERY]: [
+            { number: 27, labels: [], author: LOGIN, title: 'Order' },
+            { number: 28, labels: [], author: LOGIN, title: 'Milestone' },
+            { number: 29, labels: [], author: LOGIN, title: 'Shipped', state: 'closed' },
+          ],
+          'acme/api': [
+            blockerIssue(12),
+            blockerIssue(13, { pullRequest: true }),
+            blockerIssue(14, { state: 'closed' }),
+            blockerIssue(27),
+          ],
+        },
+        ...(instead === undefined ? {} : { instead }),
+      });
+    let api: FakeGitHubApi;
+    beforeEach(() => {
+      api = githubWithBlockers();
+      waiting();
+    });
+
+    /** `foedrum approve 27` with `--blocked-by` each of `blockers`, then `more` arguments. */
+    const approveBlocked = (
+      blockers: readonly string[],
+      more: readonly string[] = [],
+      overrides: Partial<CliContext> = {},
+    ) =>
+      run(['approve', '27', ...blockers.flatMap((each) => ['--blocked-by', each]), ...more], {
+        ...githubReadsOf(api),
+        ...overrides,
+      });
+    /** The command is refused, saying each of `saying`, and records nothing. */
+    const refusesBlockers = async (
+      blockers: readonly string[],
+      ...saying: RegExp[]
+    ): Promise<string> => {
+      const before = lastId();
+      const result = await approveBlocked(blockers);
+      assert.equal(result.exitCode, 1, `${result.stdout}${result.stderr}`);
+      for (const pattern of saying) assert.match(result.stderr, pattern);
+      assert.equal(lastId(), before);
+      return result.stderr;
+    };
+
+    it('records the issues the plan waits for in batch.approved, of the Brewery and of a target repository', async () => {
+      const result = await approveBlocked(['#28', 'api#12']);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const [approved, onTap] = appended(2);
+      assert.equal(onTap?.type, 'batch.on_tap');
+      assert.equal(approved?.type, 'batch.approved');
+      assert.partialDeepStrictEqual(approved, {
+        batchId: '27-1',
+        blockedBy: [{ issue: 28 }, { repo: 'acme/api', issue: 12 }],
+      });
+    });
+
+    it("accepts an issue of another repository with the order's own number", async () => {
+      const result = await approveBlocked(['api#27']);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.partialDeepStrictEqual(appended(2)[0], {
+        blockedBy: [{ repo: 'acme/api', issue: 27 }],
+      });
+    });
+
+    it('approve --blocked-by refuses a closed issue and records nothing', async () => {
+      // The first is open: every issue named is read, not the first alone.
+      await refusesBlockers(['api#12', 'api#14'], /api#14/, /closed/);
+    });
+
+    it('refuses a closed issue of the Brewery, and records nothing', async () => {
+      await refusesBlockers(['#29'], /#29/, /closed/);
+    });
+
+    it('refuses an issue that does not exist, and records nothing', async () => {
+      await refusesBlockers(['api#999'], /api#999/, /does not exist/);
+    });
+
+    it('refuses a pull request, and records nothing', async () => {
+      await refusesBlockers(['api#13'], /api#13/, /pull request/);
+    });
+
+    it('refuses the order itself, and records nothing', async () => {
+      await refusesBlockers(['#27'], /#27/, /itself/);
+    });
+
+    /** Batch web-3 of acme/web#3, under Brewery issue 30, its plan waiting for its review. */
+    const waitingClaimed = (): void => {
+      const log = createCommandLog({ store, recipes });
+      const issue = (command: Parameters<typeof log.issue>[0]) =>
+        assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+      const batchId = 'web-3';
+      issue({ kind: 'order', batchId, order: { issue: 3, repo: 'acme/web' } });
+      issue({ kind: 'route', batchId, recipe: 'mash', reason: 'label', source: 'label' });
+      const key = effectKey.encode({ batchId, effect: 'order.issue' });
+      issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 30 }) });
+      issue({ kind: 'record', event: eventBuilders['step.started']({ batchId, stepId: 'plan' }) });
+      const ending = { kind: 'succeeded', output: plan } as const;
+      issue({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending });
+      assert.equal(log.state().batches.get(batchId)?.lane.kind, 'stuck');
+      api.issues['acme/web'] = [blockerIssue(3)];
+      api.issues[BREWERY]?.push({ number: 30, labels: [], author: LOGIN, title: 'Claimed' });
+    };
+    for (const [what, blocker] of [
+      ['its own target issue', 'web#3'],
+      ['its Brewery issue', '#30'],
+    ] as const) {
+      it(`refuses a claimed order ${what}, and records nothing`, async () => {
+        waitingClaimed();
+        const before = lastId();
+        const result = await run(['approve', '30', '--blocked-by', blocker], githubReadsOf(api));
+        assert.equal(result.exitCode, 1, `${result.stdout}${result.stderr}`);
+        assert.ok(result.stderr.includes(blocker), result.stderr);
+        assert.match(result.stderr, /itself/);
+        assert.equal(lastId(), before);
+      });
+    }
+
+    it('accepts for a claimed order the issues that share only a number with it', async () => {
+      waitingClaimed();
+      // The order is acme/web#3 under Brewery issue 30: each of these has the other's number.
+      api.issues['acme/api']?.push(blockerIssue(30));
+      api.issues[BREWERY]?.push({ number: 3, labels: [], author: LOGIN, title: 'Milestone' });
+      const blockers = ['--blocked-by', 'api#30', '--blocked-by', '#3'];
+      const result = await run(['approve', '30', ...blockers], githubReadsOf(api));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.partialDeepStrictEqual(appended(2)[0], {
+        batchId: 'web-3',
+        blockedBy: [{ repo: 'acme/api', issue: 30 }, { issue: 3 }],
+      });
+    });
+
+    it('accepts for a claimed order another issue of its target repository', async () => {
+      waitingClaimed();
+      api.issues['acme/web']?.push(blockerIssue(4));
+      const result = await run(['approve', '30', '--blocked-by', 'web#4'], githubReadsOf(api));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.partialDeepStrictEqual(appended(2)[0], {
+        batchId: 'web-3',
+        blockedBy: [{ repo: 'acme/web', issue: 4 }],
+      });
+    });
+
+    it('approve --blocked-by refuses a repository foedrum.jsonc does not name', async () => {
+      await refusesBlockers(['zzz#4'], /foedrum\.jsonc/, /zzz/);
+    });
+
+    it('refuses a value that names no issue, and records nothing', async () => {
+      const before = lastId();
+      const result = await approveBlocked(['soon']);
+      assert.notEqual(result.exitCode, 0);
+      assert.match(result.stderr, /<alias>#<n>/);
+      assert.equal(lastId(), before);
+    });
+
+    it('records nothing when GitHub cannot be read, and does not say the issue does not exist', async () => {
+      api = githubWithBlockers((_method, url) =>
+        url.pathname === '/repos/acme/api/issues/12'
+          ? { status: 500, body: { message: 'Server Error' } }
+          : undefined,
+      );
+      const said = await refusesBlockers(['api#12'], /api#12/);
+      assert.doesNotMatch(said, /does not exist/);
+    });
+
+    it('status names the issue an approved plan waits for', async () => {
+      const approved = await approveBlocked(['api#12', '#28']);
+      assert.equal(approved.exitCode, 0, approved.stderr);
+      const { stdout } = await run(['status'], githubReadsOf(api));
+      assert.match(stdout, /#27\b.*approved.*waits for .*api#12\b/);
+      assert.match(stdout, /#27\b.*approved.*waits for .*#28\b/);
+    });
+
+    it('status names only the issues still open as what the plan waits for', async () => {
+      const approved = await approveBlocked(['api#12', '#28']);
+      assert.equal(approved.exitCode, 0, approved.stderr);
+      const close = (repo: string, number: number): void => {
+        const found = api.issue(repo, number);
+        assert.ok(found !== undefined);
+        found.state = 'closed';
+      };
+      close('acme/api', 12);
+      const { stdout: one } = await run(['status'], githubReadsOf(api));
+      assert.match(one, /#27\b.*approved.*waits for .*#28\b/);
+      assert.doesNotMatch(one, /waits for .*api#12\b/);
+      close(BREWERY, 28);
+      const { stdout: none } = await run(['status'], githubReadsOf(api));
+      assert.match(none, /#27\b.*approved/);
+      assert.doesNotMatch(none, /waits for/);
+    });
+
+    it('is given by the Barkeeper with the right plan, as approve is', async () => {
+      append(store, grantsOf(['plan']));
+      const result = await approveBlocked(['api#12'], ['--reason', REASON], {
+        surface: BARKEEPER,
+      });
+      assert.equal(result.exitCode, 0, result.stderr);
+      const approved = store
+        .eventsAfter(0)
+        .map(({ event }) => event)
+        .find(({ type }) => type === 'batch.approved');
+      assert.partialDeepStrictEqual(approved, {
+        via: 'barkeeper',
+        blockedBy: [{ repo: 'acme/api', issue: 12 }],
+      });
+    });
+
+    it('is refused to the Barkeeper without the right plan, and approves nothing', async () => {
+      const result = await approveBlocked(['api#12'], ['--reason', REASON], {
+        surface: BARKEEPER,
+      });
+      assert.equal(result.exitCode, 1, `${result.stdout}${result.stderr}`);
+      assert.match(result.stderr, /no right plan/);
+      const types = store.eventsAfter(0).map(({ event }) => event.type);
+      assert.ok(!types.includes('batch.approved'), types.join(' '));
     });
   });
 

@@ -6,14 +6,22 @@
 import type { TargetTracker } from '../engine/intake.ts';
 import type { PullRequestState, TargetIssue } from '../engine/issue-claims.ts';
 import { notReadyOf } from '../engine/plan-issues.ts';
-import { pullRequestOf, Repo } from '../schemas/events.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import {
   GitHubBlocker,
   GitHubIssueEvent,
   GitHubListedIssue,
   GitHubPullRequest,
 } from '../schemas/github.ts';
-import { assigneeLogins, checked, issuePath, labelNames, refused, repoPath } from './answers.ts';
+import {
+  assigneeLogins,
+  checked,
+  issuePath,
+  labelNames,
+  refused,
+  repoOfUrl,
+  repoPath,
+} from './answers.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
 import { SUB_ISSUES_API_VERSION } from './sub-issues.ts';
 
@@ -92,9 +100,7 @@ export const githubTargetTracker = (reads: GitHubReads): TargetTracker => ({
     return (await reads.pages(path, what, signal, undefined, version)).map((item) => {
       const { number, state, repository_url } = checked(GitHubBlocker, item, what);
       // A blocker may be in another repository, which only its `repository_url` names.
-      const named = Repo.safeParse(/\/repos\/([^/]+\/[^/]+)$/.exec(repository_url)?.[1]);
-      if (!named.success) throw new Error(`GitHub's answer to ${what} is not what it should be`);
-      return { repo: named.data, number, state };
+      return { repo: repoOfUrl(repository_url, what), number, state };
     });
   },
 });
