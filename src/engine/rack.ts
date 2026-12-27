@@ -5,6 +5,7 @@
 import { AttemptEffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { deleteOldFiles, NODE_FILES, type TemporaryFilesIo } from '../workspace/old-files.ts';
+import { openFollowedPullRequests } from './approved-plan.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { closeStillDue } from './brewery-closes.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
@@ -88,7 +89,7 @@ const scheduledRecipe = (
 
 /**
  * Whether `batch` is finished, as far as its events say: ended with its status comment showing it,
- * or on tap with no pull request; with no close still due, and a claim released.
+ * or on tap with no followed pull request still open; with no close still due, and a claim released.
  */
 const finished = (
   state: State,
@@ -99,7 +100,8 @@ const finished = (
   const { lane } = batch;
   const ended = batchEnded(batch)
     ? batch.endShown === true
-    : lane.kind === 'on_tap' && lane.pullRequests.length === 0;
+    : // The log records no shown end for a learning batch, whose lane lists no pull request.
+      lane.kind === 'on_tap' && openFollowedPullRequests(batch).length === 0;
   const bound = recipesFor(recipes, state, batch.id, repositories);
   if (!ended || closeStillDue(state, batch, bound)) return false;
   return batch.repo === undefined || claimStandingOf(state, batch, batch.repo) === 'released';

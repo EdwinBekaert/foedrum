@@ -512,7 +512,10 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   // Another attempt would hit the same wall.
   if (maxDenials !== undefined && denials >= maxDenials) {
     // The human needs to know what to allow.
-    const tools = facts.deniedTools.length > 0 ? `; denied: ${facts.deniedTools.join(', ')}` : '';
+    const tools =
+      facts.deniedTools.length > 0
+        ? `; denied: ${facts.deniedTools.map(agentText).join(', ')}`
+        : '';
     const summary = `${denials} permission denials, maxDenials is ${maxDenials}${tools}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }

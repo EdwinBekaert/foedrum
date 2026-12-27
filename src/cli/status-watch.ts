@@ -1,6 +1,7 @@
 // `foedrum status --watch`: a board of the live batches, redrawn in place about once a
 // second on a terminal, read from the Brewery's store as `foedrum status` reads it.
 
+import { followedPullRequests } from '../engine/approved-plan.ts';
 import { aliasOf } from '../engine/batch-id.ts';
 import { brewedMs } from '../engine/brewed-time.ts';
 import type { CheckSlots } from '../engine/check-slots.ts';
@@ -117,7 +118,8 @@ const issueOf = (state: State, batch: Batch, names: BoardNames | undefined): str
 export const pullRequestsSaid = (state: State, batch: Batch, names?: BoardNames): string[] => {
   const { lane } = batch;
   const opened = openedPullRequest(state, batch.id);
-  const urls = lane.kind === 'on_tap' ? lane.pullRequests : opened === undefined ? [] : [opened];
+  const urls =
+    lane.kind === 'on_tap' ? followedPullRequests(batch) : opened === undefined ? [] : [opened];
   const own = batch.repo ?? names?.brewery;
   return urls.map((url) => {
     const [, repo, number] = PULL_REQUEST_URL.exec(url) ?? [];

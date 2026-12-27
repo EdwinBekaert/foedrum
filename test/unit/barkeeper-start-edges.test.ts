@@ -12,6 +12,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { append } from '../helpers/barkeeper.ts';
 import { type BarkeeperSession, barkeeperSession } from '../helpers/barkeeper-session.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 
 const opened: BarkeeperSession[] = [];
 afterEach(() => {
@@ -124,6 +125,76 @@ describe("opening the Barkeeper's session", () => {
     const { prompt } = await barkeeper.open();
     assert.match(prompt, /could not be read: the held tickets: /);
     assert.doesNotMatch(prompt, /Nothing waits on the engineer/);
+  });
+});
+
+describe("the read of GitHub as the Barkeeper's session opens", () => {
+  const held = { author: 'stranger', labels: ['needs-refinement'] };
+
+  it('prints a line before its first request', async () => {
+    let before: string[] | undefined;
+    const barkeeper: BarkeeperSession = seeded([ordered], {
+      instead: () => {
+        before ??= [...barkeeper.said];
+        return undefined;
+      },
+    });
+    await barkeeper.open();
+    assert.ok(before !== undefined, 'nothing was read from GitHub');
+    assert.match(before.join('\n'), /^foedrum barkeeper: \S/m);
+  });
+
+  /**
+   * A session over `issues` whose read of GitHub hangs at the first request whose path ends in
+   * `path`, where the deadline it asked for then passes.
+   */
+  const late = async (path: string, issues: FakeApiIssue[]) => {
+    const limit = new AbortController();
+    const asked: number[] = [];
+    const barkeeper = seeded([ordered], {
+      issues,
+      instead: (_method, url) => {
+        // With no deadline asked for, the fake answers, so the test never hangs.
+        if (asked.length === 0 || !url.pathname.endsWith(path)) return undefined;
+        setImmediate(() => limit.abort(new Error('the read took too long')));
+        return 'hang';
+      },
+    });
+    const { prompt } = await barkeeper.open({
+      deadline: (ms) => {
+        asked.push(ms);
+        return limit.signal;
+      },
+    });
+    return { asked, prompt };
+  };
+
+  it('opens the session and says the held tickets could not be read once its deadline of 60 seconds passes', async () => {
+    const { asked, prompt } = await late('/issues', []);
+    assert.deepEqual(asked, [60_000]);
+    assert.match(prompt, /could not be read: the held tickets: /);
+  });
+
+  it("has one deadline for the whole read, which a ticket's blockers count against", async () => {
+    const { asked, prompt } = await late('/issues/7/dependencies/blocked_by', [
+      { ...held, number: 5, title: 'Build the store', labels: [] },
+      { ...held, number: 7, title: 'Choose a queue', blockedBy: [5] },
+    ]);
+    assert.deepEqual(asked, [60_000]);
+    assert.match(prompt, /#7 Choose a queue; /);
+    assert.match(prompt, /could not be read: the blockers of acme\/brewery#7: /i);
+  });
+
+  it('ends with 130 on an interrupt during the read, and opens nothing: regression test', async () => {
+    const barkeeper: BarkeeperSession = seeded([ordered], {
+      instead: () => {
+        setImmediate(() => barkeeper.signals.emit('SIGINT'));
+        return 'hang';
+      },
+    });
+    const result = await barkeeper.run();
+    assert.equal(result.exitCode, 130, result.stderr);
+    assert.equal(barkeeper.starts.length, 0);
   });
 });
 

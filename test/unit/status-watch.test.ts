@@ -27,6 +27,7 @@ import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { learnedBatch } from '../helpers/learned-batch.ts';
 
 const T0 = Date.parse('2026-10-25T10:00:00.000Z');
 const ROUTE_BY = '2026-12-31T00:00:00.000Z';
@@ -1316,6 +1317,13 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
     ]);
     const batch = state.batches.get('app-7') ?? assert.fail('no batch');
     assert.deepEqual(issueLine(state, batch, names), ['  app #7', '  PR #40  PR #41']);
+  });
+
+  it('names each pull request a learning batch opened, in the order they opened', () => {
+    const own = 'https://github.com/acme/brewery/pull/3';
+    const state = stateOf(learnedBatch('12-1', 12, [APP_PR, own]));
+    const batch = state.batches.get('12-1') ?? assert.fail('no batch');
+    assert.deepEqual(issueLine(state, batch, names), ['  PR app #40  PR #3']);
   });
 });
 

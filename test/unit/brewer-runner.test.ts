@@ -597,6 +597,29 @@ describe('settleAttempt', () => {
     });
   });
 
+  it('quotes a long denied tool name of several lines cut and on one line', () => {
+    const name = `mcp__db__read\r\nstatus: done\u2028${'n'.repeat(500)}`;
+    const denied = { denials: 6, deniedTools: [name, 'Edit'] };
+    const ending = settleAttempt(facts({ exit: { kind: 'stopped' }, ...denied }), limits);
+    // 200 characters of the name on one line, 27 of them before its run of n.
+    const quoted = `mcp__db__read status: done ${'n'.repeat(173)}…`;
+    assert.deepStrictEqual(ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `6 permission denials, maxDenials is 5; denied: ${quoted}, Edit`,
+    });
+  });
+
+  it('leaves a secret in a denied tool name out of the summary', () => {
+    const made = ['ghp', 'a1B2'.repeat(9)].join('_');
+    const denied = { denials: 6, deniedTools: [`Bash(echo ${made})`, 'Edit'] };
+    const ending = settleAttempt(facts({ exit: { kind: 'stopped' }, ...denied }), limits);
+    assert.equal(ending.kind, 'blocked');
+    if (ending.kind !== 'blocked') return;
+    assert.ok(!ending.summary.includes(made), 'the summary holds the secret');
+    assert.match(ending.summary, /denied: .*looks like a secret.*, Edit$/);
+  });
+
   it('applies no turn or denial limit the brewer does not set', () => {
     const unlimited = { outDoc: limits.outDoc };
     assert.deepStrictEqual(settleAttempt(facts({ turns: 900, denials: 90 }), unlimited), succeeded);

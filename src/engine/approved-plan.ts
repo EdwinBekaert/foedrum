@@ -38,6 +38,10 @@ export const followedPullRequests = (batch: Batch): readonly string[] => {
   return lane.pullRequests.length > 0 ? lane.pullRequests : learnedPullRequests(batch);
 };
 
+/** The followed pull requests with no recorded end. */
+export const openFollowedPullRequests = (batch: Batch): readonly string[] =>
+  followedPullRequests(batch).filter((url) => batch.pullRequestEnds?.[url] === undefined);
+
 /**
  * The plan an approval signed off: the out doc of the attempt it names, whose digest the guard
  * checked at approve; undefined for a batch without an approval.
