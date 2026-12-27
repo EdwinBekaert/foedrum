@@ -1,6 +1,6 @@
 // The reader of a repository's recipes, brewers and lenses, on a fake git over commits held in
-// memory: from git's objects at a commit, never a worktree, with links, submodules and files past
-// the size limit refused by name, and a commit read once.
+// memory and once on git's recorded answers: from git's objects at a commit, never a worktree, with
+// links, submodules and files past the size limit refused by name, and a commit read once.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { MAX_INPUT_BYTES } from '../../src/engine/recipe-files.ts';
 import type { GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { projectFilesReader } from '../../src/workspace/project-files-git.ts';
 import { fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 /** A file of a commit: its mode, its text, and the size git lists when that is not its text's. */
 interface Entry {
@@ -170,6 +171,32 @@ describe('projectFilesReader', () => {
         { path: '.foedrum/lenses/plan/scope.md', text: 'scope at the start – ünï\n' },
       ],
     });
+  });
+
+  it("reads git's recorded answers, refusing a link, a submodule and a large file", async () => {
+    const recorded = gitOnRecording('project-files/project-files', folder());
+    const { head = '' } = recorded.commits;
+    const read = projectFilesReader(recorded.git);
+    const { recipes, brewers, lenses } = sorted(await read(recorded.path('/work/clone'), head));
+    const all = [...recipes, ...brewers, ...lenses];
+    assert.deepEqual(
+      all.filter((file) => 'text' in file),
+      [
+        { path: '.foedrum/recipes/pale.jsonc', text: '{}\n' },
+        { path: '.foedrum/brewers/brewmaster.md', text: 'Brew.\n' },
+        readLens,
+      ],
+    );
+    const refused = all.filter((file) => 'unreadable' in file);
+    assert.deepEqual(
+      refused.map((file) => file.path),
+      ['.foedrum/recipes/vendor', '.foedrum/brewers/big.md', '.foedrum/lenses/diff/link.md'],
+    );
+    const [submodule, big, link] = refused.map((file) => file.unreadable);
+    assert.match(submodule ?? '', /submodule/);
+    assert.match(big ?? '', new RegExp(String(MAX_INPUT_BYTES)));
+    assert.match(link ?? '', /link/);
+    assert.deepEqual(recorded.unanswered(), []);
   });
 
   it("reads git's objects, never a file of a worktree changed since the commit", async () => {
