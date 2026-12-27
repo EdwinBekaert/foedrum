@@ -2,11 +2,13 @@
 // the out doc contract, its files beside the settings file, its system prompt, and what a resumed
 // session is told. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
+import type { FoldedSession } from '../engine/fold.ts';
 import type { ProposalCheck } from '../engine/learning-list.ts';
 import { learningListOutDocOf } from '../engine/learning-list-doc.ts';
 import type { BrewerOnStep } from '../engine/recipe-files.ts';
@@ -315,14 +317,25 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
   return join(workRoot, 'attempt-settings', batchId, stepId, `${attempt}.json`);
 }
 
+/** The SHA-256 of `text`, in 64 lowercase hex characters. */
+export const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+
 /**
  * The folder a Hop scout's session runs in, never its worktree: claude tells a session its working
  * folder and what git says there, and a web page could have a scout send that on. It is outside
- * every repository and named from the session alone, so a resumed session runs there again.
- * Undefined for a brewer of another out doc `schema`.
+ * every repository and named from the session alone, so a resumed session runs there again. An
+ * agent that picks its own id has none at the start, and its text never names a path: its folder is
+ * named from the batch and the session's worktree, which a resumed session keeps. Undefined for a
+ * brewer of another out doc `schema`.
  */
-export function scoutFolderOf(schema: string | undefined, sessionId: string): string | undefined {
-  return schema === SCOUTING ? join(tmpdir(), `foedrum-scout-${sessionId}`) : undefined;
+export function scoutFolderOf(
+  schema: string | undefined,
+  batchId: string,
+  { id, idLater, worktree }: FoldedSession,
+): string | undefined {
+  if (schema !== SCOUTING) return undefined;
+  const name = id === undefined || idLater ? digestOf(JSON.stringify([batchId, worktree])) : id;
+  return join(tmpdir(), `foedrum-scout-${name}`);
 }
 
 /** The attempt's system prompt file, beside its settings file: `<attempt>.system.md`. */

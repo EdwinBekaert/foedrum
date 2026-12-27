@@ -303,6 +303,7 @@ export type RecordedEvent = Extract<
     type:
       | 'step.started'
       | 'step.skipped'
+      | 'attempt.session'
       | 'order.decomposed'
       | 'order.checked'
       | 'bottle.opened'

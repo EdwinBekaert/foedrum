@@ -24,6 +24,7 @@ import { githubOrderLabels } from '../github/order-text.ts';
 import { githubPullRequestReads } from '../github/pull-requests.ts';
 import { createGitHubReads } from '../github/reads.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
+import { githubShowReads } from '../github/show.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -263,6 +264,11 @@ export const cliFromCheckout = async (
       },
       // What `pr` reads of a pull request, through the same login.
       pullRequests: (config) => githubPullRequestReads(createGitHubReads(ghClient(config))),
+      // What `show` reads, through the same login.
+      showReads: (config) => {
+        const client = ghClient(config);
+        return githubShowReads(createGitHubReads(client), client);
+      },
       // The intake's reads, as serve makes them, through gh's own login.
       queue: (config) => {
         const client = ghClient(config);

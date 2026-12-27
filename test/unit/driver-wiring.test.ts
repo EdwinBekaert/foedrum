@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import {
   closeOpened,
   learningDestinations,
@@ -27,6 +28,7 @@ import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { lateIdAgent } from '../helpers/late-id-agent.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
 describe('wireDriver', () => {
@@ -159,6 +161,27 @@ describe('wireDriver', () => {
         .eventsAfter(0)
         .flatMap(({ event }) => (event.type === 'step.started' ? [event] : []));
       assert.equal(step?.session?.agent, 'claude_api');
+    });
+
+    /** The session on the first step.started of a wired driver's tick. */
+    const startedSession = async (options: Partial<WiringOptions>) => {
+      const { wired } = await wire(options);
+      await wired.driver.tick();
+      const [step] = f.store
+        .eventsAfter(0)
+        .flatMap(({ event }) => (event.type === 'step.started' ? [event] : []));
+      assert.ok(step?.session, f.types().join(', '));
+      return step.session;
+    };
+
+    it("agent: claude's session starts with an id claude takes when none is given", async () => {
+      const { id } = await startedSession({});
+      assert.ok(id !== undefined && claudeAgent.takesSessionId(id), String(id));
+    });
+
+    it('agent: a session starts with no id when the agent given picks its own', async () => {
+      const session = await startedSession({ agent: lateIdAgent().agent });
+      assert.strictEqual(session.id, undefined);
     });
 
     it('live: a running attempt stays with the runner that started it, which still reports it', async () => {

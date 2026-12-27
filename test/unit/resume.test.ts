@@ -14,6 +14,7 @@ import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/res
 import type { ServeRepository } from '../../src/cli/serve-config.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import type { RecordedEvent } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -21,9 +22,10 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { attemptSessionEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { answeringGiven, given } from '../helpers/given-permissions.ts';
+import { LATE_ID, lateIdAgent } from '../helpers/late-id-agent.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
@@ -590,6 +592,90 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.match(result.stdout, /\n {2}foedrum resume 21 implement#1\n$/);
     nothingOpened();
+  });
+
+  describe('an attempt whose agent gives its session id only after the start', () => {
+    const plan = { batchId: '31-1', stepId: 'plan', attempt: 1 };
+    let other: ReturnType<typeof lateIdAgent>;
+    let issue: (command: Parameters<ReturnType<typeof createCommandLog>['issue']>[0]) => void;
+
+    // 31-1's plan#1 started with no session id.
+    beforeEach(() => {
+      other = lateIdAgent();
+      other.records.push({ id: LATE_ID, cwd: pathOf(plan), startedAt: t0 });
+      const log = createCommandLog({ store, recipes });
+      issue = (command) =>
+        assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+      issue({ kind: 'order', batchId: '31-1', order: { issue: 31 } });
+      issue({ kind: 'route', batchId: '31-1', recipe: 'pint', reason: 'label', source: 'label' });
+      const session = { agent: 'other_sub', worktree: pathOf(plan) };
+      issue({
+        kind: 'record',
+        event: eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          ...plan,
+          session: session as typeof session & { id: string },
+          worktree: {
+            repo: 'acme/api',
+            path: pathOf(plan),
+            branch: 'foedrum/31-1/plan/1',
+            commit: commit('1'),
+          },
+        }),
+      });
+    });
+
+    const gaveId = () =>
+      issue({
+        kind: 'record',
+        event: attemptSessionEvent({ ...plan, sessionId: LATE_ID }) as RecordedEvent,
+      });
+    const failedPlan = () =>
+      issue({
+        kind: 'finish',
+        ...plan,
+        ending: { kind: 'failed', retryable: true, reason: 'tests fail' },
+      });
+
+    it('hands the id recorded late to openSession as the session to go on in, and opens no new one', async () => {
+      gaveId();
+      failedPlan();
+      const result = await resumeOf('31-1', undefined, { agent: other.agent });
+      assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+      assert.deepStrictEqual(
+        other.opened.map(({ session }) => session),
+        [{ kind: 'resume', id: LATE_ID }],
+      );
+      assert.deepStrictEqual(
+        started.map(({ args }) => args),
+        [['talk', 'resume', LATE_ID]],
+      );
+    });
+
+    it('takes a running step over with the id recorded late, not with a fresh session', async () => {
+      gaveId();
+      const handed: { batchId: string; stepId: string }[] = [];
+      const result = await resumeOf('31-1', undefined, {
+        agent: other.agent,
+        running: async (request) => {
+          handed.push(request);
+          return { exitCode: 0, stdout: '', stderr: '' };
+        },
+      });
+      assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+      assert.deepStrictEqual(other.looked, [LATE_ID]);
+      assert.deepStrictEqual(handed, [{ batchId: '31-1', stepId: 'plan' }]);
+      nothingOpened();
+    });
+
+    it('says an attempt that ended before the agent gave an id has no session id, and opens nothing', async () => {
+      failedPlan();
+      const result = await resumeOf('31-1', 'plan#1', { agent: other.agent });
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /^foedrum resume: .*plan#1.*\bhas no session id\b/);
+      assert.deepStrictEqual([other.looked, other.opened], [[], []]);
+      nothingOpened();
+    });
   });
 
   describe('a running batch (ADR 0127)', () => {

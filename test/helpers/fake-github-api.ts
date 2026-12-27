@@ -72,6 +72,8 @@ export interface FakeApiPull {
   title: string;
   body: string;
   draft?: boolean;
+  /** What a read by number says of merging it: null until GitHub worked it out; by default true. */
+  mergeable?: boolean | null;
   /** Its merge, once `merge` made it: the merge commit and when it merged. */
   merged?: FakeApiMerge;
   /** Its reviews, as a person submitted them on GitHub, oldest first. */
@@ -86,6 +88,8 @@ export interface FakeApiPull {
   commits?: unknown[];
   /** The files GitHub lists of it, as its API gives them; by default none. */
   files?: unknown[];
+  /** GitHub refuses its diff, as it does one too large to give. */
+  diffTooLarge?: boolean;
   /** The checks on each of its heads, by sha; a head with no entry has no check run or status. */
   checks?: Record<string, FakeApiHeadChecks>;
 }
@@ -631,11 +635,43 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     html_url: `https://github.com/${pull.repo}/pull/${pull.number}`,
     state: pull.merged === undefined ? 'open' : 'closed',
     user: { login: pull.author },
+    title: pull.title,
+    body: pull.body,
+    created_at: createdOf(pull.number),
     head: { ref: pull.head, sha: shaOf(pull), repo: { full_name: pull.headRepo ?? pull.repo } },
     // As a listing gives it: the branch it merges into.
     base: { ref: pull.base, repo: { full_name: pull.repo } },
     draft: pull.draft === true,
   });
+  /** What GitHub says of merging `pull`, on a read by number alone: a listing carries neither. */
+  const mergeStateOf = (pull: FakeApiPull) => {
+    const mergeable = pull.mergeable === undefined ? true : pull.mergeable;
+    const state = mergeable === null ? 'unknown' : mergeable ? 'clean' : 'dirty';
+    return { mergeable, mergeable_state: state };
+  };
+  // A pull request's read by number that asks for the diff media type: the diff of the files a test
+  // gave it, in the shape git prints one.
+  const diffOf = (url: URL): Response => {
+    const [, repo = '', number] =
+      /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(url.pathname) ?? [];
+    const pull = pulls.find(
+      (each) => each.repo === repo.toLowerCase() && each.number === Number(number),
+    );
+    if (pull === undefined) return notFound();
+    if (pull.diffTooLarge === true) {
+      return json(406, {
+        message: 'Sorry, the diff exceeded the maximum number of lines (20000)',
+        errors: [{ resource: 'PullRequest', field: 'diff', code: 'too_large' }],
+      });
+    }
+    const files = (pull.files ?? []) as { filename: string; patch?: string }[];
+    const diff = files.map(({ filename: name, patch }) =>
+      patch === undefined
+        ? `diff --git a/${name} b/${name}\nBinary files a/${name} and b/${name} differ\n`
+        : `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${patch}\n`,
+    );
+    return new Response(diff.join(''), { status: 200 });
+  };
   // The pull requests of a repository: listed by head (`owner:branch`), opened, and read by number,
   // each open on its head with no check run or commit status on it, as a fresh one is on GitHub.
   const onPulls = (method: string, repo: string, url: URL, body: unknown): Response => {
@@ -657,6 +693,9 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
         merge_commit_sha: merged?.sha ?? null,
         body: found.body,
         draft: found.draft === true,
+        ...mergeStateOf(found),
+        // Not in the listing, whose ETag the labels a claim adds during a run would change.
+        labels: (found.labels ?? []).map((name) => ({ name })),
         node_id: pullNode(found),
         head: {
           ref: found.head,
@@ -905,7 +944,9 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     }
     if (instead !== undefined) return json(instead.status, instead.body, instead.headers);
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-    const answered = answer(method, url, body);
+    const accept = new Headers(init.headers).get('accept') ?? '';
+    const asksDiff = method === 'GET' && /^application\/vnd\.github(\.v3)?\.diff$/.test(accept);
+    const answered = asksDiff ? diffOf(url) : answer(method, url, body);
     // The listing of a repository's pull requests carries an ETag, as GitHub's does, and answers
     // 304 to a request that names it: the reads of a pass cost no more than that.
     if (method === 'GET' && /^\/repos\/[^/]+\/[^/]+\/pulls$/.test(url.pathname)) {

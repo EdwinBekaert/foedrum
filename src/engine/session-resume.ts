@@ -177,12 +177,12 @@ export function commentsReadBefore(batch: Batch, ref: AttemptRef): number | unde
 export function startedBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
   const step = batch?.steps.get(ref.stepId);
   const ran = step?.attempts.get(ref.attempt);
-  const resumed =
-    ran?.phase === 'finished' && ran.session?.resumes !== undefined ? ran.session : undefined;
+  // A resumed session goes on under the id it resumes.
+  const resumed = ran?.phase === 'finished' ? ran.session?.resumes : undefined;
   const started =
     step === undefined || resumed === undefined
       ? undefined
-      : (worktreeOf(step, resumed.id) ?? checkoutsOf(step, resumed.id));
+      : (worktreeOf(step, resumed) ?? checkoutsOf(step, resumed));
   return { ...ref, attempt: started?.attempt ?? ref.attempt };
 }
 
@@ -371,6 +371,8 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   const { session } = previous;
   if (session === undefined) return undefined;
   const name = `${ref.stepId}#${previous.attempt}`;
+  // Its agent picks its own id, and the attempt ended before it gave one.
+  if (session.id === undefined) return { kind: 'fresh', why: `${name} recorded no session id` };
   // A lost or abandoned attempt has no session claude started, unless the supervisor stopped it at
   // a limit or its driver stopped: then its session is continued with the work it did.
   if (!claudeStarted(previous)) {
