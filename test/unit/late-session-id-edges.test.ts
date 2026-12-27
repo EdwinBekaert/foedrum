@@ -144,8 +144,8 @@ describe('a headless run of a late-id agent', () => {
     return { end, starts };
   };
 
-  it('sends the brewer back in the session whose id came, also with nothing to record it', async () => {
-    const { starts, end } = await sentBack([[sessionLine(LATE_ID)], []]);
+  it('sends the brewer back in the session whose id came on a later line, also with nothing to record it', async () => {
+    const { starts, end } = await sentBack([['working', sessionLine(LATE_ID)], []]);
     assert.deepStrictEqual(starts, [['run'], ['continue', LATE_ID]], JSON.stringify(end));
   });
 
@@ -250,8 +250,9 @@ describe('foedrum resume of an attempt whose agent has given no session id', () 
   const resumed = async (
     play: (
       issue: (command: Parameters<ReturnType<typeof createCommandLog>['issue']>[0]) => void,
-      start: (stepId: string, id: string | undefined) => void,
+      start: (stepId: string, id: string | undefined, inWorktree?: boolean) => void,
     ) => void,
+    step?: string,
   ) => {
     const store = openSqliteEventStore(':memory:');
     const log = createCommandLog({ store, recipes });
@@ -259,9 +260,15 @@ describe('foedrum resume of an attempt whose agent has given no session id', () 
       assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
     issue({ kind: 'order', batchId: '31-1', order: { issue: 31 } });
     issue({ kind: 'route', batchId: '31-1', recipe: 'pint', reason: 'label', source: 'label' });
-    play(issue, (stepId, id) => {
+    play(issue, (stepId, id, inWorktree = true) => {
       const path = worktree(stepId);
       const session = id === undefined ? lateSession(path) : { ...lateSession(path), id };
+      const held = {
+        repo: 'acme/api',
+        path,
+        branch: `foedrum/31-1/${stepId}/1`,
+        commit: '1'.repeat(40),
+      };
       issue({
         kind: 'record',
         event: eventBuilders['step.started']({
@@ -269,12 +276,7 @@ describe('foedrum resume of an attempt whose agent has given no session id', () 
           stepId,
           attempt: 1,
           session,
-          worktree: {
-            repo: 'acme/api',
-            path,
-            branch: `foedrum/31-1/${stepId}/1`,
-            commit: '1'.repeat(40),
-          },
+          ...(inWorktree ? { worktree: held } : {}),
         }) as RecordedEvent,
       });
     });
@@ -286,10 +288,25 @@ describe('foedrum resume of an attempt whose agent has given no session id', () 
       claude: () => assert.fail('nothing opens'),
       now: () => t0,
     } as unknown as ResumeShell;
-    const result = await runResume({ batch: '31-1' }, shell);
+    const result = await runResume({ batch: '31-1', step }, shell);
     store.close();
     return result;
   };
+
+  it('refuses a finished attempt whose id is recorded but which has no worktree', async () => {
+    const result = await resumed((issue, start) => {
+      start('plan', LATE_ID, false);
+      issue({
+        kind: 'finish',
+        batchId: '31-1',
+        stepId: 'plan',
+        attempt: 1,
+        ending: { kind: 'failed', retryable: true, reason: 'tests fail' },
+      });
+    }, 'plan#1');
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /attempt plan#1 of batch 31-1 ran no brewer/);
+  });
 
   it('refuses a running step, saying its agent has given none', async () => {
     const result = await resumed((_issue, start) => start('plan', undefined));
