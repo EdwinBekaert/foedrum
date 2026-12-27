@@ -4,13 +4,15 @@
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, describe, it, type TestContext } from 'node:test';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import {
   ACCOUNT,
   AUTH,
   agentBrewery,
+  answered,
   type BreweryParts,
   doctorOn,
   machine,
@@ -204,6 +206,20 @@ describe('doctor and the login of the agent', () => {
     assert.deepEqual(await lineFor(AUTH.otherExit), past);
   });
 
+  it('says nothing of the login of a claude that did not report a version', async () => {
+    const asked = machine(AUTH.pastDeadline);
+    const exec: ExecProcess = async (file, args, options) =>
+      basename(file) === 'claude' && args[0] === '--version'
+        ? answered(1, 'boom\n')
+        : asked.exec(file, args, options);
+    const report = await doctorOn(breweryOf(), exec);
+    assert.ok(asked.logins().length > 0);
+    assert.ok(
+      report.diagnosis.problems.some(({ required, what }) => required && /claude/.test(what)),
+    );
+    assert.deepEqual(uncheckedProblems(report), []);
+  });
+
   it('asks no claude auth status for an agent with an apiKeyHelper or a login variable of its own, which has no login problem and starts serve', async () => {
     const plain = machine(AUTH.loggedOut);
     await doctorOn(breweryOf(), plain.exec);
@@ -305,10 +321,13 @@ describe('doctor and what it remembers of the agent’s attempts', () => {
   });
 
   it('after an Opus limit names only the levels that run on opus', async () => {
-    const models = { claude_sub: { models: { standard: 'claude-opus-5-5', strong: 'sonnet' } } };
+    const models = {
+      claude_sub: { models: { light: 'claude-opus-5-5', standard: 'sonnet', strong: 'opus' } },
+    };
     const said = aboutReset(await reportOf([limited], { models })).join('\n');
-    assert.match(said, /\bstandard\b/);
-    assert.doesNotMatch(said, /\b(light|strong|extreme)\b/);
+    assert.match(said, /\blight\b/);
+    assert.match(said, /\bstrong\b/);
+    assert.doesNotMatch(said, /\b(standard|extreme)\b/);
   });
 
   it("asks for the barkeeper's level too", async () => {
@@ -396,6 +415,23 @@ describe('doctor and what it remembers of the agent’s attempts', () => {
       assert.ok(said.some((line) => line.includes('FORGED')));
       assert.deepEqual(
         said.filter((line) => line.startsWith('FORGED')),
+        [],
+      );
+    }
+  });
+
+  it('shows a control character in a reset the agent wrote as an escape, in doctor and at serve’s start', async () => {
+    const escapeChar = String.fromCodePoint(0x1b);
+    const resets = `soon${escapeChar}[2J`;
+    const brewery = breweryOf({
+      runs: [{ ...limited, outOfTokens: { kind: 'window', limit: 'weekly', resets } }],
+    });
+    const { lines } = await doctorOn(brewery, machine().exec);
+    const start = await serveStart(brewery, machine().exec);
+    for (const said of [lines, start.lines]) {
+      assert.ok(said.some((line) => line.includes('soon\\u001b[2J')));
+      assert.deepEqual(
+        said.filter((line) => line.includes(escapeChar)),
         [],
       );
     }
