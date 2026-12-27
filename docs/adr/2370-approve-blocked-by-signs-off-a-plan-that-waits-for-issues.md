@@ -1,6 +1,6 @@
 # 2370. `foedrum approve --blocked-by` signs off a plan that waits for issues
 
-Date: 2026-12-27 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (`approve` may name the issues the plan's sub-orders wait for, and `batch.approved` records them) and [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (every issue the approval opens is also linked to each of them before `order.decomposed`)
+Date: 2026-12-27 · Status: Accepted · Amends [0281](0281-foedrum-approve-signs-off-a-plan-by-its-hash-and-puts-the-batch-on-tap.md) (`approve` may name the issues the plan's sub-orders wait for, and `batch.approved` records them), [0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md) (every issue the approval opens is also linked to each of them before `order.decomposed`) and [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the intake also lists the Brewery's issues while a plan waits)
 
 ## Context
 
@@ -20,7 +20,7 @@ The order cannot be paused meanwhile: it is on tap once approved.
   An existing link is found by repository and number.
 - **The intake's own rule then holds the sub-orders** ([ADR 1660](1660-a-sub-order-waits-on-the-blocked-by-links-of-its-brewery-issue.md)): none starts while an issue it is blocked by is open.
 - **What the plan waits for is said** by `foedrum status`, the order's status comment and the plan comment, as `waits for <alias>#<n>` or `waits for #<n>`, until a sub-order starts.
-  An issue stops being named once no open sub-order has an open link to it: it closed, or a person took its links off.
+  An issue stops being named sooner when it was closed or deleted as its link was made, or once the plan has open sub-orders and none has an open link to it: it closed, or a person took its links off.
   The intake records that in the ledger, since the comments are made from the log alone; `foedrum status` without `--watch` also reads each named issue as it runs.
 - **A person frees the plan** by taking the links off on GitHub, and Foedrum puts none back.
 
