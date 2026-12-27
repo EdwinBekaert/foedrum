@@ -6,6 +6,7 @@ import { PullRequestUrl } from '../schemas/events.ts';
 import { type PlanReport, planOf } from '../schemas/plan.ts';
 import { z } from '../schemas/zod.ts';
 import type { Batch } from './fold.ts';
+import { succeededIn } from './succeeded-attempt.ts';
 
 /** What attempt `attempt` of `stepId` succeeded with, or `undefined` when it did not. */
 export const outputOf = (
@@ -22,12 +23,8 @@ const LearnedPullRequests = z.object({ pullRequests: z.array(PullRequestUrl) });
 
 /** The pull requests the writeLearnings step opened, as its output lists them. */
 export const learnedPullRequests = (batch: Batch): string[] =>
-  [...batch.steps].flatMap(([stepId, { attempts }]) => {
-    // The map holds a step's attempts in the order they were scheduled.
-    const succeeded = [...attempts.keys()].flatMap(
-      (attempt) => outputOf(batch, { stepId, attempt }) ?? [],
-    );
-    const read = LearnedPullRequests.safeParse(succeeded.at(-1));
+  [...batch.steps.keys()].flatMap((stepId) => {
+    const read = LearnedPullRequests.safeParse(succeededIn(batch, stepId)?.outcome.output);
     return read.success ? read.data.pullRequests : [];
   });
 
