@@ -1133,6 +1133,10 @@ export function hasCycle<K>(
   }
 }
 
+/** Whose file a recipe is: the repository's own, the Brewery's, or Foedrum's. */
+const Origin = z.enum(['project', 'brewery', 'default']);
+export type Origin = z.infer<typeof Origin>;
+
 // A human's choice records who issued it and from where; a label's or the router's has neither.
 const chosen = {
   type: z.literal('batch.recipe_chosen'),
@@ -1149,7 +1153,7 @@ const chosen = {
   // as long as it runs; absent on an order with no single repository.
   projectFiles: z.boolean().optional(),
   // Whose file the recipe was when it was chosen.
-  origin: z.enum(['project', 'brewery', 'default']).optional(),
+  origin: Origin.optional(),
 };
 const recipeChosen = z.discriminatedUnion('source', [
   z.strictObject({ ...chosen, source: z.enum(['label', 'router']) }),

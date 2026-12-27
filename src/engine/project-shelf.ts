@@ -66,7 +66,6 @@ const hasRecipe = (files: readonly { path: string }[], name: string): boolean =>
 export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf {
   const { brewery, turnedOff, unsandboxed, counts, reads } = options;
   const own = shelfOf(house, turnedOff);
-  const settings = { ...(turnedOff === undefined ? {} : { turnedOff }), unsandboxed };
   // One load for each commit and for each way of asking: a new order's, or a running batch's.
   const loads = new Map<string, { load: LoadedRecipes; shelf?: Shelf }>();
   const loadOf = ({ repo, commit }: Asked, running: boolean) => {
@@ -86,12 +85,7 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
     const key = `${mapEntryKey(repo, commit)} ${running}`;
     const kept = loads.get(key);
     if (kept !== undefined) return kept;
-    const load = loadProject(
-      brewery,
-      repo,
-      files,
-      running ? { ...settings, running: true } : settings,
-    );
+    const load = loadProject(brewery, repo, files, { turnedOff, unsandboxed, running });
     const made = { load, ...(load.valid ? { shelf: shelfOf(load, turnedOff) } : {}) };
     loads.set(key, made);
     return made;

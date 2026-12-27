@@ -2,7 +2,7 @@
 // The state machine handles every outcome and blocker kind itself; a recipe only answers these
 // questions, so recipe files can change without touching the lifecycle.
 
-import type { ScheduleRoute } from '../schemas/events.ts';
+import type { Origin, ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Batch, State } from './fold.ts';
@@ -204,9 +204,6 @@ export interface Asked {
   readonly repo?: string;
   readonly commit?: string;
 }
-
-/** Whose file a recipe, brewer or lens is: the repository's own, the Brewery's, or Foedrum's. */
-export type Origin = 'project' | 'brewery' | 'default';
 
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */

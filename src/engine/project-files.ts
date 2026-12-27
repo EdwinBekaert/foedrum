@@ -24,14 +24,14 @@ export type ProjectFiles = Required<FilesByKind>;
 
 export interface ProjectSettings {
   /** What the Brewery's foedrum.jsonc turns off. */
-  turnedOff?: TurnedOff;
+  turnedOff?: TurnedOff | undefined;
   /** Whether check steps run with no OS sandbox here. */
   unsandboxed: boolean;
   /**
    * The load is of a batch that runs already: what the Brewery turned off since it began does not
    * break the project's files for it, as it does for a new order.
    */
-  running?: true;
+  running?: boolean;
 }
 
 /** The Brewery's files with each file of a repository's own in place of the one of its name. */
@@ -175,7 +175,7 @@ export function loadProject(
   if (!loaded.valid) return { valid: false, problems: [...loaded.problems, ...refused] };
   const ownPaths = new Set(Object.values(own).flatMap((files) => files.map(({ path }) => path)));
   const problems = [
-    ...(running === undefined ? turnedOffNeeds(loaded, own, turnedOff) : []),
+    ...(running ? [] : turnedOffNeeds(loaded, own, turnedOff)),
     ...outsideRules(loaded, ownPaths),
     ...refused,
   ];
