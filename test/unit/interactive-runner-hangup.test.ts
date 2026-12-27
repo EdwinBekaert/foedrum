@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -17,6 +18,7 @@ describe('interactiveBrewerRunnerWith, stopped under an open session', () => {
     let close: (code: number) => void = () => {};
     const runner = interactiveBrewerRunnerWith({
       claude: '/bin/claude',
+      agent: claudeAgent,
       plan: async () => ({
         cwd: resolve('work', 'tree'),
         env: {},

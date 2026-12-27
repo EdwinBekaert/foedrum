@@ -147,6 +147,26 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
+**A repository's own files.** A repository keeps files of its own in `.foedrum/recipes/`, `.foedrum/brewers/` and `.foedrum/lenses/diff/` and `plan/`, loaded for its orders only, over the Brewery's and the defaults: the closest file of a name wins whole, and a turned-off name stays off ([ADR 2269c](../../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
+They are read from git's objects at a commit, never from a worktree, and a link, a submodule or a file over 1 MiB there is refused.
+A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other.
+No command or batch asks for these files yet.
+
+A project's recipe is written by whoever merges into its repository, so it may not use:
+
+| Refused | Reason |
+|---|---|
+| any action but `openPullRequest` | the other actions write or delete outside the order's pull request |
+| a `prove` step | a proof runs in the repository of another order |
+| the checks `systemRun` and `measureText` | Foedrum runs them on its own, not as the repository's checks |
+| a literal command, where checks run outside the sandbox | it would run with the engineer's rights; a named check runs what the Brewery maps it to |
+| an `interactive` step | it opens a session on the engineer's terminal |
+| a brewer or lens that is turned off | what is turned off starts nothing new, also from a project's own file |
+
+A project's brewer may name tools outside `permissionCeiling` and drop rules of the brewer it replaces.
+
+**Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, and `loadProjects` in `src/engine/project-files.ts` loads them over the Brewery's.
+
 **Finding by name.** One object gives a batch its recipes, brewers and lenses, so all three are asked the same way ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
 A batch asks with its own repository, or with the Brewery's only one when it has none of its own.
 A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
