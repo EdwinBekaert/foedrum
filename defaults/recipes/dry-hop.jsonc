@@ -54,21 +54,21 @@
           "brewer": "taster",
           "model": "standard",
           "lens": "diff/acceptance",
-          "effort": "larger"
+          "effort": "small"
         },
         {
           "id": "test-design",
           "brewer": "taster",
           "model": "standard",
           "lens": "diff/test-design",
-          "effort": "larger",
+          "effort": "small",
           "everyRound": true
         },
         {
           "id": "design-conformance",
           "brewer": "taster",
           "model": "standard",
-          "effort": "moderate",
+          "effort": "small",
           "lens": "diff/design-conformance"
         }
       ],

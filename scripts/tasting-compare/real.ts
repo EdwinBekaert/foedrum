@@ -192,10 +192,10 @@ const TOGETHER = {
  * all; a test holds them to that file.
  */
 const SHIPPED_NIP_TASTERS = [
-  { ...LENS_TASTERS[0], effort: 'larger', everyRound: true },
-  { ...LENS_TASTERS[1], effort: 'larger' },
-  LENS_TASTERS[2],
-  LENS_TASTERS[3],
+  { ...LENS_TASTERS[0], effort: 'small', everyRound: true },
+  { ...LENS_TASTERS[1], effort: 'small' },
+  { ...LENS_TASTERS[2], effort: 'small' },
+  { ...LENS_TASTERS[3], effort: 'small' },
 ] as const;
 /**
  * The `deep` setup's one Taster: `defaults/recipes/deep-brew.jsonc`'s taste step as it ships, every
@@ -224,7 +224,7 @@ const UNSHIPPED_TASTERS = [
 ] as const;
 /**
  * The `apart7` setup's Tasters: `pint`'s as it ships, then the three diff lenses `pint` has not, each
- * at `moderate`, as `pint`'s design conformance.
+ * at `moderate`.
  */
 const APART7_TASTERS = [...SHIPPED_NIP_TASTERS, ...UNSHIPPED_TASTERS] as const;
 /** The Tasters of one lens each, in every setup's recipe. */
