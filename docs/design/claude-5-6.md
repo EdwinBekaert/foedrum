@@ -174,7 +174,7 @@ How sure each row is:
 | `infection-check` `security` | Sonnet `larger` | Sonnet `moderate` | Derived | the same Taster as in `pint` |
 | `deep-brew` `taste` | Opus `moderate` | Opus `small` | Measured | 63 defects against 60, fewer other findings, 5% cheaper |
 | `guest-tasting` `taste` | Opus `moderate` | Opus `small` | Derived | the same seven lenses in one Taster as in `deep-brew` |
-| `deep-brew` `gauge` | Sonnet `larger` | Sonnet `moderate` | Flight only, at `small` | 16.9M tokens a batch against 12.6M on 5.5; on the demo orders `small` used 17% fewer tokens per session than `larger`, with the same hidden-test passes |
+| `deep-brew` `gauge` | Sonnet `larger` | Sonnet `moderate` | Flight only, at `small` | 16.9M tokens a batch against 12.6M on 5.5; on the demo orders `small` used about 20% fewer tokens per session than `larger`, but only about 6% fewer for the whole step (13 sessions against 11), with the same hidden-test passes |
 | `deep-brew` `fine` | Sonnet `larger` | Sonnet `moderate` | Not measured | 5.2M tokens a batch against 4.4M on 5.5 |
 | `deep-brew` `docs` | Sonnet `larger` | Sonnet `moderate` | Not measured | 6.2M tokens a batch against under 1.5M on 5.5 |
 

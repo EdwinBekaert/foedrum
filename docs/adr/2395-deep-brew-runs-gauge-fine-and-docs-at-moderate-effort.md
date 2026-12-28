@@ -10,7 +10,7 @@ The maintainer asked for the token use to come down.
 
 The evidence for a lower effort is thin.
 No test measures `gauge`, `docs` or `fine` at a lower effort on Foedrum's own orders.
-On the ten demo orders of the Flights, one run each, `gauge` on 5.6 at `small` used 17% fewer tokens per session than at `larger`, with the same hidden-test passes; `moderate` itself was not run.
+On the ten demo orders of the Flights, one run each, `gauge` on 5.6 at `small` used about 20% fewer tokens per session than at `larger` (0.128M against 0.161M), with the same hidden-test passes; its whole step fell only about 6% (1.67M against 1.77M), because `small` took 13 sessions against 11; `moderate` itself was not run.
 `docs` and `fine` are not measured at all.
 
 ## Decision
