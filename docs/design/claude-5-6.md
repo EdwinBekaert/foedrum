@@ -3,8 +3,9 @@
 Opus 5.6 and Sonnet 5.6 came out on 21 December 2026, and the Brewery that builds Foedrum has brewed on them since 22 December.
 This page says what they changed there, what others measured, what was tested, and what each step's model and effort rests on.
 **Status, 28 December 2026:** tests 1 to 5 and 7 have run, and test 6 has not.
-Four settings changed on this evidence ([ADR 2308](../adr/2308-the-security-tasters-run-at-moderate-and-the-seven-lens-taster-at-small.md)); [a setting for every step](#a-setting-for-every-step) lists them all.
-Three more, deep-brew's `gauge`, `fine` and `docs`, changed on 28 December to bring the token use down, on thin evidence ([ADR 2395](../adr/2395-deep-brew-runs-gauge-fine-and-docs-at-moderate-effort.md)).
+Four settings changed on this evidence on 25 December ([ADR 2308](../adr/2308-the-security-tasters-run-at-moderate-and-the-seven-lens-taster-at-small.md)).
+On 28 December more changed to bring the token use down, on thinner evidence: `gauge`, `fine` and `docs` to `moderate` and the Sonnet Tasters of a change to `small`, in every default recipe that builds ([ADR 2395](../adr/2395-the-default-recipes-run-gauge-fine-docs-and-the-sonnet-tasters-at-lower-effort.md)).
+[A setting for every step](#a-setting-for-every-step) lists them all.
 
 ## In short
 
@@ -14,7 +15,8 @@ Three more, deep-brew's `gauge`, `fine` and `docs`, changed on 28 December to br
 - **More effort does find more in review.** On 12 real changes, Sonnet 5.6 found 61% of the known defects at `larger`, 51% at `moderate` and 49% at `small`.
 - **Opus at `small` is no saving for a Taster:** it found 58%, at 1.5 times the cost of Sonnet at `larger`.
 - **Deep-brew's final Taster runs at `small`.** Opus found 63 of 132 there against 60 at `moderate`, for 5% less.
-- **One Taster through seven lenses finds less than four apart.** `pint`'s four Sonnet Tasters found 80 of 132, 27% more than deep-brew's one Opus Taster at `small`, for about a third more cost.
+- **One Taster through seven lenses finds less than four apart at higher effort.** `pint`'s four Sonnet Tasters, as they ran on 25 December, found 80 of 132, 27% more than deep-brew's one Opus Taster at `small`, for about a third more cost; all four at `small`, as they run now, find 65 against its 63.
+- **The Sonnet Tasters run at `small` to save tokens, not because it finds as much:** about 40% fewer tokens than at `larger`, and about 19% fewer defects.
 - **More than half of deep-brew's cost is repeated work,** mostly after a review or a check found something.
 - **The extra reading comes from the model.** On one Claude Code version, Sonnet 5.6 used 4 times the tokens of 5.5 and found 4 times as many of these defects.
 
@@ -150,12 +152,12 @@ It did not compare effort levels.
 
 ## What the results imply
 
-1. **The Tasters' effort is not where the cost is.** Moving all four of `pint`'s Tasters to `moderate` saves about 19% of their cost and loses about 15% of the defects they find.
+1. **The Tasters' effort is not where most of the cost is.** Moving all four of `pint`'s Tasters to `moderate` saves about 19% of their cost and loses about 15% of the defects they find; `small`, chosen since, saves about 22% and loses about 19%.
 2. **Security is the one Taster where `larger` showed no gain.** With `moderate` there and the rest as shipped, the four found as much for 6% less.
 3. **Reading is the larger cost.** Input that enters the context, and is read again on each turn, makes up most of a Taster's cost, but a prompt line that asks for less of it loses defects.
 4. **Opus at `small` for `implement`** is still open: a Taster reads and judges, and says nothing about building.
 5. **Deep-brew's final Taster loses nothing at `small`,** but its effort is a small lever: 5% of a step that is 23% of a deep-brew batch, about 1% of the batch.
-6. **How deep-brew splits its final review matters more than its effort.** Four Sonnet Tasters found 27% more defects than its one Opus Taster at `small`, the reverse of what [ADR 0366](../adr/0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) measured on older models and one change.
+6. **How deep-brew splits its final review matters more than its effort.** Four Sonnet Tasters, at the efforts of 25 December, found 27% more defects than its one Opus Taster at `small`, the reverse of what [ADR 0366](../adr/0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) measured on older models and one change.
 
 ## A setting for every step
 
@@ -164,36 +166,39 @@ How sure each row is:
 - **Measured:** tested on 5.6, below.
 - **Derived:** the same Taster and lens, or the same set of lenses, was measured in another recipe.
 - **Flight only:** a Flight on the ten demo orders compared it, and nothing on Foedrum's own orders did.
-- **Not measured:** nothing on 5.6 compares it with another setting, so it stayed as it was, but for deep-brew's `fine` and `docs`, lowered to save tokens.
+- **Not measured:** nothing on 5.6 compares it with another setting, so it stayed as it was, unless the table of changed settings lists it as lowered to save tokens.
 
 ### Settings that changed
 
 | Recipe and step | Before | Now | How sure | Why |
 | --- | --- | --- | --- | --- |
-| `pint` `security` | Sonnet `larger` | Sonnet `moderate` | Measured | 10 defects against 11, and `pint`'s four together find 80 against 79 |
-| `infection-check` `security` | Sonnet `larger` | Sonnet `moderate` | Derived | the same Taster as in `pint` |
+| `pint` `correctness` | Sonnet `larger` | Sonnet `small` | Measured | by itself 31 of 132 defects against 41 at `larger`: lowered for the tokens |
+| `pint` `acceptance` | Sonnet `larger` | Sonnet `small` | Measured | by itself 25 against 31: lowered for the tokens |
+| `pint` `security` | Sonnet `larger`, `moderate` from 25 December | Sonnet `small` | Measured | by itself 7 against 10 at `moderate` and 11 at `larger`, but the set has only 4 security defects, all minor |
+| `pint` `design-conformance` | Sonnet `moderate` | Sonnet `small` | Measured | by itself 22 against 26: lowered for the tokens |
+| `infection-check` `correctness`, `acceptance`, `security`, `design-conformance` | as in `pint` | Sonnet `small` | Derived | the same four Tasters as in `pint` |
+| `dry-hop` `acceptance`, `design-conformance` | Sonnet `larger`; Sonnet `moderate` | Sonnet `small` | Derived | the same Tasters as in `pint` |
+| `dry-hop` `test-design` | Sonnet `larger` | Sonnet `small` | Not measured | its lens has only 3 defects in the set, and none of the Tasters measured reads it: lowered for the tokens |
 | `deep-brew` `taste` | Opus `moderate` | Opus `small` | Measured | 63 defects against 60, fewer other findings, 5% cheaper |
 | `guest-tasting` `taste` | Opus `moderate` | Opus `small` | Derived | the same seven lenses in one Taster as in `deep-brew` |
 | `deep-brew` `gauge` | Sonnet `larger` | Sonnet `moderate` | Flight only, at `small` | 16.9M tokens a batch against 12.6M on 5.5; on the demo orders `small` used about 20% fewer tokens per session than `larger`, but only about 6% fewer for the whole step (13 sessions against 11), with the same hidden-test passes |
 | `deep-brew` `fine` | Sonnet `larger` | Sonnet `moderate` | Not measured | 5.2M tokens a batch against 4.4M on 5.5 |
 | `deep-brew` `docs` | Sonnet `larger` | Sonnet `moderate` | Not measured | 6.2M tokens a batch against under 1.5M on 5.5 |
+| `pint` `gauge` | Sonnet `larger` | Sonnet `moderate` | Flight only, at `small` | derived from deep-brew's rise; the Flight in the row of deep-brew's `gauge` ran through `pint` |
+| `pint`, `infection-check` `fine` | Sonnet `larger` | Sonnet `moderate` | Not measured | derived from deep-brew's rise; it committed nothing in 69 of 161 attempts |
+| `pint`, `infection-check`, `nip` `docs` | Sonnet `larger` | Sonnet `moderate` | Not measured | derived from deep-brew's rise |
 
-No test measures `gauge`, `fine` or `docs` at a lower effort on Foedrum's own orders, so what the last three save, and whether they cost quality, is not known ([#2395](https://github.com/EdwinBekaert/foedrum/issues/2395)).
+No test measures `gauge`, `fine` or `docs` at a lower effort on Foedrum's own orders, and their rise in cost was counted in deep-brew alone, so what their rows save, and whether they cost quality, is not known ([#2395](https://github.com/EdwinBekaert/foedrum/issues/2395)).
+The Sonnet Tasters did not pass test 2's own rule, that a lower effort finds as many defects: ADR 2308 kept `correctness` and `acceptance` at `larger` for that reason, and ADR 2395 sets it aside for the token use.
+Every run of that test gave all four Tasters one effort, so a mix of efforts per lens was never run; the numbers per Taster are read out of those runs.
 The two Opus `taste` rows are the exceptions to the rule that a `strong` step runs at `moderate` ([ADR 1517](../adr/1517-a-strong-step-runs-at-moderate-effort-in-the-default-recipes.md)).
 
 ### Settings that stay
 
 | Step | Recipes | Setting | How sure | Why, and what could change it |
 | --- | --- | --- | --- | --- |
-| `correctness` | `pint`, `infection-check` | Sonnet `larger` | Measured; derived for `infection-check` | 41 defects against 30 at `moderate` |
-| `acceptance` | `pint`, `infection-check`, `dry-hop` | Sonnet `larger` | Measured; derived for the other two | 31 defects against 22 at `moderate` |
-| `design-conformance` | `pint`, `infection-check`, `dry-hop` | Sonnet `moderate` | Measured; derived for the other two | `larger` finds 29 against 26, for about a third more cost |
 | `implement` | `deep-brew`, `pint`, `infection-check` | Sonnet `larger` | Not measured | the comparison of #2026 decides; Opus at `small` costs about the same in others' tests and scores higher |
-| `gauge` | `pint` | Sonnet `larger` | Flight only | every later step rests on its tests |
-| `fine` | `pint`, `infection-check` | Sonnet `larger` | Not measured | waits for #2026; it committed nothing in 69 of 161 attempts, so a lower effort is worth a test |
-| `docs` | `pint`, `infection-check`, `nip` | Sonnet `larger` | Not measured | the next one to test after `implement` |
 | `taste-tests` | `deep-brew`, `pint`, `infection-check` | Sonnet `moderate` | Not measured | its lens has only 3 defects in the set |
-| `test-design` | `dry-hop` | Sonnet `larger` | Not measured | as above |
 | `mutants`, `survey` | the recipes that have them | Sonnet `moderate` | Not measured | a small share of the cost |
 | `map` | the recipes that have it | Haiku `moderate` | Not measured | already on the cheapest level |
 | `blend` | `deep-brew`, `pint`, `infection-check`, `dry-hop` | Opus `moderate` | Not measured | about 2% of a deep-brew batch |
@@ -204,7 +209,7 @@ The two Opus `taste` rows are the exceptions to the rule that a `strong` step ru
 | `scout` and the other plan lenses | `mash`, `deep-mash` | Sonnet `moderate` | Not measured | the seeded plan can test them |
 | `innkeep` | `mash-in` | Sonnet `small` | Not measured | already the lowest effort |
 | `write` | `split-batch` | Opus `moderate` | Not measured | rarely run |
-| `audit`; `taste` | `split-batch` | Sonnet `moderate`; Sonnet `larger` | Not measured; derived | `taste` reads through correctness and acceptance, which gain from `larger` |
+| `audit`; `taste` | `split-batch` | Sonnet `moderate`; Sonnet `larger` | Not measured; derived | `taste` reads through correctness and acceptance, which find more at `larger` |
 | `formulate`, `trial`, `panel` | `pilot-batch` | Opus `moderate` | Not measured | rarely run |
 | `crop` | `repitch` | Sonnet `moderate` | Not measured | rarely run |
 | every hunter, `threat-model` and `refute` | `stocktake`, `security-stocktake` | Sonnet `larger` | Not measured | they read a whole repository, not a change, so the Tasters' result does not carry over |
@@ -250,6 +255,18 @@ Costs are relative to Sonnet 5.6 at `larger`, from the list prices.
 | Sonnet 5.6 `larger` | 80 of 132 (61%) | 30, 24, 26 | 9.9 | 5.0M | 1.00 |
 | Opus 5.6 `small` | 76 of 132 (58%) | 24, 26, 26 | 9.5 | 2.4M | 1.50 |
 | Sonnet 5.5 `moderate` | 17 of 132 (13%) | 7, 5, 5 | 2.2 | 0.8M | 0.31 |
+
+Counted again on 28 December from the transcripts, retries included, over all 12 changes ([#2395](https://github.com/EdwinBekaert/foedrum/issues/2395)):
+
+| Setting | Runs | Defects found, of 44 | Tokens |
+| --- | --- | --- | --- |
+| Sonnet 5.6 `small` | 3 | 21, 20, 24 | 34M to 39M |
+| Sonnet 5.6 `moderate` | 3 | 25, 22, 20 | 39M to 47M |
+| Sonnet 5.6 `larger` | 3 | 30, 24, 26 | 61M to 64M |
+| Sonnet 5.5 `larger` | 1 | 12 | 27M |
+
+- **`small` against `larger`:** about 40% fewer tokens and about 19% fewer defects.
+- **`small` against Sonnet 5.5 at `larger`:** about 80% more defects for about a third more tokens, though 5.5 ran once.
 
 ### Per Taster, Sonnet 5.6
 

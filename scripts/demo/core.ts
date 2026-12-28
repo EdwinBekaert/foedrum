@@ -99,7 +99,7 @@ export const recipeText = (): string =>
           id: 'gauge',
           brewer: 'gauger',
           model: 'standard',
-          effort: 'larger',
+          effort: 'moderate',
           when: 'recipe.testFirst',
         },
         {
@@ -130,7 +130,7 @@ export const recipeText = (): string =>
           id: 'fine',
           brewer: 'finer-fine',
           model: 'standard',
-          effort: 'larger',
+          effort: 'moderate',
           houseYeast: 'everywhere',
         },
         {
@@ -149,7 +149,7 @@ export const recipeText = (): string =>
           onFail: { goto: 'implement', maxRounds: 2 },
           onConflict: { goto: 'blend', maxRounds: 3 },
         },
-        { id: 'docs', brewer: 'scrivener-docs', model: 'standard', effort: 'larger' },
+        { id: 'docs', brewer: 'scrivener-docs', model: 'standard', effort: 'moderate' },
         {
           id: 'taste',
           parallel: LENS_STEPS,

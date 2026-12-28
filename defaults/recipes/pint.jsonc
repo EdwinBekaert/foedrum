@@ -40,7 +40,7 @@
       "id": "gauge",
       "brewer": "gauger",
       "model": "standard",
-      "effort": "larger",
+      "effort": "moderate",
       "when": "recipe.testFirst"
     },
     {
@@ -73,7 +73,7 @@
       "id": "fine",
       "brewer": "finer-fine",
       "model": "standard",
-      "effort": "larger",
+      "effort": "moderate",
       "houseYeast": "everywhere"
     },
     {
@@ -96,7 +96,7 @@
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     // The docs are written before the tasting, which reads them with the code.
-    { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "larger" },
+    { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "moderate" },
     // When one Taster asks for changes, every finding of the four goes back, minor ones too.
     {
       "id": "taste",
@@ -106,7 +106,7 @@
           "brewer": "taster",
           "model": "standard",
           "lens": "diff/correctness",
-          "effort": "larger",
+          "effort": "small",
           "everyRound": true
         },
         {
@@ -114,20 +114,20 @@
           "brewer": "taster",
           "model": "standard",
           "lens": "diff/acceptance",
-          "effort": "larger"
+          "effort": "small"
         },
         {
           "id": "security",
           "brewer": "taster",
           "model": "standard",
           "lens": "diff/security",
-          "effort": "moderate"
+          "effort": "small"
         },
         {
           "id": "design-conformance",
           "brewer": "taster",
           "model": "standard",
-          "effort": "moderate",
+          "effort": "small",
           "lens": "diff/design-conformance"
         }
       ],
