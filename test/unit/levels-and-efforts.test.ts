@@ -26,10 +26,11 @@ import { brewer as cellarman, recipe, serveInputs } from '../helpers/serve-brewe
 const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/survey', 'maltster-survey', 'sonnet', 'medium'],
   ['deep-brew/map', 'maltster-map', 'haiku', 'medium'],
-  ['deep-brew/gauge', 'gauger', 'sonnet', 'high'],
+  ['deep-brew/gauge', 'gauger', 'sonnet', 'medium'],
   ['deep-brew/implement', 'cellarman', 'sonnet', 'high'],
-  ['deep-brew/fine', 'finer-fine', 'sonnet', 'high'],
+  ['deep-brew/fine', 'finer-fine', 'sonnet', 'medium'],
   ['deep-brew/mutants', 'brett', 'sonnet', 'medium'],
+  ['deep-brew/docs', 'scrivener-docs', 'sonnet', 'medium'],
   ['deep-brew/taste', 'taster', 'opus', 'low'],
   ['deep-mash/plan', 'brewmaster', 'opus', 'medium'],
   ['deep-mash/coverage', 'taster', 'opus', 'medium'],
