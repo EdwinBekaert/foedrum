@@ -207,7 +207,31 @@ describe("pint's Tasters' efforts, without the Taster's read of the rules", () =
 
   it("a Brewery's models.jsonc that maps larger to xhigh starts a larger step at --effort xhigh (ADR 0397)", async () => {
     const models: Agent = { ...MODELS, efforts: { ...CLAUDE_EFFORTS, larger: 'xhigh' } };
-    assert.equal((await planOf('correctness', { models })).call.effort, 'xhigh');
-    assert.equal((await planOf('design-conformance', { models })).call.effort, 'medium');
+    const files: BreweryFiles = {
+      ...noFiles,
+      recipes: [
+        {
+          path: 'recipes/amber.jsonc',
+          text: recipeText(
+            'amber',
+            [
+              brewerStep('implement', 'cellarman'),
+              ...(['larger', 'moderate'] as const).map((effort) =>
+                brewerStep(effort, 'taster', {
+                  lens: 'diff/correctness',
+                  effort,
+                  onFindings: { goto: 'implement', maxRounds: 1 },
+                }),
+              ),
+              { action: 'openPullRequest' },
+            ],
+            { testFirst: false },
+          ),
+        },
+      ],
+    };
+    const amber = { files, recipe: 'amber', models };
+    assert.equal((await planOf('larger', amber)).call.effort, 'xhigh');
+    assert.equal((await planOf('moderate', amber)).call.effort, 'medium');
   });
 });
