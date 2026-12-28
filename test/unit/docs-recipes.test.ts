@@ -75,13 +75,13 @@ describe('the docs step in the shipped recipes', () => {
     assert.deepEqual(stepsOf('nip').steps, ['map', 'nip', 'green', 'docs', 'open-pull-request']);
   });
 
-  it('gives each build recipe one scrivener-docs step on the standard level, at moderate effort in deep-brew and larger in the others, with no when and no route', () => {
+  it('gives each build recipe one scrivener-docs step on the standard level at moderate effort, with no when and no route', () => {
     for (const name of BUILDS) {
       const { recipe } = stepsOf(name);
       const brewer = loaded().brewers.find(name, 'docs')?.brewer;
       assert.deepEqual(
         [brewer?.name, brewer?.model, brewer?.effort],
-        ['scrivener-docs', 'standard', name === 'deep-brew' ? 'moderate' : 'larger'],
+        ['scrivener-docs', 'standard', 'moderate'],
         name,
       );
       const batch = fold([
