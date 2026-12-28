@@ -2,8 +2,9 @@
 
 Opus 5.6 and Sonnet 5.6 came out on 21 December 2026, and the Brewery that builds Foedrum has brewed on them since 22 December.
 This page says what they changed there, what others measured, what was tested, and what each step's model and effort rests on.
-**Status, 25 December 2026:** tests 1 to 5 and 7 have run, and test 6 has not.
+**Status, 28 December 2026:** tests 1 to 5 and 7 have run, and test 6 has not.
 Four settings changed on this evidence ([ADR 2308](../adr/2308-the-security-tasters-run-at-moderate-and-the-seven-lens-taster-at-small.md)); [a setting for every step](#a-setting-for-every-step) lists them all.
+Three more, deep-brew's `gauge`, `fine` and `docs`, changed on 28 December to bring the token use down, on thin evidence ([ADR 2395](../adr/2395-deep-brew-runs-gauge-fine-and-docs-at-moderate-effort.md)).
 
 ## In short
 
@@ -35,6 +36,24 @@ Only batches that reached a pull request and ran on one generation count; the nu
 | `taste` attempts | 3 | 2 | one fewer |
 
 The averages say less for fewer send-backs: 5.8 to 4.6 `implement` attempts, but 2.9 to 2.8 `taste` attempts.
+
+### Merged deep-brew batches since 16 December
+
+A later count, on 28 December, took only merged deep-brew batches ordered from 16 December, grouped by the model their sessions ran on ([#2395](https://github.com/EdwinBekaert/foedrum/issues/2395)).
+It shows a smaller rise than the table above: about 19% more tokens at the median.
+
+| Tokens per batch | 5.5 (12 batches) | 5.6 (32 batches) |
+| --- | --- | --- |
+| Whole batch, median | 43.8M | 52.1M |
+| `gauge` | 12.6M | 16.9M |
+| `docs` | under 1.5M | 6.2M |
+| `fine` | 4.4M | 5.2M |
+| `map` | 1.8M | 2.9M |
+| `implement` | 22.3M | 18.4M |
+| `taste` | 6.0M | 2.9M |
+
+The rise sits in `gauge`, `docs`, `fine` and `map`, while `implement` and `taste` got cheaper.
+The `docs` and `map` rows come from the same event store, and the issue's table does not list them.
 
 ### Each step, first attempts only
 
@@ -144,7 +163,8 @@ How sure each row is:
 
 - **Measured:** tested on 5.6, below.
 - **Derived:** the same Taster and lens, or the same set of lenses, was measured in another recipe.
-- **Not measured:** nothing on 5.6 compares it with another setting, so it stayed as it was.
+- **Flight only:** a Flight on the ten demo orders compared it, and nothing on Foedrum's own orders did.
+- **Not measured:** nothing on 5.6 compares it with another setting, so it stayed as it was, but for deep-brew's `fine` and `docs`, lowered to save tokens.
 
 ### Settings that changed
 
@@ -154,8 +174,12 @@ How sure each row is:
 | `infection-check` `security` | Sonnet `larger` | Sonnet `moderate` | Derived | the same Taster as in `pint` |
 | `deep-brew` `taste` | Opus `moderate` | Opus `small` | Measured | 63 defects against 60, fewer other findings, 5% cheaper |
 | `guest-tasting` `taste` | Opus `moderate` | Opus `small` | Derived | the same seven lenses in one Taster as in `deep-brew` |
+| `deep-brew` `gauge` | Sonnet `larger` | Sonnet `moderate` | Flight only, at `small` | 16.9M tokens a batch against 12.6M on 5.5; on the demo orders `small` used 17% fewer tokens per session than `larger`, with the same hidden-test passes |
+| `deep-brew` `fine` | Sonnet `larger` | Sonnet `moderate` | Not measured | 5.2M tokens a batch against 4.4M on 5.5 |
+| `deep-brew` `docs` | Sonnet `larger` | Sonnet `moderate` | Not measured | 6.2M tokens a batch against under 1.5M on 5.5 |
 
-The last two are the exceptions to the rule that a `strong` step runs at `moderate` ([ADR 1517](../adr/1517-a-strong-step-runs-at-moderate-effort-in-the-default-recipes.md)).
+No test measures `gauge`, `fine` or `docs` at a lower effort on Foedrum's own orders, so what the last three save, and whether they cost quality, is not known ([#2395](https://github.com/EdwinBekaert/foedrum/issues/2395)).
+The two Opus `taste` rows are the exceptions to the rule that a `strong` step runs at `moderate` ([ADR 1517](../adr/1517-a-strong-step-runs-at-moderate-effort-in-the-default-recipes.md)).
 
 ### Settings that stay
 
@@ -165,9 +189,9 @@ The last two are the exceptions to the rule that a `strong` step runs at `modera
 | `acceptance` | `pint`, `infection-check`, `dry-hop` | Sonnet `larger` | Measured; derived for the other two | 31 defects against 22 at `moderate` |
 | `design-conformance` | `pint`, `infection-check`, `dry-hop` | Sonnet `moderate` | Measured; derived for the other two | `larger` finds 29 against 26, for about a third more cost |
 | `implement` | `deep-brew`, `pint`, `infection-check` | Sonnet `larger` | Not measured | the comparison of #2026 decides; Opus at `small` costs about the same in others' tests and scores higher |
-| `gauge` | `deep-brew`, `pint` | Sonnet `larger` | Not measured | every later step rests on its tests |
-| `fine` | `deep-brew`, `pint`, `infection-check` | Sonnet `larger` | Not measured | waits for #2026; it committed nothing in 69 of 161 attempts, so a lower effort is worth a test |
-| `docs` | `deep-brew`, `pint`, `infection-check`, `nip` | Sonnet `larger` | Not measured | the next one to test after `implement` |
+| `gauge` | `pint` | Sonnet `larger` | Flight only | every later step rests on its tests |
+| `fine` | `pint`, `infection-check` | Sonnet `larger` | Not measured | waits for #2026; it committed nothing in 69 of 161 attempts, so a lower effort is worth a test |
+| `docs` | `pint`, `infection-check`, `nip` | Sonnet `larger` | Not measured | the next one to test after `implement` |
 | `taste-tests` | `deep-brew`, `pint`, `infection-check` | Sonnet `moderate` | Not measured | its lens has only 3 defects in the set |
 | `test-design` | `dry-hop` | Sonnet `larger` | Not measured | as above |
 | `mutants`, `survey` | the recipes that have them | Sonnet `moderate` | Not measured | a small share of the cost |
