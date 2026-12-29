@@ -2259,8 +2259,8 @@ export function loadRecipes(
       ],
       lenses: [
         ...new Set(
-          [...(stepBrewers.get(choice.name)?.values() ?? [])].flatMap(({ lenses: read }) =>
-            [...(read?.values() ?? [])].map((lens) => sourced(lens.path, lens.name)),
+          brewing.flatMap(({ lenses: read }) =>
+            [...new Map(read).values()].map((lens) => sourced(lens.path, lens.name)),
           ),
         ),
       ],

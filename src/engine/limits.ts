@@ -334,12 +334,11 @@ export const routeHold = (
   state: State,
   recipe: string,
   limits: Limits,
-  asked?: Asked,
+  asked: Asked,
 ): Hold | undefined => {
   const limit = limits.recipe(recipe, asked);
   if (limit === undefined) return undefined;
-  const repo = (asked ?? askedFor(limits.repositories ?? [])).repo;
-  const key = versionKey(recipe, limits.origin?.(recipe, asked), repo);
+  const key = versionKey(recipe, limits.origin?.(recipe, asked), asked.repo);
   const brewing = brewingByRecipe(state, limits).get(key)?.ids.length ?? 0;
   return brewing >= limit ? { kind: 'recipe', recipe, limit } : undefined;
 };

@@ -156,6 +156,17 @@ describe("a repository's list", () => {
 
     assert.deepStrictEqual(listOf(brewers, asked), { repo: SITE, list: { choices: [] } });
   });
+
+  it('is empty from a shelf over step brewers that list none', () => {
+    const loaded = loadedFrom(house());
+    const { building: _, ...brewers } = loaded.brewers;
+    const shelf = projectShelf(
+      { ...loaded, brewers },
+      { brewery: house(), unsandboxed: false, counts: () => false, reads: projectReads() },
+    );
+
+    assert.deepStrictEqual(shelf.brewers.building?.(asked), { choices: [] });
+  });
 });
 
 /** The batch b1 of an order of APP on `breakdown`, whose plan attempt recorded SITE's base. */
@@ -219,6 +230,33 @@ describe("a plan over several repositories' lists", () => {
     });
 
     assert.equal(read.success, true, read.error?.message);
+  });
+
+  it('takes no commit from a retry not started yet, for an attempt that recorded none', () => {
+    const ref = { batchId: 'b1', stepId: 'plan', attempt: 1 };
+    const events: Event[] = [
+      eventBuilders['batch.ordered']({ order: { issue: 22, repo: APP } }),
+      recipeChosenBy.label({ recipe: 'breakdown', base: HEAD, projectFiles: true }),
+      ...attemptStarted('plan'),
+      eventBuilders['step.finished']({
+        batchId: 'b1',
+        stepId: 'plan',
+        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, retry: true }),
+    ];
+    const plans = plansOver(events, shelfOver(house(), [[SITE, SITE_AT, porter]]).brewers);
+
+    const read = plans.limits(ref).outDoc.schema.safeParse({
+      status: 'done',
+      summary: 'Planned',
+      assumptions: [],
+      subOrders: [plannedOrder('one', { repo: SITE, recipe: 'porter' })],
+    });
+
+    // With no commit, SITE is listed with the Brewery's recipes alone.
+    assert.equal(read.success, false);
+    assert.match(String(read.error?.message), /type brew, stout, breakdown: not porter/);
   });
 });
 
