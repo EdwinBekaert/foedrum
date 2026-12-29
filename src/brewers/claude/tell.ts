@@ -8,11 +8,11 @@ import { createConnection } from 'node:net';
 import { homedir } from 'node:os';
 import { join, posix } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { z } from 'zod';
 import { parseJson } from '../../formats/json.ts';
 import { readOutDocFile } from '../../platform/bounded-read.ts';
 import { errorCode } from '../../platform/errors.ts';
 import { realTimers } from '../../platform/processes.ts';
+import { z } from '../../schemas/zod.ts';
 import type { TellAnswer, TellMachine } from '../agent.ts';
 import { isSessionId } from './command.ts';
 import { claudeConfigDir } from './sessions.ts';
@@ -96,7 +96,9 @@ const keyOf = (
     return parsed.success ? [parsed.data] : [];
   });
   // No reason may quote a key file, or an error that might.
-  if (keys.length === 0) return { why: 'the key file of the session has another form' };
+  if (keys.length === 0) {
+    return { why: 'the key file of the session cannot be read or has another form' };
+  }
   const mark = platform === 'win32' ? 'procStartFt' : 'procStart';
   const own = keys.find((key) => procStart !== undefined && key[mark] === procStart);
   return own === undefined

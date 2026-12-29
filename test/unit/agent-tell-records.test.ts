@@ -60,6 +60,14 @@ describe("claude's tell: records it cannot use", () => {
     assert.match(await why(claudeAgent.tell(ID, 'hello', w.machine)), /record cannot be read/);
   });
 
+  it('sends nothing where the key file of the session cannot be read', async (t) => {
+    const w = world(t);
+    w.record(2, ID, LIVE);
+    mkdirSync(join(w.sessions, '2.ab12.key'));
+    assert.match(await why(claudeAgent.tell(ID, 'hello', w.machine)), /key file .* cannot be read/);
+    assert.equal(w.written.length, 0);
+  });
+
   it('writes no line or paragraph separator as itself', async (t) => {
     const w = world(t);
     w.record(2, ID, LIVE);
