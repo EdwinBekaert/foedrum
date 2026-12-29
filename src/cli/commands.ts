@@ -89,7 +89,7 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
-import { lastFinishedReview } from '../engine/review-follow-up.ts';
+import { finishedReviews } from '../engine/review-follow-up.ts';
 import { reviewShown } from '../engine/review-show.ts';
 import { awaitsVerdict, presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
@@ -927,7 +927,7 @@ const followUpFrom = (
   given: string,
 ): { since: string } | { refused: string } => {
   const full = `ask for a full one with foedrum review ${given}`;
-  const last = lastFinishedReview(batch, url);
+  const last = finishedReviews(batch, url).at(-1);
   if (last === undefined) {
     return { refused: `no finished review of ${given} is recorded to follow up: ${full}` };
   }

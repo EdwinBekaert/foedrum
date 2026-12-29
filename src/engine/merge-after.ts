@@ -20,12 +20,14 @@ import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 export const standingWaits = (batch: Batch, url: string): MergeAfter[] =>
   (batch.mergeAfter ?? []).filter((wait) => !wait.ended && same(wait.pullRequest, url));
 
+/** Whether `wait` has not ended and its pull request, by the `ends` of its batch, has not either. */
+const inForce = (ends: Batch['pullRequestEnds'], { ended, pullRequest }: MergeAfter): boolean =>
+  !ended && ends?.[pullRequest] === undefined;
+
 /** The pull requests from `from` to `to`, both included, each waiting for the next. */
 export const waitPath = (state: State, from: string, to: string): string[] | undefined => {
   const edges = [...state.batches.values()].flatMap((batch) =>
-    (batch.mergeAfter ?? []).filter(
-      (wait) => !wait.ended && batch.pullRequestEnds?.[wait.pullRequest] === undefined,
-    ),
+    (batch.mergeAfter ?? []).filter((wait) => inForce(batch.pullRequestEnds, wait)),
   );
   const seen = new Set<string>();
   const walk = (at: string): string[] | undefined => {
@@ -62,7 +64,7 @@ export const waitRefusal = (
 };
 
 /** What the waiting pull request's texts say, each awaited one as `ref` names it. */
-export const awaitedText = (waits: readonly MergeAfter[], ref: (other: string) => string): string =>
+const awaitedText = (waits: readonly MergeAfter[], ref: (other: string) => string): string =>
   waits
     .map(({ other, closed }) =>
       closed
@@ -110,8 +112,9 @@ export const recordAwaited = async (
 ): Promise<void> => {
   for (const batch of log.state().batches.values()) {
     if (batch.lane.kind === 'cancelled') continue;
-    for (const { pullRequest, other, closed, ended } of batch.mergeAfter ?? []) {
-      if (ended || batch.pullRequestEnds?.[pullRequest] !== undefined) continue;
+    for (const wait of batch.mergeAfter ?? []) {
+      if (!inForce(batch.pullRequestEnds, wait)) continue;
+      const { pullRequest, other, closed } = wait;
       let state: PullRequestState;
       try {
         state = await tracker.pullRequest(other, signal);
@@ -184,11 +187,7 @@ export const mergeAfterEffects = ({
       return (batch?.mergeAfter ?? []).flatMap((wait, i): BatchEffectKey[] => {
         const key = { batchId, effect: `wait.${i + 1}${wait.closed ? '.closed' : ''}` };
         const encoded = effectKey.encode(key);
-        const waits =
-          !wait.ended &&
-          batch?.pullRequestEnds?.[wait.pullRequest] === undefined &&
-          !state.effects.has(encoded);
-        if (!waits) return [];
+        if (!inForce(batch?.pullRequestEnds, wait) || state.effects.has(encoded)) return [];
         dues.set(encoded, { wait, ...pullRequestOf(wait.pullRequest) });
         return [key];
       });

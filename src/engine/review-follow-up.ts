@@ -1,5 +1,5 @@
-// What a follow-up review starts from: the last finished review of a pull request, and the problems
-// its reviews recorded that none answered as solved. Pure.
+// What a follow-up review starts from: the finished reviews of a pull request, and the problems
+// they recorded that none answered as solved. Pure.
 
 import type { ReviewDone } from '../schemas/review.ts';
 import type { Batch, HeadReview } from './fold.ts';
@@ -14,9 +14,6 @@ export const finishedReviews = (
       ? [{ ...review, end: review.end }]
       : [],
   );
-
-export const lastFinishedReview = (batch: Batch, url: string): HeadReview | undefined =>
-  finishedReviews(batch, url).at(-1);
 
 export const unsolvedProblems = (batch: Batch, url: string): ReviewDone['problems'] => {
   const done = finishedReviews(batch, url);
