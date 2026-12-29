@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import { reviewPrompt } from '../../src/brewers/review-session.ts';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
 import { reviewEnd } from '../../src/engine/review-record.ts';
@@ -19,9 +19,16 @@ const BASE = 'b'.repeat(40);
 describe('a follow-up review, beside its specification', () => {
   const w = verdictBrewery();
 
+  /** Whether the clone has no object of the commit read last. */
+  let absent = false;
+  beforeEach(() => {
+    absent = false;
+  });
+
   /** git that fails to compare two commits. */
   const git = () =>
     fakeGit((cwd, args) => {
+      if (args.includes('cat-file') && absent) return { code: 1, stdout: '', stderr: '' };
       if (args.includes('diff')) return ok('src/price.js\0');
       if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
       if (args.includes('--is-ancestor')) {
@@ -60,7 +67,8 @@ describe('a follow-up review, beside its specification', () => {
     );
   };
 
-  it('fails with what git said when it cannot compare the commits', async () => {
+  /** A full review of one head, then a follow-up of the next, run; what `--show` then prints. */
+  const followedUp = async (): Promise<string> => {
     await w.serve();
     w.pushByHand(H1);
     await w.serve();
@@ -69,10 +77,22 @@ describe('a follow-up review, beside its specification', () => {
     w.pushByHand(H2);
     await w.serve();
     assert.equal((await w.cli(['review', w.target(), '--follow-up'])).exitCode, 0);
-
     await run();
+    return w.show();
+  };
 
-    const shown = await w.show();
+  it('asks for a full review when the clone no longer holds the commit read last', async () => {
+    absent = true;
+
+    const shown = await followedUp();
+
+    assert.match(shown, /1a2b3c4d1 read last is no longer in the branch's history/);
+    assert.match(shown, /ask for a full review/);
+  });
+
+  it('fails with what git said when it cannot compare the commits', async () => {
+    const shown = await followedUp();
+
     assert.match(shown, /git merge-base failed: fatal: bad object/);
     // Only a rewritten history asks for a full review.
     assert.doesNotMatch(shown, /ask for a full review/);

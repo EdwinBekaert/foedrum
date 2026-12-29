@@ -325,7 +325,13 @@ export class CommitGone extends Error {}
 
 /** `from` when `head` has it in its history. */
 const inHistory = async (dir: OwnGitDir, from: string, head: string): Promise<string> => {
-  const found = await dir.read(['merge-base', '--is-ancestor', fullSha(from), fullSha(head)]);
+  // A commit the clone does not hold is in no history of the head just fetched: `cat-file -e` ends
+  // 1 for it, where `merge-base` would end 128 as for any failure.
+  const held = await dir.read(['cat-file', '-e', fullSha(from)]);
+  const found =
+    held.code === 1
+      ? held
+      : await dir.read(['merge-base', '--is-ancestor', fullSha(from), fullSha(head)]);
   if (found.code === 1) {
     throw new CommitGone(
       `the commit ${from.slice(0, 9)} read last is no longer in the branch's history`,
