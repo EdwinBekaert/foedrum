@@ -132,6 +132,9 @@ describe('a batch on a named version, asked for by its recipe', () => {
 
     assert.equal(learningAsked(stateOf(batch), 41, 'repitch'), true);
     assert.equal(learningAsked(stateOf(batch), 41, 'stout'), false);
+    // Ended before any recipe was chosen.
+    const { recipe: _, ...unchosen } = batch;
+    assert.equal(learningAsked(stateOf(unchosen), 41, 'repitch'), false);
   });
 
   it('gives a rule of that recipe a source to prove it on, and a rule of no other', () => {
