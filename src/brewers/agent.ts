@@ -230,6 +230,10 @@ export interface AgentInstall {
   settings(existing: Readonly<Record<string, unknown>>): Record<string, unknown>;
 }
 
+/** What doctor says where `who`, such as `A brewer runs`, is held by no sandbox. */
+export const readsGhLogin = (who: string): string =>
+  `${who} as you here, so it can still read gh's login from the OS keyring or its hosts file.`;
+
 /** How a program keeps a brewer apart from the person on one machine, as doctor says it. */
 export type AgentIsolation = Pick<Diagnosis, 'isolation' | 'advice' | 'problems'>;
 

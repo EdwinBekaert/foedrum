@@ -41,7 +41,7 @@ import type { MissingCapability } from './handover.ts';
 import type { ProgressSource } from './supervisor.ts';
 import type { SurvivorAnswer } from './survivors.ts';
 
-export { agentText, noteDenial } from './agent-facts.ts';
+export { noteDenial } from './agent-facts.ts';
 
 /** A finding of a findings route's input at its place, and the step that found it when not the routing one. */
 interface RouteFinding {

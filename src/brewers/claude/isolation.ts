@@ -1,7 +1,7 @@
 // The level claude's sandbox holds a brewer to on this machine, and what doctor advises there. The
 // rules are docs/design/platform/isolation.md's.
 
-import type { AgentIsolation, IsolationMachine } from '../agent.ts';
+import { type AgentIsolation, type IsolationMachine, readsGhLogin } from '../agent.ts';
 
 const SANDBOX_TOOLS = 'bubblewrap and socat';
 const WSL2_ADVICE =
@@ -24,7 +24,7 @@ const CHECKS_ON_WINDOWS =
   "On native Windows, check steps run outside any sandbox, so they can still read gh's login.";
 const permissionsOnlyAdvice = (sandbox: string | undefined, windows = false) =>
   [
-    `${windows ? 'A brewer or a check step runs' : 'A brewer runs'} as you here, so it can still read gh's login from the OS keyring or its hosts file.`,
+    readsGhLogin(windows ? 'A brewer or a check step runs' : 'A brewer runs'),
     ...(sandbox === undefined ? [] : [`${sandbox}, ${SANDBOX_DOCS}`]),
     WRITTEN_DOWN,
     windows ? CHECKS_ON_WINDOWS : CHECKS_IN_BUBBLEWRAP,

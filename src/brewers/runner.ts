@@ -8,13 +8,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { passed, settleReadings } from '../checks/gravity.ts';
 import { lockfileRefreshes, refreshLockfiles } from '../checks/lockfile.ts';
 import { readingOn, runLine, runSetup } from '../checks/setup.ts';
+import { agentText } from '../engine/agent-facts.ts';
 import { attemptKey } from '../engine/attempt-key.ts';
 import {
   type AttemptEnd,
   type AttemptFacts,
   type AttemptLimits,
   type AttemptStart,
-  agentText,
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,

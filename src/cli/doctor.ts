@@ -2,7 +2,12 @@
 // Foedrum needs, the effective isolation level and what is missing. doctor-facts.ts gathers the
 // facts. The rules are docs/design/platform/isolation.md's.
 
-import type { AgentIsolation, CommandAnswer, Remembered } from '../brewers/agent.ts';
+import {
+  type AgentIsolation,
+  type CommandAnswer,
+  type Remembered,
+  readsGhLogin,
+} from '../brewers/agent.ts';
 import { programOf } from '../brewers/agents.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
 import { claudeIgnoredVariables, claudeModelTraffic } from '../brewers/claude/doctor.ts';
@@ -268,9 +273,7 @@ const GH_HELPER = /(?:^|[\s!'"\\/])gh(?:\.exe)?['"]?\s+auth\s+git-credential(?:\
 /** What a program with no sandbox of its own is held by: its permission rules alone. */
 const NO_SANDBOX: AgentIsolation = {
   isolation: { level: 'permissions only', why: "the agent's program has no sandbox" },
-  advice: [
-    "A brewer runs as you here, so it can still read gh's login from the OS keyring or its hosts file.",
-  ],
+  advice: [readsGhLogin('A brewer runs')],
   problems: [],
 };
 

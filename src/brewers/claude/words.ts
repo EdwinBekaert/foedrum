@@ -2,6 +2,13 @@
 // these. A name added to the object goes in here too.
 
 import type { AgentWords } from '../agent.ts';
+import {
+  CLAUDE_PATH_TOOLS,
+  CLAUDE_SHELL_TOOLS,
+  MCP_ONLY,
+  SKILL_TOOL,
+  SKILLS_OFF,
+} from './tools.ts';
 
 export const CLAUDE_WORDS: AgentWords = {
   flags: [
@@ -20,26 +27,21 @@ export const CLAUDE_WORDS: AgentWords = {
     '--tools',
     '--safe-mode',
     '--append-system-prompt-file',
-    '--disable-slash-commands',
-    '--strict-mcp-config',
+    SKILLS_OFF,
+    MCP_ONLY,
   ],
   variables: ['ANTHROPIC_', 'CLAUDE_CODE_', 'CLAUDE_CONFIG_DIR', 'DISABLE_AUTOUPDATER'],
   tools: [
-    'Read',
+    ...CLAUDE_PATH_TOOLS,
+    ...CLAUDE_SHELL_TOOLS.map(([tool]) => tool),
     'Grep',
     'Glob',
-    'Edit',
-    'Write',
-    'MultiEdit',
-    'NotebookEdit',
-    'Bash',
-    'PowerShell',
     'WebSearch',
     'WebFetch',
     'Task',
     'Agent',
     'AskUserQuestion',
-    'Skill',
+    SKILL_TOOL,
   ],
   texts: [
     "You've hit your",
