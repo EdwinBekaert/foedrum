@@ -81,14 +81,23 @@ const lastMark = (state: State, batchId: string, n: number) => {
   return undefined;
 };
 
+/** Whether the last mark of `batchId` up to brief `n` is a draft mark that recorded `what`. */
+const lastDraftRecorded = (
+  state: State,
+  batchId: string,
+  n: number,
+  what: 'held' | 'waited',
+): boolean => {
+  const last = lastMark(state, batchId, n);
+  return last !== 'ready' && last?.success === true && what in last.data;
+};
+
 /**
  * Whether the last mark of `batchId` up to brief `n` found the pull request a draft already: a
  * ready mark after it lifted the hold.
  */
-const heldByPerson = (state: State, batchId: string, n: number): boolean => {
-  const last = lastMark(state, batchId, n);
-  return last !== 'ready' && last?.success === true && 'held' in last.data;
-};
+const heldByPerson = (state: State, batchId: string, n: number): boolean =>
+  lastDraftRecorded(state, batchId, n, 'held');
 
 /** Whether the ledger recorded that a person holds the pull request of `batchId` as a draft. */
 export const draftHeld = (state: State, batchId: string): boolean =>
@@ -161,10 +170,8 @@ const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | unde
 };
 
 /** Whether the last mark up to brief `n` turned the pull request into a draft for a wait. */
-const waitDrafted = (state: State, batchId: string, n: number): boolean => {
-  const last = lastMark(state, batchId, n);
-  return last !== 'ready' && last?.success === true && 'waited' in last.data;
-};
+const waitDrafted = (state: State, batchId: string, n: number): boolean =>
+  lastDraftRecorded(state, batchId, n, 'waited');
 
 /**
  * Whether the end of a wait is all that can give `url` back as ready. No brief follows a push that

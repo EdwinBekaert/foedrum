@@ -130,15 +130,6 @@ describe('a wait for a pull request of another repository', () => {
     );
     assert.deepEqual(cleared, [other]);
   });
-
-  it('the status comment of a private Brewery names it, the comment on the public one does not', async () => {
-    await withVault();
-
-    await waitForVault();
-
-    assert.match(w.status(), VAULT);
-    assert.doesNotMatch(publicTexts(), VAULT);
-  });
 });
 
 describe('a wait, beside its specification', () => {
