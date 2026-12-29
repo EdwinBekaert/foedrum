@@ -19,7 +19,7 @@ import { SHELL_WORDS } from '../engine/outside-paths.ts';
 import { outsideQuestionsOf } from '../engine/outside-questions.ts';
 import { panelBoundsOf } from '../engine/pilot-actions.ts';
 import { ranIn } from '../engine/ran-in.ts';
-import type { StepBrewer } from '../engine/recipe-files.ts';
+import { reviewsAPlan, type StepBrewer } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import { scopeAt } from '../engine/scope-review.ts';
 import {
@@ -447,9 +447,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               },
             };
       // A Taster of a change reviewed its worktree's head; a plan lens's reviewed a plan.
-      const [lens] = found.together ?? (found.lens === undefined ? [] : [found.lens]);
-      const reviewsHead =
-        found.brewer.output.schema === TASTING && lens?.startsWith('plan/') !== true;
+      const reviewsHead = found.brewer.output.schema === TASTING && !reviewsAPlan(found);
       // A panel's orders name their paths as a plan's sub-orders do. A held step's name its
       // repository alone.
       const checked = ORDER_SCHEMAS.includes(found.brewer.output.schema)
