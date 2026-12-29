@@ -170,7 +170,9 @@ describe('the session of a review: what it refuses and fails on', () => {
     assert.deepEqual(started, []);
   });
 
-  it('is failed when the place of the base cannot be looked at', async () => {
+  // Windows answers ENOENT for a path through a file, so the error shows only elsewhere.
+  const skip = process.platform === 'win32';
+  it('is failed when the place of the base cannot be looked at', { skip }, async () => {
     const onHead = (worktree: string) => writeFileSync(worktree, 'a file, no folder');
     assert.match(reasonOf((await run({ onHead })).result), /ENOTDIR/);
   });
@@ -186,6 +188,17 @@ describe('the session of a review: what it refuses and fails on', () => {
     const allowed = JSON.stringify(settings.permissions.allow);
     assert.match(allowed, /npm test/);
     assert.doesNotMatch(allowed, /Edit|Write|WebFetch/);
+  });
+
+  it('leaves a folder named as Windows names it out of those its commands read', () => {
+    const { settings } = reviewSessionRun({
+      model: 'a-model',
+      effort: 'low',
+      settingsFile: '/settings.json',
+      sessionId: '00000000-0000-4000-8000-000000000000',
+      reads: ['D:\\work\\own.git', '/work/own.git'],
+    });
+    assert.deepEqual(settings.sandbox?.filesystem?.allowRead, ['/work/own.git']);
   });
 
   it('refuses a text that holds the nonce of its prompt', () => {
