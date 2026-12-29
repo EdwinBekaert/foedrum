@@ -57,6 +57,13 @@ describe("the isolation level of an agent's brewers", () => {
     assert.match(formatDiagnosis(diagnosis), /^Isolation: permissions only \(/m);
   });
 
+  it("warns in doctor that a brewer of an agent with no sandbox can still read gh's login", (t) => {
+    agentWithoutSandbox(t);
+    assert.deepEqual(diagnose(facts()).advice, [
+      "A brewer runs as you here, so it can still read gh's login from the OS keyring or its hosts file.",
+    ]);
+  });
+
   it("runs serve's attempts of an agent with no sandbox at permissions only, where claude's are sandboxed", (t) => {
     assert.equal(served().sandbox, true);
     agentWithoutSandbox(t);
@@ -151,5 +158,11 @@ describe("what claude's object installs in a Brewery", () => {
       claudeAgent.install?.settings({ model: 'opus', enabledPlugins: { other: true } }),
       { model: 'opus', enabledPlugins: { other: true, 'foedrum@foedrum': true } },
     );
+  });
+
+  it('takes nothing over from an enabledPlugins there that is not an object', () => {
+    assert.deepEqual(claudeAgent.install?.settings({ enabledPlugins: ['other'] }), {
+      enabledPlugins: { 'foedrum@foedrum': true },
+    });
   });
 });
