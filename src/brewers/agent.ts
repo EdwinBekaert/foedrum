@@ -211,9 +211,30 @@ export interface Cannot {
   right?: true;
 }
 
+/** What of a program's own no file outside its object may name. */
+export interface AgentWords {
+  flags: readonly string[];
+  /** Names of environment variables; one that ends in `_` stands for every name it starts. */
+  variables: readonly string[];
+  tools: readonly string[];
+  /** Texts the program prints or takes, as it writes them. */
+  texts: readonly string[];
+}
+
+/** What `foedrum init` sets up of a program in a Brewery. */
+export interface AgentInstall {
+  /** The commands each machine runs once, in the Brewery. */
+  commands: readonly string[];
+  /** The content of the program's settings file in the Brewery, over what it holds. */
+  settings(existing: Readonly<Record<string, unknown>>): Record<string, unknown>;
+}
+
 export interface AgentProgram {
   /** The program's name, as a refusal to start names it. */
   readonly name: string;
+  /** The top-level folders that hold the people's own setup of the program, which no brewer changes. */
+  readonly ownFolders?: readonly string[];
+  readonly install?: AgentInstall;
   /** The program's rules and tool list for `rights`. */
   permissions(rights: AgentRights): AgentPermissions;
   /** The variables the program's login needs: by name, and by the start of a name. */

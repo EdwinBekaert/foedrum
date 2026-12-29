@@ -1,7 +1,7 @@
 // claude as an agent object: its command line, settings file, login, stream and sessions. The rules
 // are docs/design/recipes/how-a-brewer-runs.md's.
 
-import type { AgentProgram, AgentRun, AttemptPlan } from '../agent.ts';
+import type { AgentProgram, AgentRun, AgentWords, AttemptPlan } from '../agent.ts';
 import { type ClaudeSession, claudeArgs, isSessionId } from '../claude-command.ts';
 import { readClaudeStream } from '../claude-stream.ts';
 import type { BrewerPrompt } from '../prompt.ts';
@@ -53,8 +53,11 @@ const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): 
   };
 };
 
-export const claudeAgent: AgentProgram = {
+export const claudeAgent: AgentProgram & { words(): AgentWords } = {
   name: 'claude',
+  words: () => {
+    throw new Error('not implemented');
+  },
   permissions: claudePermissions,
   login: CLAUDE_LOGIN,
   lastingRefusal: (stderr) => LASTING_REFUSALS.some((refusal) => refusal.test(stderr)),

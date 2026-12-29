@@ -1,0 +1,155 @@
+// The level a brewer's sandbox runs at is the agent's object's to say, and check steps and setups
+// keep Foedrum's own. Also what doctor says of claude as before, and what init takes from its
+// object. No process starts.
+
+import assert from 'node:assert/strict';
+import { describe, it, type TestContext } from 'node:test';
+import type { AgentProgram } from '../../src/brewers/agent.ts';
+import { AGENTS } from '../../src/brewers/agents.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import { type DoctorFacts, diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
+import { serveSetup } from '../../src/cli/serve-config.ts';
+import { linux, macos, windows } from '../helpers/doctor-facts.ts';
+import { config, serveInputs } from '../helpers/serve-brewery.ts';
+import { sessionAgent } from '../helpers/session-agent.ts';
+
+/**
+ * Puts a second agent, whose object has no sandbox, in the place of claude's kind for the test `t`:
+ * the Brewery's models.jsonc then names it, and claude's object is asked nothing.
+ */
+const agentWithoutSandbox = (t: TestContext): void => {
+  const known = AGENTS as AgentProgram[];
+  const at = known.indexOf(claudeAgent);
+  const before = known[at] as AgentProgram;
+  known[at] = {
+    ...sessionAgent().agent,
+    name: 'claude',
+    canServe: () => ({ serves: true }),
+  };
+  t.after(() => {
+    known[at] = before;
+  });
+};
+
+/** A Linux machine with everything, and a Brewery whose agent is the default one. */
+const facts = (more: Record<string, unknown> = {}): DoctorFacts => {
+  const { files } = serveInputs();
+  return { ...linux(), config: config(more), models: files.models, brewery: files.brewery };
+};
+
+const served = (more: Record<string, unknown> = {}) => {
+  const given = serveInputs();
+  const result = serveSetup({
+    ...given,
+    files: { ...given.files, config: config(more) },
+    diagnosis: diagnose(facts(more)),
+  });
+  assert.equal(result.kind, 'ready', result.kind === 'refused' ? result.problems.join('\n') : '');
+  return result.kind === 'ready' ? result.setup : assert.fail();
+};
+
+describe("the isolation level of an agent's brewers", () => {
+  it('reads permissions only in doctor for an agent with no sandbox, where claude reads sandboxed', (t) => {
+    assert.equal(diagnose(facts()).isolation.level, 'sandboxed');
+    agentWithoutSandbox(t);
+    const diagnosis = diagnose(facts());
+    assert.equal(diagnosis.isolation.level, 'permissions only');
+    assert.match(formatDiagnosis(diagnosis), /^Isolation: permissions only \(/m);
+  });
+
+  it("runs serve's attempts of an agent with no sandbox at permissions only, where claude's are sandboxed", (t) => {
+    assert.equal(served().sandbox, true);
+    agentWithoutSandbox(t);
+    assert.equal(served().sandbox, false);
+  });
+
+  it("keeps Foedrum's own sandbox for check steps and setups, whatever the agent's object says", (t) => {
+    agentWithoutSandbox(t);
+    const setup = served({ isolation: { minimum: 'sandboxed' } });
+    assert.equal(setup.unsandboxedChecks, false);
+  });
+});
+
+const SANDBOX_DOCS =
+  "Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing.";
+const WRITTEN_DOWN =
+  'A login a brewer did read is stopped at the push and left out of the pull request and the status comment when it looks like one.';
+const SANDBOXED = `${SANDBOX_DOCS} ${WRITTEN_DOWN} Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login.`;
+const WSL2_ADVICE =
+  'For untrusted repositories, run Foedrum inside WSL2, where shell commands are sandboxed.';
+
+describe('what doctor says of claude, as before', () => {
+  it('gives the same isolation level, reason and advice on macOS, Linux, WSL and Windows', () => {
+    const wsl = (kernelRelease: string): DoctorFacts => ({ ...linux(), kernelRelease });
+    const said = (given: DoctorFacts) => {
+      const { isolation, advice } = diagnose(given);
+      return { ...isolation, advice };
+    };
+    assert.deepEqual(said(macos), {
+      level: 'sandboxed',
+      why: 'macOS Seatbelt',
+      advice: [SANDBOXED],
+    });
+    assert.deepEqual(said(linux()), {
+      level: 'sandboxed',
+      why: 'bubblewrap and socat',
+      advice: [SANDBOXED],
+    });
+    assert.deepEqual(said(wsl('5.15.153.1-microsoft-standard-WSL2')), {
+      level: 'sandboxed',
+      why: 'WSL2, bubblewrap and socat',
+      advice: [SANDBOXED],
+    });
+    assert.deepEqual(said(wsl('4.4.0-19041-Microsoft')), {
+      level: 'permissions only',
+      why: 'WSL 1 has no sandbox',
+      advice: [
+        WSL2_ADVICE,
+        `A brewer runs as you here, so it can still read gh's login from the OS keyring or its hosts file. In WSL2, on the sandboxed level, ${SANDBOX_DOCS} ${WRITTEN_DOWN} Check steps run only in bubblewrap's sandbox, with no network and the home folder hidden; where it cannot start, they do not run.`,
+      ],
+    });
+    assert.deepEqual(said(windows), {
+      level: 'permissions only',
+      why: 'native Windows has no sandbox for shell commands',
+      advice: [
+        WSL2_ADVICE,
+        `A brewer or a check step runs as you here, so it can still read gh's login from the OS keyring or its hosts file. In WSL2, on the sandboxed level, ${SANDBOX_DOCS} ${WRITTEN_DOWN} On native Windows, check steps run outside any sandbox, so they can still read gh's login.`,
+      ],
+    });
+  });
+
+  it("says where claude's model traffic goes in the same line", () => {
+    const env = { ANTHROPIC_BASE_URL: 'https://gateway.example.com/v1' };
+    const models = JSON.stringify({
+      claude_sub: {
+        kind: 'claude',
+        models: { light: 'claude-haiku-5-5' },
+        efforts: { small: 'low' },
+        settings: { env },
+      },
+    });
+    const shown = formatDiagnosis(diagnose({ ...facts(), models }));
+    assert.ok(
+      shown.includes(
+        '\nModel traffic: https://gateway.example.com (ANTHROPIC_BASE_URL in the settings of the agent claude_sub); its brewers send their prompts and the code they read there\n',
+      ),
+      shown,
+    );
+  });
+});
+
+describe("what claude's object installs in a Brewery", () => {
+  it('names the plugin commands init prints', () => {
+    assert.deepEqual(claudeAgent.install?.commands, [
+      'claude plugin marketplace add EdwinBekaert/foedrum',
+      'claude plugin install foedrum@foedrum --scope project',
+    ]);
+  });
+
+  it('enables the plugin in the settings there, keeping the other keys', () => {
+    assert.deepEqual(
+      claudeAgent.install?.settings({ model: 'opus', enabledPlugins: { other: true } }),
+      { model: 'opus', enabledPlugins: { other: true, 'foedrum@foedrum': true } },
+    );
+  });
+});
