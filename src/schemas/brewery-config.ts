@@ -409,13 +409,29 @@ export const BreweryConfig = z
       .describe(
         'Whether a pull request Foedrum opened stays a draft until the Barkeeper, or an assistant session, or a person gives its head a verdict with `foedrum ready`; false marks it ready once its checks pass; default true',
       ),
+    fixBrewers: z
+      .array(PathSafeId)
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        'The brewers `foedrum fix` may name, of those that write and commit; default scrivener-docs, nipper, gauger and finer-fine',
+      ),
+    fixLines: z
+      .int()
+      .min(1)
+      .max(1000)
+      .optional()
+      .describe(
+        'The most changed lines a fix of `foedrum fix` may hold, tests included; a larger change goes back with `foedrum send-back`; default 50',
+      ),
     reviewConcurrency: z
       .int()
       .min(1)
       .max(20)
       .optional()
       .describe(
-        'How many review sessions of `foedrum review` may run at once; they take no brewing slot; default 2',
+        'How many review sessions of `foedrum review` and fixes of `foedrum fix` may run at once; they take no brewing slot; default 2',
       ),
     lessonRepeats: z
       .int()

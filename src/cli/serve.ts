@@ -15,6 +15,9 @@ import type { DriverNotice } from '../engine/driver.ts';
 import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
+import { DEFAULT_FIX_LINES } from '../engine/fix-change.ts';
+import { createFixRuns } from '../engine/fix-runs.ts';
+import type { FixSession } from '../engine/fix-session.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { HourlyPoller } from '../engine/hourly-poller.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
@@ -31,6 +34,7 @@ import type { ReviewSession } from '../engine/review-session.ts';
 import { createSchedules, learningAsked } from '../engine/schedules.ts';
 import { askedFor, askedOf } from '../engine/shelf.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
@@ -64,6 +68,7 @@ import { printable } from './printable.ts';
 import { waitSayer } from './project-loader.ts';
 import {
   defaultRefusal,
+  repositoryIn,
   type ServeInputs,
   type ServeRepository,
   type ServeSetup,
@@ -208,6 +213,8 @@ export interface ServeShell {
   sanitize?: OrderSanitizer;
   /** One review of a pull request's head, asked for by a person; absent, no review runs. */
   reviewSession?: ReviewSession;
+  /** One small fix of a pull request's head; absent, no fix runs. */
+  fixSession?: FixSession;
   /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
   /** The process runner a repository's setup runs through: the check sandbox, network kept. */
@@ -528,6 +535,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   let stopRuns: AbortController | undefined;
   let merged: MergedChecks | undefined;
   let reviewing: ReturnType<typeof createReviewRuns> | undefined;
+  let fixing: ReturnType<typeof createFixRuns> | undefined;
   let beating: Promise<void> | undefined;
   let typing: Promise<void> | undefined;
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
@@ -713,6 +721,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           });
     const orderText = githubOrderText(reads, setup.brewery);
     const reviewInputs = githubReviewInputs(reads);
+    // Reviews and small fixes share one limit.
+    const atOnce = (): number => live.setup().reviewConcurrency ?? DEFAULT_REVIEWS;
     reviewing =
       shell.reviewSession === undefined
         ? undefined
@@ -725,7 +735,27 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
               const brief = latestBrief(log.state(), batch.id).latest?.comment;
               return reviewInputs(url, await orderText(batch, stopped), brief, stopped);
             },
-            limit: () => live.setup().reviewConcurrency ?? DEFAULT_REVIEWS,
+            limit: () => atOnce() - (fixing?.sessions() ?? 0),
+            signal: runs,
+            failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
+          });
+    fixing =
+      shell.fixSession === undefined
+        ? undefined
+        : createFixRuns({
+            state: () => log.state(),
+            record: (key, result) => {
+              const event = { type: 'effect.applied', key: effectKey.encode(key), result } as const;
+              return whenFree(() => void log.issue({ kind: 'record', event }, clock()));
+            },
+            session: shell.fixSession,
+            repository: (repo) => {
+              const pushing = pushes.find((each) => sameRepo(each.repo, repo));
+              const own = repositoryIn(live.setup(), repo);
+              return pushing === undefined ? undefined : { ...pushing, testMap: own?.testMap };
+            },
+            lines: () => live.setup().fixLines ?? DEFAULT_FIX_LINES,
+            limit: () => atOnce() - (reviewing?.sessions() ?? 0),
             signal: runs,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
           });
@@ -965,6 +995,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       polled('merged checks poll', parts, () => merged?.poll(runs));
       // Starts them and no more, so it takes the loop no time worth naming.
       reviewing?.poll();
+      fixing?.poll();
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
@@ -1054,6 +1085,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await scheduling?.settled();
     await merged?.settled();
     await reviewing?.settled();
+    await fixing?.settled();
     await beating;
     await typing;
     // Also where serve ends on an error: no cleanup runs past the lock.

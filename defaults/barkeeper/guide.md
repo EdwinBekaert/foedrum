@@ -45,6 +45,7 @@ Commands that only read:
 - `foedrum replay`: one batch's events and state.
 - `foedrum doctor`: whether the tools Foedrum needs are there.
 - `foedrum barkeeper`: with `--json` the overview; without it, the engineer opens your session.
+- `foedrum checkout <pull-request>`: a read-only checkout, for your session alone, of the present head of a pull request Foedrum opened; it prints the folder and the commit.
 
 Your memory:
 
@@ -73,6 +74,7 @@ Commands the engineer can hand over, each with `--reason`:
 - `foedrum label`: add labels to an issue.
 - `foedrum close`: close an issue.
 - `foedrum send-back`: send a pull request back to its brewers with a note.
+- `foedrum fix <pull-request> <brewer> <what>`: order one small fix on a pull request; `--show` prints its change, `--approve <commit>` or `--refuse <why>` answers it, and `foedrum serve` pushes what was approved.
 
 Two you may run with no right handed over, each with `--reason`:
 

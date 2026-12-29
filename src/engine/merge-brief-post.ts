@@ -22,6 +22,8 @@ import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
+import { FIX_STEP } from './fix-session.ts';
+import { pushedFixes } from './fixes.ts';
 import {
   type Attempt,
   attemptRecipeOf,
@@ -177,10 +179,21 @@ const fixRounds = (batch: Batch): { step: Step; attempt: Attempt; at: number }[]
     )
     .sort((a, b) => a.at - b.at);
 
-/** What changed since the pull request opened: each fix round, its failed head and its push. */
-const changedLines = (state: State, batch: Batch): string[] => {
+/**
+ * What changed since the pull request opened: each fix round, its failed head and its push, and
+ * after the push of each round, or of the opening, the small fixes pushed on it.
+ */
+const changedLines = (state: State, batch: Batch, told: Told): string[] => {
   const pushes = recordedPushes(state, batch.id);
-  const lines = fixRounds(batch).map(({ step, attempt, at }, i) => {
+  const small = pushedFixes(state, batch.id).map(({ end, brewer, order }) => {
+    const what = `by ${told(brewer, FIX_STEP)}: ${told(order, FIX_STEP)}`;
+    return {
+      round: end.round,
+      line: `- A small fix, ${what}: it pushed ${code(shortSha(end.commit))}.`,
+    };
+  });
+  const smallOn = (on: number) => small.flatMap(({ round, line }) => (round === on ? [line] : []));
+  const rounds = fixRounds(batch).map(({ step, attempt, at }, i) => {
     const round = i + 2;
     const route = attempt.route?.why === 'pull_request' ? attempt.route : undefined;
     const failed = route?.head ?? '';
@@ -208,7 +221,8 @@ const changedLines = (state: State, batch: Batch): string[] => {
         : `the merged tree of ${code(shortSha(failed))} with ${code(check.branch)} at ${code(shortSha(check.tip))}`;
     return `- Round ${round}: the checks failed on ${where}, and ${after}.`;
   });
-  return lines.length === 0 ? ['- Nothing.'] : lines;
+  const lines = [...smallOn(1), ...rounds.flatMap((line, i) => [line, ...smallOn(i + 2)])];
+  return lines.length === 0 ? ['- Nothing.'] : cappedInAll(lines);
 };
 
 /**
@@ -786,7 +800,7 @@ const briefRest = (
     [standingLines(batch, ready, target)],
     ...(look === undefined ? [] : [[look]]),
     ...(read === undefined ? [] : [[read]]),
-    ['**What changed since it opened**', ...changedLines(state, batch)],
+    ['**What changed since it opened**', ...changedLines(state, batch, told)],
     [
       `**Evidence on ${head}**`,
       checkLine(ready, head),

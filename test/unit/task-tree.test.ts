@@ -213,6 +213,18 @@ describe('attemptStart (ADR 0358)', () => {
       assert.equal(attemptStart(stopped(sent), 'implement', repository, false), atImplement);
     });
 
+    /** The same, its task tree a small fix pushed once `after` attempts of the path had run. */
+    const fixedAfter = (after: number): Batch =>
+      stopped(sent, { taskTree: { kind: 'fixed', repo: 'acme/app', commit: sha, after } });
+
+    it('starts the proven step at the pushed fix when the blocked round ran before it', () => {
+      assert.equal(attemptStart(fixedAfter(4), 'gauge', repository, true), sha);
+    });
+
+    it('starts the proven step at a blocked round that ran after a pushed fix', () => {
+      assert.equal(attemptStart(fixedAfter(3), 'gauge', repository, true), atBlocked);
+    });
+
     it('starts the proven step at the task tree when the blocked round recorded no tip', () => {
       const none = [done('implement', 1), blocked('implement', 2, false)];
       assert.equal(attemptStart(stopped(none), 'gauge', repository, true), atImplement);

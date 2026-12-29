@@ -26,6 +26,7 @@ describe('the Barkeeper’s table of commands', () => {
     const reading = [
       'barkeeper',
       'brewers',
+      'checkout',
       'decisions',
       'doctor',
       'handover',
@@ -53,6 +54,7 @@ describe('the Barkeeper’s table of commands', () => {
       'concurrency',
       'continue',
       'file',
+      'fix',
       'group',
       'label',
       'pause',

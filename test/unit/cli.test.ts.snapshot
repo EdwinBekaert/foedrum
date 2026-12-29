@@ -173,8 +173,10 @@ Commands:
   label <issue> <labels>...                               Add labels to an issue
   close <issue>                                           Close an issue
   send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
+  fix <pull-request> [<brewer>] [<what>] [--show]         Order one small fix on a pull request, or approve or refuse its change
   ready <pull-request> --head <sha> --reviewed <what>     Record the verdict that a pull request is ready to merge, and what was reviewed
   review <pull-request> [--follow-up] [--show]            Ask for a review of a pull request's head, or with --show read its record
+  checkout <pull-request>                                 Check out a pull request's head, read-only, for the Barkeeper's session
   merge-after <pull-request> <other> [--clear]            Keep a pull request from ready until another one is merged
   barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
   note [<text>]                                           Keep a note of the Barkeeper's, or without a text print the newest 30
@@ -194,6 +196,10 @@ init takes:
   [--push <y|n>]
   [--shim <n|number>]
   [--repoint <y|n>]
+
+fix takes:
+  [--approve <commit>]
+  [--refuse <why>]
 
 ready takes:
   [--head <sha>]

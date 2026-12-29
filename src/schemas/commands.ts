@@ -507,6 +507,27 @@ const NamedPullRequest = z
   );
 
 /**
+ * `foedrum fix <pull-request> <brewer> <what>` orders a small fix; `--approve <commit>` or
+ * `--refuse <why>` answers its change, and `--show` prints it.
+ */
+export const FixCommand = z
+  .strictObject({
+    command: z.literal('fix'),
+    'pull-request': NamedPullRequest,
+    brewer: z.string().optional(),
+    what: z.string().optional(),
+    approve: CommitSha.optional(),
+    refuse: z.string().optional(),
+    show: z.literal(true).optional(),
+  })
+  .refine(({ brewer, what, approve, refuse, show }) => {
+    const ordered = brewer !== undefined || what !== undefined;
+    const asked = [ordered, approve !== undefined, refuse !== undefined, show === true];
+    return (brewer === undefined) === (what === undefined) && asked.filter(Boolean).length === 1;
+  }, 'Give <brewer> <what>, --approve <commit>, --refuse <why> or --show, one of them');
+export type FixCommand = z.infer<typeof FixCommand>;
+
+/**
  * The name `--as` may give: one word, so the `by` it extends, or the verdict's message it heads,
  * stays one line.
  */
@@ -557,6 +578,13 @@ export const ReviewCommand = z
     '--follow-up and --files do not go together: a follow-up reviews what changed',
   );
 export type ReviewCommand = z.infer<typeof ReviewCommand>;
+
+/** `foedrum checkout <pull-request>`: a read-only checkout of its head, in the Barkeeper's session. */
+export const CheckoutCommand = z.strictObject({
+  command: z.literal('checkout'),
+  'pull-request': NamedPullRequest,
+});
+export type CheckoutCommand = z.infer<typeof CheckoutCommand>;
 
 /**
  * `foedrum merge-after <pull-request> <other> [--clear]`: the first is not ready until the other is

@@ -57,16 +57,18 @@ const COLUMNS = {
   label: ['label'],
   close: ['close'],
   'send-back': ['send-back'],
+  'small fix': ['fix'],
 } as const;
 const columns = Object.keys(COLUMNS) as (keyof typeof COLUMNS)[];
 /** The columns of the commands on an issue or a pull request, whose cells are the table's own. */
-type OfGitHub = 'group' | 'file' | 'label' | 'close' | 'send-back';
+type OfGitHub = 'group' | 'file' | 'label' | 'close' | 'send-back' | 'small fix';
 const OF_GITHUB: ReadonlySet<string> = new Set<OfGitHub>([
   'group',
   'file',
   'label',
   'close',
   'send-back',
+  'small fix',
 ]);
 /**
  * The columns with a cell to run on the batch here. A nip is typed on an issue with no batch and
@@ -391,6 +393,7 @@ describe('the table of what stands', () => {
     }
     for (const decision of ['stopped', 'taken over']) {
       assert.ok(refuses('send-back', decision), `${decision}, send-back`);
+      assert.ok(refuses('small fix', decision), `${decision}, small fix`);
     }
     for (const decision of ['paused', 'review that asks for changes']) {
       assert.ok(!refuses('send-back', decision), `${decision}, send-back`);

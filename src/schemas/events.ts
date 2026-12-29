@@ -246,6 +246,7 @@ export const RightKind = z.enum([
   'label',
   'close',
   'send-back',
+  'fix',
 ]);
 export type RightKind = z.infer<typeof RightKind>;
 

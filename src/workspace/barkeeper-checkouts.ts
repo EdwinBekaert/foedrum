@@ -4,15 +4,15 @@
 // left.
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { nodeFiles } from '../checks/text-comparison.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
 import { removeTree } from '../platform/remove.ts';
 import { repoFolder } from './attempt-worktrees.ts';
 import { CLONE_FETCH_ARGS, FETCH_TIMEOUT_MS, REMOTE } from './attempt-worktrees-git.ts';
-import { aborts, gitOutput, inClone } from './clone-git.ts';
+import { aborts, fullSha, gitOutput, inClone } from './clone-git.ts';
 import type { Git } from './git.ts';
 
 /** A target repository a session reads. */
@@ -45,16 +45,80 @@ export interface SessionFolder {
 // that holds its target.
 const CHECKOUT_CONFIG = { 'core.symlinks': 'false' };
 
+/** The folder of a session's checkouts of pull request heads. */
+export const headsOf = (folder: string): string => join(folder, 'heads');
+
+/** Names, in the environment of a session's commands, the folder of the session. */
+export const SESSION_FOLDER = 'FOEDRUM_BARKEEPER_SESSION';
+
+/** Whether `folder` is that of a session of `workRoot`, which a checkout may be added to. */
+export const isSessionFolder = (workRoot: string, folder: string): boolean =>
+  dirname(resolve(folder)) === resolve(workRoot, 'barkeeper') && existsSync(headsOf(folder));
+
+const cloneOf = ({ clone }: Pick<CheckoutSource, 'clone'>): string => {
+  if (clone === undefined) throw new Error('.foedrum/local.jsonc names no clone of it');
+  return clone;
+};
+
+/** Adds to `clone` a detached worktree of `revision` at `path`, its links checked out as files. */
+const addDetached = async (
+  git: Git,
+  clone: string,
+  path: string,
+  revision: string,
+  options: Parameters<typeof gitOutput>[3],
+): Promise<void> => {
+  const args = ['worktree', 'add', '--force', '--detach', '--', path, revision];
+  await gitOutput(inClone(git), clone, args, { ...options, config: CHECKOUT_CONFIG });
+};
+
+/**
+ * The checkout of `head`, the head of pull request `number` of `source`, in the session's `folder`:
+ * made once, detached, with no link or hook of the repository's own.
+ */
+export const addHeadCheckout = async (
+  git: Git,
+  folder: string,
+  source: Pick<CheckoutSource, 'repo' | 'clone'>,
+  number: number,
+  head: string,
+): Promise<string> => {
+  const { repo } = source;
+  const clone = cloneOf(source);
+  const checkout = join(headsOf(folder), repoFolder(repo), `${number}-${head.slice(0, 12)}`);
+  // Written once the checkout is whole: one cut off halfway, this process killed too, is made again.
+  const whole = `${checkout}.whole`;
+  if (existsSync(whole)) return checkout;
+  if (existsSync(checkout)) {
+    await removeTree(checkout);
+    // Twice by force: git keeps a worktree locked while it adds it.
+    await inClone(git)(clone, ['worktree', 'remove', '--force', '--force', checkout]);
+  }
+  const options = { timeoutMs: FETCH_TIMEOUT_MS };
+  // The head by its pull request: someone else's push may be on no branch fetched by default.
+  const fetch = [...CLONE_FETCH_ARGS, REMOTE, `refs/pull/${number}/head`];
+  await gitOutput(inClone(git), clone, fetch, options);
+  await addDetached(git, clone, checkout, fullSha(head), options);
+  writeFileSync(whole, '');
+  return checkout;
+};
+
 const removeFolder = async (
   git: Git,
   folder: string,
   sources: readonly CheckoutSource[],
 ): Promise<void> => {
   for (const { repo, clone } of sources) {
-    const path = join(folder, repoFolder(repo));
-    if (clone === undefined || !existsSync(path)) continue;
-    // A removal git refuses still loses the folder below, and git prunes its record in time.
-    await inClone(git)(clone, ['worktree', 'remove', '--force', path]);
+    const heads = join(headsOf(folder), repoFolder(repo));
+    const paths = [
+      join(folder, repoFolder(repo)),
+      ...nodeFiles.folders(heads).map((name) => join(heads, name)),
+    ];
+    for (const path of paths) {
+      if (clone === undefined || !existsSync(path)) continue;
+      // A removal git refuses still loses the folder below, and git prunes its record in time.
+      await inClone(git)(clone, ['worktree', 'remove', '--force', path]);
+    }
   }
   await removeTree(folder);
 };
@@ -104,16 +168,16 @@ export const openSessionFolder = async (
   // Held before the folder is there, so no other start takes it for one left behind. A new id's
   // lock is nobody else's.
   const lock = takeFileLock(lockFile, 0) as FileLock;
-  mkdirSync(path);
+  // With the folder of the heads, which claude may read from its start.
+  mkdirSync(headsOf(path), { recursive: true });
 
   const add = async (source: CheckoutSource, signal: AbortSignal): Promise<Checkout> => {
-    const { repo, clone, base } = source;
-    if (clone === undefined) throw new Error('.foedrum/local.jsonc names no clone of it');
+    const { repo, base } = source;
+    const clone = cloneOf(source);
     const checkout = join(path, repoFolder(repo));
     const options = { ...aborts(signal), timeoutMs: FETCH_TIMEOUT_MS };
     await gitOutput(inClone(git), clone, [...CLONE_FETCH_ARGS, REMOTE], options);
-    const args = ['worktree', 'add', '--force', '--detach', '--', checkout, base];
-    await gitOutput(inClone(git), clone, args, { ...options, config: CHECKOUT_CONFIG });
+    await addDetached(git, clone, checkout, base, options);
     return { repo, path: checkout };
   };
 

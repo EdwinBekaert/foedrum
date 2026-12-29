@@ -7253,7 +7253,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back|fix)$"
         },
         "by": {
           "type": "string",
@@ -7294,7 +7294,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back|fix)$"
         },
         "by": {
           "type": "string",
@@ -7335,7 +7335,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back|fix)$"
         },
         "command": {
           "type": "string",
@@ -7385,7 +7385,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back|fix)$"
         },
         "command": {
           "type": "string",
@@ -7569,7 +7569,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back|fix)$"
         },
         "command": {
           "type": "string",
@@ -7629,7 +7629,7 @@
         },
         "kind": {
           "type": "string",
-          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back)$"
+          "pattern": "^(recipe|findings|questions|verdict|evaluation|brief|cancel|skip|plan|gate|retry|rewind|pause|settings|nipper|group|file|label|close|send-back|fix)$"
         },
         "order": {
           "type": "object",
