@@ -25,6 +25,7 @@ import {
   withoutGauger,
 } from '../helpers/gauger-answer-stop.ts';
 import { sessionAgent } from '../helpers/session-agent.ts';
+import { planTouching } from '../helpers/sub-order-plan.ts';
 
 /** Makes a second agent, whose own folder is `.other`, a kind Foedrum knows for the test `t`. */
 const knowAgentWithFolder = (t: TestContext): void => {
@@ -35,26 +36,6 @@ const knowAgentWithFolder = (t: TestContext): void => {
     known.splice(known.indexOf(agent), 1);
   });
 };
-
-const planned = (...paths: string[]) => ({
-  status: 'done',
-  summary: 'Planned',
-  assumptions: [],
-  subOrders: [
-    {
-      id: 'page',
-      title: 'Build page',
-      repo: 'acme/api',
-      size: { lines: 300, mechanism: 'one page' },
-      doneWhen: ['the page says so'],
-      recipe: 'tdd',
-      why: 'a new behaviour',
-      ready: true,
-      touches: paths.map((path) => ({ path })),
-      dependencies: [],
-    },
-  ],
-});
 
 const onOther = {
   file: '.other/rules/demo.md',
@@ -71,7 +52,7 @@ describe('the folders an agent keeps for its people', () => {
 
   it('refuses a plan’s sub-order that touches another agent’s folder beside another path', (t) => {
     knowAgentWithFolder(t);
-    const read = PlanOutDoc.safeParse(planned('.other/rules/demo.md', 'src/server.ts'));
+    const read = PlanOutDoc.safeParse(planTouching(['.other/rules/demo.md', 'src/server.ts']));
     assert.deepEqual(
       read.error?.issues.map(({ path }) => path.join('.')),
       ['subOrders.0.touches'],
@@ -85,7 +66,7 @@ describe('the folders an agent keeps for its people', () => {
 
   it('takes a path that only starts like that folder as any other: regression test', (t) => {
     knowAgentWithFolder(t);
-    const read = PlanOutDoc.safeParse(planned('.otherwise/a.json', 'src/server.ts'));
+    const read = PlanOutDoc.safeParse(planTouching(['.otherwise/a.json', 'src/server.ts']));
     assert.equal(read.success, true, read.error?.message);
   });
 

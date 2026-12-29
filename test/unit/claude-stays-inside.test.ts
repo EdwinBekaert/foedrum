@@ -8,6 +8,7 @@ import { join, relative, sep } from 'node:path';
 import { describe, it } from 'node:test';
 import type { AgentWords } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import { plan, prompt, SESSION, SETTINGS } from '../helpers/played-runner.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const OBJECT = 'src/brewers/claude/';
@@ -181,6 +182,60 @@ describe("claude's flags, tools and texts stay inside its object", () => {
     );
   });
 
+  it('lists every flag of the command lines claude’s object builds, and every tool of its rules', () => {
+    const rights = {
+      allow: [
+        'read(docs/**)',
+        'search',
+        'find',
+        'edit',
+        'write',
+        'run(npm test)',
+        'powershell(npm test)',
+        'web-search',
+        'web-fetch',
+        'helpers',
+      ],
+      deny: [],
+      sandbox: false,
+    };
+    const rules = claudeAgent.permissions(rights);
+    const systemPrompt = { file: '/work/attempt/system.md', text: 'Brew.' };
+    const attempt = plan({ permissions: rights, systemPrompt });
+    const opening = {
+      cwd: attempt.cwd,
+      model: attempt.call.model,
+      effort: attempt.call.effort,
+      rights,
+      rules: systemPrompt,
+      firstMessage: 'Read the prompt.',
+      settingsFile: SETTINGS,
+      env: {},
+    };
+    const built = [
+      claudeAgent.runTask(attempt),
+      claudeAgent.continueTask(attempt, prompt),
+      claudeAgent.openSession({ ...opening, session: { kind: 'new', id: SESSION } }),
+      claudeAgent.openSession({ ...opening, session: { kind: 'resume', id: SESSION } }),
+    ].flatMap(({ args }) => args.filter((arg) => arg.startsWith('--')));
+    for (const flag of ['--max-turns', '--session-id', '--resume', '--append-system-prompt-file']) {
+      assert.ok(built.includes(flag), flag);
+    }
+    const named = [...rules.tools, ...rules.allow, ...rules.deny].map(
+      (rule) => rule.split('(')[0] as string,
+    );
+    assert.ok(named.includes('AskUserQuestion') && named.includes('WebFetch'), named.join(', '));
+    const { flags, tools } = claudeAgent.words();
+    assert.deepEqual(
+      built.filter((flag) => !flags.includes(flag)),
+      [],
+    );
+    assert.deepEqual(
+      named.filter((tool) => !tools.includes(tool)),
+      [],
+    );
+  });
+
   it('finds a flag, a tool name or a limit text in another file of src/, not in the object', () => {
     for (const [text, what] of [
       ["const args = ['--append-system-prompt-file', file];", '--append-system-prompt-file'],
@@ -263,13 +318,24 @@ describe("claude's flags, tools and texts stay inside its object", () => {
   });
 });
 
-/** The code that asks which agent it has by its name or kind, outside the objects and their list. */
+/** How code writes claude's name or kind: quoted, or read from its object. */
+const CLAUDE_NAMED = [
+  ...["'", '"', '`'].map((quote) => `${quote}claude(?:-code)?${quote}`),
+  String.raw`claudeAgent\.name\b`,
+  String.raw`CLAUDE_KIND\.kind\b`,
+].join('|');
+
+/**
+ * The code that asks which agent it has by its name or kind: compared, switched on, looked up, or
+ * searched for in a list or in a list of its own. Handing the name on, to print it, is no question.
+ */
 const KIND_COMPARED = [
-  /[!=]==?\s*(['"`])claude(?:-code)?\1/,
-  /(['"`])claude(?:-code)?\1\s*[!=]==?/,
-  /\bcase\s+(['"`])claude(?:-code)?\1/,
-  /[!=]==?\s*CLAUDE_KIND\.kind\b|\bCLAUDE_KIND\.kind\s*[!=]==?/,
-];
+  `[!=]==?\\s*(?:${CLAUDE_NAMED})`,
+  `(?:${CLAUDE_NAMED})\\s*[!=]==?`,
+  `\\bcase\\s+(?:${CLAUDE_NAMED})`,
+  `(?:\\bprogramOf|\\.includes|\\.indexOf|\\.has)\\(\\s*(?:${CLAUDE_NAMED})`,
+  `\\[[^\\]]*(?:${CLAUDE_NAMED})[^\\]]*\\]\\)?\\.(?:includes|indexOf|has)\\(`,
+].map((form) => new RegExp(form));
 const OBJECTS_AND_LIST = [OBJECT, 'src/brewers/agent.ts', 'src/brewers/agents.ts'];
 const comparing = (files: readonly Source[]): string[] =>
   files
@@ -284,8 +350,29 @@ describe('the kind of an agent', () => {
       "tools.find(({ name }) => name === 'claude');",
       "case 'claude-code':",
       "if ('claude' !== kind) return;",
+      'tools.find(({ name }) => name === claudeAgent.name);',
+      'if (claudeAgent.name === agent.kind) return;',
+      'if (agent.kind !== CLAUDE_KIND.kind) return;',
+      'if (CLAUDE_KIND.kind == kind) return;',
+      'case CLAUDE_KIND.kind:',
+      "const program = programOf('claude');",
+      'const program = programOf(CLAUDE_KIND.kind);',
+      "if (['claude'].includes(kind)) return;",
+      "if (new Set(['other', 'claude']).has(kind)) return;",
+      'if (kinds.includes(claudeAgent.name)) return;',
     ]) {
-      assert.deepEqual(comparing([{ path: 'src/cli/planted.ts', text }]), ['src/cli/planted.ts']);
+      assert.deepEqual(
+        comparing([{ path: 'src/cli/planted.ts', text }]),
+        ['src/cli/planted.ts'],
+        text,
+      );
+    }
+    for (const text of [
+      'const reason = unresumedReason(claudeAgent.name);',
+      'const program = programOf(agent.kind);',
+      'if (kinds.includes(agent.kind)) return;',
+    ]) {
+      assert.deepEqual(comparing([{ path: 'src/cli/planted.ts', text }]), [], text);
     }
     assert.deepEqual(comparing(filesUnder('src')), []);
   });
