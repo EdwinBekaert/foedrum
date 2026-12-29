@@ -423,14 +423,14 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
       const text = JSON.stringify(all);
       // Written in parts so that it is not taken for a secret.
       const digest = [
-        '509b737d',
-        '9692fa30',
-        'b225cdf7',
-        '717d4367',
-        '12567de2',
-        'e1b96423',
-        '66d29c3d',
-        '859fb0b7',
+        'ddb91721',
+        '71c02e01',
+        '4a6efb80',
+        '3db3d1a0',
+        '49c9c198',
+        'cca253a8',
+        '96f423e3',
+        '350895cf',
       ].join('');
       assert.equal(createHash('sha256').update(text).digest('hex'), digest);
     });

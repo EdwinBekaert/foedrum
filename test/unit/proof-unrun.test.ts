@@ -36,7 +36,7 @@ const context: Context = { now, reminderMs: 48 * hour, routingMs: hour, recipes 
 const ref = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
 
 /** Batch `batchId` of recipe nip, whose taste#1 finished, committed and recorded what it read. */
-const tasted = (batchId: string, issue: number): Event[] => {
+const tasted = (batchId: string, issue: number, repo = 'acme/web'): Event[] => {
   const taste = { batchId, stepId: 'taste', attempt: 1 };
   return [
     eventBuilders['batch.ordered']({ batchId, order: { issue } }),
@@ -46,7 +46,7 @@ const tasted = (batchId: string, issue: number): Event[] => {
       ...taste,
       at: atNow,
       worktree: {
-        repo: 'acme/web',
+        repo,
         path: `work/${batchId}`,
         branch: `foedrum/${batchId}/taste/1`,
         commit: 'c'.repeat(40),
@@ -156,6 +156,37 @@ describe('decide: a prove attempt that fails for good proves nothing (ADR 1192g)
       events.filter((event) => event.type === 'proof.chosen'),
       [proofChosenEvent({ ...ref('prove', 3), proposal: rule.id, source: cite('909-1') })],
     );
+  });
+
+  it("never goes on to a source of another repository than the learning batch's, though none is left", () => {
+    // b1 as a claimed issue of acme/web, and 910-1 in the store, of another repository.
+    const claimed: Event[] = [
+      ...tasted('910-1', 910, 'acme/api'),
+      ...cropping.map((event) =>
+        event.type === 'batch.ordered' && event.batchId === 'b1'
+          ? eventBuilders['batch.ordered']({
+              batchId: 'b1',
+              order: { issue: 100, repo: 'acme/web' },
+            })
+          : event,
+      ),
+    ];
+    const before = [...after(claimed, cropEnds), started(1)];
+    const next = after(before, unrun(1));
+    assert.deepStrictEqual(
+      added(next, before).filter((event) => event.type === 'proof.chosen'),
+      [proofChosenEvent({ ...ref('prove', 2), proposal: rule.id, source: cite('909-1') })],
+    );
+    const second = [...next, started(2)];
+    const events = added(after(second, unrun(2)), second);
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [],
+    );
+    const stuck = events.find((event) => event.type === 'batch.stuck');
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(events));
+    assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
+    assert.equal(stuck.reason.stepId, 'crop');
   });
 
   // A crop that asked no list: a prove attempt of the batch has no rule to move to another source.
