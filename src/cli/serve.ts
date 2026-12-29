@@ -68,6 +68,7 @@ import { printable } from './printable.ts';
 import { waitSayer } from './project-loader.ts';
 import {
   defaultRefusal,
+  repositoryIn,
   type ServeInputs,
   type ServeRepository,
   type ServeSetup,
@@ -750,7 +751,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             session: shell.fixSession,
             repository: (repo) => {
               const pushing = pushes.find((each) => sameRepo(each.repo, repo));
-              const own = live.setup().repositories.find((each) => sameRepo(each.repo, repo));
+              const own = repositoryIn(live.setup(), repo);
               return pushing === undefined ? undefined : { ...pushing, testMap: own?.testMap };
             },
             lines: () => live.setup().fixLines ?? DEFAULT_FIX_LINES,

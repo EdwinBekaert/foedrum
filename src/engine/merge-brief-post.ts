@@ -23,7 +23,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { FIX_STEP } from './fix-session.ts';
-import { fixesOf } from './fixes.ts';
+import { pushedFixes } from './fixes.ts';
 import {
   type Attempt,
   attemptRecipeOf,
@@ -184,15 +184,12 @@ const fixRounds = (batch: Batch): { step: Step; attempt: Attempt; at: number }[]
  */
 const changedLines = (state: State, batch: Batch, told: Told): string[] => {
   const pushes = recordedPushes(state, batch.id);
-  const small = fixesOf(state, batch.id).flatMap(({ end, brewer, order }) => {
-    if (end?.kind !== 'pushed') return [];
+  const small = pushedFixes(state, batch.id).map(({ end, brewer, order }) => {
     const what = `by ${told(brewer, FIX_STEP)}: ${told(order, FIX_STEP)}`;
-    return [
-      {
-        round: end.round,
-        line: `- A small fix, ${what}: it pushed ${code(shortSha(end.commit))}.`,
-      },
-    ];
+    return {
+      round: end.round,
+      line: `- A small fix, ${what}: it pushed ${code(shortSha(end.commit))}.`,
+    };
   });
   const smallOn = (on: number) => small.flatMap(({ round, line }) => (round === on ? [line] : []));
   const rounds = fixRounds(batch).map(({ step, attempt, at }, i) => {

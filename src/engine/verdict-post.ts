@@ -14,7 +14,7 @@ import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { type Fix, fixesOf } from './fixes.ts';
+import { type Fix, pushedFixes } from './fixes.ts';
 import type { Batch, Verdict } from './fold.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
@@ -201,9 +201,7 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
           verdictOn(batch, pullRequest, head) === verdict &&
           checkedHead(state, batch, pullRequest, bound) === head;
         if (!waits) return [];
-        const fixed = fixesOf(state, batchId).filter(
-          (fix) => fix.pullRequest === pullRequest && fix.end?.kind === 'pushed',
-        );
+        const fixed = pushedFixes(state, batchId).filter((fix) => fix.pullRequest === pullRequest);
         dues.set(encoded, { batch, verdict, fixed, ...pullRequestOf(pullRequest) });
         return [key];
       });

@@ -66,6 +66,12 @@ export const fixesOf = (state: State, batchId: string): Fix[] =>
     (ordered, at) => fixOf(state, batchId, ordered, at + 1),
   );
 
+/** The fixes of the batch `batchId` that were pushed. */
+export const pushedFixes = (state: State, batchId: string) =>
+  fixesOf(state, batchId).flatMap(({ end, ...fix }) =>
+    end?.kind === 'pushed' ? [{ ...fix, end }] : [],
+  );
+
 /** The latest fix of `pullRequest` that has not ended. */
 export const openFix = (state: State, batchId: string, pullRequest: string): Fix | undefined =>
   fixesOf(state, batchId).findLast(

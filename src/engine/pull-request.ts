@@ -39,7 +39,7 @@ import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { fenceAround } from './code-fence.ts';
 import { latestSections } from './earlier-sections.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
-import { approvedFix, fixesOf } from './fixes.ts';
+import { approvedFix, fixesOf, pushedFixes } from './fixes.ts';
 import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
 import { answeredAt, keptRound, lensRounds } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -139,12 +139,6 @@ export const recordedPushes = (state: State, batchId: string): unknown[] =>
     },
   );
 
-/** The pushed small fixes of `batchId`, each with what was found of its head. */
-const pushedFixes = (state: State, batchId: string) =>
-  fixesOf(state, batchId).flatMap(({ end, change }) =>
-    end?.kind === 'pushed' ? [{ ...end, found: change?.found }] : [],
-  );
-
 /**
  * `recordedPushes`, each round standing at the latest small fix pushed on it: where the batch left
  * its branch.
@@ -152,12 +146,13 @@ const pushedFixes = (state: State, batchId: string) =>
 export const branchPushes = (state: State, batchId: string): unknown[] => {
   const fixes = pushedFixes(state, batchId);
   return recordedPushes(state, batchId).map((recorded, at) => {
-    const fix = fixes.findLast(({ round }) => round === at + 1);
+    const fix = fixes.findLast(({ end }) => end.round === at + 1);
     if (fix === undefined) return recorded;
     // Nothing else the round's push recorded holds of the fix's head: that it found the branch
     // moved or gone, what it refused, or what to look at in its own commit.
     const { branch } = PushResult.parse(recorded);
-    return { branch, commit: fix.commit, from: fix.commit, ...fix.found };
+    const { commit } = fix.end;
+    return { branch, commit, from: commit, ...fix.change?.found };
   });
 };
 
@@ -319,9 +314,9 @@ export const foundMoved = (state: State, batch: Batch, url: string): boolean => 
   // The heads the branch held before the latest fix: a check names the one it was made beside.
   const before = new Set([
     ...recordedPushes(state, batch.id)
-      .slice(0, fixes.at(-1)?.round ?? 0)
+      .slice(0, fixes.at(-1)?.end.round ?? 0)
       .map((recorded) => PushResult.safeParse(recorded).data?.commit),
-    ...fixes.slice(0, -1).map(({ commit }) => commit),
+    ...fixes.slice(0, -1).map(({ end }) => end.commit),
   ]);
   return (batch.baseChecks ?? []).some(
     (check) =>
