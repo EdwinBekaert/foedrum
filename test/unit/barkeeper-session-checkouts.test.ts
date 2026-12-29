@@ -214,7 +214,10 @@ describe("the checkouts of the Barkeeper's session", () => {
       ];
       // Beside the Brewery and the shipped docs, no folder is named that holds no checkout.
       const docs = resolve(FOEDRUM_DEFAULTS, '..', 'docs');
-      const may = [resolve(barkeeper.brewery), docs, ...start.checkouts.map(({ path }) => path)];
+      // `heads` of the session's folder is where its checkouts of pull request heads go.
+      const heads = join(dirname(start.checkouts[0]?.path ?? ''), 'heads');
+      const held = start.checkouts.map(({ path }) => path);
+      const may = [resolve(barkeeper.brewery), docs, heads, ...held];
       assert.deepEqual(
         added.map((folder) => resolve(start.cwd, folder)).filter((folder) => !may.includes(folder)),
         [],

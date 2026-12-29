@@ -335,6 +335,7 @@ describe('foedrum: commands that change state', () => {
       close: ['close', '34'],
       // 93-1 is on tap with its pull request acme/api#12.
       'send-back': ['send-back', 'api#12', 'Name the flag.'],
+      fix: ['fix', 'api#13', 'scrivener-docs', 'Correct one sentence.'],
       // 94-1 is on tap with its pull request acme/api#13.
       ready: ['ready', 'api#13', '--head', firstHead, '--reviewed', 'all of it'],
       review: ['review', 'api#13'],
@@ -432,6 +433,7 @@ describe('foedrum: commands that change state', () => {
       label: onIssues,
       close: onIssues,
       'send-back': sentBack,
+      fix: { config: () => issuesConfig },
       ready: { config: () => issuesConfig },
       review: { config: () => issuesConfig },
       note: { surface: BARKEEPER },

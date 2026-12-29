@@ -399,6 +399,15 @@ export const barkeeperSession = (
     said,
     launched,
     run,
+    /** Runs `foedrum <argv>` in the Brewery with the environment `env`, as the session does. */
+    command: (argv: string[], env: NodeJS.ProcessEnv) =>
+      cliFromCheckout(argv, brewery, {
+        exec,
+        resolve: (name) => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`),
+        denylist: noDenylist,
+        user: () => 'ann',
+        env,
+      }),
     /** Runs `foedrum barkeeper` and gives what claude was started with, which must be once. */
     open: async (options: StartOptions = {}): Promise<ClaudeStart> => {
       const before = starts.length;

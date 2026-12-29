@@ -15,6 +15,7 @@ import type { DriverNotice } from '../engine/driver.ts';
 import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, LoopPart } from '../engine/event-store.ts';
+import type { FixSession } from '../engine/fix-session.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { HourlyPoller } from '../engine/hourly-poller.ts';
 import { createIntake, type IntakeNotice } from '../engine/intake.ts';
@@ -208,6 +209,8 @@ export interface ServeShell {
   sanitize?: OrderSanitizer;
   /** One review of a pull request's head, asked for by a person; absent, no review runs. */
   reviewSession?: ReviewSession;
+  /** One small fix of a pull request's head; absent, no fix runs. */
+  fixSession?: FixSession;
   /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
   /** The process runner a repository's setup runs through: the check sandbox, network kept. */
