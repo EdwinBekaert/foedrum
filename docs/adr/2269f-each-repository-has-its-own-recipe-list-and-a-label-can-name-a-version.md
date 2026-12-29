@@ -15,7 +15,7 @@ A recipe's `concurrency` counted batches by name, so a repository's own recipe a
   `recipe:project/<name>`, `recipe:brewery/<name>` and `recipe:default/<name>` take exactly that version of the recipe file, with the closest version of each brewer and lens it names.
   A version that is not there leaves the order unrouted, naming the versions there are, and no other version stands in.
   It gets past no broken project file and no turned-off name, that of a brewer or lens the version needs included: the load checks the needs of the closest versions alone, so a named version is checked when it is chosen.
-- **What is kept by a recipe's name ignores the version:** a stocktake's findings, the learning run a schedule asked for, and the attempt a rule of the recipe is proved on.
+- **What is kept by a recipe's name ignores the version:** a stocktake's findings, the learning run a schedule asked for, the attempt a rule of the recipe is proved on, and the Innkeeper's answers a `foedrum mash` override leaves out.
 - **Each repository has its own list.** In a Brewery of several repositories, a step that names recipes for orders, the plan lenses that review a plan included, is given the recipes of type `brew` of each repository apart.
   A plan, a stocktake's walk-through and a pilot's panel hold each order to the list of the repository it names.
   A repository whose files are broken is listed as broken, and no order can be planned for it; the others go on.
@@ -34,6 +34,7 @@ A recipe's `concurrency` counted batches by name, so a repository's own recipe a
 - An attempt whose other base cannot be read fails retryably and does not start.
 - The intake's pass reads the base of each repository whose files count and that has a sub-order or an Ordered batch with a recipe label in it.
 - `foedrum status` reads no repository's files, so its limit line for a project's version is judged by the Brewery's or default recipe of the name, or left out.
+- An existing Brewery need change nothing by hand, unless it relied on a Brewery or default recipe's `concurrency` to hold a repository's own recipe of the same name: that limit no longer holds it, so it sets `concurrency` in the repository's recipe file.
 
 ## Alternatives considered
 
