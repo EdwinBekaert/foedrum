@@ -6,13 +6,14 @@ import { describe, it } from 'node:test';
 import { runBrew } from '../../src/cli/brew.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
+import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { behave } from '../helpers/fake-brewer-runner.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
-import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
+import { config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 
 describe('runBrew', () => {
   const f = brewFixture();
@@ -20,11 +21,13 @@ describe('runBrew', () => {
 
   describe('a target issue (ADR 0105)', () => {
     const web = { alias: 'web', intake: { labels: ['foedrum'] } };
-    const targetSetup = (): ServeSetup => {
+    const targetSetup = (defaults?: BreweryFiles['defaults']): ServeSetup => {
+      const { files } = serveInputs();
       const result = serveSetup(
         serveInputs({
           files: {
-            ...serveInputs().files,
+            ...files,
+            ...(defaults === undefined ? {} : { brewery: { ...files.brewery, defaults } }),
             config: config({}, web),
             local: local({ workRoot: f.dir.path }),
           },
@@ -119,6 +122,85 @@ describe('runBrew', () => {
         [{ id: 'web-7', lane: 'on_tap' }],
       );
     });
+
+    it('refuses a label naming a version that is not there, naming the one there is', async () => {
+      const host = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [
+            {
+              number: 40,
+              labels: ['recipe:default/stout'],
+              author: 'ann',
+              title: 'Dark',
+              body: 'Dark.',
+            },
+          ],
+        },
+      });
+      const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
+      const byOrder = { ...request, target: { issue: 40 } };
+
+      assert.equal(await runBrew(targetSetup(), claimed, byOrder), 5, f.lines.join('\n'));
+
+      assert.match(f.lines.join('\n'), /carries recipe:default\/stout, and .*brewery\/stout/);
+    });
+
+    for (const [what, claimedOrder] of [
+      ['a Brewery issue', false],
+      ['a claimed order', true],
+    ] as const) {
+      it(`brews ${what} whose label names the default version, not the Brewery's closer one`, async () => {
+        const host = fakeGitHubApi({
+          login: 'ann',
+          issues: {
+            'acme/brewery': [
+              {
+                number: 40,
+                labels: ['recipe:default/stout'],
+                author: 'ann',
+                title: 'Dark',
+                body: 'Dark.',
+              },
+            ],
+            'acme/web': [
+              { number: 7, labels: ['foedrum'], author: 'ann', title: 'Dark', body: 'Dark.' },
+            ],
+          },
+        });
+        if (claimedOrder) {
+          log().issue(
+            { kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } },
+            t0,
+          );
+          const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
+          log().issue(
+            { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+            t0,
+          );
+        }
+        const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
+        const byOrder = { ...request, target: { issue: 40 } };
+
+        const brewing = targetSetup({
+          recipes: [{ path: 'defaults/recipes/stout.jsonc', text: recipe }],
+        });
+
+        assert.equal(await runBrew(brewing, claimed, byOrder), 0, f.lines.join('\n'));
+
+        const batches = [...log().state().batches.values()];
+        assert.deepStrictEqual(
+          batches.map(({ lane }) => lane.kind),
+          ['on_tap'],
+        );
+        assert.deepStrictEqual(
+          f.store
+            .eventsAfter(0)
+            .flatMap(({ event }) => (event.type === 'batch.recipe_chosen' ? [event.origin] : [])),
+          ['default'],
+        );
+      });
+    }
 
     it("routes an Ordered claimed batch by its recorded Brewery issue's label, never its target issue's: exit 0 (ADR 0156)", async () => {
       const host = fakeGitHubApi({

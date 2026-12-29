@@ -609,6 +609,10 @@ describe('a recipe label on a batch not yet routed', () => {
     await refusedFor(async () => ['bug', 'recipe:nip']);
   });
 
+  it('refuses them for a label that names the version of a recipe: regression test', async () => {
+    await refusedFor(async () => ['bug', 'recipe:project/nip']);
+  });
+
   it('is taken to be there when the labels cannot be read', async () => {
     await refusedFor(() => Promise.reject(new Error('gh: could not connect')));
   });

@@ -211,15 +211,13 @@ describe('createAttemptPlans: plan', () => {
     assert.ok(choosing.valid, choosing.valid ? '' : choosing.problems.join('\n'));
     const { plans } = setup(undefined, {}, undefined, choosing.brewers);
     const { prompt } = await plans.plan(start);
-    // In the order the loader read them, each with its own description and guidance.
+    // In the order the loader read them, each with its own description and guidance, and under them
+    // where the recipe comes from.
     const guidance =
       '  Choose when: An order a test brews\n  Not when: An order no test brews\n  Best used: In a test\n';
-    assert.ok(
-      prompt.includes(
-        `name="recipes">\n- stout (brew): The stout.\n${guidance}- ale (brew): The ale.\n${guidance}\n</`,
-      ),
-      prompt,
-    );
+    const entry = (name: string): string =>
+      `- ${name} \\(brew\\): The ${name}\\.\n${guidance}(?: {2}.*\n)*? {2}.*(?:brewery/${name}\\b|\\b${name} \\(brewery\\)).*\n(?: {2}.*\n)*`;
+    assert.match(prompt, new RegExp(`name="recipes">\n${entry('stout')}${entry('ale')}\n</`, 'i'));
     const { schema } = plans.limits(ref).outDoc;
     const asking = (options: string[]) => ({
       status: 'needs_input',

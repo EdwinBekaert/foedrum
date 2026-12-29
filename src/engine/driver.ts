@@ -182,6 +182,11 @@ export interface DriverOptions {
   /** The attempt worktrees of each repository the attempts write in, and their base. */
   worktrees?: readonly RepositoryWorktrees[];
   /**
+   * The base of each other repository whose recipes an attempt in one repository's worktree will be
+   * given, read at its start and recorded with it; none by default.
+   */
+  basesOf?: (attempt: AttemptRef) => Promise<readonly { repo: string; commit: string }[]>;
+  /**
    * Whether an attempt runs a brewer, in a Claude Code session the driver chooses and records with
    * its worktree: every attempt with a worktree by default; `serve` leaves out its
    * check steps.
@@ -1362,6 +1367,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       return options.repositories;
     },
     worktrees,
+    basesOf: options.basesOf,
     brews,
     reads,
     resumes,

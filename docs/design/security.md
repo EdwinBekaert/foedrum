@@ -61,6 +61,8 @@ This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-cho
 - A batch that uses one is [held](recipes/brewers.md#held-batches): its inputs and plans are cut to its own repository, and its attempts' settings keep the file tools from reading outside the worktree, with or without a sandbox.
   What the cut and that block leave in reach is listed there.
 
+In a Brewery of several repositories, a step that plans for them is given each repository's recipe list, so one repository's recipe descriptions and guidance, and the names of its brewers and lenses, reach the prompt that plans for the others; a held step is given its own repository's alone ([routing](intake/routing.md), [ADR 2269f](../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
+
 With no OS sandbox, the shell of a project's brewer has the engineer's rights, as any brewer's: what it may run can read and write what the engineer can, another repository's checkout included.
 That holds for a project's sanitizer too, whose prompt holds issue text that nothing has cleaned yet.
 This rests on the row "A brewer reaching outside its worktree" of the [trust boundaries](../trust-boundaries.md).
@@ -147,7 +149,7 @@ The holes the table above and the [trust boundaries](../trust-boundaries.md) lea
 - A rule of a project's brewer is read as it is written, so a path an allowed command builds or reaches by itself is not found (a repository's own files, above).
 - A held step reads the other batches of its repository as they were written, also by attempts no limit held ([held batches](recipes/brewers.md#held-batches)).
 - The proposal a held prove attempt adds is not cut to its repository ([held batches](recipes/brewers.md#held-batches)).
-- A planner in a batch that is not held reads its repository's own recipes, with their guidance, in its `recipes` input, and none of its other inputs is cut (a repository's own files, above).
+- A planner in a batch that is not held reads its repository's own recipes, and in a Brewery of several repositories every other's, with their guidance, in its `recipes` input, and none of its other inputs is cut (a repository's own files, above).
 - A session of the Barkeeper with `FOEDRUM_SURFACE` unset has every right (the Barkeeper, above).
 - A session of the Barkeeper that types `foedrum once` without asking the engineer passes its rights and what a person decided (the Barkeeper, above).
 - `nipper` takes an issue the Barkeeper filed through `gh` itself for one the engineer wrote (the Barkeeper, above).

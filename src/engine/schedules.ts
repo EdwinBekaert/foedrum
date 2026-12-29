@@ -7,7 +7,7 @@
 import type { Schedule } from '../schemas/brewery-config.ts';
 import { askingOf, type State } from './fold.ts';
 import { createHourlyPoller, type HourlyPoller } from './hourly-poller.ts';
-import type { RecipeDuties } from './recipes.ts';
+import { type RecipeDuties, recipeVersion } from './recipes.ts';
 import { fromWallClock, utcMinute, wallClock } from './wall-clock.ts';
 
 export type { Schedule } from '../schemas/brewery-config.ts';
@@ -156,7 +156,7 @@ export const learningAsked = (state: State, issue: number, recipe: string): bool
     (batch) =>
       batch.issue === issue &&
       batch.repo === undefined &&
-      batch.recipe?.name === recipe &&
+      recipeVersion(batch.recipe?.name ?? '').name === recipe &&
       (askingOf(batch.lane) !== undefined ||
         batch.lane.kind === 'on_tap' ||
         batch.lane.kind === 'cancelled' ||

@@ -25,6 +25,11 @@ export interface AttemptPlansOptions {
   state: () => State;
   /** The brewers of the recipes' steps (`loadRecipes`). */
   brewers: StepBrewers;
+  /**
+   * Reads the files of a repository that `asked` names, where they count, before its recipes are
+   * listed; a list whose files are not read is shown as broken.
+   */
+  readFiles?: (asked: Asked) => Promise<unknown>;
   /** The agent every brewer step of these plans runs on. */
   models: Agent;
   /** The toolchain rules of a repository (`foedrum.jsonc`). */

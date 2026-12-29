@@ -294,6 +294,19 @@ describe('an issue with a Foedrum marker on a line of its own', () => {
     ordersIssue({ login: 'ann' }));
 });
 
+describe('an issue whose label names the version of a recipe', () => {
+  it('is refused for any such label, of nip itself too, naming the label', () => {
+    for (const label of ['recipe:project/nip', 'recipe:brewery/nip', 'recipe:default/nip']) {
+      const refusal = nipRefusal('#12', written({ labels: [label] }), {
+        users: ['ann'],
+        everyComment: false,
+      });
+
+      assert.ok(refusal?.includes(label), `${label}: ${refusal}`);
+    }
+  });
+});
+
 describe('what nip reads of an issue on GitHub', () => {
   it('reads an issue that has no body as one with an empty body', async () => {
     const github = fakeGitHubApi({

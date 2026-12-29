@@ -115,6 +115,16 @@ describe('recipeLabelEffects (ADR 0232, ADR 0240)', () => {
     }
   });
 
+  it('takes off a label that names the version of a recipe, as a plain one: regression test', async () => {
+    const { host, onIssue } = fakeHost(['recipe:default/stout']);
+    const effects = recipeLabelEffects({ brewery, host });
+    assert.deepEqual(effects.due(fold([ordered, answered]), '12-1'), [key]);
+
+    await effects.target.apply(effectKey.encode(key));
+
+    assert.deepEqual(onIssue.get(12), ['recipe:nip']);
+  });
+
   it('labels nothing yet for a claimed batch whose Brewery issue is not recorded', () => {
     const effects = recipeLabelEffects({ brewery, host: fakeHost().host });
     const claimed: Event[] = [

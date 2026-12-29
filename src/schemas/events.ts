@@ -1228,7 +1228,8 @@ export const Event = z.discriminatedUnion('type', [
   // `worktree` is the one this attempt was given; a resumed session's attempt runs in the
   // worktree of the attempt it continues, named by `session.worktree`, and has none.
   // `checkouts`, in place of a worktree, are a Brewery order's read-only attempt's, one per
-  // repository, in the folder `session.worktree` names.
+  // repository, in the folder `session.worktree` names. `bases` are the commits the recipes of the
+  // other repositories are listed at, for an attempt in one repository's worktree.
   z.strictObject({
     type: z.literal('step.started'),
     ...step,
@@ -1237,6 +1238,10 @@ export const Event = z.discriminatedUnion('type', [
     session: StartedSession.optional(),
     worktree: WorktreeRef.optional(),
     checkouts: z.array(CheckoutRef).min(2).optional(),
+    bases: z
+      .array(z.strictObject({ repo: Repo, commit: CommitSha }))
+      .min(1)
+      .optional(),
     // An interactive step's: when its session opened, a person's wait.
     interactiveSince: Timestamp.optional(),
   }),

@@ -148,6 +148,7 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
 **A repository's own files.** A repository keeps files of its own in `.foedrum/recipes/`, `.foedrum/brewers/` and `.foedrum/lenses/diff/` and `plan/`, loaded for its orders only, over the Brewery's and the defaults: the closest file of a name wins whole, and a turned-off name stays off ([ADR 2269c](../../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
+A [`recipe:` label](../intake/routing.md) can name one version of a recipe file, `project/`, `brewery/` or `default/`, instead of the closest ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 They count by themselves, unless the repository's entry in `foedrum.jsonc` sets [`projectFiles`](configuration.md) to `false` ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
 They are read from git's objects at a commit, never from a worktree, and a link, a submodule or a file over 1 MiB there is refused.
 A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other: its new orders are not routed, and no file of the same name from the Brewery or the defaults stands in.
@@ -186,6 +187,7 @@ A batch that uses a repository's own file is [held](brewers.md#held-batches) to 
 **Code, a repository's own files:** `projectFilesReader` in `src/workspace/project-files-git.ts` reads them, `loadProject` in `src/engine/project-files.ts` loads them over the Brewery's, and `projectShelf` in `src/engine/project-shelf.ts` answers from what was read; a driver reads through `projectLoader` (`src/cli/project-loader.ts`), a command at the terminal through `pinFiles` (`src/cli/cli-main.ts`), and what a choice records is `choosing`'s in `src/engine/decide.ts`
 
 **Finding by name.** One object gives a batch its recipes, brewers and lenses, so all three are asked the same way ([ADR 2269b](../../adr/2269b-one-object-answers-for-recipes-brewers-and-lenses.md)).
+A recipe name may name one version of its file, `<origin>/<name>`, as a [`recipe:` label](../intake/routing.md) does, and the object then answers from that version; what is kept by a recipe's name, a stocktake's findings, a learning run a schedule asked for, the attempt a rule of the recipe is proved on and the Innkeeper's answers a mash override leaves out, takes the name without it ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 A batch asks with its own repository, or with the Brewery's only one when it has none of its own.
 A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
 The commit is a claimed pull request's head, a stocktake's commit, or else the base commit [the choice of the batch's recipe recorded](../engine/event-store.md); a batch whose `projectFiles` is false asks with none.
