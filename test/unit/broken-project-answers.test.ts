@@ -501,6 +501,15 @@ describe('a stop about broken files', () => {
     }
   });
 
+  it('lists the question right after the files in foedrum stuck where nothing else is wrong', () => {
+    const lines = formatStuck(fold(askingAll(reason()))).split('\n');
+
+    const at = lines.indexOf(`    ${STOUT.path}: not JSON`);
+
+    assert.notEqual(at, -1, lines.join('\n'));
+    assert.equal(lines[at + 1], `  1. ${BROKEN_QUESTION} (again, replace, cancel)`);
+  });
+
   it('names every file on the foedrum status row, however long, and points to foedrum stuck', () => {
     const paths = ['porter', 'saison', 'dubbel'].map(
       (name) => `.foedrum/recipes/a-long-recipe-name-${name}.jsonc`,

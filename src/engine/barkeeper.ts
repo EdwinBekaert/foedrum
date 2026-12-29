@@ -68,11 +68,11 @@ interface StandingTable {
 
 /** Each column of the table, and the commands of the Barkeeper it covers. */
 const COLUMNS = {
-  end: ['cancel', 'answer stop', 'answer close'],
+  end: ['cancel', 'answer stop', 'answer close', 'answer cancel'],
   recipe: ['recipe'],
   past: ['skip', 'answer ignore', 'rewind'],
   back: ['rewind'],
-  retry: ['retry'],
+  retry: ['retry', 'answer again'],
   approve: ['approve'],
   'same answer': ['answer'],
   fix: ['answer fix'],

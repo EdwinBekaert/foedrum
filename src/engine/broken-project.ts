@@ -13,19 +13,19 @@ export const BROKEN_QUESTION =
 
 export type BrokenReason = Extract<StuckReason, { kind: 'broken_project' }>;
 
+const hasInstead = (file: BrokenFile): file is BrokenFile & ReplacedFile =>
+  file.instead !== undefined;
+
 /** Whether each broken file has another version and nothing else is wrong, so one answer fits all. */
 export const replaceable = ({
   files,
   rest,
   more,
 }: Pick<BrokenReason, 'files' | 'rest' | 'more'>): boolean =>
-  files.length > 0 &&
-  rest === undefined &&
-  more === 0 &&
-  files.every(({ instead }) => instead !== undefined);
+  files.length > 0 && rest === undefined && more === 0 && files.every(hasInstead);
 
 const replacedOf = (files: readonly BrokenFile[]): ReplacedFile[] =>
-  files.flatMap(({ path, instead }) => (instead === undefined ? [] : [{ path, instead }]));
+  files.filter(hasInstead).map(({ path, instead }) => ({ path, instead }));
 
 /** The batch that asks about the files of `repo` now, when one does. */
 export const askerOf = (state: State, repo: string): Batch | undefined =>
