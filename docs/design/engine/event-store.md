@@ -29,6 +29,7 @@ A recipe chosen again records the base as it is then; once an attempt of the bat
 A stocktake and a claimed pull request start at the commit they record themselves.
 The same event holds `projectFiles`, whether the repository's own recipes, brewers and lenses counted when the recipe was chosen, and `origin`, whose file the recipe is: `project`, `brewery` or `default`.
 The fold keeps `projectFiles` on the batch beside the base, by which the batch asks the shelf for the repository's files at that commit, or for none when it is false; a choice that records no base records no `projectFiles` either, and the base and `projectFiles` repeat together once an attempt committed ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
+The `step.started` of an attempt in one repository's worktree that is given the recipe lists of other repositories holds `bases`, the base of each as the driver read it at the start, by which its lists are read, its plan checked and its plan lenses given theirs ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 As with `base`, each attempt keeps the `projectFiles` the batch had when the attempt was scheduled; by the two, `foedrum resume` of a finished attempt reads its files, and a [held step](../recipes/brewers.md#held-batches) asks whether a limit held an earlier attempt.
 
 ## State outside the event store

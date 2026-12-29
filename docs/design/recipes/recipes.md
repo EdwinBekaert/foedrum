@@ -148,6 +148,7 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 **Escalation:** a brewer may set `"escalate": "<recipe>"` in its out doc; the batch re-routes (for example Pint → Deep-brew).
 
 **A repository's own files.** A repository keeps files of its own in `.foedrum/recipes/`, `.foedrum/brewers/` and `.foedrum/lenses/diff/` and `plan/`, loaded for its orders only, over the Brewery's and the defaults: the closest file of a name wins whole, and a turned-off name stays off ([ADR 2269c](../../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
+A [`recipe:` label](../intake/routing.md) can name one version of a recipe file, `project/`, `brewery/` or `default/`, instead of the closest ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 They count by themselves, unless the repository's entry in `foedrum.jsonc` sets [`projectFiles`](configuration.md) to `false` ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
 They are read from git's objects at a commit, never from a worktree, and a link, a submodule or a file over 1 MiB there is refused.
 A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other: its new orders are not routed, and no file of the same name from the Brewery or the defaults stands in.

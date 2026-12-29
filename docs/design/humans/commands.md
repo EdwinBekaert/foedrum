@@ -236,7 +236,7 @@ Before anything is claimed or ordered it reads the issue from GitHub, and refuse
 - `foedrum file` or `foedrum group` opened it, since its text is then not a person's;
 - a line of its body is a Foedrum marker and nothing else, as of an issue Foedrum filed, whoever opened it ([ADR 2301a](../../adr/2301a-nip-refuses-a-closed-or-marked-issue-and-a-draft-marked-ready-after-an-empty-push-is-recorded.md));
 - `foedrum order` would refuse it, as it does a sub-order's issue;
-- a `recipe:<name>` label names another recipe, or the labels cannot be read;
+- a `recipe:<name>` label names another recipe or [a version of one](../intake/routing.md), `nip` included, or the labels cannot be read;
 - a login that is not in `users`, or a deleted account, opened it, renamed it, edited its body, or wrote a comment its brewers would read: every comment of a target issue, the maintainers' of a Brewery issue, never one of Foedrum's own;
 - GitHub lists only some of its body's edits.
 
