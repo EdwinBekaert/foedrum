@@ -76,16 +76,14 @@ const allHeld: Committed = async (place, path) => {
 
 interface Start {
   committed?: Committed;
-  /** The repository's own lens `diff/yeast`, read at the batch's recorded commit. */
-  own?: string;
+  /** The repository's own files, read at the batch's recorded commit. */
+  own?: Partial<BreweryFiles>;
 }
 
 /** The files the start of step `stepId` of a batch of `pale` records. */
 const startOf = async (stepId: string, { committed, own }: Start = {}): Promise<StepFiles> => {
   const reads = projectReads();
-  if (own !== undefined) {
-    reads.set('acme/web', BASE, ownFiles({ lenses: [lensFile('diff/yeast', own)] }));
-  }
+  if (own !== undefined) reads.set('acme/web', BASE, ownFiles(own));
   const { recipes } = projectShelf(loadedFrom(files), {
     brewery: files,
     unsandboxed: false,
@@ -170,22 +168,30 @@ describe('the start of a brewer’s step', () => {
   });
 
   it('records a project’s file with the batch’s recorded commit and repository', async () => {
-    const own = 'Mind our own yeast.\n';
+    const recipe = { path: pale.path, text: `${pale.text}\n// Ours.\n` };
+    const brewer = { path: brewmaster.path, text: `${brewmaster.text}\nOurs.\n` };
+    const lens = lensFile('diff/yeast', 'Mind our own yeast.\n');
     // A checkout that holds the same text is not where a project's file comes from.
-    const committed: Committed = async () => holding(BREWERY_COMMIT, 'acme/brewery', own);
-
-    const { lenses } = await startOf('brew', { own, committed });
-
-    assert.deepStrictEqual(lenses, [
+    const committed: Committed = async (_, path) => {
+      const found = [recipe, brewer, lens].find((each) => path.endsWith(each.path));
+      return found && holding(BREWERY_COMMIT, 'acme/brewery', found.text);
+    };
+    const own = { recipes: [recipe], brewers: [brewer], lenses: [lens] };
+    const recorded = (name: string, path: string, text: string) =>
       recordedFile({
         origin: 'project',
-        name: 'diff/yeast',
-        path: '.foedrum/lenses/diff/yeast.md',
-        version: blobId(own),
+        name,
+        path: `.foedrum/${path}`,
+        version: blobId(text),
         commit: BASE,
         repo: 'acme/web',
-      }),
-    ]);
+      });
+
+    assert.deepStrictEqual(await startOf('brew', { own, committed }), {
+      recipe: recorded('pale', recipe.path, recipe.text),
+      brewer: recorded('brewmaster', brewer.path, brewer.text),
+      lenses: [recorded('diff/yeast', lens.path, lens.text)],
+    });
   });
 
   it('records a Brewery’s file with the commit of the Brewery’s checkout that holds its text', async () => {

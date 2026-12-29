@@ -567,6 +567,42 @@ describe('the merge brief (ADR 0225)', () => {
       assert.ok(body.includes(link('diff/yeast', later)), body);
     });
 
+    it('links each version of a project’s recipe that changed between two steps', async () => {
+      const later = '5'.repeat(40);
+      const own = (commit: string) =>
+        projectFile('nip', { path: '.foedrum/recipes/nip.jsonc', commit });
+
+      const body = await briefWith(
+        { ...implemented, recipe: own(commitProject) },
+        { recipe: own(later), brewer: taster, lenses: [] },
+      );
+
+      for (const commit of [commitProject, later]) {
+        const version = `[project/nip](<https://github.com/acme/web/blob/${commit}/.foedrum/recipes/nip.jsonc>)`;
+        assert.ok(body.includes(version), `no ${version} in:\n${body}`);
+      }
+    });
+
+    it('links a file name with a space, brackets, a # and a line break to that file only in the brief, its name on one line', async () => {
+      const name = 'a [b]? #x\ny';
+
+      const body = await briefWith(implemented, {
+        recipe,
+        brewer: taster,
+        lenses: [projectFile(`diff/${name}`)],
+      });
+
+      const found =
+        /\[(?:\\.|[^\]\\\n])*project\/diff\/a (?:\\.|[^\]\\\n])*\]\(<([^<>\n]*)>\)/.exec(body);
+      assert.ok(found, `no link of the lens on one line in:\n${body}`);
+      const url = new URL(found[1] ?? '');
+      assert.deepStrictEqual([url.host, url.search, url.hash], ['github.com', '', '']);
+      assert.equal(
+        decodeURIComponent(url.pathname),
+        `/acme/web/blob/${commitProject}/.foedrum/lenses/diff/${name}.md`,
+      );
+    });
+
     it('names a project’s file with no link when no GitHub repository has its commit', async () => {
       const { repo: _, ...local } = projectFile('diff/yeast');
 

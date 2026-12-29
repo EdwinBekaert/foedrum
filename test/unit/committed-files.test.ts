@@ -58,7 +58,15 @@ const committedOver = (
       const size = has('-l') ? '      12' : '';
       return ok(blob === undefined ? '' : `100644 blob ${blob}${size}\t${path}\0`);
     }
-    if (has('branch') || has('for-each-ref')) return ok(at.branches);
+    if (has('branch') || has('for-each-ref')) {
+      // Only the remote branches that hold HEAD say that someone pushed it.
+      const holdsHead =
+        has(`--contains=${at.head}`) || args[args.indexOf('--contains') + 1] === at.head;
+      const remote = args.some(
+        (arg) => arg === '-r' || arg === '--remotes' || arg.startsWith('refs/remotes'),
+      );
+      return holdsHead && remote ? ok(at.branches) : undefined;
+    }
     if (has('get-url') || has('remote.origin.url')) return ok(at.origin);
     return undefined;
   });
