@@ -39,6 +39,7 @@ import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { fenceAround } from './code-fence.ts';
 import { latestSections } from './earlier-sections.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
+import { approvedFix, fixesOf } from './fixes.ts';
 import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
 import { answeredAt, keptRound, lensRounds } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -138,9 +139,23 @@ export const recordedPushes = (state: State, batchId: string): unknown[] =>
     },
   );
 
+/**
+ * `recordedPushes`, each round standing at the latest small fix pushed on it: where the batch left
+ * its branch.
+ */
+export const branchPushes = (state: State, batchId: string): unknown[] => {
+  const ends = fixesOf(state, batchId).flatMap(({ end }) => (end?.kind === 'pushed' ? [end] : []));
+  return recordedPushes(state, batchId).map((recorded, at) => {
+    const commit = ends.findLast(({ round }) => round === at + 1)?.commit;
+    return commit === undefined
+      ? recorded
+      : { ...PushResult.parse(recorded), commit, from: commit };
+  });
+};
+
 /** The latest push the ledger recorded for `batchId`, when it is one the engine records. */
 export const latestPush = (state: State, batchId: string): PushResult | undefined => {
-  const parsed = PushResult.safeParse(recordedPushes(state, batchId).at(-1));
+  const parsed = PushResult.safeParse(branchPushes(state, batchId).at(-1));
   return parsed.success ? parsed.data : undefined;
 };
 
@@ -299,11 +314,11 @@ export const someoneElsePushed = (state: State, batch: Batch, url: string): bool
   return moved === true || pushed?.moved !== undefined || pushed?.gone === true;
 };
 
-/** Whether a push of `batchId` made the commit `head`. */
+/** Whether a push of `batchId` made the commit `head`, one of an approved small fix among them. */
 export const pushedByBatch = (state: State, batchId: string, head: string | undefined): boolean =>
   recordedPushes(state, batchId).some(
     (recorded) => PushResult.safeParse(recorded).data?.commit === head,
-  );
+  ) || approvedFix(state, batchId, head);
 
 /**
  * Whether the latest checks read on `url` were of a head no push of `batch` made: someone else
@@ -332,6 +347,9 @@ export const knownCommits = (state: State, batchId: string): IsCommit => {
   }
   for (const rewind of batch?.rewinds ?? []) {
     for (const sha of Object.values(rewind.shas)) commits.add(sha);
+  }
+  for (const { change } of fixesOf(state, batchId)) {
+    if (change !== undefined) commits.add(change.commit);
   }
   for (const recorded of recordedPushes(state, batchId)) {
     const pushed = PushResult.safeParse(recorded);

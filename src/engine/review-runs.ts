@@ -106,6 +106,8 @@ export const createReviewRuns = ({
         }
       }
     },
+    /** How many reviews run now. */
+    sessions: (): number => running.size,
     /** Once every review that runs has recorded its end. */
     settled: (): Promise<unknown> => Promise.all(running.values()),
   };

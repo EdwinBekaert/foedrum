@@ -12,6 +12,7 @@ import type { CommandLog } from './command-log.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
+import { approvedFix } from './fixes.ts';
 import { type BaseCheck, type Batch, baseChecksOn, type State } from './fold.ts';
 import type { MergedCheckDue } from './merged-checks.ts';
 import { latestPush, openOf, pushedByBatch } from './pull-request.ts';
@@ -206,6 +207,8 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     // Gone: the pull request is closing, and its end is recorded next pass.
     if (branchTip === undefined || signal.aborted) continue;
     if (branchTip !== open.head) {
+      // A small fix pushed beside this pass is the batch's own: the next pass reads it.
+      if (approvedFix(log.state(), batchId, branchTip)) continue;
       recordCheck(
         options,
         batch.id,

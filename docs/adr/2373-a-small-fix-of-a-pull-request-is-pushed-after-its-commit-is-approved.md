@@ -1,0 +1,29 @@
+# 2373. A small fix of a pull request is pushed after its commit is approved
+
+Date: 2026-12-29 · Status: Accepted · Amends [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (`fix` is a kind of right, and `checkout` a reading command), [2228](2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md) (`send-back` is no longer the only way to change a pull request), [1211a](1211a-the-barkeeper-s-session-has-read-only-checkouts.md) (the session also reads the head of a pull request it asks for) and [1211c](1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md) (a verdict's message names the fixes, and fixes share the limit of review sessions)
+
+## Context
+`send-back` returns a batch to its fix step and runs every later step again, about 25 minutes, also for one sentence of a help text.
+The Barkeeper had no smaller way, and read each target at its base only, so it could not read the code of the pull request it judged.
+
+## Decision
+- **`foedrum checkout <pull-request>`** gives the Barkeeper's session a read-only checkout of an open pull request Foedrum opened, at its present head. It is data: nothing in it loads.
+- **`foedrum fix <pull-request> <brewer> <what>`** has one brewer make one change in a session and a worktree of its own, with its own tools, limits and model. The brewers are a setting, `fixBrewers`.
+- **The commit waits for an approval that names it.** `--approve <commit>` is refused for any other commit; `--refuse <why>` gives one more try, and a second refusal ends the fix.
+- **The commit is checked, not the brewer's account of it:** at most `fixLines` changed lines, no binary file, no text a model reads, and for the `gauger` only files the test map names as tests.
+- **The push is the batch's own:** the secret scan of every push, never by force, only on the head the fix was ordered on.
+- **A fix is recorded as effects of the batch's ledger** (`effect.applied`, keys `fix.<n>…`), with who ordered, approved or refused. No new event type.
+- **A fix is not a step.** It takes no brewing slot, moves the batch to no lane, shares `reviewConcurrency` with the review sessions, and one runs per pull request. One that serve stopped in is not started again.
+
+## Consequences
+- A small correction takes one brewer session and no round of the recipe.
+- The fix has no test run by Foedrum before its push and no Taster: the pull request's checks and its next verdict are what stands behind it, and whoever orders a fix can approve it.
+- The brewer gets the order and no input of a recipe, such as the house-yeast rules or the map.
+- Its brewer is the Brewery's or the default one, never a repository's own file of that name.
+- A repository with no test map that can be read gets no fix by the `gauger`, and tests written inside a code file cannot be told apart from the code.
+
+## Alternatives considered
+- **Let the Barkeeper edit the branch itself:** its session has no tool that edits, and its changes would have no brewer's limits.
+- **A recipe of one step:** it claims a brewing slot and a batch of its own, and the pull request follows one batch.
+- **Push without an approval:** the one who ordered has not seen the change.
+- **New event types for a fix:** the ledger already holds what a command did outside the recipe, with who did it.

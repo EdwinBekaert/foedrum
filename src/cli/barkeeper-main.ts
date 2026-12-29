@@ -35,7 +35,7 @@ import {
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf } from '../schemas/models.ts';
-import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
+import { headsOf, openSessionFolder, SESSION_FOLDER } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
@@ -286,9 +286,11 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       if (stopped.aborted) return stoppedBeforeOpen();
       const settingsFile = join(folder.path, 'settings.json');
       const webAccess = config.webAccess ?? true;
+      // A Brewery with no log has opened no pull request whose head could be checked out.
+      const heads = existsSync(storePath(cwd)) ? [headsOf(folder.path)] : [];
       const settings = barkeeperSettings({
         webAccess,
-        checkouts: checkouts.map(({ path }) => path),
+        checkouts: [...checkouts.map(({ path }) => path), ...heads],
         agentSettings,
       });
       // The agent's settings may hold its login.
@@ -317,7 +319,9 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       shell.say(TRUST);
       const tools = barkeeperTools(webAccess);
       const args = barkeeperArgs({ model, effort, tools, settingsFile, promptFile });
-      const exitCode = await shell.claude(claude, args, cwd, env);
+      // Says to `foedrum checkout`, run inside, which session's folder it adds to.
+      const inside = { ...env, [SESSION_FOLDER]: folder.path };
+      const exitCode = await shell.claude(claude, args, cwd, inside);
       return { exitCode, stdout: '', stderr: '' };
     } finally {
       await folder.remove();

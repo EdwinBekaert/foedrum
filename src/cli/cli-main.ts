@@ -34,7 +34,13 @@ import { resolveExecutable } from '../platform/executables.ts';
 import { execProcess, stopOnSignals } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import { ownRemote } from '../workspace/attempt-worktrees.ts';
+import {
+  addHeadCheckout,
+  isSessionFolder,
+  SESSION_FOLDER,
+} from '../workspace/barkeeper-checkouts.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
@@ -219,10 +225,24 @@ export const cliFromCheckout = async (
   // only its own keys of `options`: its runner, `exec`.
   const ghClient = (config: BreweryConfig) =>
     createGitHubClient({ ...options, hostname: githubHostname(config), cwd });
+  // Only inside a Barkeeper's session, and only into that session's own folder.
+  const headCheckout = (): ((url: string, head: string) => Promise<string>) | undefined => {
+    const folder = env[SESSION_FOLDER];
+    const root = folder === undefined ? undefined : workRoot();
+    if (surface !== 'barkeeper' || folder === undefined || root === undefined) return undefined;
+    if (!isSessionFolder(root, folder)) return undefined;
+    return (url, head) => {
+      const { repo, number } = pullRequestOf(url);
+      const source = { repo, clone: repoClone(repo), base: '' };
+      return addHeadCheckout(runGitWith(options?.exec), folder, source, number, head);
+    };
+  };
   try {
+    const checkout = headCheckout();
     return await runCli(argv, {
       cwd,
       mark,
+      ...(checkout === undefined ? {} : { headCheckout: checkout }),
       gatherDoctorFacts: () => doctorFromCheckout(cwd, options),
       notifyTest: () =>
         sendExample(readText('.foedrum', 'local.jsonc'), {

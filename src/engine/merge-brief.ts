@@ -13,7 +13,7 @@ import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Batch, baseChecksOn, headChecksText, type State } from './fold.ts';
 import { checkPassed } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
-import { openOf, recordedPushes } from './pull-request.ts';
+import { branchPushes, openOf } from './pull-request.ts';
 import { pullRequestProblem, recipeHasWayBack } from './pull-request-fix.ts';
 import type { Recipes } from './recipes.ts';
 import type { BriefLine } from './status-comment.ts';
@@ -169,7 +169,7 @@ export const briefLine = (state: State, batch: Batch, recipes?: Recipes): BriefL
  * remote `rejected`) left it where the one before did.
  */
 export const latestMove = (state: State, batchId: string): PushResult | undefined =>
-  recordedPushes(state, batchId)
+  branchPushes(state, batchId)
     .flatMap((recorded) => {
       const parsed = PushResult.safeParse(recorded);
       return parsed.success ? [parsed.data] : [];

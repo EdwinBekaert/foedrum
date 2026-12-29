@@ -2,7 +2,15 @@
 // answers with the commit it made in the repository's clone, which is not pushed
 // (docs/design/humans/commands.md).
 
+/** The step a fix's worktree and branch are named by; no recipe's step has its attempts. */
+export const FIX_STEP = 'small-fix';
+
+/** The attempt of try `time` of a batch's `fix`th fix: each try has a worktree of its own. */
+export const fixAttempt = (fix: number, time: 1 | 2): number => 2 * (fix - 1) + time;
+
 export interface FixRequest {
+  /** Names the try's worktree; 1 without it. */
+  attempt?: number;
   batchId: string;
   pullRequest: string;
   head: string;

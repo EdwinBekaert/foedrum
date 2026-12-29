@@ -1,0 +1,120 @@
+// serve's session of a small fix: the named brewer, with its own tools, limits and model, in a
+// worktree of its own at the pull request's head. Nothing it commits is pushed from here.
+
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import type { AttemptPlan } from '../brewers/agent.ts';
+import { planAttempt } from '../brewers/attempt-plan.ts';
+import { attemptLimits, settingsFileOf } from '../brewers/attempt-session.ts';
+import { fixTask } from '../brewers/fix-prompt.ts';
+import { testChangedLine } from '../checks/gravity.ts';
+import { checksEnv, setupRunOf } from '../checks/setup.ts';
+import type { BrewerRunner } from '../engine/brewer-runner.ts';
+import type { Ending } from '../engine/decide.ts';
+import { FIX_STEP, type FixResult, type FixSession } from '../engine/fix-session.ts';
+import { pullRequestOf } from '../schemas/events.ts';
+import { durationMs } from '../schemas/primitives.ts';
+import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
+import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
+import { aborts, gitOutput, inClone } from '../workspace/clone-git.ts';
+import type { Git } from '../workspace/git.ts';
+import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
+
+export interface FixSessionDeps {
+  setup: ServeSetup;
+  git: Git;
+  platform: NodeJS.Platform;
+  worktrees: (repository: ServeRepository) => Promise<AttemptWorktrees>;
+  runner: (claude: string, plan: () => Promise<AttemptPlan>) => BrewerRunner;
+}
+
+const whyNot = (ending: Exclude<Ending, { kind: 'succeeded' }>): string => {
+  switch (ending.kind) {
+    case 'failed':
+      return ending.reason;
+    case 'blocked':
+      return ending.summary;
+    case 'needs_input':
+      return `it asked: ${ending.questions.map(({ q }) => q).join(' ')}`;
+    default:
+      return 'it was cancelled';
+  }
+};
+
+export const fixSessionOf =
+  ({ setup, git, platform, worktrees, runner }: FixSessionDeps): FixSession =>
+  async (request, signal): Promise<FixResult> => {
+    const { batchId, pullRequest, head } = request;
+    const found = setup.fixBrewer(request.brewer);
+    if (found === undefined) throw new Error(`there is no brewer file ${request.brewer}`);
+    const { repo } = pullRequestOf(pullRequest);
+    const repository = repositoryIn(setup, repo);
+    if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
+    const { brewer, instructions } = found;
+    const ref = { batchId, stepId: FIX_STEP, attempt: request.attempt ?? 1 };
+    const worktree = await (await worktrees(repository)).create(ref, head);
+    const clone = worktreeClonePath(setup.workRoot, repository);
+    const { testChanged } = repository.checks;
+    const line =
+      testChanged === undefined ? undefined : testChangedLine(testChanged, platform, head);
+    const settingsFile = settingsFileOf(setup.workRoot, ref);
+    await mkdir(dirname(settingsFile), { recursive: true });
+    const planned = planAttempt({
+      brewer,
+      instructions: [
+        instructions.trimEnd(),
+        fixTask(request),
+        ...(line === undefined ? [] : [`The changed tests run with this line: \`${line}\``]),
+      ].join('\n\n'),
+      worktree: worktree.path,
+      inputs: [],
+      models: setup.models,
+      repoTools: repository.tools,
+      sandbox: setup.sandbox,
+      settingsFile,
+      sessionId: randomUUID(),
+      env: { ...setup.brewerEnv, platform },
+      ...(line === undefined ? {} : { testChanged: line }),
+    });
+    const deadlineMs = durationMs(brewer.deadline);
+    const plan: AttemptPlan = {
+      ...planned,
+      commits: { clone, branch: worktree.branch, baseMerges: [] },
+      ...(repository.setup === undefined
+        ? {}
+        : {
+            setup: {
+              run: setupRunOf(repository.setup, platform),
+              deadlineAt: new Date(Date.now() + deadlineMs).toISOString(),
+              env: checksEnv(setup.brewerEnv, platform),
+            },
+          }),
+    };
+    signal.throwIfAborted();
+    const running = runner(setup.claude, async () => plan).start({
+      ref,
+      limits: { ...attemptLimits({ brewer, start: head }), mayCommitNothing: true },
+    });
+    const stopping = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
+    const stop = () => running.stop();
+    stopping.addEventListener('abort', stop, { once: true });
+    const { ending } = await running.ended.finally(() =>
+      stopping.removeEventListener('abort', stop),
+    );
+    if (ending.kind !== 'succeeded') {
+      const mistaken =
+        brewer.name === 'gauger' && ending.kind === 'blocked' && ending.blockerKind === 'findings';
+      return mistaken
+        ? { kind: 'mistake', mistake: ending.summary }
+        : { kind: 'failed', reason: whyNot(ending) };
+    }
+    const read = async (args: readonly string[]): Promise<string> =>
+      gitOutput(inClone(git), clone, args, aborts(signal));
+    const tip = `refs/heads/${worktree.branch}^{commit}`;
+    const commit = (await read(['rev-parse', '--verify', '--end-of-options', tip])).trim();
+    if (commit === head) return { kind: 'unchanged' };
+    // No external diff or text conversion the branch's attributes could name runs here.
+    const diff = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', head, commit, '--'];
+    return { kind: 'done', commit, patch: await read(diff) };
+  };

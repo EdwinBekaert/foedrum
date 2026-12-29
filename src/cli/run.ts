@@ -208,6 +208,11 @@ export interface CliContext {
    */
   barkeeper?: (newWindow: boolean) => Promise<CliResult>;
   /**
+   * Checks out `head`, the head of the pull request `url`, read-only in the Barkeeper's session this
+   * command runs inside, and answers its folder. Absent outside such a session.
+   */
+  headCheckout?: (url: string, head: string) => Promise<string>;
+  /**
    * Draws a moving mark on standard error for the length of a call, on a terminal only: a command
    * that reads or changes the Brewery's store runs its read and fold in one. A context without it
    * draws none.
@@ -385,17 +390,23 @@ export const runCli = async (argv: readonly string[], context: CliContext): Prom
   return { exitCode, stdout: printable(stdout), stderr: printable(stderr) };
 };
 
-// The words that name a commit: a rewind's, after its issue and step and no option's value, and
-// the head a verdict is given on.
+// The words that name a commit: a rewind's, after its issue and step and no option's value, the
+// head a verdict is given on, and the change of a fix that is approved.
 const commitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
-  if (name !== 'rewind' && name !== 'ready') return new Set();
+  if (name !== 'rewind' && name !== 'ready' && name !== 'fix') return new Set();
   const { positionals, values } = parseArgs({
     args: rest,
-    options: { note: { type: 'string' }, reason: { type: 'string' }, head: { type: 'string' } },
+    options: {
+      note: { type: 'string' },
+      reason: { type: 'string' },
+      head: { type: 'string' },
+      approve: { type: 'string' },
+    },
     allowPositionals: true,
     strict: false,
   });
   if (name === 'ready') return new Set([`${values.head}`, `--head=${values.head}`]);
+  if (name === 'fix') return new Set([`${values.approve}`, `--approve=${values.approve}`]);
   return new Set(positionals.slice(2).filter((word) => RepoCommit.safeParse(word).success));
 };
 

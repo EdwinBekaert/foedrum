@@ -12,6 +12,8 @@ import type { Event, Usage } from '../schemas/events.ts';
 export interface BrewerSource {
   /** Every brewer in use, Brewery's and default, with its file. */
   brewers: readonly { name: string; path: string }[];
+  /** The brewer files themselves, which say whether one writes and commits. */
+  shelved?: LoadedBrewers['catalog']['brewers'];
   /**
    * Step `stepId` of recipe `recipe` as the files have it, with its brewer's name when it is a
    * brewer step (a check or an action step has none), or `undefined` when no recipe of that name
@@ -217,6 +219,7 @@ export type LoadedBrewers = Pick<
 /** The brewers in use and each recipe's steps, from the loaded files. */
 export const brewerSource = ({ recipes, brewers, catalog }: LoadedBrewers): BrewerSource => ({
   brewers: catalog.brewers.map(({ name, path }) => ({ name, path })),
+  shelved: catalog.brewers,
   step: (recipe, stepId) =>
     recipes.find(recipe)?.has(stepId) === true
       ? { brewer: brewers.find(recipe, stepId)?.brewer.name }

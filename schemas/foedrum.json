@@ -40,8 +40,24 @@
       "description": "Whether a pull request Foedrum opened stays a draft until the Barkeeper, or an assistant session, or a person gives its head a verdict with `foedrum ready`; false marks it ready once its checks pass; default true",
       "type": "boolean"
     },
+    "fixBrewers": {
+      "description": "The brewers `foedrum fix` may name, of those that write and commit; default scrivener-docs, nipper, gauger and finer-fine",
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+      }
+    },
+    "fixLines": {
+      "description": "The most changed lines a fix of `foedrum fix` may hold, tests included; a larger change goes back with `foedrum send-back`; default 50",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
     "reviewConcurrency": {
-      "description": "How many review sessions of `foedrum review` may run at once; they take no brewing slot; default 2",
+      "description": "How many review sessions of `foedrum review` and fixes of `foedrum fix` may run at once; they take no brewing slot; default 2",
       "type": "integer",
       "minimum": 1,
       "maximum": 20

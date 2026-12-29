@@ -45,6 +45,7 @@ import {
   bodyKey,
   bodyOwner,
   bottleBranch,
+  branchPushes,
   knownCommits,
   latestPush,
   openedPullRequest,
@@ -482,7 +483,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       };
       if (round === 1) return run;
       // A later round pushes on top of the round before, to the same pull request.
-      const before = PushResult.safeParse(recordedPushes(state, batchId)[round - 2]);
+      const before = PushResult.safeParse(branchPushes(state, batchId)[round - 2]);
       if (!before.success) {
         return {
           kind: 'fail',

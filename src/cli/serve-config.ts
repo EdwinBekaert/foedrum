@@ -18,6 +18,7 @@ import {
   invalidRecipes,
   loadRecipes,
   roleProblems,
+  type StepBrewer,
   type StepBrewers,
   type StepChecks,
 } from '../engine/recipe-files.ts';
@@ -242,8 +243,15 @@ export interface ServeSetup {
   checkConcurrency?: number;
   /** Whether the Barkeeper, or an assistant session, decides when a pull request is ready. */
   barkeeperDecidesReady?: boolean;
-  /** How many review sessions may run at once; they take no brewing slot. */
+  /** How many review sessions and small fixes may run at once; they take no brewing slot. */
   reviewConcurrency?: number;
+  /** The changed lines a small fix may have. */
+  fixLines?: number;
+  /**
+   * The brewer a small fix names, of the Brewery or a default, never of a repository, at the level
+   * and effort of its first step in the recipes.
+   */
+  fixBrewer: (name: string) => Pick<StepBrewer, 'brewer' | 'instructions'> | undefined;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
   lessonRepeats: number;
   /** The changed lines a plan aims each sub-order at, which plans and their sizing lens read. */
@@ -835,6 +843,18 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       ...(config.reviewConcurrency === undefined
         ? {}
         : { reviewConcurrency: config.reviewConcurrency }),
+      ...(config.fixLines === undefined ? {} : { fixLines: config.fixLines }),
+      fixBrewer: (name) => {
+        const found = shelf.brewer(name);
+        if (found === undefined) return undefined;
+        const step = loaded.catalog.stepLevels.find(({ brewer }) => brewer === name);
+        const model = step?.model ?? 'standard';
+        const effort = step?.effort ?? 'moderate';
+        return {
+          instructions: found.instructions,
+          brewer: { ...found.brewer, model, effort },
+        };
+      },
     },
   };
 };

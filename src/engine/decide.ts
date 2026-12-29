@@ -88,6 +88,7 @@ import {
 } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { cutFindingText } from './finding-text.ts';
+import { fixesOf, fixKey, openFix } from './fixes.ts';
 import {
   type Attempt,
   attemptsUnderWay,
@@ -650,11 +651,25 @@ export interface SendBack {
   via: Surface;
 }
 
+/** A small fix of a pull request ordered, or the change of its open one answered. */
+export interface SmallFix {
+  kind: 'fix';
+  batchId: string;
+  pullRequest: string;
+  asks:
+    | { kind: 'order'; head: string; brewer: string; order: string }
+    | { kind: 'approve'; commit: string }
+    | { kind: 'refuse'; why: string };
+  by: string;
+  via: Surface;
+}
+
 export type Command = FromBarkeeper &
   (
     | HumanCommand
     | IssueCommand
     | SendBack
+    | SmallFix
     | Note
     | RightChange
     | ChangeSettings
@@ -1161,6 +1176,49 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
   draft.push(reviewsRecord(batchId, pullRequest, all, leftOut));
 }
 
+/**
+ * Records the order of a small fix, or the answer to the change that waits for one. A pull request
+ * has one open fix at a time, and only while its batch is on tap: a fix round pushes over it.
+ */
+function smallFix(draft: Draft, { batchId, pullRequest, asks, by, via }: SmallFix): void {
+  const { lane } = draft.batch(batchId);
+  if (lane.kind === 'stuck') {
+    const { reason } = lane;
+    const why = reason.kind === 'stopped' ? `${reason.by} stopped it` : 'see foedrum stuck';
+    throw new Refusal(`batch ${batchId} is Stuck, so nothing fixes it: ${why}`);
+  }
+  if (lane.kind !== 'on_tap') {
+    throw new Refusal(`batch ${batchId} is ${lane.kind}: a small fix waits until it is on tap`);
+  }
+  const open = openFix(draft.state, batchId, pullRequest);
+  const record = (n: number, what: string | undefined, result: unknown): void => {
+    const key = effectKey.encode(fixKey(batchId, n, what));
+    draft.push({ type: 'effect.applied', key, result, by, via });
+  };
+  if (asks.kind === 'order') {
+    if (open !== undefined) {
+      throw new Refusal(
+        `a fix of ${pullRequest} by ${open.brewer} is open already: one runs at a time`,
+      );
+    }
+    const { head, brewer, order } = asks;
+    const n = fixesOf(draft.state, batchId).length + 1;
+    record(n, undefined, { pullRequest, head, brewer, order });
+    return;
+  }
+  const waits = open?.approved === false ? open.change?.commit : undefined;
+  if (open === undefined || waits === undefined) {
+    throw new Refusal(`no change of a fix of ${pullRequest} waits for an answer`);
+  }
+  if (asks.kind === 'approve' && asks.commit !== waits) {
+    throw new Refusal(
+      `the change that waits is ${waits.slice(0, 7)}, not ${asks.commit.slice(0, 7)}: read it with foedrum fix --show`,
+    );
+  }
+  const why = asks.kind === 'refuse' ? { why: asks.why } : {};
+  record(open.n, `answer.${open.time}`, { commit: waits, ...why });
+}
+
 function run(draft: Draft, command: Command): Event[] {
   switch (command.kind) {
     case 'grant':
@@ -1186,6 +1244,9 @@ function run(draft: Draft, command: Command): Event[] {
     }
     case 'send-back':
       sendBack(draft, command);
+      break;
+    case 'fix':
+      smallFix(draft, command);
       break;
     case 'note': {
       const { text, by, via } = command;
