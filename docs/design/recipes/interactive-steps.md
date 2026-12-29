@@ -80,6 +80,37 @@ flowchart LR
 
 **Code, sessions with the engineer:** `SessionOpening`, `AgentSession`, `SessionMachine` and `InsideSession` in `src/brewers/agent.ts`; `claude`'s in `src/brewers/claude/sessions.ts`; the kinds Foedrum knows in `src/brewers/agents.ts`; `interactiveBrewerRunnerWith` in `src/brewers/interactive-runner.ts` and `runResume` in `src/cli/resume.ts`
 
+## Waking a session with a message
+
+An agent's object may have `tell(sessionId, text)`, which wakes that session with the text in the agent's own way ([ADR 1600i](../../adr/1600i-an-agent-object-can-wake-a-session-with-a-message.md)).
+It answers `delivered` with what that means, or not delivered with the reason; it never throws, and waits at most 10 seconds for the session to take the message.
+Doctor says of an agent without it that it cannot be woken by a message: its sessions read one only at their next turn.
+`tell` neither stores nor routes a message.
+
+For `claude`, it writes to the session's own inbox socket:
+
+- The session is the one whose record, `sessions/<pid>.json` in claude's config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`), has that `sessionId`.
+  An id that is no session id is refused before a record is read, and it is only compared, never put in a path.
+  An empty or invalid record is passed over.
+  Where a dead process left a record of the same session beside the live one, each is tried until one takes the message.
+- The record's `messagingSocketPath` is the address: on Windows only a local pipe `\\.\pipe\LOCAL\cc-msg-<32 hex>`, elsewhere only an absolute path of a socket that is the person's own and no link.
+- The key is `peerToken` of `sessions/<pid>.<hex>.key`, whose start mark (`procStartFt` on Windows, `procStart` elsewhere) must equal the record's `procStart`, else the process id may have been reused.
+  Windows needs a key; elsewhere it is sent when the session has a key file, and a key file that does not fit delivers nothing.
+  The key is in no log, event or reason.
+- It writes the auth line with the key and then the user message, one JSON line each, and closes.
+  A message line over 1,048,576 characters is refused.
+
+The object marks the text itself, whoever calls it: one line that says it is data from another session and not the engineer's words or consent, then the text between tags with a fresh nonce.
+A text that holds the nonce, or a `cross-session-message` tag, is refused.
+Claude Code puts its own frame around the message, whose paragraph asks the session to act on it.
+The mark does not stop `claude` from doing what the text asks: what the session may do is held by its own permissions and sandbox.
+
+**Delivered means that the inbox took the whole message**, not that `claude` read it: `claude` can hold or refuse it, and tells only a sender with an inbox of its own.
+
+A session on Windows and one in WSL 2 on the same machine cannot reach each other: each keeps its records in its own home folder, and one listens on a named pipe, the other on a Unix socket.
+
+**Code, waking a session:** `TellMachine` and `TellAnswer` in `src/brewers/agent.ts`; `claude`'s in `src/brewers/claude/tell.ts`
+
 ## A pilot's panel
 
 The `panel` step of [`pilot-batch`](defaults.md) is an interactive step of the `panelist` brewer, the one kind of step whose answer in a session sends the batch back ([ADR 1982](../../adr/1982-a-pilot-s-panel-decides-with-a-person-what-follows-each-finding.md)).
