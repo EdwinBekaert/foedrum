@@ -230,6 +230,9 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     wait: sleeps,
     timer: sleeps,
     lock: lockDriver,
+    committed: async () => {
+      throw new Error('not implemented');
+    },
     settings: {
       read: () => setupFilesIn(root),
       watch: (changed) => watchSetupFiles(root, changed),

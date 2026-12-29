@@ -57,6 +57,7 @@ import type { Recipes } from './recipes.ts';
 import { unreached } from './session-resume.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import type { StateBranch } from './state-branch-git.ts';
+import type { Committed } from './step-files.ts';
 import type { StocktakeSource } from './stocktake.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
@@ -207,6 +208,8 @@ export interface DriverOptions {
   resumes?: (attempt: AttemptRef) => boolean;
   /** The id of a new session, none for an agent that picks its own; default `randomUUID`. */
   sessionId?: () => string | undefined;
+  /** What the checkouts' commits hold of a brewer step's files; without it none has a commit. */
+  committed?: Committed;
   /**
    * The agent every brewer attempt runs on, as foedrum.jsonc names it, recorded on the session of
    * each attempt, one that resumes an older session included; default `claude_sub`.

@@ -28,6 +28,7 @@ import {
 } from '../../src/engine/ready-for-review.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
+import type { StepFiles } from '../../src/engine/step-files.ts';
 import type {
   GravityReading,
   HeadCheck,
@@ -55,6 +56,7 @@ import {
 import { filedOf } from '../helpers/leftovers.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 import { pauseCommand } from '../helpers/pause-commands.ts';
+import { recordedFile } from '../helpers/step-files.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-10-26T09:00:00.000Z');
@@ -297,7 +299,9 @@ describe('the merge brief (ADR 0225)', () => {
       commit,
       mutants,
       unreported,
+      files,
     }: {
+      files?: StepFiles;
       readings?: GravityReading[];
       commit?: string;
       mutants?: MutantRecord[];
@@ -313,9 +317,15 @@ describe('the merge brief (ADR 0225)', () => {
       commit === undefined
         ? {}
         : { worktree: { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit } };
+    const recorded = files === undefined ? {} : { files };
     accept({
       kind: 'record',
-      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree }),
+      event: eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        ...worktree,
+        ...recorded,
+      }),
     });
     accept({
       kind: 'finish',
@@ -456,6 +466,130 @@ describe('the merge brief (ADR 0225)', () => {
     assert.ok(comment);
     return comment.body;
   };
+
+  describe('the files the steps ran with', () => {
+    const commitBrewery = '2'.repeat(40);
+    const commitDefault = '3'.repeat(40);
+    const commitProject = '4'.repeat(40);
+    const recipe = recordedFile({
+      name: 'nip',
+      path: 'recipes/nip.jsonc',
+      commit: commitBrewery,
+      repo: 'acme/brewery',
+    });
+    const brewmaster = recordedFile({
+      origin: 'default',
+      name: 'brewmaster',
+      path: 'defaults/brewers/brewmaster.md',
+      commit: commitDefault,
+      repo: 'acme/foedrum',
+    });
+    const taster = recordedFile({
+      name: 'taster',
+      path: 'brewers/taster.md',
+      commit: commitBrewery,
+      repo: 'acme/brewery',
+    });
+    const projectFile = (name: string, fields: Parameters<typeof recordedFile>[0] = {}) =>
+      recordedFile({
+        origin: 'project',
+        name,
+        path: `.foedrum/lenses/${name}.md`,
+        commit: commitProject,
+        repo: 'acme/web',
+        ...fields,
+      });
+    const implemented: StepFiles = { recipe, brewer: brewmaster, lenses: [] };
+    const correctness = recordedFile({
+      origin: 'default',
+      name: 'diff/correctness',
+      path: 'defaults/lenses/diff/correctness.md',
+      commit: commitDefault,
+      repo: 'acme/foedrum',
+    });
+    const link = (name: string, commit = commitProject) =>
+      `[project/${name}](<https://github.com/acme/web/blob/${commit}/.foedrum/lenses/${name}.md>)`;
+
+    /** The brief of a batch of Nip whose implement and correctness steps ran with these files. */
+    const briefWith = (implement: StepFiles, tasted: StepFiles): Promise<string> => {
+      order('nip');
+      run('gauge');
+      run('red', done, { readings: [redReading] });
+      run('implement', done, { files: implement });
+      run('green', done, { readings: greenReadings });
+      run('correctness', tasting(), { commit: head, files: tasted });
+      run('acceptance', tasting(), { commit: head });
+      open();
+      finished([passed('ci/lint')]);
+      return brief();
+    };
+
+    it('names the recipe, and each brewer and lens used, with their origin, and links a project’s file', async () => {
+      const body = await briefWith(implemented, {
+        recipe,
+        brewer: taster,
+        lenses: [projectFile('diff/yeast'), correctness],
+      });
+
+      for (const named of [
+        'brewery/nip',
+        'default/brewmaster',
+        'brewery/taster',
+        'default/diff/correctness',
+        link('diff/yeast'),
+      ]) {
+        assert.ok(body.includes(named), `no ${named} in:\n${body}`);
+      }
+    });
+
+    it('names a Brewery’s file and a default with no link and no path of the Brewery', async () => {
+      const body = await briefWith(implemented, {
+        recipe,
+        brewer: taster,
+        lenses: [correctness],
+      });
+
+      assert.match(body, /brewery\/nip/);
+      assert.match(body, /default\/brewmaster/);
+      assert.doesNotMatch(body, /(?:brewery|default)\/[\w./-]+\]\(/);
+      assert.doesNotMatch(body, /acme\/brewery|acme\/foedrum|recipes\/nip|brewers\/|defaults\//);
+    });
+
+    it('links each version of a project’s file that changed between two steps', async () => {
+      const later = '5'.repeat(40);
+
+      const body = await briefWith(
+        { ...implemented, lenses: [projectFile('diff/yeast')] },
+        { recipe, brewer: taster, lenses: [projectFile('diff/yeast', { commit: later })] },
+      );
+
+      assert.ok(body.includes(link('diff/yeast')), body);
+      assert.ok(body.includes(link('diff/yeast', later)), body);
+    });
+
+    it('names a project’s file with no link when no GitHub repository has its commit', async () => {
+      const { repo: _, ...local } = projectFile('diff/yeast');
+
+      const body = await briefWith(implemented, { recipe, brewer: taster, lenses: [local] });
+
+      assert.match(body, /project\/diff\/yeast/);
+      assert.doesNotMatch(body, /project\/diff\/yeast\]\(|\/blob\//);
+    });
+
+    it('shows nothing of a file name that looks like a secret', async () => {
+      // Built at run time, so no scanner takes this file for one that holds a token.
+      const secret = ['ghp', 'A1b2'.repeat(9)].join('_');
+
+      const body = await briefWith(implemented, {
+        recipe,
+        brewer: taster,
+        lenses: [projectFile(`diff/${secret}`), projectFile('diff/yeast')],
+      });
+
+      assert.ok(body.includes(link('diff/yeast')), body);
+      assert.doesNotMatch(body, /A1b2/);
+    });
+  });
 
   describe('when it is posted', () => {
     it('posts one brief once every check on the pushed head passed, and never again for it', async () => {
