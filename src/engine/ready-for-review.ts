@@ -17,6 +17,7 @@ import type { CommandLog } from './command-log.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
+import { standingWaits } from './merge-after.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
 import {
   headNotPushed,
@@ -137,11 +138,18 @@ interface AwaitedMark {
 const markedPullRequest = (state: State, batchId: string): string | undefined =>
   latestBrief(state, batchId).latest?.pullRequest ?? openedPullRequest(state, batchId);
 
+/** Whether the pull request the marks of `batch` are of waits for another to merge. */
+const waits = (state: State, batch: Batch): boolean => {
+  const url = markedPullRequest(state, batch.id);
+  return url !== undefined && standingWaits(batch, url).length > 0;
+};
+
 /**
  * The pull request of `batch` while the driver holds it ready: its brief is current, or, where it
- * waits for verdicts, its checked head has one.
+ * waits for verdicts, its checked head has one; never while it waits for another to merge.
  */
 const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | undefined => {
+  if (waits(state, batch)) return undefined;
   const url = markedPullRequest(state, batch.id);
   if (url === undefined || !awaitsVerdict(state, batch, url)) {
     return briefNow(state, batch, recipes)?.pullRequest;
@@ -152,8 +160,9 @@ const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | unde
 
 /**
  * The mark the draft state of the pull request of `batchId` can bring: a ready one while it is open
- * and either a person holds it or it is still a draft after a push that pushed nothing, which no
- * brief follows to mark it ready; else a person's hold of one Foedrum marked ready. The latter only
+ * and either a person holds it, or it is still a draft after a push that pushed nothing, which no
+ * brief follows to mark it ready, or it is still a draft while it waits for another, so one a person
+ * marks ready is turned back; else a person's hold of one Foedrum marked ready. The latter only
  * while Foedrum holds it ready (`madeReady`: its brief is current, or its checked head has a
  * verdict): else the driver turns it into a draft itself, under that key.
  */
@@ -165,8 +174,10 @@ const awaitedMark = (
   const batch = state.batches.get(batchId);
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
-  const unbriefed = pushedNothing(latestPush(state, batchId)) && stillDraft(state, batchId);
-  if (draftHeld(state, batchId) || unbriefed) {
+  const unmarked =
+    stillDraft(state, batchId) &&
+    (pushedNothing(latestPush(state, batchId)) || (batch !== undefined && waits(state, batch)));
+  if (draftHeld(state, batchId) || unmarked) {
     // Not `openOf`: a push that pushed nothing leaves the pull request there to be marked ready.
     const url = batch && ownPullRequestOf(state, batch);
     return url === undefined ? undefined : { url, key: next('ready'), draft: false };
@@ -255,6 +266,12 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       const bound = recipes && recipesFor(recipes, state, batchId, options.repositories);
       const url = markedPullRequest(state, batchId);
       if (url === undefined) return [];
+      // Whatever its checks, its verdict and its head say: a draft until the wait ends.
+      if (waits(state, batch)) {
+        return batch.pullRequestEnds?.[url] === undefined && lastMark(state, batchId, n) === 'ready'
+          ? due(markKey(batchId, n, 'draft', drafted + 1), url, 'draft')
+          : [];
+      }
       if (awaitsVerdict(state, batch, url)) {
         if (batch.pullRequestEnds?.[url] !== undefined) return [];
         if (madeReady(state, batch, bound) !== undefined) {

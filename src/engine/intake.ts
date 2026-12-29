@@ -87,6 +87,7 @@ import {
   type StartTally,
   startTally,
 } from './limits.ts';
+import { recordAwaited } from './merge-after.ts';
 import { openingBatchOf } from './open-pull-requests-input.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { freedKey, planWaits } from './plan-waits.ts';
@@ -1142,6 +1143,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
   const work = async (signal: AbortSignal): Promise<void> => {
     await recordEnds(signal);
     const failed = (what: string, error: unknown): void => report({ kind: 'failed', what, error });
+    if (!signal.aborted) await recordAwaited({ log, tracker, clock, failed }, signal);
     const passBases = readingTipsOnce(bases);
     if (checks !== undefined && !signal.aborted) {
       await recordChecks(

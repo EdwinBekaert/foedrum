@@ -61,6 +61,7 @@ import {
   orderRefOf,
 } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
+import { same } from './issue-claims.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
@@ -1011,6 +1012,8 @@ export interface Batch {
   verdicts?: readonly Verdict[];
   /** The reviews asked of its pull requests, in the order asked; absent while none was. */
   headReviews?: readonly HeadReview[];
+  /** The waits of its pull requests for others, in the order set; absent while none was. */
+  mergeAfter?: readonly MergeAfter[];
   /**
    * The failed head of a pull request that a person's skip of a batch Stuck on its checks left as
    * it is: nothing sends the batch back for it again. Absent while no skip did.
@@ -1067,9 +1070,21 @@ export interface HeadReview {
   head: string;
   /** The files it is of; every changed file without it. */
   files?: readonly string[];
+  /** A follow-up, of what changed after this commit. */
+  since?: string;
   /** Serve started its session, which is never started again. */
   started?: true;
   end?: ReviewEnd;
+}
+
+/** A wait of `pullRequest` until `other` is merged. */
+export interface MergeAfter {
+  pullRequest: string;
+  other: string;
+  /** `other` was closed without a merge, so the wait waits for a decision. */
+  closed?: true;
+  /** Taken back, or `other` merged: it holds nothing back. */
+  ended?: true;
 }
 
 /** The checks of a finished record as one text, the same in whatever order they were read. */
@@ -2329,13 +2344,18 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'pull_request.review_asked': {
-      const { batchId, pullRequest, head, files } = event;
-      const asked: HeadReview = { pullRequest, head, ...(files === undefined ? {} : { files }) };
+      const { batchId, pullRequest, head, files, since } = event;
+      const asked: HeadReview = {
+        pullRequest,
+        head,
+        ...(files === undefined ? {} : { files }),
+        ...(since === undefined ? {} : { since }),
+      };
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
         headReviews: [...(batch.headReviews ?? []), asked],
         // A review of every file asks for a new verdict on the head.
-        ...(files !== undefined || batch.verdicts === undefined
+        ...(files !== undefined || since !== undefined || batch.verdicts === undefined
           ? {}
           : { verdicts: endedVerdicts(batch.verdicts, pullRequest, head) }),
       }));
@@ -2351,8 +2371,24 @@ function apply(state: State, event: Event): State {
         if (!review.started || review.end !== undefined) {
           throw reject(`review ${event.review} of ${event.batchId} does not run`);
         }
-        return { ...review, end: event.end };
+        const earlier = state.batches.get(event.batchId)?.headReviews ?? [];
+        return { ...review, end: numbered(event.end, earlier, review.pullRequest) };
       });
+    case 'pull_request.merge_after_set': {
+      const { batchId, pullRequest, other } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        mergeAfter: [...(batch.mergeAfter ?? []), { pullRequest, other }],
+      }));
+    }
+    case 'pull_request.merge_after_cleared':
+      return updateWait(state, event, ({ closed, ...wait }) => ({ ...wait, ended: true }));
+    case 'pull_request.awaited_read':
+      return updateWait(state, event, ({ closed, ...wait }) => ({
+        ...wait,
+        ...(event.state === 'closed' ? { closed: true } : {}),
+        ...(event.state === 'merged' ? { ended: true } : {}),
+      }));
     case 'pull_request.checks_pending': {
       const { batchId, pullRequest, head, since } = event;
       return updateBatch(state, batchId, (batch) => ({
@@ -2918,6 +2954,44 @@ const endedVerdicts = (
       ? { ...verdict, ended: true }
       : verdict,
   );
+
+/**
+ * `end` with a new number for each problem whose own is taken on the pull request `url`: a
+ * session's numbers repeat, and a later review answers a problem by its number.
+ */
+const numbered = (end: ReviewEnd, reviews: readonly HeadReview[], url: string): ReviewEnd => {
+  if (end.kind !== 'done') return end;
+  const earlier = reviews.flatMap((review) =>
+    review.pullRequest === url && review.end?.kind === 'done' ? review.end.problems : [],
+  );
+  const used = new Set(earlier.map(({ number }) => number));
+  let most = [...earlier, ...end.problems].reduce((top, { number }) => Math.max(top, number), 0);
+  return {
+    ...end,
+    problems: end.problems.map((problem) => {
+      if (used.has(problem.number)) most += 1;
+      const number = used.has(problem.number) ? most : problem.number;
+      used.add(number);
+      return { ...problem, number };
+    }),
+  };
+};
+
+/** `update` applied to each wait of the batch that stands for the event's two pull requests. */
+function updateWait(
+  state: State,
+  { batchId, pullRequest, other }: { batchId: string; pullRequest: string; other: string },
+  update: (wait: MergeAfter) => MergeAfter,
+): State {
+  return updateBatch(state, batchId, (batch) => ({
+    ...batch,
+    mergeAfter: (batch.mergeAfter ?? []).map((wait) =>
+      !wait.ended && same(wait.pullRequest, pullRequest) && same(wait.other, other)
+        ? update(wait)
+        : wait,
+    ),
+  }));
+}
 
 /** `update` applied to the `n`th review asked of the batch, counted from 1. */
 function updateReview(

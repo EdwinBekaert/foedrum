@@ -50,6 +50,7 @@ import {
 } from './fold.ts';
 import { handoversOf } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
+import { awaitingOf, namedIn } from './merge-after.ts';
 import { briefLine } from './merge-brief.ts';
 import { mergeWaits, type Unready, unreadyOnTap, unreadyWords } from './merge-wait.ts';
 import { type FiledLeftovers, filedLeftovers } from './mutants-cap.ts';
@@ -89,7 +90,7 @@ import type { Recipe, Recipes } from './recipes.ts';
 import { reviewedAt, scopeAt, scopeLines } from './scope-review.ts';
 import { resumedAfterOverrun, unreached } from './session-resume.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
-import { stateText } from './sibling-pull-requests.ts';
+import { stateText, type VisibilityOf } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { type Remedy, remediesFor } from './stop-history.ts';
@@ -976,6 +977,7 @@ const nextLines = (
   open: OpenPullRequest | undefined,
   waits: ReadonlyMap<string, Unready>,
   opened: string | undefined,
+  awaiting: ReadonlyMap<string, string>,
   awaited: readonly PlanBlocker[] = [],
 ): string[] => {
   const { lane } = batch;
@@ -1063,7 +1065,7 @@ const nextLines = (
   if (lane.kind !== 'on_tap') return [];
   const unended = lane.pullRequests.filter((url) => batch.pullRequestEnds?.[url] === undefined);
   if (unended.length > 0) {
-    return [`Next: ${pullRequestsNext(unended, brief, open, waits, opened)}.`];
+    return [`Next: ${pullRequestsNext(unended, brief, open, waits, opened, awaiting)}.`];
   }
   // A split order hands its work to its sub-orders.
   if (lane.pullRequests.length > 0 || (planApproval(batch) === undefined && rows.length === 0)) {
@@ -1090,6 +1092,7 @@ const nextLines = (
 /** What the status comment says of a pull request whose merge brief is current. */
 const briefedAs = (wait: Unready | undefined): string => {
   if (wait === 'draft') return 'is a draft a person holds, with a merge brief';
+  if (wait === 'after' || wait === 'closed') return 'has a merge brief and is not ready yet';
   return wait === 'verdict' ? "waits for the Barkeeper's review" : 'is ready to merge';
 };
 
@@ -1107,14 +1110,22 @@ const pullRequestsNext = (
   open: OpenPullRequest | undefined,
   waits: ReadonlyMap<string, Unready>,
   opened: string | undefined,
+  awaiting: ReadonlyMap<string, string>,
 ): string => {
   const drafted = (url: string): boolean => waits.get(url) === 'draft';
   const unsaid = (url: string): boolean => waits.get(url) === 'verdict';
   const briefed = urls.filter(
-    (url) => !drafted(url) && !unsaid(url) && brief?.pullRequest === url && 'comment' in brief,
+    (url) =>
+      !awaiting.has(url) &&
+      !drafted(url) &&
+      !unsaid(url) &&
+      brief?.pullRequest === url &&
+      'comment' in brief,
   );
   const others = urls.flatMap((url) => {
     if (briefed.includes(url)) return [];
+    const after = awaiting.get(url);
+    if (after !== undefined) return [`${link(url)} ${after}`];
     if (drafted(url)) return [`mark ${link(url)} ready yourself, then merge it: it is a draft`];
     if (unsaid(url)) return [`wait for the Barkeeper's review of ${link(url)}`];
     if (open?.url === url) {
@@ -1848,6 +1859,8 @@ interface StatusOptions {
   waits?: ReadonlyMap<string, Unready> | undefined;
   /** The pull request the ledger opened, whose draft state its marks tell. */
   opened?: string | undefined;
+  /** What each pull request that waits for another says of it, by its URL (`awaitedText`). */
+  awaiting?: ReadonlyMap<string, string> | undefined;
 }
 
 /**
@@ -1884,6 +1897,7 @@ export const renderStatus = (
     leftovers = [],
     waits = new Map(),
     opened,
+    awaiting = new Map(),
   }: StatusOptions = {},
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
@@ -1924,7 +1938,18 @@ export const renderStatus = (
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
-      ...nextLines(batch, subIssues, subOrderPulls, called, brief, open, waits, opened, awaited),
+      ...nextLines(
+        batch,
+        subIssues,
+        subOrderPulls,
+        called,
+        brief,
+        open,
+        waits,
+        opened,
+        awaiting,
+        awaited,
+      ),
     ],
     ...(stuck.length === 0 ? [] : [stuck]),
     [
@@ -2060,6 +2085,8 @@ const statusDue = (
   planComment?: string,
   login?: string,
   proofUrl?: string,
+  /** How the comment, on an issue of the Brewery, names a pull request (`namedIn`). */
+  named: (other: string) => string = String,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -2093,6 +2120,7 @@ const statusDue = (
     leftovers: filedLeftovers(state, batch, recipes),
     waits: mergeWaits(state, batch, recipes),
     opened: openedPullRequest(state, batch.id),
+    awaiting: awaitingOf(batch, named),
   });
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
@@ -2116,6 +2144,8 @@ export interface StatusEffectsOptions {
   planComment?: (state: State, batchId: string) => string | undefined;
   /** The GitHub login gh uses, which the comment names for who answered, approved, paused, stopped, cancelled or allowed a push; none says "a person". */
   login?: string;
+  /** Who can read each repository; without it, only the Brewery's own pull requests are named. */
+  visibility?: VisibilityOf;
 }
 
 const minuteMs = 60_000;
@@ -2138,6 +2168,7 @@ const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined 
 export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   const { brewery, comments, recipes, clock, stateBranchUrl, proofUrl, planComment, login } =
     options;
+  const named = namedIn(options.visibility ?? (() => 'unknown'), brewery, link);
   // When this driver last applied or found a revision of each batch.
   const lastAt = new Map<string, number>();
   const status = revisions.effects(brewery, comments, (due) =>
@@ -2167,6 +2198,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             planComment?.(state, batchId),
             login,
             proofUrl,
+            named,
           );
     byBatch.set(batchId, due);
     return due;

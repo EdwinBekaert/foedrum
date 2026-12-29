@@ -10,7 +10,13 @@ import {
   ClaudeToolUse,
   ClaudeUser,
 } from '../schemas/claude-stream.ts';
-import { MOST_REVIEW_FILES, MOST_REVIEW_LINES, type ReviewEnd } from '../schemas/review.ts';
+import {
+  MOST_REVIEW_FILES,
+  MOST_REVIEW_LINES,
+  type ReviewAnswer,
+  type ReviewDone,
+  type ReviewEnd,
+} from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import type { ReviewResult } from './review-session.ts';
@@ -92,11 +98,37 @@ const shownBy = (stream: string): { read: Set<string>; ran: Set<string> } => {
   return { read, ran };
 };
 
-/** How a review ended, as the log keeps it. `files`: those it was asked for, all without them. */
+/** Each earlier problem asked about, as the session answered it, and those it left out. */
+const answersTo = (
+  asked: readonly number[],
+  given: NonNullable<ReviewAnswer['answers']>,
+  kept: (text: string) => string,
+): Pick<ReviewDone, 'answers' | 'unanswered'> => {
+  const found = asked.map((number) => ({
+    number,
+    said: given.find((each) => each.number === number),
+  }));
+  return {
+    answers: found
+      .flatMap(({ number, said }) =>
+        said === undefined ? [] : [{ number, answer: said.answer, evidence: kept(said.evidence) }],
+      )
+      .slice(0, MOST_REVIEW_FILES),
+    unanswered: found
+      .flatMap(({ number, said }) => (said === undefined ? [number] : []))
+      .slice(0, MOST_REVIEW_FILES),
+  };
+};
+
+/**
+ * How a review ended, as the log keeps it. `files`: those it was asked for, all without them.
+ * `asked`: the numbers of the earlier problems a follow-up was given.
+ */
 export const reviewEnd = (
   result: ReviewResult,
   files: readonly string[] | undefined,
   isCommit: IsCommit,
+  asked?: readonly number[],
 ): ReviewEnd => {
   const kept = (text: string) => keptText(text, isCommit);
   if (result.kind === 'failed') return { kind: 'failed', reason: kept(result.reason) };
@@ -145,5 +177,6 @@ export const reviewEnd = (
       ...unless(shown.ran.has(main.trim()), 'mainNotShown'),
       ...unless(shown.ran.has(branch.trim()), 'branchNotShown'),
     })),
+    ...(asked === undefined ? {} : answersTo(asked, record.answers ?? [], kept)),
   };
 };

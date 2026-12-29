@@ -4,6 +4,13 @@
 
 import { z } from './zod.ts';
 
+/** What a follow-up says of one problem an earlier review recorded, by its number. */
+const EarlierAnswer = z.object({
+  number: z.int(),
+  answer: z.enum(['solved', 'still there']),
+  evidence: z.string(),
+});
+
 /** The session's answer. Model output: nothing of it is shown before it is filtered. */
 export type ReviewAnswer = z.infer<typeof ReviewAnswer>;
 export const ReviewAnswer = z.object({
@@ -23,6 +30,7 @@ export const ReviewAnswer = z.object({
   ),
   notDone: z.array(z.object({ what: z.string(), why: z.string() })),
   rules: z.array(z.object({ rule: z.string(), main: z.string(), branch: z.string() })),
+  answers: z.array(EarlierAnswer).exactOptional(),
 });
 
 /** The most changed files, and record lines of one list, that the log keeps of a review. */
@@ -53,6 +61,9 @@ export const ReviewEnd = z.discriminatedUnion('kind', [
         }),
       )
       .max(MOST_REVIEW_LINES),
+    /** A follow-up's answers to the earlier problems, and the numbers of those it left out. */
+    answers: z.array(EarlierAnswer).max(MOST_REVIEW_FILES).exactOptional(),
+    unanswered: z.array(z.int()).max(MOST_REVIEW_FILES).exactOptional(),
   }),
 ]);
 export type ReviewEnd = z.infer<typeof ReviewEnd>;

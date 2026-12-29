@@ -1655,14 +1655,16 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
-  // A review asked of the `head` of an open pull request: of `files`, or of every changed file. One
-  // of every file ends the verdicts given on that head before it.
+  // A review asked of the `head` of an open pull request: of `files`, of what changed `since` the
+  // commit the last finished review read, or of every changed file. One of every file ends the
+  // verdicts given on that head before it.
   z.strictObject({
     type: z.literal('pull_request.review_asked'),
     batchId: BatchId,
     pullRequest: PullRequestUrl,
     head: CommitSha,
     files: z.array(NonEmpty).min(1).max(MOST_REVIEW_FILES).exactOptional(),
+    since: CommitSha.exactOptional(),
     by: NonEmpty,
     via: Surface,
     at: Timestamp,
@@ -1681,6 +1683,33 @@ export const Event = z.discriminatedUnion('type', [
     review: z.int().positive(),
     end: ReviewEnd,
     at: Timestamp,
+  }),
+  // `pullRequest` is to wait until `other` is merged, or that wait was taken back.
+  z.strictObject({
+    type: z.literal('pull_request.merge_after_set'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    other: PullRequestUrl,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  z.strictObject({
+    type: z.literal('pull_request.merge_after_cleared'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    other: PullRequestUrl,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // How the pull request `pullRequest` waits for stands, each time that changed.
+  z.strictObject({
+    type: z.literal('pull_request.awaited_read'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    other: PullRequestUrl,
+    state: z.string().regex(/^(open|merged|closed)$/),
   }),
   // A person handed the Barkeeper the right of `kind`, or took it back: it holds for the whole
   // Brewery from the Barkeeper's next command.

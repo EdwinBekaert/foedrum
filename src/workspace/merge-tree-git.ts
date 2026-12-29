@@ -316,24 +316,44 @@ export interface PullRequestAt {
   tip: string;
   /** The folder of the worktree that gets the tip's files. */
   baseFolder: string;
+  /** A commit of the head's history whose changes since are wanted, not the whole change's. */
+  from?: string | undefined;
 }
+
+/** `from` is in the history of the head no more: the branch was rewritten. */
+export class CommitGone extends Error {}
+
+/** `from` when `head` has it in its history. */
+const inHistory = async (dir: OwnGitDir, from: string, head: string): Promise<string> => {
+  const found = await dir.read(['merge-base', '--is-ancestor', fullSha(from), fullSha(head)]);
+  if (found.code === 1) {
+    throw new CommitGone(
+      `the commit ${from.slice(0, 9)} read last is no longer in the branch's history`,
+    );
+  }
+  if (found.code !== 0) throw new Error(`git merge-base failed: ${gitFailure(found)}`);
+  return from;
+};
 
 /**
  * Runs `use` with a worktree of `head`, and in `baseFolder` of it one of `tip`, both checked out
  * from a git directory of Foedrum's own where `base` is the tip: `git diff base...HEAD` there is the
- * pull request's change. `changed` is the files of that change, and `reads` the folders git in the
- * worktree reads beside it. All of it goes when `use` ends, also when it fails.
+ * pull request's change. `changed` is the files of that change, or with `from` those changed since
+ * it, and `reads` the folders git in the worktree reads beside it. All of it goes when `use` ends, also when it fails.
  */
 export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions & { own: OwnRemote }) => {
   const names = ownNamesOf(git, clone);
   return async <T>(
-    { number, head, tip, baseFolder }: PullRequestAt,
+    { number, head, tip, baseFolder, from }: PullRequestAt,
     use: (worktree: string, found: { changed: string[]; reads: string[] }) => Promise<T>,
     signal?: AbortSignal,
   ): Promise<T> =>
     withOwnGitDir(git, clone, own, names, signal, async (dir) => {
       await fetchHead(dir, number, tip);
-      const since = fullSha((await dir.run(['merge-base', tip, fullSha(head)])).trim());
+      const since =
+        from === undefined
+          ? fullSha((await dir.run(['merge-base', tip, fullSha(head)])).trim())
+          : await inHistory(dir, from, head);
       const listed = await dir.run([
         'diff',
         '--name-only',
