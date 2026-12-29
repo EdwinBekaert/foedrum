@@ -141,6 +141,7 @@ Its attempt's settings keep the file tools from reading outside the worktree, wi
 Sandboxed commands still read the toolchain folders every brewer reads.
 A retry and a resumed session keep the limits.
 A prove attempt gets those of the source it proves, asked with the source batch's latest recorded base.
+A learning batch with a repository of its own proves only sources that ran in that repository, so its prove attempts never run in, or under the hold of, another repository's batch; a Brewery order with none proves sources of any repository ([ADR 2387a](../../adr/2387a-a-learning-batch-proves-only-the-sources-of-its-own-repository.md)).
 The proposed rule or guidance line a prove attempt adds is not cut, though the brewer that proposed it may have read other repositories' batches.
 The inputs of a batch that is not held are not cut, and its settings set the read block only where a sandbox runs.
 

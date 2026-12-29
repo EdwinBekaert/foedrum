@@ -72,6 +72,20 @@ describe('wireDriver', () => {
     assert.deepStrictEqual(wired.claimant, { brewery: 'Acme/Brewery', login: 'ann' });
   });
 
+  it("passes the abort signal of a read of a repository's base on to the push's baseTip", async () => {
+    const read: [string, AbortSignal | undefined][] = [];
+    const baseTip = async (base: string, signal?: AbortSignal): Promise<string> => {
+      read.push([base, signal]);
+      return 'a'.repeat(40);
+    };
+    const { wired } = await wire({}, { push: () => fakeBranchPush({ baseTip }) });
+    const { signal } = new AbortController();
+    assert.equal(await wired.baseOf('acme/web', signal), 'a'.repeat(40));
+    assert.equal(read.length, 1);
+    assert.equal(read[0]?.[0], 'main');
+    assert.strictEqual(read[0]?.[1], signal);
+  });
+
   it('tells starting the store before the state branch starts, and its result once it has', async () => {
     await wire({
       starting: (store) => {

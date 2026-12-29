@@ -414,6 +414,56 @@ describe('a plan approved with --blocked-by, and what it waits for (#2370)', () 
       assert.doesNotMatch(said, /#3\b/);
     });
 
+    /** Plans and approves a second Brewery order, #40, and opens the sub-issues of both plans. */
+    const openedBesideAnother = async (): Promise<void> => {
+      planOrder(entry('api'));
+      await approved('7', 'api#12');
+      api.issues[BREWERY]?.push({ number: 40, labels: [], author: LOGIN, title: 'Another' });
+      issue({ kind: 'order', batchId: '40-1', order: { issue: 40 } });
+      planned('40-1', [entry('api')]);
+      await approved('40', 'api#12');
+      await openSubIssues();
+    };
+    const subOrderOf = (order: number): number => {
+      const [number] = log.state().orders.get(order)?.subOrders ?? [];
+      assert.ok(number !== undefined);
+      return number;
+    };
+
+    it('still says it of a plan once a sub-order of another plan started', async () => {
+      await openedBesideAnother();
+      const started = subOrderOf(40);
+      issue({
+        kind: 'order',
+        batchId: `${started}-1`,
+        order: { issue: started },
+        parentBatchId: '40-1',
+        plan: { batchId: '40-1', stepId: 'plan', attempt: 1, entry: 'api' },
+      });
+      assert.deepStrictEqual(log.state().subOrders.get(started)?.batchIds, [`${started}-1`]);
+      assert.deepStrictEqual(waits('40-1'), []);
+      assert.deepStrictEqual(waits('7-1'), ['api#12']);
+    });
+
+    it('records a plan freed though an open sub-order of another plan is still blocked', async () => {
+      await openedBesideAnother();
+      const found = api.issue(BREWERY, subOrderOf(7));
+      assert.ok(found !== undefined);
+      found.blockedByElsewhere = [];
+      await intakePass();
+      assert.deepStrictEqual(waits('7-1'), []);
+      assert.deepStrictEqual(waits('40-1'), ['api#12']);
+    });
+
+    it('says in status of an order only the issue that is still open, before any pass', async () => {
+      planOrder(entry('api'));
+      await approved('7', '#3', 'api#12');
+      close('acme/api', 12);
+      const said = (await run(['status', '7'])).stdout;
+      assert.match(said, /waits for #3\b/);
+      assert.doesNotMatch(said, /api#12/);
+    });
+
     it('says in status what the ledger knows where GitHub cannot be asked', async () => {
       await opened('#3');
       close(BREWERY, 3);

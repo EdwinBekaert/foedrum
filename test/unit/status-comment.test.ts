@@ -3775,6 +3775,45 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
     );
   });
 
+  /** Batch 7-1 on tap, its plan approved and no pull request of its own. */
+  const signedOff = (): Batch =>
+    batch({
+      lane: { kind: 'on_tap', pullRequests: [] },
+      steps: new Map([step('plan', planned(2, ['Kept the flag.']))]),
+      approval: {
+        stepId: 'plan',
+        attempt: 2,
+        plan: '0123456789abcdef',
+        by: 'grace',
+        via: 'plugin',
+        at,
+      },
+    });
+
+  it('names on tap the sub-orders of a running plan that waits for an issue', () => {
+    const awaited = [{ issue: 3 }];
+    const text = renderStatus(signedOff(), ['plan'], { subIssues: [8, 9], awaited });
+    assert.ok(
+      text
+        .split('\n')
+        .includes(
+          '🍺 **Running**: plan approved by a person (plugin), waits for #3; sub-orders (#8, #9)',
+        ),
+      text,
+    );
+  });
+
+  it('says no approver on a waiting-for-you line of a plan that waits for no issue', () => {
+    const subOrderPulls = [
+      { subOrder: 8, repo: 'alice/web', state: 'none', left: 'needs refinement' } as const,
+    ];
+    const text = renderStatus(signedOff(), ['plan'], { subOrderPulls });
+    assert.ok(
+      text.split('\n').includes('🔔 **Waiting for you**: see to what keeps the order open'),
+      text,
+    );
+  });
+
   it('shows one line per assumption of a plan: its first sentence, cut at a word near 120 characters', () => {
     const long = `${'word '.repeat(40)}end of a long sentence. A second sentence.`;
     const text = rendered(
