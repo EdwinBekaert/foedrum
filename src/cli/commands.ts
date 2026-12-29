@@ -772,6 +772,10 @@ const onIssues = async (
 const VERDICT_SURFACES =
   'From a session a person reviews the pull request on GitHub; this is for the Barkeeper, an assistant and a terminal';
 
+/** Why `merge-after` is not the plugin's. */
+const WAIT_SURFACES =
+  'No plugin session holds a pull request back; this is for the Barkeeper, an assistant and a terminal';
+
 /** Why the issue commands are the terminal's. */
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
@@ -3017,7 +3021,7 @@ export const commands: readonly RegisteredCommand[] = [
     changesState: true,
     positionals: ['pull-request', 'other'],
     flags: ['clear'],
-    terminalOnly: VERDICT_SURFACES,
+    terminalOnly: WAIT_SURFACES,
     schema: MergeAfterCommand,
     handler: async (input, context) => mergeAfter(input, context),
   }),

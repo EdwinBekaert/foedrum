@@ -4,6 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { commands } from '../../src/cli/commands.ts';
+import { waitingIn } from '../../src/cli/notify.ts';
 import type { CliContext } from '../../src/cli/run.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -15,7 +17,12 @@ import { createGitHubReads } from '../../src/github/reads.ts';
 import { githubTargetTracker } from '../../src/github/tracker.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { append, eventsOf } from '../helpers/barkeeper.ts';
-import { eventBuilders, mergeAfterSetEvent } from '../helpers/events.ts';
+import {
+  awaitedReadEvent,
+  eventBuilders,
+  mergeAfterClearedEvent,
+  mergeAfterSetEvent,
+} from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import {
   baseChecked,
@@ -30,6 +37,7 @@ import {
   openedOnTap,
   passedCheck,
   pushed,
+  readyOnTap,
   secondHead,
   theirHead,
 } from '../helpers/open-pull-request.ts';
@@ -112,6 +120,54 @@ describe('the way back of a draft a wait made', () => {
     assert.equal(w.draft(), false, lines());
   });
 
+  /** A ready pull request with the batch's own head and a wait set on it, with no verdicts. */
+  const waitingWithoutVerdicts = async (): Promise<void> => {
+    w.f.setup = webSetup(w.f.dir.path, { barkeeperDecidesReady: false });
+    w.fields = { barkeeperDecidesReady: false };
+    await w.serve();
+    another();
+    await mergeAfter();
+    assert.equal(w.draft(), true, lines());
+  };
+  const foundMoved = (): boolean =>
+    eventsOf(w.f.store).some(
+      (event) => event.type === 'pull_request.base_checked' && event.branchMoved !== undefined,
+    );
+
+  it('their checks that ran when a base check found the push are still read: ready once passed', async () => {
+    await waitingWithoutVerdicts();
+    w.checks = 'pending';
+    w.pushByHand();
+    await w.serve({}, { base: true });
+    assert.ok(foundMoved(), lines());
+    w.checks = 'passed';
+
+    await mergeAfter('--clear');
+
+    assert.equal(w.draft(), false, lines());
+  });
+
+  it('a later head of theirs that failed: not ready on the older head’s passed checks', async () => {
+    await waitingWithoutVerdicts();
+    w.pushByHand();
+    await w.serve({}, { base: true });
+    assert.ok(foundMoved(), lines());
+    w.checks = 'failed';
+    w.pushByHand('9'.repeat(40));
+    await w.serve();
+
+    await mergeAfter('--clear');
+
+    assert.equal(w.draft(), true, lines());
+  });
+
+  it('the command says in words of a wait why the plugin does not carry it', () => {
+    const why = commands.find(({ name }) => name === 'merge-after')?.terminalOnly ?? '';
+
+    assert.match(why, /holds a pull request back/);
+    assert.doesNotMatch(why, /reviews the pull request/);
+  });
+
   it('a draft the wait left that a person marks ready is recorded ready', async () => {
     await theirsAndWaiting();
     w.checks = 'failed';
@@ -127,6 +183,35 @@ describe('the way back of a draft a wait made', () => {
 
     assert.equal(readyMarks(), before + 1, lines());
     assert.equal(w.draft(), false, lines());
+  });
+});
+
+describe('what notify tells again after a wait', () => {
+  const where = { brewery: 'acme/brewery', hostname: 'github.com' };
+  const other = 'https://github.com/acme/web/pull/2';
+  const onIt = { pullRequest: fixPullRequest, other };
+  const set = mergeAfterSetEvent(onIt);
+  const cleared = mergeAfterClearedEvent(onIt);
+  const read = (state: 'open' | 'closed'): Event => awaitedReadEvent({ ...onIt, state });
+  const keys = (...more: Event[]): string[] =>
+    waitingIn(fold([...readyOnTap(), ...more]), where).map(({ key }) => key);
+
+  it('ready again once a wait ended: a new message', () => {
+    const before = keys();
+    const once = keys(set, cleared);
+    const twice = keys(set, cleared, set, cleared);
+
+    assert.equal(once.length, 1);
+    assert.equal(new Set([...before, ...once, ...twice]).size, 3);
+  });
+
+  it('the awaited one closed again, after it was reopened or the wait set anew: told again', () => {
+    const first = keys(set, read('closed'));
+    const reopened = keys(set, read('closed'), read('open'), read('closed'));
+    const anew = keys(set, read('closed'), cleared, set, read('closed'));
+
+    assert.equal(first.length, 1);
+    assert.equal(new Set([...first, ...reopened, ...anew]).size, 3);
   });
 });
 

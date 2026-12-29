@@ -21,6 +21,7 @@ import type { RecordedEvent } from './decide.ts';
 import { type Batch, type State, sameHeadChecks } from './fold.ts';
 import { openedPullRequest, openOf, pushedByBatch } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
+import { waitDraftOwed } from './ready-for-review.ts';
 
 /**
  * A check on a pull request's head as the code host has it now; no `conclusion` while it runs;
@@ -240,9 +241,11 @@ const followedOpenOf = (
   if (batch.lane.kind !== 'on_tap' || url === undefined || batch.pullRequestEnds?.[url]) {
     return undefined;
   }
-  return followsHandPushes === true || waitsForVerdict?.(state, batch, url) === true
-    ? url
-    : undefined;
+  const followed =
+    followsHandPushes === true ||
+    waitsForVerdict?.(state, batch, url) === true ||
+    waitDraftOwed(state, batch.id);
+  return followed ? url : undefined;
 };
 
 /** One pass: reads the checks on the head of every open pull request, and records what changed. */

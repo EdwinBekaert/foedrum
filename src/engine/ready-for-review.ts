@@ -174,6 +174,13 @@ const waitDrafted = (state: State, batchId: string, n: number): boolean =>
   lastDraftRecorded(state, batchId, n, 'waited');
 
 /**
+ * Whether a draft a wait made of the pull request of `batchId` is still to be undone. Its checks are
+ * followed past someone else's push so long, since `owedBack` decides on the head they name.
+ */
+export const waitDraftOwed = (state: State, batchId: string): boolean =>
+  waitDrafted(state, batchId, latestBrief(state, batchId).next - 1);
+
+/**
  * Whether the end of a wait is all that can give `url` back as ready. No brief follows a push that
  * pushed nothing or someone else's push, and Foedrum turns no such pull request into a draft but
  * for a wait, so there it undoes that draft once the head passed, and has its verdict where one is

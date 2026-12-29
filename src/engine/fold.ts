@@ -1092,6 +1092,8 @@ export interface MergeAfter {
   other: string;
   /** `other` was closed without a merge, so the wait waits for a decision. */
   closed?: true;
+  /** How often `other` was read closed, so that a close after a reopen is told again. */
+  closes?: number;
   /** Taken back, or `other` merged: it holds nothing back. */
   ended?: true;
 }
@@ -2397,7 +2399,7 @@ function apply(state: State, event: Event): State {
     case 'pull_request.awaited_read':
       return updateWait(state, event, ({ closed, ...wait }) => ({
         ...wait,
-        ...(event.state === 'closed' ? { closed: true } : {}),
+        ...(event.state === 'closed' ? { closed: true, closes: (wait.closes ?? 0) + 1 } : {}),
         ...(event.state === 'merged' ? { ended: true } : {}),
       }));
     case 'pull_request.checks_pending': {

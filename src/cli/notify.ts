@@ -9,7 +9,7 @@ import { claimedName } from '../engine/claim-orders.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { State } from '../engine/fold.ts';
 import { kindOfStop } from '../engine/lane-labels.ts';
-import { standingWaits } from '../engine/merge-after.ts';
+import { holdsOf, standingWaits } from '../engine/merge-after.ts';
 import { mergeWaits } from '../engine/merge-wait.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { type Repositories, recipesFor } from '../engine/shelf.ts';
@@ -197,13 +197,16 @@ export const waitingIn = (
     const bound = recipes && recipesFor(recipes, state, batchId, repositories);
     const waits = mergeWaits(state, batch, bound);
     return openFollowedPullRequests(batch).flatMap((url): Waiting[] => {
+      const holds = holdsOf(batch, url);
+      // A pull request nothing ever held keeps the key its message was recorded under.
+      const held = holds === 0 ? url : `${url}.${holds}`;
       if (!waits.has(url)) {
-        return [{ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }];
+        return [{ key: key(`notify.merge.${attempts}.${held}`), kind: 'merge', name, url }];
       }
       return standingWaits(batch, url)
         .filter(({ closed }) => closed)
         .map(({ other }) => ({
-          key: key(`notify.closed.${url}.${other}`),
+          key: key(`notify.closed.${held}.${other}`),
           kind: 'closed',
           name,
           url,

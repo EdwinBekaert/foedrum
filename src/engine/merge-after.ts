@@ -20,6 +20,15 @@ import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 export const standingWaits = (batch: Batch, url: string): MergeAfter[] =>
   (batch.mergeAfter ?? []).filter((wait) => !wait.ended && same(wait.pullRequest, url));
 
+/**
+ * How often something began to hold `url` of `batch` back: each wait set on it, and each close of
+ * what one waits for. It only grows, so a message keyed by it is sent again after each.
+ */
+export const holdsOf = (batch: Batch, url: string): number =>
+  (batch.mergeAfter ?? [])
+    .filter((wait) => same(wait.pullRequest, url))
+    .reduce((holds, { closes = 0 }) => holds + 1 + closes, 0);
+
 /** Whether `wait` has not ended and its pull request, by the `ends` of its batch, has not either. */
 const inForce = (ends: Batch['pullRequestEnds'], { ended, pullRequest }: MergeAfter): boolean =>
   !ended && ends?.[pullRequest] === undefined;
