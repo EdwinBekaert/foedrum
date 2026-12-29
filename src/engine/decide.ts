@@ -1129,6 +1129,14 @@ function goOnFromPanel(
   goBack(draft, batchId, back, { from: stepId, why: 'panel' });
 }
 
+/** Throws for a Stuck batch, which nothing `does` anything to. */
+function refuseStuck(batchId: string, { lane }: Batch, does: string): void {
+  if (lane.kind !== 'stuck') return;
+  const { reason } = lane;
+  const why = reason.kind === 'stopped' ? `${reason.by} stopped it` : 'see foedrum stuck';
+  throw new Refusal(`batch ${batchId} is Stuck, so nothing ${does}: ${why}`);
+}
+
 /**
  * Records the note as one more review that asks for changes, ahead of GitHub's, so it sends the
  * batch back as they do.
@@ -1138,11 +1146,7 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
   if (batch.pullRequestEnds?.[pullRequest] !== undefined) {
     throw new Refusal(`pull request ${pullRequest} has ended: nothing is sent back`);
   }
-  if (batch.lane.kind === 'stuck') {
-    const { reason } = batch.lane;
-    const why = reason.kind === 'stopped' ? `${reason.by} stopped it` : 'see foedrum stuck';
-    throw new Refusal(`batch ${batchId} is Stuck, so nothing sends it back: ${why}`);
-  }
+  refuseStuck(batchId, batch, 'sends it back');
   const open = openOf(draft.state, batch) ?? brewingOf(draft.state, batch);
   if (open?.url !== pullRequest) {
     throw new Refusal(`batch ${batchId} has no open pull request ${pullRequest} of its own`);
@@ -1185,12 +1189,9 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
  * has one open fix at a time, and only while its batch is on tap: a fix round pushes over it.
  */
 function smallFix(draft: Draft, { batchId, pullRequest, asks, by, via }: SmallFix): void {
-  const { lane } = draft.batch(batchId);
-  if (lane.kind === 'stuck') {
-    const { reason } = lane;
-    const why = reason.kind === 'stopped' ? `${reason.by} stopped it` : 'see foedrum stuck';
-    throw new Refusal(`batch ${batchId} is Stuck, so nothing fixes it: ${why}`);
-  }
+  const batch = draft.batch(batchId);
+  refuseStuck(batchId, batch, 'fixes it');
+  const { lane } = batch;
   if (lane.kind !== 'on_tap') {
     throw new Refusal(`batch ${batchId} is ${lane.kind}: a small fix waits until it is on tap`);
   }
