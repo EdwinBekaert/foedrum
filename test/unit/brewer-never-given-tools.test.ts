@@ -2,13 +2,13 @@
 // with --disable-slash-commands and --strict-mcp-config, so `Skill` and an MCP tool cannot exist in
 // its session and the init check stops each attempt; loading the brewer refuses them first, in one
 // line that names the brewer, the tool and why. The list lives beside those flags
-// (src/brewers/claude-command.ts).
+// (src/brewers/claude/command.ts).
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { claudeArgs, resumeArgs } from '../../src/brewers/claude-command.ts';
+import { claudeArgs, resumeArgs } from '../../src/brewers/claude/command.ts';
 import { type BreweryFiles, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { neverGiven } from '../../src/schemas/primitives.ts';

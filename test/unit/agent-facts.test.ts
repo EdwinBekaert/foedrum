@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isAskedModel } from '../../src/brewers/claude/model.ts';
-import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude-stream.ts';
+import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude/stream.ts';
 import { type AttemptFacts, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { StepOutcome } from '../../src/schemas/step-outcome.ts';

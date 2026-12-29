@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import { interactiveArgs, resumeArgs } from '../../src/brewers/claude/command.ts';
 import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
-import { interactiveArgs, resumeArgs } from '../../src/brewers/claude-command.ts';
 import {
   headlessRunner,
   type InteractiveRunnerDeps,

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { join, parse, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude-stream.ts';
+import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude/stream.ts';
 
 const at = (seconds: number): Date => new Date(Date.UTC(2026, 9, 24, 12, 0, seconds));
 const started = at(0);

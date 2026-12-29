@@ -7,7 +7,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { effortOf, modelOf } from '../../src/brewers/attempt-session.ts';
-import { claudeArgs } from '../../src/brewers/claude-command.ts';
+import { claudeArgs } from '../../src/brewers/claude/command.ts';
 import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type BreweryFile, loadRecipes } from '../../src/engine/recipe-files.ts';
