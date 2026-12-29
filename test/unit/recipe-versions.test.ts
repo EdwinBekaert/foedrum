@@ -259,14 +259,24 @@ describe("a recipe's concurrency, per version", () => {
     assert.deepStrictEqual(chosenIds(cellar), ['api-21', 'web-22'], cellar.story());
   });
 
-  it('counts a batch labelled by the exact form on the version it names', async () => {
-    const cellar = ofBoth(house({ concurrency: 1 }), folder(), folder());
-    cellar.order('web-22', { issue: 22, repo: WEB }, 'brewery/stout');
+  it('counts a batch labelled by the exact form on the version it names, not on the closest one', async () => {
+    const files = house({ concurrency: 1 });
+    const stout = oneStep('brew', 'cellarman', { concurrency: 1 });
+    const cellar = ofBoth(
+      {
+        ...files,
+        defaults: { ...files.defaults, recipes: [{ ...stout, path: `defaults/${stout.path}` }] },
+      },
+      folder(),
+      folder(),
+    );
+    cellar.order('web-22', { issue: 22, repo: WEB }, 'default/stout');
     cellar.order('web-23', { issue: 23, repo: WEB });
+    cellar.order('api-21', { issue: 21, repo: API }, 'default/stout');
 
     await run(cellar);
 
-    assert.deepStrictEqual(chosenIds(cellar), ['web-22'], cellar.story());
-    assert.match(f.lines.join('\n'), heldLine('web-23'));
+    assert.deepStrictEqual(chosenIds(cellar), ['web-22', 'web-23'], cellar.story());
+    assert.match(f.lines.join('\n'), heldLine('api-21'));
   });
 });
