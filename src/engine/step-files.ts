@@ -2,7 +2,7 @@
 // asks what a checkout's commit holds of one.
 
 import { createHash } from 'node:crypto';
-import type { Origin } from '../schemas/events.ts';
+import type { Origin, RecordedFile, StepFiles } from '../schemas/events.ts';
 import type { Asked } from './recipes.ts';
 
 /** The checkout a file that is no repository's own comes from: the Brewery's, or Foedrum's. */
@@ -23,27 +23,8 @@ export interface CommittedFile {
  */
 export type Committed = (place: CheckoutPlace, path: string) => Promise<CommittedFile | undefined>;
 
-/** One file as it was read when the attempt started. */
-export interface RecordedFile {
-  origin: Origin;
-  /** Its name without its origin: a recipe's, a brewer's, or a lens's `diff/<name>`. */
-  name: string;
-  /** Its path from the root of its repository, a default's under `defaults/`. */
-  path: string;
-  /** The git blob id of the text read. */
-  version: string;
-  /** A commit that holds that text, when there is one. */
-  commit?: string;
-  /** `owner/name` of the GitHub repository that has `commit`, when one does. */
-  repo?: string;
-}
-
-/** The files of a brewer's step. */
-export interface StepFiles {
-  recipe: RecordedFile;
-  brewer: RecordedFile;
-  lenses: RecordedFile[];
-}
+// What an attempt records, as `step.started` holds it.
+export type { RecordedFile, StepFiles };
 
 /** A file as a load read it. */
 export interface ReadFile {
