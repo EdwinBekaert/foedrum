@@ -24,7 +24,7 @@ import {
 import type { Asked, RecipeDuties, Recipes } from '../engine/recipes.ts';
 import { rolesOf } from '../engine/roles.ts';
 import { missingSchedules, scheduleOrderProblems } from '../engine/schedules.ts';
-import { askedFor, type Shelf } from '../engine/shelf.ts';
+import type { Shelf } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
@@ -765,8 +765,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
     reads: projects,
     sanitizer: roles.sanitizerBrewer,
   });
-  // The sanitizer of an order outside any batch, when no repository is given.
-  const sanitizer = shelf.brewer(roles.sanitizerBrewer, askedFor(repositories));
+  // Asked with no commit, so no repository's own file: a batch's is `sanitizerAt`'s to give.
+  const sanitizer = shelf.brewer(roles.sanitizerBrewer);
   return {
     kind: 'ready',
     setup: {
