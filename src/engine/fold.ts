@@ -2982,8 +2982,7 @@ const numbered = (end: ReviewEnd, reviews: readonly HeadReview[], url: string): 
   return {
     ...end,
     problems: end.problems.map((problem) => {
-      if (used.has(problem.number)) most += 1;
-      const number = used.has(problem.number) ? most : problem.number;
+      const number = used.has(problem.number) ? ++most : problem.number;
       used.add(number);
       return { ...problem, number };
     }),

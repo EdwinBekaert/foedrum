@@ -2080,13 +2080,13 @@ const statusDue = (
   state: State,
   batchId: string,
   recipes: Recipes,
+  /** How the comment, on an issue of the Brewery, names a pull request (`namedIn`). */
+  named: (other: string) => string,
   steps?: readonly string[],
   stateBranchUrl?: string,
   planComment?: string,
   login?: string,
   proofUrl?: string,
-  /** How the comment, on an issue of the Brewery, names a pull request (`namedIn`). */
-  named: (other: string) => string = String,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -2193,12 +2193,12 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             state,
             batchId,
             bound,
+            named,
             name === undefined ? undefined : listedSteps(bound.find(name)),
             stateBranchUrl,
             planComment?.(state, batchId),
             login,
             proofUrl,
-            named,
           );
     byBatch.set(batchId, due);
     return due;
