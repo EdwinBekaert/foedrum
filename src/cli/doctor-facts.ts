@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
+import { CLAUDE_LOGIN } from '../brewers/claude/login.ts';
 import { brewerBaseEnv } from '../engine/brewer-env.ts';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
 import { namesDnsHost, pastaUpstream } from '../platform/check-sandbox.ts';
@@ -222,7 +223,9 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   // What brewerBaseEnv leaves out. Names only, so no value can reach the report.
   const key = envNameKey(shell.platform);
   const ignoredVariables = Object.entries(shell.env ?? process.env)
-    .flatMap(([name, value]) => (value && key(name).startsWith('ANTHROPIC_') ? [name] : []))
+    .flatMap(([name, value]) =>
+      value && CLAUDE_LOGIN.prefixes.some((prefix) => key(name).startsWith(prefix)) ? [name] : [],
+    )
     .sort();
   const tasting = shell.tasting?.();
   return {

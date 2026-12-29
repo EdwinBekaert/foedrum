@@ -1,4 +1,4 @@
-// Writing an attempt's `claude --settings` file: always from an AttemptSettings that passed its
+// Writing an attempt's settings file of claude: always from an AttemptSettings that passed its
 // schema, so the file is never one claude would drop. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
@@ -41,7 +41,7 @@ export const toolchainOf = ({
 
 /**
  * The settings of an attempt: claude's rules for its brewer's (`claudeAgent.permissions`), and the
- * sandbox. `--tools` still decides which tools exist.
+ * sandbox. The rules' tool list still decides which tools exist.
  */
 export const attemptSettings = (permissions: AttemptPermissions): AttemptSettings =>
   claudeSettings(permissions, claudeAgent.permissions(permissions));

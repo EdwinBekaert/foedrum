@@ -725,7 +725,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       );
     }
   }
-  const claude = diagnosis.tools.find(({ name }) => name === 'claude')?.path;
+  // doctor's row of the program the agent runs, which its kind names.
+  const claude = diagnosis.tools.find(({ name }) => name === resolved?.agent.kind)?.path;
 
   if (
     problems.length > 0 ||

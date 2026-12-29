@@ -33,13 +33,15 @@ import {
 import { unreadableBody } from '../schemas/plan.ts';
 import type { ScanFinding } from '../schemas/store.ts';
 import type { z } from '../schemas/zod.ts';
+import { agentText } from './agent-facts.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Ending } from './decide.ts';
 import { ASKS_CHANGES } from './fold.ts';
 import type { MissingCapability } from './handover.ts';
-import { withoutSecrets } from './out-doc-text.ts';
 import type { ProgressSource } from './supervisor.ts';
 import type { SurvivorAnswer } from './survivors.ts';
+
+export { agentText, noteDenial } from './agent-facts.ts';
 
 /** A finding of a findings route's input at its place, and the step that found it when not the routing one. */
 interface RouteFinding {
@@ -53,8 +55,8 @@ export interface AttemptLimits {
   /** The out doc the brewer must write (`output.doc`), and the schema of its frontmatter. */
   outDoc: { file: string; schema: z.ZodType<ReadOutDoc> };
   /**
-   * Claude Code's `--max-turns`: the only turn limit, counted and enforced by claude, which stops
-   * the session and says so. The runner compares no count of its own with it.
+   * The only turn limit, counted and enforced by the agent, which stops the session and says so.
+   * The runner compares no count of its own with it.
    */
   maxTurns?: number;
   /** Permission denials before the runner stops the brewer: it is blocked by its environment. */
@@ -222,25 +224,6 @@ export type CommitsScanned =
   /** git could not answer. */
   | { kind: 'unscanned'; reason: string };
 
-/** How much of an agent's text a reason or a record quotes. */
-export const AGENT_TEXT = 200;
-
-const LINE_BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
-
-/** What an agent wrote is untrusted and may be huge: what a reason quotes of it is cut short. */
-export const cut = (text: string): string =>
-  text.length > AGENT_TEXT ? `${text.slice(0, AGENT_TEXT)}…` : text;
-
-/**
- * What an agent wrote, as a reason or a record may quote it: on one line and short. It is read for
- * a secret before it is cut, since a cut would leave a part of one that no later reading knows.
- */
-export const agentText = (text: string): string => {
-  // A secret that starts within the cut is known from far less than what is read here.
-  const read = text.replace(LINE_BREAKS, ' ').slice(0, 4 * AGENT_TEXT);
-  return cut(withoutSecrets(read, '', () => false));
-};
-
 /** One input of a prompt and its size in characters. */
 export interface InputSize {
   name: string;
@@ -310,18 +293,6 @@ export interface AttemptFacts {
   sessionStarted?: boolean;
   /** The commits since the limits' `commitsSince`, when they name one. */
   commits?: CommitsSeen;
-}
-
-/** The permission denials of an attempt so far. */
-export type Denials = Pick<AttemptFacts, 'denials' | 'deniedTools'>;
-
-/** The denials after one more of `tool`: counted always, its name kept once. */
-export function noteDenial(seen: Denials, tool: string): Denials {
-  // Each name once, so a storm of the same denial cannot grow the list.
-  const deniedTools = seen.deniedTools.includes(tool)
-    ? seen.deniedTools
-    : [...seen.deniedTools, tool];
-  return { denials: seen.denials + 1, deniedTools };
 }
 
 /** How much of a garbage line a reason quotes: the stream is untrusted and may be huge. */

@@ -3,17 +3,11 @@
 // line with the time it came. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import {
-  AGENT_TEXT,
-  type AttemptFacts,
-  agentText,
-  cut,
-  type Denials,
-  noteDenial,
-} from '../engine/brewer-runner.ts';
-import type { AttemptProgress } from '../engine/supervisor.ts';
-import { addUsage, minusUsage, NO_USAGE } from '../engine/usage.ts';
-import { findSecrets } from '../formats/secrets.ts';
+import { AGENT_TEXT, agentText, cut, type Denials, noteDenial } from '../../engine/agent-facts.ts';
+import type { AttemptFacts } from '../../engine/brewer-runner.ts';
+import type { AttemptProgress } from '../../engine/supervisor.ts';
+import { addUsage, minusUsage, NO_USAGE } from '../../engine/usage.ts';
+import { findSecrets } from '../../formats/secrets.ts';
 import {
   ClaudeAssistant,
   ClaudeDenial,
@@ -23,10 +17,10 @@ import {
   ClaudeToolResult,
   ClaudeToolUse,
   ClaudeUser,
-} from '../schemas/claude-stream.ts';
-import { MOST_REFUSED, type OutOfTokens, type Receipt, type Usage } from '../schemas/events.ts';
-import { isAskedModel } from './claude/model.ts';
-import { type AskedSession, checkInit, type SessionFacts } from './claude-init.ts';
+} from '../../schemas/claude-stream.ts';
+import { MOST_REFUSED, type OutOfTokens, type Receipt, type Usage } from '../../schemas/events.ts';
+import { type AskedSession, checkInit, type SessionFacts } from './init.ts';
+import { isAskedModel } from './model.ts';
 
 /** What the runner asked for, and when it stops the attempt itself. */
 export interface StreamAsk extends AskedSession {

@@ -5,13 +5,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { effortOf, modelOf } from '../brewers/attempt-session.ts';
-import {
-  barkeeperArgs,
-  barkeeperEnv,
-  barkeeperSettings,
-  barkeeperTools,
-  SHIPPED_DOCS,
-} from '../brewers/barkeeper-session.ts';
+import { barkeeperEnv, barkeeperSettings, SHIPPED_DOCS } from '../brewers/barkeeper-session.ts';
+import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
 import { emptyState } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -230,9 +225,9 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   const noSession = noSessionsOf(run.env, shell.platform, shell.tty);
   if (noSession !== undefined) {
     const why =
-      noSession === 'claude-code'
-        ? 'this is a Claude Code session, which keeps its terminal'
-        : 'standard input is no terminal';
+      noSession === 'no-terminal'
+        ? 'standard input is no terminal'
+        : 'this is a Claude Code session, which keeps its terminal';
     return said(5, `${why}; run foedrum barkeeper in a terminal`);
   }
 

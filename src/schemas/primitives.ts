@@ -1,5 +1,12 @@
 // Building blocks shared by the recipe, brewer and configuration schemas.
 
+import {
+  CLAUDE_PATH_TOOLS,
+  CLAUDE_SHELL_TOOLS,
+  MCP_ONLY,
+  SKILL_TOOL,
+  SKILLS_OFF,
+} from '../brewers/claude/tools.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
@@ -338,14 +345,10 @@ function asksGitCredential(name: string, rest: string, star: boolean): boolean {
 type Shell = 'bash' | 'powershell';
 const shellOf = new Map<string, Shell>([
   ['run', 'bash'],
-  ['Bash', 'bash'],
   ['powershell', 'powershell'],
-  ['PowerShell', 'powershell'],
+  ...CLAUDE_SHELL_TOOLS,
 ]);
-const pathTools = new Set([
-  ...['read', 'edit', 'write'],
-  ...['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
-]);
+const pathTools = new Set(['read', 'edit', 'write', ...CLAUDE_PATH_TOOLS]);
 // Operators, substitutions, redirections, and the grouping PowerShell evaluates as a command
 // (`(…)`, `{…}`); a star fails closed on all of them.
 const shellOperator = /[;&|`$<>(){}]/;
@@ -390,11 +393,6 @@ export const toolsOf = (rules: readonly string[]): string[] => [
   ...new Set(rules.map((rule) => parseRule(rule).tool)),
 ];
 
-// The two flags of a brewer's `claude` command line that take tools away; `neverGiven` names what
-// each one removes, so a change to a flag and to that list happens in one place.
-export const skillsOff = '--disable-slash-commands';
-export const mcpOnly = '--strict-mcp-config';
-
 /** A tool the runner never gives a brewer: the flag that removes it, and why. */
 interface NeverGivenTool {
   flag: string;
@@ -403,12 +401,12 @@ interface NeverGivenTool {
 
 /**
  * The flag and the reason when `rule`, a brewer's allow rule, names a tool the runner never gives
- * (`Skill`, an MCP tool); none when the runner can give it.
+ * (a skill, an MCP tool); none when the runner can give it.
  */
 export function neverGiven(rule: string): NeverGivenTool | undefined {
   const { tool } = parseRule(rule);
-  if (tool === 'Skill') return { flag: skillsOff, why: 'the runner switches skills off' };
-  if (tool.startsWith('mcp__')) return { flag: mcpOnly, why: 'the runner loads no MCP server' };
+  if (tool === SKILL_TOOL) return { flag: SKILLS_OFF, why: 'the runner switches skills off' };
+  if (tool.startsWith('mcp__')) return { flag: MCP_ONLY, why: 'the runner loads no MCP server' };
   return undefined;
 }
 

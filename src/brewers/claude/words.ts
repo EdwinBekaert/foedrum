@@ -1,0 +1,57 @@
+// What of claude's own no file outside this folder may name: a test reads src/ and defaults/ for
+// these. A name added to the object goes in here too.
+
+import type { AgentWords } from '../agent.ts';
+
+export const CLAUDE_WORDS: AgentWords = {
+  flags: [
+    '--print',
+    '--verbose',
+    '--output-format',
+    '--permission-mode',
+    '--permission-prompts',
+    '--model',
+    '--effort',
+    '--max-turns',
+    '--session-id',
+    '--resume',
+    '--settings',
+    '--setting-sources',
+    '--tools',
+    '--safe-mode',
+    '--append-system-prompt-file',
+    '--disable-slash-commands',
+    '--strict-mcp-config',
+  ],
+  variables: ['ANTHROPIC_', 'CLAUDE_CODE_', 'CLAUDE_CONFIG_DIR', 'DISABLE_AUTOUPDATER'],
+  tools: [
+    'Read',
+    'Grep',
+    'Glob',
+    'Edit',
+    'Write',
+    'MultiEdit',
+    'NotebookEdit',
+    'Bash',
+    'PowerShell',
+    'WebSearch',
+    'WebFetch',
+    'Task',
+    'Agent',
+    'AskUserQuestion',
+    'Skill',
+  ],
+  texts: [
+    "You've hit your",
+    'Credit balance is too low',
+    'Invalid API key',
+    'Prompt is too long',
+    'authentication_failed',
+    'model_not_found',
+    'error_max_turns',
+    'dontAsk',
+    'claude plugin',
+    'claude auth',
+    'noreply@anthropic.com',
+  ],
+};

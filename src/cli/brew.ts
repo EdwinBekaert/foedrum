@@ -651,18 +651,11 @@ export const runBrew = async (
     // What opens the session a batch waits for, as this brew can or cannot.
     const sessionLine = (why: BrewRequest['noSessions'], state: State): string => {
       const brew = `foedrum brew ${called(state)}`;
-      switch (why) {
-        case undefined:
-          return `run ${brew} again to reopen the session`;
-        case 'claude-code':
-          return `run ${brew} in a terminal to open its session`;
-        case 'no-terminal':
-          return `stdin is not a terminal, and claude needs one: run ${brew} in a terminal`;
-        default: {
-          const unhandled: never = why;
-          throw new Error(`Unhandled reason ${JSON.stringify(unhandled)}`);
-        }
-      }
+      if (why === undefined) return `run ${brew} again to reopen the session`;
+      // Any other reason is an agent's session this runs inside.
+      return why === 'no-terminal'
+        ? `stdin is not a terminal, and claude needs one: run ${brew} in a terminal`
+        : `run ${brew} in a terminal to open its session`;
     };
     // A batch that waits for a session when a brew that opens one starts: the person runs it now,
     // once; within the run the batch never retries by itself. Read after a re-mash's choice, which

@@ -2,7 +2,10 @@
 // Foedrum needs, the effective isolation level and what is missing. doctor-facts.ts gathers the
 // facts. The rules are docs/design/platform/isolation.md's.
 
-import type { CommandAnswer, Remembered } from '../brewers/agent.ts';
+import type { AgentIsolation, CommandAnswer, Remembered } from '../brewers/agent.ts';
+import { programOf } from '../brewers/agents.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
+import { claudeIgnoredVariables, claudeModelTraffic } from '../brewers/claude/doctor.ts';
 import { loginNames } from '../brewers/claude/kind.ts';
 import { CLAUDE_INSTALL } from '../brewers/claude/serving.ts';
 import { assembleBrewerPrompt } from '../brewers/prompt.ts';
@@ -30,7 +33,6 @@ import {
   tastingSuggestions,
 } from '../engine/tasting-suggestions.ts';
 import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
-import { environmentVariable } from '../platform/executables.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import { agentEnv } from '../schemas/attempt-settings.ts';
@@ -116,7 +118,7 @@ export interface DoctorFacts {
   /** The house-yeast rule files an attempt would leave out, and the repositories not read. */
   houseYeast?: DoctorHouseYeast | undefined;
   /**
-   * The names, never a value, of the `ANTHROPIC_*` variables doctor's environment sets, which no
+   * The names, never a value, of the model provider's variables doctor's environment sets, which no
    * brewer is given; absent when it sets none.
    */
   ignoredVariables?: readonly string[] | undefined;
@@ -202,8 +204,8 @@ export interface Diagnosis {
   /** The environment's variables no brewer is given, when it sets any; never a problem. */
   ignoredVariables?: string;
   /**
-   * Where brewers' model traffic goes, when the settings of the agent in use set
-   * ANTHROPIC_BASE_URL; never a problem.
+   * Where brewers' model traffic goes, when the settings of the agent in use name an address for
+   * it; never a problem.
    */
   modelTraffic?: string;
   /** The agent every brewer step runs on, when foedrum.jsonc reads; never a problem. */
@@ -263,35 +265,14 @@ const GH_INSTALL =
 const TOKEN_LINE = /token:|\b(?:gh[opsu]_|github_pat_)/i;
 const GH_HELPER = /(?:^|[\s!'"\\/])gh(?:\.exe)?['"]?\s+auth\s+git-credential(?:\s|$)/i;
 
-const SANDBOX_TOOLS = 'bubblewrap and socat';
-const WSL2_ADVICE =
-  'For untrusted repositories, run Foedrum inside WSL2, where shell commands are sandboxed.';
-/**
- * What each level keeps from gh's login. What Claude Code's sandbox hides is its docs' to say, so
- * the advice points to them and names no place. Check steps run in an OS sandbox of Foedrum's own
- * with no network, outside one only on native Windows.
- */
-const SANDBOX_DOCS =
-  "Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing.";
-const WRITTEN_DOWN =
-  'A login a brewer did read is stopped at the push and left out of the pull request and the status comment when it looks like one.';
-/** Where check steps run: bwrap or sandbox-exec, and outside one on native Windows. */
-const CHECKS_SANDBOXED =
-  "Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login.";
-const CHECKS_IN_BUBBLEWRAP =
-  "Check steps run only in bubblewrap's sandbox, with no network and the home folder hidden; where it cannot start, they do not run.";
-const CHECKS_ON_WINDOWS =
-  "On native Windows, check steps run outside any sandbox, so they can still read gh's login.";
-const permissionsOnlyAdvice = (sandbox: string | undefined, windows = false) =>
-  [
-    `${windows ? 'A brewer or a check step runs' : 'A brewer runs'} as you here, so it can still read gh's login from the OS keyring or its hosts file.`,
-    ...(sandbox === undefined ? [] : [`${sandbox}, ${SANDBOX_DOCS}`]),
-    WRITTEN_DOWN,
-    windows ? CHECKS_ON_WINDOWS : CHECKS_IN_BUBBLEWRAP,
-  ].join(' ');
-const SANDBOXED_ADVICE = `${SANDBOX_DOCS} ${WRITTEN_DOWN} ${CHECKS_SANDBOXED}`;
-const wsl2Sandbox = (windows: boolean) =>
-  permissionsOnlyAdvice('In WSL2, on the sandboxed level', windows);
+/** What a program with no sandbox of its own is held by: its permission rules alone. */
+const NO_SANDBOX: AgentIsolation = {
+  isolation: { level: 'permissions only', why: "the agent's program has no sandbox" },
+  advice: [
+    "A brewer runs as you here, so it can still read gh's login from the OS keyring or its hosts file.",
+  ],
+  problems: [],
+};
 
 /**
  * Ubuntu 24.04 and later keep bwrap from making the user namespaces its sandbox needs, unless an
@@ -395,32 +376,9 @@ const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
   }
 };
 
-/**
- * Where the model traffic of the brewers on `agent` goes, by the ANTHROPIC_BASE_URL its settings
- * set. Only the origin is shown, since a user, password, path, query or fragment may hold a key;
- * an address that is not http or https is not quoted at all.
- */
-const modelTrafficLine = (agent: string, address: string | undefined): string | undefined => {
-  if (address === undefined) return undefined;
-  const url = URL.parse(address);
-  const setting = `ANTHROPIC_BASE_URL in the settings of the agent ${agent}`;
-  return url === null || (url.protocol !== 'http:' && url.protocol !== 'https:')
-    ? `Model traffic: ${setting} is not an http or https address doctor can read; its brewers are given it`
-    : `Model traffic: ${url.origin} (${setting}); its brewers send their prompts and the code they read there`;
-};
-
 /** Variables' names on one line; never a value. */
 const namesOf = (names: readonly string[]): string =>
   names.map((name) => oneLine(printable(name))).join(', ');
-
-/** The environment's variables no brewer is given, and where what they hold belongs. */
-const ignoredVariablesLine = (names: readonly string[] | undefined): string | undefined => {
-  if (names === undefined) return undefined;
-  const model = names.some((name) => name.toUpperCase() === 'ANTHROPIC_MODEL')
-    ? ', and ANTHROPIC_MODEL\'s model in its "models"'
-    : '';
-  return `Ignored: no brewer gets ${namesOf(names)} from this environment; a login goes in an "apiKeyHelper" in the agent's "settings" in models.jsonc, so no key is committed, and anything else a brewer needs of them in the "env" there${model}`;
-};
 
 /** A login in the `env` of the agent in use: only a sandbox hides it from brewers' commands. */
 const envLoginProblems = (
@@ -862,77 +820,9 @@ const systemRunProblems = ({ systemMap = [] }: DoctorFacts): Problem[] =>
       fix: 'add "systemRun" to its entry in foedrum.jsonc, such as { "command": "npm run demo" }: a command that uses the system and ends, or a "start" line that starts it; a start script in its package.json does too',
     }));
 
-/** The effective isolation level and what to do about it. */
-const isolationOf = ({ platform, kernelRelease, tools }: DoctorFacts) => {
-  const level = (
-    isolation: Diagnosis['isolation'],
-    advice: string[] = [],
-    problems: Problem[] = [],
-  ) => ({
-    isolation,
-    advice,
-    problems,
-  });
-  switch (platform) {
-    case 'darwin':
-      return level({ level: 'sandboxed', why: 'macOS Seatbelt' }, [SANDBOXED_ADVICE]);
-    case 'win32':
-      return level(
-        { level: 'permissions only', why: 'native Windows has no sandbox for shell commands' },
-        [WSL2_ADVICE, wsl2Sandbox(true)],
-      );
-    case 'linux': {
-      // WSL 1 runs Linux programs on the Windows kernel, which has no bubblewrap; WSL 2 has. WSL 1
-      // reports a release such as 4.4.0-19041-Microsoft; WSL 2 kernels say microsoft-standard,
-      // and later also WSL2.
-      const wsl = /microsoft/i.test(kernelRelease);
-      if (wsl && !/microsoft-standard|wsl2/i.test(kernelRelease)) {
-        return level({ level: 'permissions only', why: 'WSL 1 has no sandbox' }, [
-          WSL2_ADVICE,
-          wsl2Sandbox(false),
-        ]);
-      }
-      const missing: Problem[] = [];
-      if (tools.bwrap === undefined) {
-        missing.push({
-          required: false,
-          what: 'bubblewrap (bwrap) not found',
-          fix: 'install bubblewrap for the sandboxed level',
-        });
-      }
-      if (tools.socat === undefined) {
-        missing.push({
-          required: false,
-          what: 'socat not found',
-          fix: 'install socat for the sandboxed level',
-        });
-      }
-      if (missing.length > 0) {
-        return level(
-          { level: 'permissions only', why: `the sandbox needs ${SANDBOX_TOOLS}` },
-          [permissionsOnlyAdvice(`On the sandboxed level (${SANDBOX_TOOLS})`)],
-          missing,
-        );
-      }
-      return level({ level: 'sandboxed', why: wsl ? `WSL2, ${SANDBOX_TOOLS}` : SANDBOX_TOOLS }, [
-        SANDBOXED_ADVICE,
-      ]);
-    }
-    default:
-      return level({ level: 'permissions only', why: `no sandbox on ${platform}` }, [
-        permissionsOnlyAdvice(undefined),
-      ]);
-  }
-};
-
 /** What doctor reports for the facts; `ok` when nothing required is missing. */
 export const diagnose = (facts: DoctorFacts): Diagnosis => {
   const { tools } = facts;
-  const { isolation, advice: levelAdvice, problems: sandboxProblems } = isolationOf(facts);
-  const advice =
-    facts.platform === 'linux' && facts.restrictsUserns === true
-      ? [...levelAdvice, USERNS_ADVICE]
-      : levelAdvice;
   const recipes = recipesOf(facts);
   const houseYeast = houseYeastOf(facts);
   const notices =
@@ -946,6 +836,17 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     facts.brewery?.defaults?.models,
     facts.modelsUnreadable,
   );
+  // The level is the program's to say; with no agent known, claude's, the one kind models.jsonc takes.
+  const program = inUse === undefined ? claudeAgent : programOf(inUse.kind);
+  const {
+    isolation,
+    advice: levelAdvice,
+    problems: sandboxProblems,
+  } = program?.isolation?.(facts) ?? NO_SANDBOX;
+  const advice =
+    facts.platform === 'linux' && facts.restrictsUserns === true
+      ? [...levelAdvice, USERNS_ADVICE]
+      : levelAdvice;
   const levels = levelsInUse(recipes.levels ?? [], read?.valid ? read.value : undefined, agent);
   const checks = inUse === undefined ? undefined : agentChecks(agent, inUse, levels, facts);
   const problems: Problem[] = [
@@ -1004,13 +905,10 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   ];
   const setupNetwork = setupNetworkLine(facts);
   const tasting = tastingLine(facts, recipes.steps, agent);
-  const ignoredVariables = ignoredVariablesLine(facts.ignoredVariables);
-  const address = environmentVariable(
-    agentEnv(inUse?.settings),
-    'ANTHROPIC_BASE_URL',
-    facts.platform,
-  );
-  const modelTraffic = modelTrafficLine(agent, address);
+  const ignored = facts.ignoredVariables;
+  const ignoredVariables =
+    ignored === undefined ? undefined : claudeIgnoredVariables(ignored, namesOf(ignored));
+  const modelTraffic = claudeModelTraffic(agent, agentEnv(inUse?.settings), facts.platform);
   const testGates = read?.valid
     ? Object.entries(read.value.repositories).map(
         ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,

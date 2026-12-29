@@ -1,17 +1,22 @@
-// The `.claude/` folder: in any repository it holds the people's own agent setup, which no
-// brewer may change. A change under it is a person's, never brewed.
+// The people's own agent setup: in any repository, the folders each agent's object names as its
+// own, such as `.claude/`, which no brewer may change. A change under one is a person's, never
+// brewed.
+
+import { posix } from 'node:path';
+import { AGENTS } from '../brewers/agents.ts';
 
 /**
- * Whether `path` is the top-level `.claude` folder or inside it. Read as a checkout reads it: a
- * leading `./` and backslashes are dropped, and the case is not told apart, as macOS and Windows hold
- * a file under any case.
+ * Whether `path` is a top-level own folder of any agent Foedrum knows, or inside one. Read as a
+ * checkout reads it: backslashes, `.` and `..` segments and doubled slashes are resolved, since a
+ * finding's path is a model's free text, and the case is not told apart, as macOS and Windows hold a
+ * file under any case.
  */
 export const inClaudeFolder = (path: string): boolean => {
-  const plain = path
-    .replaceAll('\\', '/')
-    .replace(/^(?:\.\/)+/, '')
-    .toLowerCase();
-  return plain === '.claude' || plain.startsWith('.claude/');
+  const plain = posix.normalize(path.replaceAll('\\', '/')).toLowerCase();
+  return AGENTS.flatMap(({ ownFolders = [] }) => ownFolders).some((folder) => {
+    const own = folder.toLowerCase();
+    return plain === own || plain.startsWith(`${own}/`);
+  });
 };
 
 /** Whether a finding is about a file under `.claude/`. */
