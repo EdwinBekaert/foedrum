@@ -1,6 +1,6 @@
 # 2269g. A project with broken files gets one question, whose answer holds until they change
 
-Date: 2026-12-29 · Status: Accepted · Amends [0032](0032-routing-deadline-for-ordered-batches.md) (an answer also sends a batch back to Ordered with a routing deadline, and gives one to each batch that waited), [1308a](1308a-a-stop-s-fingerprint-is-its-structure-worked-out-on-read-and-the-fold-keeps-each-batch-s-stops.md) (the fingerprint of broken files is `broken_project:<repo>`, with no step), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (`other-version` joins what cannot be handed over), [2226b](2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md) (the table of what stands covers `answer again` and `answer cancel`), [2226c](2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md) (`foedrum once` may also answer `replace`), [2269e](2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md) (a repository whose files are broken no longer only holds its new orders: one of them asks, and an answer can put other versions in place of the broken files) and [2269d](2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md) (`batch.recipe_chosen` also records the files it replaced)
+Date: 2026-12-29 · Status: Accepted · Amends [0032](0032-routing-deadline-for-ordered-batches.md) (an answer also sends a batch back to Ordered with a routing deadline, and gives one to each batch that waited), [0383](0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md) (rack keeps the finished batch whose answer a repository still holds, with its group), [1308a](1308a-a-stop-s-fingerprint-is-its-structure-worked-out-on-read-and-the-fold-keeps-each-batch-s-stops.md) (the fingerprint of broken files is `broken_project:<repo>`, with no step), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (`other-version` joins what cannot be handed over), [2226b](2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md) (the table of what stands covers `answer again` and `answer cancel`), [2226c](2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md) (`foedrum once` may also answer `replace`), [2269e](2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md) (a repository whose files are broken no longer only holds its new orders: one of them asks, and an answer can put other versions in place of the broken files) and [2269d](2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md) (`batch.recipe_chosen` also records the files it replaced)
 
 ## Context
 
@@ -18,6 +18,8 @@ Each held order then ran into its routing deadline and went Stuck by itself, and
 - **The answer is kept per repository**, with a digest of all its own files.
   A later order runs on it with no question while that digest is the same, whatever else the base gained, and any change of those files asks again.
   Each choice records the files it replaced, so a running batch keeps them after a restart and its status comment says so.
+  It holds for `foedrum recipe`, `foedrum brew` and a planner's recipe lists too; a planner's out doc is held to the lists with the answers as they were when its attempt recorded their commits.
+  The answer is folded from the events of the batch that gave it, so rack does not archive that batch, nor its group, while the answer is the repository's latest one that replaced files.
 - **No answer picks a version by itself**, also not at a reminder.
 - **A reply answers too.** A comment on the Brewery issue that is `/foedrum answer <word>` alone, of a login in `users`, unedited and made after the question, is taken once.
   No other text of a comment is read.
@@ -29,6 +31,8 @@ Each held order then ran into its routing deadline and went Stuck by itself, and
 - The text of a broken file reaches a comment of the Brewery only as the problem lines, escaped, with each line that looks like a secret left out, and cut at 500 characters each and 50 files.
 - A reply is dated by GitHub and the question by the engine's machine, so a reply made within the difference of their clocks after the question is not taken.
 - While one question is open, the repository's later orders wait also when the files were fixed in the meantime, until someone answers.
+- An existing Brewery need change nothing by hand: no setting or file of it changes.
+  A repository whose files are broken now gets the question in place of orders that each go Stuck on routing, and a Barkeeper that holds `retry` or `cancel` may give `again` or `cancel` with no new grant.
 
 ## Alternatives considered
 
