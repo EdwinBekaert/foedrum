@@ -210,6 +210,12 @@ describe('a pull request that is to merge after another one', () => {
     opened({ number: 91, head: 'feature/third' });
     await waitFor('web#91');
     await waitFor();
+    for (const awaited of [NAMED, /web\/pull\/91(?!\d)/]) {
+      assert.ok(
+        w.comments().some((body) => awaited.test(body) && /waits for/.test(body)),
+        `${awaited}\n${w.comments().join('\n')}`,
+      );
+    }
 
     await merge(91);
     assert.equal(w.draft(), true, lines());
@@ -338,6 +344,16 @@ describe('a pull request that is to merge after another one', () => {
     await waitFor();
     ok(await w.ready());
     await w.serve();
+    assert.equal(w.draft(), true, lines());
+
+    ok(await mergeAfter([w.target(), OTHER, '--clear']));
+    await w.serve();
+
+    assert.equal(w.draft(), false, lines());
+  });
+
+  it('a wait for a pull request that was closed without a merge can be cleared', async () => {
+    await closedOther();
     assert.equal(w.draft(), true, lines());
 
     ok(await mergeAfter([w.target(), OTHER, '--clear']));

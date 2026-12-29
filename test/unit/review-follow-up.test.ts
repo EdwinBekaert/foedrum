@@ -378,6 +378,17 @@ describe('a follow-up review', () => {
     assert.equal(w.draft(), false, lines());
   });
 
+  it('a follow-up keeps the verdict already given on the head', async () => {
+    await reviewedAtH1(ROUNDING);
+    await push(H2);
+    await w.verdictMessage();
+    assert.equal(w.draft(), false, lines());
+
+    await followUp();
+
+    assert.equal(w.draft(), false, lines());
+  });
+
   /** `--follow-up` is refused, with the command for a full review, and nothing is recorded. */
   const refused = async (saying: RegExp): Promise<void> => {
     const count = w.events();
