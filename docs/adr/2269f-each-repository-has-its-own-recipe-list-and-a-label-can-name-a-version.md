@@ -14,7 +14,8 @@ A recipe's `concurrency` counted batches by name, so a repository's own recipe a
 - **A label can name a version.** `recipe:<name>` takes the closest version, as before.
   `recipe:project/<name>`, `recipe:brewery/<name>` and `recipe:default/<name>` take exactly that version of the recipe file, with the closest version of each brewer and lens it names.
   A version that is not there leaves the order unrouted, naming the versions there are, and no other version stands in.
-  It gets past no turned-off name and no broken project file.
+  It gets past no broken project file and no turned-off name, that of a brewer or lens the version needs included: the load checks the needs of the closest versions alone, so a named version is checked when it is chosen.
+- **What is kept by a recipe's name ignores the version:** a stocktake's findings, the learning run a schedule asked for, and the attempt a rule of the recipe is proved on.
 - **Each repository has its own list.** In a Brewery of several repositories, a step that names recipes for orders, the plan lenses that review a plan included, is given the recipes of type `brew` of each repository apart.
   A plan, a stocktake's walk-through and a pilot's panel hold each order to the list of the repository it names.
   A repository whose files are broken is listed as broken, and no order can be planned for it; the others go on.
