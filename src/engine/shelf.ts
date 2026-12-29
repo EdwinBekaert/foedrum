@@ -3,7 +3,7 @@
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { PathSafeId } from '../schemas/ids.ts';
-import type { State } from './fold.ts';
+import type { Attempt, State } from './fold.ts';
 import type { LoadedRecipes, ShelvedBrewer, StepBrewers, StepChecks } from './recipe-files.ts';
 import type { Asked, Recipes } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
@@ -68,10 +68,9 @@ export function askedFor(repositories: Repositories, repo?: string): Asked {
 
 /**
  * What the batch `batchId` asks the shelf with, in a Brewery of `repositories`; nothing for a
- * reader with no state to read it from. `base` is the one an attempt was scheduled under, for a
- * batch whose recipe was chosen again since; it defaults to the batch's latest. A batch whose
- * repository's own files did not count (`projectFiles`, the batch's own by default) asks with no
- * commit: nothing of the repository is read for it.
+ * reader with no state to read it from. `base` and `projectFiles` are the batch's latest; a choice
+ * of a recipe gives those it is about to record. A batch whose repository's own files do not count
+ * asks with no commit: nothing of the repository is read for it.
  */
 export function askedOf(
   state: State | undefined,
@@ -92,7 +91,26 @@ export function askedOf(
   return projectFiles === true ? { ...asked, commit, counted: true } : { ...asked, commit };
 }
 
-/** What an order in `repo` asks with: as `latest`, its latest batch, does, or with none yet. */
+/**
+ * What the batch `batchId` asked with when its attempt `ran` was scheduled, by what that attempt
+ * recorded alone: a later choice may have moved the base or counted the files, which says nothing
+ * of what it ran with. A claimed pull request never records that they count, so nothing is read at
+ * its head. A stocktake may record no word on them, and asks by the repository's switch.
+ */
+export function askedWhen(
+  state: State,
+  batchId: string,
+  repositories: Repositories | undefined,
+  ran: Attempt | undefined,
+): Asked {
+  const stock =
+    ran?.projectFiles === undefined ? recordedStocktake(state, batchId, ran?.recipe) : undefined;
+  return stock === undefined
+    ? askedOf(state, batchId, repositories, ran?.base, ran?.projectFiles === true)
+    : { repo: stock.repo, commit: stock.commit };
+}
+
+/** What an order in `repo` asks with:as `latest`, its latest batch, does, or with none yet. */
 export const askedOfOrder = (
   state: State,
   latest: { readonly id: string } | undefined,

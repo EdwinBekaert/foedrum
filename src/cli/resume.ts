@@ -32,7 +32,7 @@ import {
   type State,
 } from '../engine/fold.ts';
 import { resumeOf } from '../engine/session-resume.ts';
-import { askedOf } from '../engine/shelf.ts';
+import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
@@ -407,9 +407,8 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // the brewer of the attempt it proves.
     const of = brewerRefOf(state, ref);
     const recipe = attemptRecipeOf(state, of) ?? '';
-    // What the attempt was scheduled under, which a later choice may have changed.
     const ran = state.batches.get(of.batchId)?.steps.get(of.stepId)?.attempts.get(of.attempt);
-    const asked = askedOf(state, of.batchId, setup.repositories, ran?.base, ran?.projectFiles);
+    const asked = askedWhen(state, of.batchId, setup.repositories, ran);
     // Nothing else here reads the repository's files: unread, the shelf answers with the Brewery's.
     const unread = await projectLoader(shell.git ?? runGit, () => setup).readAsked(asked);
     if (unread !== undefined) {

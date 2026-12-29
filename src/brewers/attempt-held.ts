@@ -3,7 +3,7 @@
 
 import { attemptRecipeOf, type Batch, type State } from '../engine/fold.ts';
 import type { StepBrewer, StepBrewers } from '../engine/recipe-files.ts';
-import { askedOf, type Repositories } from '../engine/shelf.ts';
+import { askedOf, askedWhen, type Repositories } from '../engine/shelf.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 
 /** `listed`, or for a step held to `held` only those of that repository. */
@@ -26,9 +26,8 @@ export const heldBatch = (
   const under = (stepId: string, attempt: number): boolean => {
     // Its batch has the step, so it has a recipe.
     const recipe = attemptRecipeOf(state, { batchId: batch.id, stepId, attempt }) as string;
-    // The files of the base the attempt was scheduled under, which a later choice may have moved.
-    const base = batch.steps.get(stepId)?.attempts.get(attempt)?.base;
-    const asked = askedOf(state, batch.id, repositories, base);
+    const ran = batch.steps.get(stepId)?.attempts.get(attempt);
+    const asked = askedWhen(state, batch.id, repositories, ran);
     const found = brewers.find(recipe, stepId, asked);
     // A step with no brewer, a check or an action, holds no model's words.
     return found === undefined ? brewers.has(recipe, stepId, asked) : found.held !== undefined;
