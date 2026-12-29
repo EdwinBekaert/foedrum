@@ -3525,7 +3525,13 @@ function chooseRecipe(
   // The question may have been asked before the recipe was turned off.
   const { recipes, recipeType, firstStep, recorded } = choosing(draft, batchId, base, recipe);
   // As the router holds a route at the recipe's limit: an answer is no way past it.
-  const held = routeHold(draft.state, recipe, limitsOf(Number.POSITIVE_INFINITY, recipes));
+  const { repositories } = draft.context;
+  const held = routeHold(
+    draft.state,
+    recipe,
+    limitsOf(Number.POSITIVE_INFINITY, recipes, repositories),
+    askedOfBatch(draft.state, batchId, repositories),
+  );
   if (held !== undefined) {
     throw new Refusal(
       `step ${stepId} cannot start the recipe ${recipe} yet: ${holdText(held)}; answer again once one ends`,

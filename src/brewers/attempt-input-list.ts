@@ -81,6 +81,7 @@ import {
   startsAgainOf,
 } from './attempt-notes.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
+import { listsOf, repositoriesListed } from './attempt-recipe-lists.ts';
 import type { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
 import {
@@ -137,6 +138,7 @@ export function createInputsFor(
     | 'users'
     | 'testMapAt'
     | 'now'
+    | 'readFiles'
   >,
   {
     platform,
@@ -472,6 +474,12 @@ export function createInputsFor(
         ? undefined
         : { commit: stocked.commit, findings: walkThroughText(stocked.findings) };
     const curatable = await curatableFor(found, checkouts, rebuilding);
+    const listed = repositoriesListed(options, found, batch, ref);
+    // Read by the caller for a fresh attempt; a rebuild reads them here.
+    for (const each of rebuilding === undefined ? [] : (listed ?? [])) {
+      await options.readFiles?.(each);
+    }
+    const apart = listed && listsOf(brewers, listed);
     // The documentation step's brewer: it reads the base's docs part against the whole change.
     const documenting = asksFrom('docs-part');
     const docsPart = documenting ? await docsPartFor(batch, own, start) : undefined;
@@ -483,6 +491,7 @@ export function createInputsFor(
       lenses: lensesOf(found, asked),
       brewery: repositories,
       choices: found.choices,
+      apart,
       corrects: found.chosenBy !== undefined || routed?.why === 'findings',
       planEntry: entry,
       release,
@@ -541,6 +550,7 @@ export function createInputsFor(
             found.choices,
             options.subOrderLines,
             options.subOrderMostLines,
+            apart,
           )
         : []),
     ]) {

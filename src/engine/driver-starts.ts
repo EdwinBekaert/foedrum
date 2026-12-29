@@ -67,6 +67,7 @@ export interface AttemptStartsOptions {
   /** The Brewery's repositories, which its recipes are asked with; read at each use. */
   repositories?: Repositories | undefined;
   worktrees: readonly RepositoryWorktrees[];
+  basesOf?: DriverOptions['basesOf'];
   brews: (attempt: AttemptRef) => boolean;
   reads: (attempt: AttemptRef) => boolean;
   resumes: (attempt: AttemptRef) => boolean;
@@ -309,8 +310,16 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       return endUnrun(ref, key, started, unstarted(reason));
     }
     const worktree = { repo: repository.repo, ...made };
+    let bases: Awaited<ReturnType<NonNullable<DriverOptions['basesOf']>>> = [];
+    try {
+      bases = (await options.basesOf?.(ref)) ?? [];
+    } catch (error) {
+      const reason = `the base of another repository could not be read: ${messageOf(error)}`;
+      return endUnrun(ref, key, started, unstarted(reason));
+    }
     const session = brews(ref) ? { session: newSession(made.path, fallback) } : {};
-    if (!recordOrRelease(key, { ...started, ...session, worktree })) return false;
+    const read = bases.length > 0 ? { bases: [...bases] } : {};
+    if (!recordOrRelease(key, { ...started, ...session, worktree, ...read })) return false;
     return mergeBase(ref, key, repository, made, fetched);
   };
 

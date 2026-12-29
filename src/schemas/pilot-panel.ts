@@ -10,6 +10,7 @@ import {
   PlannedSubOrder,
   type PlanReport,
   planOf,
+  type RecipesOf,
   STOCKTAKE_PLAN,
 } from './plan.ts';
 import { z } from './zod.ts';
@@ -83,6 +84,7 @@ export const pilotPanelOutDocOf = (
   recipes: readonly string[],
   points: readonly number[],
   room: number,
+  recipesOf?: RecipesOf,
 ) =>
   PilotPanelOutDoc.superRefine((doc, ctx) => {
     for (const { point, path } of pointsOf(doc)) {
@@ -90,7 +92,7 @@ export const pilotPanelOutDocOf = (
       ctx.addIssue({ code: 'custom', message: `Point ${point} is not in the scope`, path });
     }
     const subOrders = ordersOf(doc);
-    checkFiled(recipes, IN_SCALE_UP)({ status: doc.status, subOrders }, ctx);
+    checkFiled(recipes, IN_SCALE_UP, recipesOf)({ status: doc.status, subOrders }, ctx);
     if (subOrders.length > room) {
       const message = `Scale up at most ${room} of the points here: an order holds only so many sub-orders, and a sub-order is never split`;
       ctx.addIssue({ code: 'custom', message, path: ['scaleUp'] });

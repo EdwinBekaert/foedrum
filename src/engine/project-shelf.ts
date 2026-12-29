@@ -4,10 +4,18 @@
 // engine decides, never during: the shelf answers from what was read.
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
+import type { Origin } from '../schemas/events.ts';
 import { mapEntryKey } from './fold.ts';
 import { loadProject, type ProjectFiles } from './project-files.ts';
-import { type BreweryFiles, type LoadedRecipes, nameOf, type StepChecks } from './recipe-files.ts';
-import type { Asked, Recipes } from './recipes.ts';
+import {
+  type BreweryFile,
+  type BreweryFiles,
+  type LoadedRecipes,
+  loadRecipes,
+  nameOf,
+  type StepChecks,
+} from './recipe-files.ts';
+import { type Asked, type Recipes, recipeVersion } from './recipes.ts';
 import { type Shelf, shelfOf } from './shelf.ts';
 
 /** The files read of each repository at each commit: every setup of a serve answers from them. */
@@ -63,6 +71,12 @@ export const unreadFiles = (repo: string, commit: string, why: string): string =
 const hasRecipe = (files: readonly { path: string }[], name: string): boolean =>
   files.some(({ path }) => nameOf(path) === name);
 
+/** `files` without the recipe file `name`, so a version further from the batch is taken. */
+const without = <T extends { recipes: readonly BreweryFile[] }>(files: T, name: string): T => ({
+  ...files,
+  recipes: files.recipes.filter(({ path }) => nameOf(path) !== name),
+});
+
 /**
  * The repository and commit whose own files answer `asked`, when any do: those of a batch that
  * recorded they count for it, and any other's while the repository's switch is on. Another batch
@@ -88,6 +102,15 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
   const own = shelfOf(house, turnedOff);
   // One load for each commit and for each way of asking: a new order's, or a running batch's.
   const loads = new Map<string, { load: LoadedRecipes; shelf?: Shelf }>();
+  const kept = (key: string, read: () => LoadedRecipes) => {
+    let made = loads.get(key);
+    if (made === undefined) {
+      const load = read();
+      made = { load, ...(load.valid ? { shelf: shelfOf(load, turnedOff) } : {}) };
+      loads.set(key, made);
+    }
+    return made;
+  };
   const loadOf = (asked: Asked, running: boolean) => {
     const at = ownFilesAsked(asked, counts);
     if (at === undefined) return undefined;
@@ -104,56 +127,145 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
             } satisfies LoadedRecipes,
           };
     }
-    const key = `${mapEntryKey(repo, commit)} ${running}`;
-    const kept = loads.get(key);
-    if (kept !== undefined) return kept;
-    const load = loadProject(brewery, repo, files, {
-      turnedOff,
-      unsandboxed,
-      running,
-      sanitizer,
-    });
-    const made = { load, ...(load.valid ? { shelf: shelfOf(load, turnedOff) } : {}) };
-    loads.set(key, made);
-    return made;
+    return kept(`${mapEntryKey(repo, commit)} ${running}`, () =>
+      loadProject(brewery, repo, files, { turnedOff, unsandboxed, running, sanitizer }),
+    );
   };
-  /** The shelf a batch asking with `asked` works with; none when its files cannot be had. */
-  const shelfAt = (asked: Asked | undefined): Shelf | undefined => {
+  /** The files of its repository that count for what `asked` asks, when they were read. */
+  const filesAsked = (asked: Asked | undefined) => {
+    const at = asked === undefined ? undefined : ownFilesAsked(asked, counts);
+    const files = at === undefined ? undefined : reads.get(at.repo, at.commit);
+    return at === undefined || files === undefined ? undefined : { ...at, files };
+  };
+  /** The versions of the recipe file `name` there are for `asked`, the closest first. */
+  const versionsOf = (name: string, asked: Asked | undefined): Origin[] => {
+    const held: [Origin, readonly BreweryFile[]][] = [
+      ['project', filesAsked(asked)?.files.recipes ?? []],
+      ['brewery', brewery.recipes],
+      ['default', brewery.defaults?.recipes ?? []],
+    ];
+    return held.flatMap(([origin, files]) => (hasRecipe(files, name) ? [origin] : []));
+  };
+  /** The load in which the version `origin` of the recipe file `name` is the closest one. */
+  const versionLoad = (name: string, origin: Origin, asked: Asked | undefined) => {
+    const house = origin === 'default' ? without(brewery, name) : brewery;
+    const own = filesAsked(asked);
+    if (own === undefined) {
+      return kept(`${origin}/${name}`, () => loadRecipes(house, turnedOff));
+    }
+    const { repo, commit, files } = own;
+    return kept(`${mapEntryKey(repo, commit)} ${origin}/${name}`, () =>
+      loadProject(house, repo, origin === 'project' ? files : without(files, name), {
+        turnedOff,
+        unsandboxed,
+        running: true,
+        sanitizer,
+      }),
+    );
+  };
+  /**
+   * The shelf a batch asking with `asked` works with for the recipe `recipe`; none when its files
+   * cannot be had, or the version it names is not there.
+   */
+  const shelfAt = (asked: Asked | undefined, recipe?: string): Shelf | undefined => {
     const found = asked === undefined ? undefined : loadOf(asked, true);
-    return found === undefined ? own : found.shelf;
+    const closest = found === undefined ? own : found.shelf;
+    const { name, origin } = recipeVersion(recipe ?? '');
+    // Broken files give nothing, whichever version is named.
+    if (origin === undefined || closest === undefined) return closest;
+    return versionsOf(name, asked).includes(origin)
+      ? versionLoad(name, origin, asked).shelf
+      : undefined;
   };
+  /** What answers about the recipe `recipe`: its shelf, and the name it has there. */
+  const of = (recipe: string, asked: Asked | undefined) => ({
+    shelf: shelfAt(asked, recipe),
+    name: recipeVersion(recipe).name,
+  });
   const recipes: Recipes = {
-    find: (name, asked) => shelfAt(asked)?.recipes.find(name, asked),
-    turnedOff: (name, asked) => {
+    find: (recipe, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.recipes.find(name, asked);
+    },
+    turnedOff: (recipe, asked) => {
       // A new order is held by what is broken in its repository's files, a running batch is not.
       const found = asked === undefined ? undefined : loadOf(asked, false);
       if (found !== undefined && !found.load.valid) return found.load.problems.join('; ');
-      return shelfAt(asked)?.recipes.turnedOff?.(name, asked);
+      const { name, origin } = recipeVersion(recipe);
+      if (origin !== undefined) {
+        const there = versionsOf(name, asked);
+        // A name with no version at all is no recipe, which its reader says.
+        if (!there.includes(origin)) {
+          return there.length === 0
+            ? undefined
+            : `there is no recipe ${recipe} here: there is ${there.map((each) => `${each}/${name}`).join(' and ')}`;
+        }
+        const version = versionLoad(name, origin, asked).load;
+        if (!version.valid) return version.problems.join('; ');
+      }
+      return shelfAt(asked, recipe)?.recipes.turnedOff?.(name, asked);
     },
     projectFiles: counts,
-    origin: (name, asked) => {
-      if (shelfAt(asked)?.recipes.find(name) === undefined) return undefined;
-      const at = asked === undefined ? undefined : ownFilesAsked(asked, counts);
-      const files = at === undefined ? undefined : reads.get(at.repo, at.commit);
-      if (files !== undefined && hasRecipe(files.recipes, name)) return 'project';
-      return hasRecipe(brewery.recipes, name) ? 'brewery' : 'default';
+    origin: (recipe, asked) => {
+      if (recipes.find(recipe, asked) === undefined) return undefined;
+      const { name, origin } = recipeVersion(recipe);
+      return origin ?? versionsOf(name, asked)[0];
     },
   };
   const brewers: Shelf['brewers'] = {
-    find: (recipe, id, asked) => shelfAt(asked)?.brewers.find(recipe, id, asked),
-    has: (recipe, id, asked) => shelfAt(asked)?.brewers.has(recipe, id, asked) ?? false,
+    find: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.brewers.find(name, id, asked);
+    },
+    has: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.brewers.has(name, id, asked) ?? false;
+    },
     lens: (name, asked) => shelfAt(asked)?.brewers.lens(name, asked),
+    building: (asked = {}) => {
+      // A sub-order is a new order, held by what is broken in its repository's files.
+      const found = loadOf(asked, false);
+      if (found !== undefined && !found.load.valid) {
+        return { broken: found.load.problems.join('; ') };
+      }
+      // Files that count and were not read never give the Brewery's list in their place.
+      const at = ownFilesAsked(asked, counts);
+      if (found === undefined && at !== undefined) {
+        return { broken: unreadFiles(at.repo, at.commit, 'they were not read') };
+      }
+      return (found?.shelf ?? own).brewers.building?.(asked) ?? { choices: [] };
+    },
   };
   const checks: StepChecks = {
-    find: (recipe, id, asked) => shelfAt(asked)?.checks.find(recipe, id, asked),
+    find: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.find(name, id, asked);
+    },
     any: () => own.checks.any(),
-    proves: (recipe, id, asked) => shelfAt(asked)?.checks.proves(recipe, id, asked),
-    redProof: (recipe, asked) => shelfAt(asked)?.checks.redProof(recipe, asked),
-    surveys: (recipe, id, asked) => shelfAt(asked)?.checks.surveys?.(recipe, id, asked),
-    surveyCheck: (recipe, asked) => shelfAt(asked)?.checks.surveyCheck?.(recipe, asked),
-    measures: (recipe, id, asked) => shelfAt(asked)?.checks.measures?.(recipe, id, asked) ?? false,
-    runsSystem: (recipe, id, asked) =>
-      shelfAt(asked)?.checks.runsSystem?.(recipe, id, asked) ?? false,
+    proves: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.proves(name, id, asked);
+    },
+    redProof: (recipe, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.redProof(name, asked);
+    },
+    surveys: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.surveys?.(name, id, asked);
+    },
+    surveyCheck: (recipe, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.surveyCheck?.(name, asked);
+    },
+    measures: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.measures?.(name, id, asked) ?? false;
+    },
+    runsSystem: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.checks.runsSystem?.(name, id, asked) ?? false;
+    },
   };
   return {
     recipes,

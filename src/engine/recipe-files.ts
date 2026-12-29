@@ -108,7 +108,18 @@ export interface RecipeChoice {
   type: RecipeType;
   description: string;
   guidance: RecipeGuidance;
+  /** Where its file and those of its brewers and lenses come from, each as `<origin>/<name>`. */
+  from?: { recipe: string; brewers: readonly string[]; lenses: readonly string[] };
 }
+
+/** The recipes a repository's orders can be built by, or why its files give none. */
+export type RecipeList = { choices: readonly RecipeChoice[] } | { broken: string };
+
+/** Whose file the path of a loaded file names it, written beside its name. */
+const sourced = (path: string, name: string): string => {
+  if (path.startsWith('.foedrum/')) return `project/${name}`;
+  return `${path.startsWith('defaults/') ? 'default' : 'brewery'}/${name}`;
+};
 
 /** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults. */
 export interface Lens {
@@ -237,6 +248,8 @@ export interface StepBrewers {
    * Optional: without it a brewer's lens texts are those of its `StepBrewer.lenses`.
    */
   lens?(name: string, asked?: Asked): Lens | undefined;
+  /** The recipes a plan's sub-orders may be built by, as `asked` asks; absent where none are told. */
+  building?(asked?: Asked): RecipeList;
 }
 
 /** The checks of the loaded recipes' check steps. */
@@ -2222,9 +2235,27 @@ export function loadRecipes(
     }
     if (brewing.some(({ brewer }) => brewer.output.schema === PILOT_SCOPE))
       scoping.add(choice.name);
+    const steps = stepLevels.filter((step) => step.path === path);
+    const from = {
+      recipe: sourced(path, choice.name),
+      brewers: [
+        ...new Set(
+          brewerFiles
+            .filter(({ value }) => steps.some(({ brewer }) => brewer === value.name))
+            .map((file) => sourced(file.path, file.value.name)),
+        ),
+      ],
+      lenses: [
+        ...new Set(
+          [...(stepBrewers.get(choice.name)?.values() ?? [])].flatMap(({ lenses: read }) =>
+            [...(read?.values() ?? [])].map((lens) => sourced(lens.path, lens.name)),
+          ),
+        ),
+      ],
+    };
     // Every recipe offered says when to choose it: a model choosing it reads that.
     if (guidance === undefined) problems.push(`${path}: ${unguidedLine(choice.name)}`);
-    else choices.push({ ...choice, guidance });
+    else choices.push({ ...choice, guidance, from });
   }
   if (problems.length > 0) return { valid: false, problems };
   const offering = [...recipes].filter(([name]) => !off.has(name));
@@ -2287,6 +2318,7 @@ export function loadRecipes(
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
       lens: (name) => lenses.get(name),
+      building: () => ({ choices: building }),
     },
     checks: {
       find: (recipe, id) => stepChecks.get(recipe)?.get(id)?.checks,

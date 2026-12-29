@@ -11,7 +11,7 @@ import { TurnedOff } from '../schemas/brewery-config.ts';
 import { PathSafeId } from '../schemas/ids.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { z } from '../schemas/zod.ts';
-import { type ProjectShelfOptions, projectShelf } from './project-shelf.ts';
+import { type ProjectShelfOptions, projectReads, projectShelf } from './project-shelf.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -136,9 +136,29 @@ function readLoaded(root: string) {
   return { brewery, turnedOff, sanitizer, loaded };
 }
 
-/** The Brewery's loaded files; throws doctor's message when they are not valid. */
+/**
+ * The Brewery's loaded files, which answer for a recipe that names its version too; throws doctor's
+ * message when they are not valid.
+ */
 export function loadBrewery(root: string): Extract<LoadedRecipes, { valid: true }> {
-  return readLoaded(root).loaded;
+  const { brewery, turnedOff, sanitizer, loaded } = readLoaded(root);
+  // A reader of the Brewery alone counts no repository's files.
+  const { recipes, brewers, checks } = projectShelf(loaded, {
+    brewery,
+    turnedOff,
+    sanitizer,
+    counts: () => false,
+    reads: projectReads(),
+    unsandboxed: false,
+  });
+  // Left out: with it a choice would record whether a repository's files count, which none do.
+  const { projectFiles: _, ...asTheBrewery } = recipes;
+  return {
+    ...loaded,
+    recipes: asTheBrewery,
+    brewers: { ...loaded.brewers, ...brewers },
+    checks,
+  };
 }
 
 /** The Brewery's recipes; throws doctor's message when its files are not valid. */

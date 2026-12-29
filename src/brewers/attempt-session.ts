@@ -54,7 +54,13 @@ import {
 } from '../schemas/pilot-findings.ts';
 import { type PanelBounds, PILOT_PANEL, pilotPanelOutDocOf } from '../schemas/pilot-panel.ts';
 import { PILOT_SCOPE, PilotScopeOutDoc, type ScopePoint } from '../schemas/pilot-scope.ts';
-import { PLAN, planOutDocOf, STOCKTAKE_PLAN, stocktakePlanOutDocOf } from '../schemas/plan.ts';
+import {
+  PLAN,
+  planOutDocOf,
+  type RecipesOf,
+  STOCKTAKE_PLAN,
+  stocktakePlanOutDocOf,
+} from '../schemas/plan.ts';
 import { parseRule, toolsOf } from '../schemas/primitives.ts';
 import {
   type OutsideBounds,
@@ -80,6 +86,10 @@ export interface LimitsOptions {
   lenses?: readonly string[] | undefined;
   /** The step's recipes: what a question offers, and what a sub-order or a proposal runs with. */
   choices?: readonly string[] | undefined;
+  /** The recipes of each repository apart, which its own sub-orders are held to. */
+  recipesOf?: RecipesOf | undefined;
+  /** Where each recipe of a recipe choice comes from, which its question says. */
+  origins?: ReadonlyMap<string, string> | undefined;
   /** Holds a learning list's proposals to the store. */
   check?: ((proposals: readonly Proposed[]) => ProposalCheck) | undefined;
   /** The Brewery's repositories, to one of which, or the Brewery, each rule is written. */
@@ -105,6 +115,8 @@ function outDocSchemaOf({
   brewer,
   lenses,
   choices = [],
+  recipesOf,
+  origins,
   check,
   repositories = [],
   open = 0,
@@ -130,11 +142,11 @@ function outDocSchemaOf({
     case GAUGE:
       return GaugeOutDoc;
     case PLAN:
-      return planOutDocOf(choices, doneWhenChecks);
+      return planOutDocOf(choices, doneWhenChecks, recipesOf);
     case STOCKTAKE_PLAN:
-      return stocktakePlanOutDocOf(choices, open, doneWhenChecks);
+      return stocktakePlanOutDocOf(choices, open, doneWhenChecks, recipesOf);
     case RECIPE_CHOICE:
-      return recipeChoiceOutDocOf(choices, verdicts, outside);
+      return recipeChoiceOutDocOf(choices, verdicts, outside, origins);
     case LEARNING_LIST:
       return learningListOutDocOf(choices, check, repositories);
     case INFECTION_VERDICT:
@@ -158,7 +170,7 @@ function outDocSchemaOf({
         ? PilotFindingsOutDoc
         : pilotFindingsOutDocOf(approved.map(({ number }) => number));
     case PILOT_PANEL:
-      return pilotPanelOutDocOf(choices, panel.points, panel.room);
+      return pilotPanelOutDocOf(choices, panel.points, panel.room, recipesOf);
     case AUDIT:
       return AuditOutDoc;
     case SCOUTING:

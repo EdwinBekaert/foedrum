@@ -39,6 +39,7 @@ import {
 import { askedOf } from '../engine/shelf.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkedFindings } from '../engine/stocktake-decisions.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
@@ -58,6 +59,7 @@ import { answersOf } from './attempt-notes.ts';
 import { planAttempt } from './attempt-plan.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
 import { createRebuilds } from './attempt-rebuilds.ts';
+import { listsOf, otherRepositories, repositoriesListed } from './attempt-recipe-lists.ts';
 import { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf } from './attempt-retries.ts';
 import {
@@ -96,6 +98,11 @@ export interface AttemptPlans {
    * without one.
    */
   outDoc(attempt: AttemptRef): string | undefined;
+  /**
+   * The other repositories whose base the start of an attempt in one repository's worktree records,
+   * for the recipe lists it is given.
+   */
+  otherRepositories(attempt: AttemptRef): string[];
   /**
    * The inputs a finished attempt read, made again from the batch as it stood when the attempt
    * started: each out doc and the plan is the state branch's copy of the attempt it read, without
@@ -285,6 +292,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         throw new Error(`recipe ${attemptRecipeOf(state(), of) ?? ''} has no step ${of.stepId}`);
       }
       const proof = proofOf(state(), ref);
+      // Read for a resumed attempt too, whose out doc is checked against these lists.
+      for (const each of repositoriesListed(options, found, batch, ref) ?? []) {
+        await options.readFiles?.(each);
+      }
       // A resumed session holds the inputs its first attempt read and the answers of the rounds
       // before, so an answered attempt gets this round's alone. Only a retry or an answered attempt
       // resumes one, which no route scheduled.
@@ -520,6 +531,16 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const start = worktreeOf(batch, ref)?.worktree.commit;
       const lenses = found.together ?? (found.lens === undefined ? undefined : [found.lens]);
       const choices = found.choices?.map(({ name }) => name);
+      // Asked when the out doc is read, by then with the commits the attempt's start recorded.
+      const recipesOf = (repo: string): readonly string[] | { broken: string } | undefined => {
+        const now = state().batches.get(ref.batchId);
+        const listed = now && repositoriesListed(options, found, now, ref);
+        const asked = listed?.filter((each) => sameRepo(each.repo, repo));
+        if (asked === undefined) return undefined;
+        const [of] = listsOf(brewers, asked);
+        if (of === undefined) return undefined;
+        return 'broken' in of.list ? of.list : of.list.choices.map(({ name }) => name);
+      };
       const docsStep = found.brewer.guards.includes('docsOnly');
       const findingsRoute =
         batch &&
@@ -569,6 +590,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           blocking: found.blocking,
           lenses,
           choices,
+          recipesOf,
+          origins: new Map(
+            found.choices?.flatMap(({ name, from }) => (from ? [[name, from.recipe]] : [])),
+          ),
           check: checkOfList(ref),
           repositories: options.repositories?.map(({ repo }) => repo),
           open,
@@ -605,6 +630,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       };
     },
     outDoc: outDocOf,
+    otherRepositories: (ref) => {
+      const found = brewerOf(ref);
+      const batch = state().batches.get(ref.batchId);
+      return found && batch ? otherRepositories(options, found, batch, ref) : [];
+    },
     rebuildInputs: async (ref) => (await rebuilt(ref)).inputs,
   };
 }

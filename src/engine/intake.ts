@@ -78,6 +78,7 @@ import {
   type HoldingLink,
   holdText,
   type Limits,
+  reposToRead,
   routeHold,
   type StartTally,
   startTally,
@@ -692,8 +693,19 @@ export const createIntake = (options: IntakeOptions): Intake => {
     }
     const failed = new Set<IntakeRepository>();
     const now = clock().toISOString();
+    // A repository's own version of a recipe has its own limit, which its files at its base say.
+    const commits = new Map<string, string>();
+    if (baseOf !== undefined) {
+      for (const repo of reposToRead(log.state(), breweryIssues, queue, limits)) {
+        try {
+          commits.set(repo, await baseOf(repo, signal));
+        } catch (error) {
+          report({ kind: 'failed', what: `reading the base of ${repo}`, error });
+        }
+      }
+    }
     // What a limit holds is skipped, keeps its place, and the walk goes on.
-    const tally = startTally(log.state(), breweryIssues, limits);
+    const tally = startTally(log.state(), breweryIssues, limits, commits);
     let ordered = 0;
     for (const entry of queue) {
       const { order, repository, subOrder, blockedBy, planned } = entry;
@@ -1091,12 +1103,16 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const fallbackReason = pullRequest ? PULL_REQUEST_REASON : DEFAULT_REASON;
       const recipe = label ?? fallback;
       if (recipe === undefined) continue;
-      // A claimed batch or a retry, whose recipe the walk could not see: it waits.
-      const hold = routeHold(log.state(), recipe, limits, asked);
-      if (hold !== undefined) {
-        notRouted(batch.id, holdText(hold));
-        continue;
-      }
+      // A claimed batch or a retry, whose recipe the walk could not see: it waits. Where the
+      // repository's own files count, they say which version's limit holds, so it is asked at the
+      // base once that is read, else before reading it.
+      const own = asked.repo !== undefined && limits.counts?.(asked.repo) === true;
+      const heldAt = (at: Asked): boolean => {
+        const hold = routeHold(log.state(), recipe, limits, at);
+        if (hold !== undefined) notRouted(batch.id, holdText(hold));
+        return hold !== undefined;
+      };
+      if (!own && heldAt(asked)) continue;
       // The base its change starts at, read as late as it can be.
       let base: string | undefined;
       if (asked.repo !== undefined && baseOf !== undefined) {
@@ -1108,6 +1124,9 @@ export const createIntake = (options: IntakeOptions): Intake => {
         }
         // As before the first read: neither a pass given up nor a wind-down routes anything.
         if (signal.aborted || log.state().windDown !== undefined) return;
+      }
+      if (own && heldAt(askedOf(log.state(), batch.id, options.breweryRepositories, base))) {
+        continue;
       }
       const command = {
         kind: 'route',
