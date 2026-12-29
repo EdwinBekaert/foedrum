@@ -123,6 +123,29 @@ describe('runBrew', () => {
       );
     });
 
+    it('refuses a label naming a version that is not there, naming the one there is', async () => {
+      const host = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [
+            {
+              number: 40,
+              labels: ['recipe:default/stout'],
+              author: 'ann',
+              title: 'Dark',
+              body: 'Dark.',
+            },
+          ],
+        },
+      });
+      const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
+      const byOrder = { ...request, target: { issue: 40 } };
+
+      assert.equal(await runBrew(targetSetup(), claimed, byOrder), 5, f.lines.join('\n'));
+
+      assert.match(f.lines.join('\n'), /carries recipe:default\/stout, and .*brewery\/stout/);
+    });
+
     for (const [what, claimedOrder] of [
       ['a Brewery issue', false],
       ['a claimed order', true],

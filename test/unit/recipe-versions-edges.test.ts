@@ -8,24 +8,28 @@ import { listOf } from '../../src/brewers/attempt-recipe-lists.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { loadBrewery } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import { decide } from '../../src/engine/decide.ts';
 import { openDriver } from '../../src/engine/driver.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { limitsOf, reposToRead } from '../../src/engine/limits.ts';
+import { limitsOf, reposToRead, startTally } from '../../src/engine/limits.ts';
 import { projectReads, projectShelf } from '../../src/engine/project-shelf.ts';
 import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
+import type { Recipes } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { MAX_ROUTE_INPUT_BYTES } from '../../src/formats/input-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerFile, recipeFile } from '../helpers/brewery-files.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
-import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { ownFiles } from '../helpers/project-files.ts';
 import {
   APP,
   attemptStarted,
   HEAD,
+  planned,
   plansOver,
   SESSION,
   SITE,
@@ -35,6 +39,8 @@ import { brewery, defaultSanitizer, LIGHT } from '../helpers/project-serve.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { loadedFrom } from '../helpers/shelf.ts';
 import { plannedOrder } from '../helpers/stocktake-walk.ts';
+import { stuckAtEvents } from '../helpers/stuck-events.ts';
+import { targetIssue } from '../helpers/target-issue.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 /** The commit SITE's files are read at, unlike HEAD, which APP's are. */
@@ -226,19 +232,7 @@ describe("the walk's repositories to read", () => {
       }),
     ]);
     const created = '2026-12-24T12:00:00.000Z';
-    const listed = [
-      {
-        number: 10,
-        state: 'open' as const,
-        pullRequest: false,
-        labels: ['recipe:porter'],
-        milestone: undefined,
-        assignees: [],
-        author: 'ann',
-        created,
-        blockedBy: 0,
-      },
-    ];
+    const listed = [targetIssue(10, ['recipe:porter'])];
     const queue = [
       { order: { issue: 2 }, created, source: 0 },
       {
@@ -256,6 +250,188 @@ describe("the walk's repositories to read", () => {
 
     assert.deepStrictEqual(read(true), [SITE]);
     assert.deepStrictEqual(read(false), []);
+  });
+});
+
+/** A repository's own `porter`, which brews one at once. */
+const onePorter = recipeFile(
+  'porter',
+  [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }],
+  { testFirst: false, concurrency: 1 },
+);
+
+/** APP and SITE, each with a `porter` of its own that brews one at once. */
+const ownPorters = () =>
+  shelfOver(house(), [
+    [APP, HEAD, onePorter],
+    [SITE, SITE_AT, onePorter],
+  ]);
+
+const both = [{ repo: APP }, { repo: SITE }];
+
+/** A batch of an order of `repo` that brews on the repository's own `porter`. */
+const brewingPorter = (batchId: string, repo: string): Event[] => [
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 5, repo } }),
+  recipeChosenBy.label({ batchId, recipe: 'porter', origin: 'project' }),
+  eventBuilders['step.scheduled']({ batchId }),
+  eventBuilders['step.started']({ batchId }),
+];
+
+describe('the tally of a walk, per version of a recipe', () => {
+  /** A walk over sub-orders of an order, each labelled `recipe:porter`, `events` before it. */
+  const walk = (events: Event[] = []) => {
+    const subOrders = [
+      { issue: 10, repo: SITE },
+      { issue: 11, repo: APP },
+      { issue: 12, repo: SITE },
+    ];
+    const state = fold([
+      ...events,
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 } }),
+      eventBuilders['order.decomposed']({ batchId: '1-1', subOrders }),
+    ]);
+    const listed = subOrders.map(({ issue }) => targetIssue(issue, ['recipe:porter']));
+    const commits = new Map([
+      [APP, HEAD],
+      [SITE, SITE_AT],
+    ]);
+    const tally = startTally(state, listed, limitsOf(10, ownPorters().recipes, both), commits);
+    const entry = (issue: number) => ({
+      order: { issue: 1 },
+      created: '2026-12-24T12:00:00.000Z',
+      source: 0,
+      subOrder: { issue, parentBatchId: '1-1' },
+    });
+    return { tally, entry };
+  };
+  const held = { kind: 'recipe', recipe: 'porter', limit: 1 };
+
+  it("counts a Brewing batch against its own repository's version alone", () => {
+    const { tally, entry } = walk(brewingPorter('site-5', SITE));
+
+    assert.deepStrictEqual(tally.hold(entry(10)), held);
+    assert.equal(tally.hold(entry(11)), undefined);
+  });
+
+  it("counts an entry it started against its own repository's version alone", () => {
+    const { tally, entry } = walk();
+    assert.equal(tally.hold(entry(10)), undefined);
+
+    tally.start(entry(10));
+
+    assert.deepStrictEqual(tally.hold(entry(12)), held);
+    assert.equal(tally.hold(entry(11)), undefined);
+  });
+});
+
+describe('the answer that chooses a recipe, per version of it', () => {
+  const question = {
+    q: 'Which recipe brews this?',
+    options: ['porter', 'stout'],
+    recommended: 'porter',
+    whyBlocking: 'the order names none',
+  };
+
+  /** The files of `ownPorters`, beside the recipe `choose`, whose step `pick` asks the question. */
+  const choosing = (): Recipes => {
+    const { recipes } = ownPorters();
+    const choose = fakeRecipe({ steps: ['pick'], chooses: ['pick'] });
+    return {
+      ...recipes,
+      find: (name, at) => (name === 'choose' ? choose : recipes.find(name, at)),
+    };
+  };
+
+  /** The answer `porter` for an order of SITE, while `porter` brews for an order of `repo`. */
+  const answered = (repo: string) => {
+    const stuck = stuckAtEvents('choose', {
+      kind: 'needs_input',
+      stepId: 'pick',
+      questions: [question],
+      choosesRecipe: true,
+    }).slice(1);
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '100-1', order: { issue: 100, repo: SITE } }),
+      ...stuck,
+      ...brewingPorter('other-5', repo),
+    ]);
+    return decide(
+      state,
+      {
+        kind: 'answer',
+        batchId: '100-1',
+        by: 'octocat',
+        via: 'terminal',
+        answers: [{ q: question.q, answer: 'porter' }],
+        base: SITE_AT,
+      },
+      {
+        now: new Date('2026-10-15T12:00:00.000Z'),
+        reminderMs: 48 * hour,
+        routingMs: hour,
+        recipes: choosing(),
+        repositories: both,
+      },
+    );
+  };
+
+  it("is refused while its repository's version brews its limit", () => {
+    const decision = answered(SITE);
+
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(
+      decision.kind === 'refused' ? decision.reason : '',
+      /recipe porter brews its 1 at once \(concurrency\)/,
+    );
+  });
+
+  it("is taken while another repository's version of the name brews its limit", () => {
+    const decision = answered(APP);
+
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  });
+});
+
+describe("a repository's own text in the recipe list", () => {
+  /** The prompt of the planner of `planning`, over the files `read`. */
+  const promptOver = async (read: Parameters<typeof shelfOver>[1]): Promise<string> => {
+    const plans = plansOver(planning(), shelfOver(house(), read).brewers);
+    return (await planned(plans, 'plan')).prompt;
+  };
+
+  it("is cut at its limit for that repository alone, the next one's list kept whole", async () => {
+    const long = recipeFile(
+      'mild',
+      [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }],
+      { testFirst: false, description: 'x'.repeat(MAX_ROUTE_INPUT_BYTES) },
+    );
+
+    const prompt = await promptOver([
+      [APP, HEAD, long],
+      [SITE, SITE_AT, porter],
+    ]);
+
+    assert.match(
+      prompt,
+      /\[cut: the rest is past the repository's recipes's limit of 65536 bytes\]/,
+    );
+    const site = prompt.slice(prompt.indexOf(`Repository ${SITE}:`));
+    assert.match(site, /^Repository owner\/site:\n/);
+    assert.match(site, /- porter \(brew\): [\s\S]*- stout \(brew\): /);
+  });
+
+  it('leaves out a reason its files are broken for that looks like a secret', async () => {
+    const planted = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_');
+
+    const prompt = await promptOver([
+      [SITE, SITE_AT, { path: `recipes/${planted}.jsonc`, text: '{' }],
+    ]);
+
+    assert.match(
+      prompt,
+      /Repository owner\/site is broken, so no order can be planned for it: \[left out: a reason that looks like a secret\]/,
+    );
+    assert.equal(prompt.includes(planted), false);
   });
 });
 
