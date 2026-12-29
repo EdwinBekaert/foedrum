@@ -603,3 +603,69 @@ describe('an attempt whose other bases cannot be read', () => {
     }
   });
 });
+
+describe('a version of one name in the files of two repositories', () => {
+  /** A repository's own `porter`, whose one brewer step is `step`. */
+  const porterWith = (step: string) =>
+    recipeFile('porter', [brewerStep(step, 'cellarman', LIGHT), { action: 'openPullRequest' }], {
+      testFirst: false,
+    });
+
+  it('is taken from the files of the repository and the commit that ask for it', () => {
+    const { brewers } = shelfOver(house(), [
+      [APP, HEAD, porterWith('mash')],
+      [SITE, HEAD, porterWith('boil')],
+      [SITE, SITE_AT, porterWith('sparge')],
+    ]);
+    const has = (step: string, repo: string, commit: string) =>
+      brewers.has('project/porter', step, { repo, commit });
+
+    assert.equal(has('mash', APP, HEAD), true);
+    assert.equal(has('boil', SITE, HEAD), true);
+    assert.equal(has('sparge', SITE, SITE_AT), true);
+  });
+});
+
+describe('a resumed planner after a restart', () => {
+  it("reads each repository's files before the attempt is planned, and checks its plan against them", async () => {
+    const ref = { batchId: 'b1', stepId: 'plan', attempt: 2 };
+    const reads = projectReads();
+    const files = house();
+    const shelf = projectShelf(loadedFrom(files), {
+      brewery: files,
+      unsandboxed: false,
+      counts: () => true,
+      reads,
+    });
+    const events: Event[] = [
+      ...planning(),
+      eventBuilders['step.finished']({
+        batchId: 'b1',
+        stepId: 'plan',
+        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+      }),
+      eventBuilders['step.scheduled']({ ...ref, retry: true }),
+      eventBuilders['step.started']({
+        ...ref,
+        session: { id: SESSION, agent: 'claude_sub', worktree: WORKTREE, resumes: SESSION },
+      }),
+    ];
+    const plans = plansOver(events, shelf.brewers, {
+      files: fakeFiles,
+      readFiles: async ({ repo, commit }) => {
+        assert.ok(repo && commit);
+        reads.set(repo, commit, ownFiles(repo === SITE ? { recipes: [porter] } : {}));
+      },
+    });
+
+    await planned(plans, 'plan', 'b1', 2);
+
+    const read = plans.limits(ref).outDoc.schema.safeParse({
+      status: 'done',
+      summary: 'Planned',
+      assumptions: [],
+      subOrders: [plannedOrder('one', { repo: SITE, recipe: 'porter' })],
+    });
+    assert.equal(read.success, true, read.error?.message);
+  });
+});

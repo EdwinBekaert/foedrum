@@ -500,6 +500,23 @@ describe('the recipes each repository can use', () => {
     assert.match(entryOf(list, 'mild'), from('default', 'mild'));
   });
 
+  it('gives the Innkeeper of a repository with no files of its own no list of another repository', async () => {
+    // With files of its own the step would be held, which lists one repository by itself.
+    const plans = plansWith(
+      [
+        eventBuilders['batch.ordered']({ order: { issue: 22, repo: APP } }),
+        recipeChosenBy.label({ recipe: 'ask', base: HEAD, projectFiles: true }),
+        ...attemptStarted('ask'),
+      ],
+      [[APP, HEAD, folder()]],
+    );
+
+    const list = listOf({ plan: await planned(plans, 'ask') });
+
+    entryOf(list, 'stout');
+    assert.doesNotMatch(list, /^Repository /m);
+  });
+
   it("shows the origin of each recipe in the Innkeeper's question, whose options stay names", async () => {
     const asker = await ofWebIssue('ask', 'ask');
 
