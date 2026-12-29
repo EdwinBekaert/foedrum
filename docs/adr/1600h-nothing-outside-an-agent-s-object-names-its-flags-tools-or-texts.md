@@ -41,10 +41,11 @@ The object's members:
 
 The check step of a claimed pull request runs a stranger's head in Foedrum's own sandbox, so it waits for the machine's sandboxed level (`machineSandboxed`, `src/platform/check-sandbox.ts`: macOS, or Linux outside WSL 1 with bubblewrap and socat), not for the level the agent's object says. An agent with a sandbox of its own cannot open that step on a machine below the level, and an agent without one does not close it on a machine at it.
 
-What of claude's is needed where no agent is picked stays in its folder, and the caller imports it by name: doctor's lines about its variables, the Barkeeper's command line, rules and variables, the lines it signs a commit with, the names of its login's and forced variables, and its shell and file tools in a brewer's rules.
+What of claude's is needed where no agent is picked stays in its folder, and the caller imports it by name: doctor's lines about its variables, the Barkeeper's command line, rules and variables, a review session's command line and the reading of its stream, the lines it signs a commit with, the names of its login's and forced variables, and its shell and file tools in a brewer's rules.
 
 ## Consequences
 - An instruction in `defaults/` says what to do, not with which tool.
+- An existing Brewery has nothing to change by hand: the change is in the engine and the defaults, and no format of a file a Brewery writes changes.
 - claude's level, its advice, doctor's lines, the plugin commands and `.claude/settings.json` are what they were.
 - The maintainer does two real runs on the installed claude once after the merge, since the tests run on fakes ([ADR 1618](1618-the-claude-runner-s-real-claude-tests-run-on-the-fakes.md)): one order brewed headless with `foedrum brew`, whose init check passes and whose receipt holds its turns and tokens, and one `foedrum barkeeper` session, whose command line and rules moved, that opens and reads the status.
 - What comes later: `tell`, in a sub-order of its own; asking `canServe` before a step, in #1599; the messages, in #2229; and the panel, in #2230.
