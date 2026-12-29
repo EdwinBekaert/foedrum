@@ -6,6 +6,7 @@ import type { Batch, Replaced, State } from './fold.ts';
 import type { Asked, Recipes } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
 import { askedFor, type Repositories, withReplaced } from './shelf.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** What the stop asks, which `foedrum answer` and a reply on the Brewery issue answer. */
 export const BROKEN_QUESTION =
@@ -39,7 +40,7 @@ export const askerOf = (state: State, repo: string): Batch | undefined =>
     ({ lane }) =>
       lane.kind === 'stuck' &&
       lane.reason.kind === 'broken_project' &&
-      lane.reason.repo.toLowerCase() === repo.toLowerCase(),
+      sameRepo(lane.reason.repo, repo),
   );
 
 /**
