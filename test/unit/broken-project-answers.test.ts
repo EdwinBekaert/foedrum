@@ -1,0 +1,415 @@
+// The guards of the question about a repository's broken files that its story in
+// broken-project-file.test.ts does not reach: which reply answers, which answers are refused, what
+// a load names beyond its files, when a kept answer no longer holds, and what a stop lists. Pure:
+// the log and GitHub are fakes.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { formatStuck } from '../../src/cli/stuck.ts';
+import { BROKEN_QUESTION, replacementFor } from '../../src/engine/broken-project.ts';
+import { type IssueReply, recordReplies } from '../../src/engine/broken-replies.ts';
+import { type Command, type Context, decide } from '../../src/engine/decide.ts';
+import { fold, type State } from '../../src/engine/fold.ts';
+import { type BrokenProject, brokenProject } from '../../src/engine/project-files.ts';
+import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
+import type { Recipes } from '../../src/engine/recipes.ts';
+import { renderStatus } from '../../src/engine/status-comment.ts';
+import { type Event, MOST_BROKEN_FILES, type StuckReason } from '../../src/schemas/events.ts';
+import { brewerFile, writerFile } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { ownFiles } from '../helpers/project-files.ts';
+import { lensFile, tastedRecipe, tasterFile } from '../helpers/shelf.ts';
+
+const BASE = 'a'.repeat(40);
+const ASKED = '2026-10-15T12:00:00.000Z';
+const AFTER = '2026-10-15T12:00:01.000Z';
+const MILD = { path: '.foedrum/recipes/mild.jsonc', problem: 'not JSON' };
+const STOUT = {
+  path: '.foedrum/recipes/stout.jsonc',
+  problem: 'not JSON',
+  instead: 'brewery' as const,
+};
+
+type Broken = Extract<StuckReason, { kind: 'broken_project' }>;
+
+const reason = (more: Partial<Broken> = {}): Broken => ({
+  kind: 'broken_project',
+  repo: 'acme/web',
+  commit: BASE,
+  digest: 'd',
+  files: [STOUT],
+  more: 0,
+  askedAt: ASKED,
+  ...more,
+});
+
+/** Orders of Brewery issues 12 onwards, each asking with `stops`, as `b1`, `b2` and so on. */
+const askingAll = (...stops: StuckReason[]): Event[] =>
+  stops.flatMap((stop, index) => {
+    const batchId = `b${index + 1}`;
+    return [
+      eventBuilders['batch.ordered']({ batchId, order: { issue: 12 + index } }),
+      eventBuilders['batch.stuck']({ batchId, reason: stop, options: ['answer', 'cancel'] }),
+    ];
+  });
+
+const reply = (more: Partial<IssueReply> = {}): IssueReply => ({
+  id: 7,
+  by: 'Ann',
+  created: AFTER,
+  updated: AFTER,
+  body: '/foedrum answer again',
+  ...more,
+});
+
+interface Pass {
+  state?: State;
+  comments?: (issue: number) => readonly IssueReply[];
+  refuse?: (command: Command) => boolean;
+  abort?: boolean;
+}
+
+/** One reading of the replies; what it issued, read, failed on and was refused. */
+const read = async ({
+  state = fold(askingAll(reason())),
+  comments = () => [reply()],
+  refuse = () => false,
+  abort = false,
+}: Pass) => {
+  const issued: Command[] = [];
+  const issues: number[] = [];
+  const failures: string[] = [];
+  const refusals: string[] = [];
+  const stop = new AbortController();
+  await recordReplies(
+    {
+      log: {
+        state: () => state,
+        issue: (issuable) => {
+          // The reader issues a command as it is, never one built inside the transaction.
+          const command = issuable as Command;
+          issued.push(command);
+          return refuse(command)
+            ? { kind: 'refused', reason: 'no' }
+            : { kind: 'accepted', events: [] };
+        },
+      },
+      replies: async (_repo, issue) => {
+        issues.push(issue);
+        if (abort) stop.abort();
+        return comments(issue);
+      },
+      brewery: 'acme/brewery',
+      users: ['ann'],
+      clock: () => new Date(AFTER),
+      failed: (what) => failures.push(what),
+      refused: (batchId, why) => refusals.push(`${batchId}: ${why}`),
+    },
+    stop.signal,
+  );
+  return { issued, issues, failures, refusals };
+};
+
+const answered = (word: string, id = 7) => ({
+  kind: 'answer',
+  batchId: 'b1',
+  by: 'Ann',
+  via: 'comment',
+  answers: [{ q: BROKEN_QUESTION, answer: word }],
+  reply: id,
+});
+
+describe('a reply about broken files', () => {
+  it('answers with the word of a comment that is the command alone, spaces around it apart', async () => {
+    const { issued } = await read({
+      comments: () => [reply({ body: '  /foedrum answer replace\n' })],
+    });
+
+    assert.deepEqual(issued, [answered('replace')]);
+  });
+
+  for (const body of [
+    'please /foedrum answer again',
+    '/foedrum answer again now',
+    '/foedrum answer again\nthanks',
+    '/foedrum answer againn',
+    '/foedrum  answer again',
+    '/Foedrum answer again',
+    'foedrum answer again',
+    '/foedrum answer',
+    '> /foedrum answer again',
+  ]) {
+    it(`takes nothing from ${JSON.stringify(body)}`, async () => {
+      const { issued } = await read({ comments: () => [reply({ body })] });
+
+      assert.deepEqual(issued, []);
+    });
+  }
+
+  for (const [name, comment] of Object.entries({
+    'of a deleted account': reply({ by: undefined }),
+    'of a login outside users': reply({ by: 'mallory' }),
+    'that was edited': reply({ updated: '2026-10-15T12:00:02.000Z' }),
+    'made as the question was asked': reply({ created: ASKED, updated: ASKED }),
+  })) {
+    it(`takes nothing from a comment ${name}`, async () => {
+      const { issued } = await read({ comments: () => [comment] });
+
+      assert.deepEqual(issued, []);
+    });
+  }
+
+  it('takes no reply up to the one that answered before, and the next one after it', async () => {
+    const resumed = eventBuilders['batch.resumed']({
+      batchId: 'b1',
+      action: 'answer',
+      routeBy: '2026-10-15T13:00:00.000Z',
+      reply: 7,
+    });
+    const again = eventBuilders['batch.stuck']({
+      batchId: 'b1',
+      reason: reason(),
+      options: ['answer', 'cancel'],
+    });
+    const state = fold([...askingAll(reason()), resumed, again]);
+
+    const { issued } = await read({
+      state,
+      comments: () => [reply({ id: 6 }), reply(), reply({ id: 8 })],
+    });
+
+    assert.deepEqual(issued, [answered('again', 8)]);
+  });
+
+  it('says why a reply was not taken, tries the next, and stops at the first taken', async () => {
+    const { issued, refusals } = await read({
+      comments: () => [
+        reply({ id: 7, body: '/foedrum answer replace' }),
+        reply({ id: 8 }),
+        reply({ id: 9, body: '/foedrum answer cancel' }),
+      ],
+      refuse: (command) => command.kind === 'answer' && command.answers[0]?.answer === 'replace',
+    });
+
+    assert.deepEqual(issued, [answered('replace'), answered('again', 8)]);
+    assert.deepEqual(refusals, ['b1: the reply of Ann was not taken: no']);
+  });
+
+  it('says which issue could not be read, and reads the next one', async () => {
+    const { issued, failures } = await read({
+      state: fold(askingAll(reason(), reason({ repo: 'acme/app' }))),
+      comments: (issue) => {
+        if (issue === 12) throw new Error('GitHub is down');
+        return [reply()];
+      },
+    });
+
+    assert.deepEqual(failures, ['reading the replies on acme/brewery#12']);
+    assert.deepEqual(issued, [{ ...answered('again'), batchId: 'b2' }]);
+  });
+
+  it('answers nothing once it was told to stop', async () => {
+    const { issued } = await read({ abort: true });
+
+    assert.deepEqual(issued, []);
+  });
+
+  it('reads no issue of a batch that asks something else, nor of a claim with no Brewery issue', async () => {
+    const other = fold([
+      ...askingAll({ kind: 'routing', deadlineAt: ASKED }),
+      eventBuilders['batch.ordered']({ batchId: 'web-3', order: { repo: 'acme/web', issue: 3 } }),
+      eventBuilders['batch.stuck']({
+        batchId: 'web-3',
+        reason: reason(),
+        options: ['answer', 'cancel'],
+      }),
+    ]);
+
+    const { issues } = await read({ state: other });
+
+    assert.deepEqual(issues, []);
+  });
+});
+
+const context: Context = {
+  now: new Date(AFTER),
+  reminderMs: 48 * hour,
+  routingMs: hour,
+  recipes: fakeRecipes({}),
+};
+
+const decided = (stop: StuckReason, answers: readonly [string, string][], note?: string) =>
+  decide(
+    fold(askingAll(stop)),
+    {
+      kind: 'answer',
+      batchId: 'b1',
+      by: 'ada',
+      via: 'terminal',
+      answers: answers.map(([q, answer]) => ({ q, answer })),
+      ...(note === undefined ? {} : { note }),
+    },
+    context,
+  );
+
+const refusal = (...given: Parameters<typeof decided>): string => {
+  const decision = decided(...given);
+  assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+  return decision.kind === 'refused' ? decision.reason : '';
+};
+
+describe('an answer about broken files that is refused', () => {
+  it('is one to another question', () => {
+    assert.match(refusal(reason(), [['why?', 'again']]), /asks one question/);
+  });
+
+  it('is two answers', () => {
+    const both: [string, string][] = [
+      [BROKEN_QUESTION, 'again'],
+      [BROKEN_QUESTION, 'cancel'],
+    ];
+
+    assert.match(refusal(reason(), both), /asks one question/);
+  });
+
+  it('is another word', () => {
+    assert.equal(
+      refusal(reason(), [[BROKEN_QUESTION, 'yes']]),
+      'answer again, replace or cancel, not "yes"',
+    );
+  });
+
+  it('is replace where a file has no other version, which it names alone', () => {
+    const why = refusal(reason({ files: [STOUT, MILD] }), [[BROKEN_QUESTION, 'replace']]);
+
+    assert.equal(
+      why,
+      `batch b1 cannot replace: ${MILD.path} has no other version; answer again or cancel`,
+    );
+  });
+
+  for (const [name, beyond] of Object.entries({
+    'a problem of no file': { rest: ['two recipes of one name'] },
+    'more broken files than are named': { more: 1 },
+  })) {
+    it(`is replace with ${name}`, () => {
+      assert.match(
+        refusal(reason(beyond), [[BROKEN_QUESTION, 'replace']]),
+        /not all in files that could be replaced/,
+      );
+    });
+  }
+
+  it('carries a note', () => {
+    assert.match(refusal(reason(), [[BROKEN_QUESTION, 'again']], 'fixed it'), /no brewer reads/);
+  });
+});
+
+const house: BreweryFiles = {
+  recipes: [tastedRecipe('pale', 'brewmaster', 'diff/malt')],
+  brewers: [writerFile('brewmaster'), tasterFile, brewerFile('maltster')],
+  lenses: [lensFile('diff/malt', 'The Brewery minds the malt.\n')],
+};
+
+const loaded = (files: Parameters<typeof ownFiles>[0]): BrokenProject => {
+  const broken = brokenProject(house, 'acme/web', ownFiles(files), { unsandboxed: false });
+  assert.ok(broken !== undefined);
+  return broken;
+};
+
+const unreadable = (name: string, why = 'it is a link') => ({
+  path: `recipes/${name}.jsonc`,
+  unreadable: why,
+});
+
+describe("what a repository's broken files are named as", () => {
+  it('counts the files past the most that are named', () => {
+    const names = Array.from({ length: MOST_BROKEN_FILES + 2 }, (_, at) => unreadable(`r${at}`));
+
+    const broken = loaded({ recipes: names });
+
+    assert.equal(broken.files.length, MOST_BROKEN_FILES);
+    assert.equal(broken.more, 2);
+  });
+
+  it('keeps what is wrong outside its own files apart from them', () => {
+    // A Taster's file that writes breaks the Brewery's recipe, not the project's file of it.
+    const broken = loaded({ brewers: [writerFile('taster')] });
+
+    assert.deepEqual(broken.files, []);
+    assert.match(broken.rest?.join('\n') ?? '', /^recipes\/pale\.jsonc: /);
+  });
+
+  it('gives another digest once a file that could not be read says why anew', () => {
+    const first = loaded({ recipes: [unreadable('mild')] });
+    const second = loaded({ recipes: [unreadable('mild', 'it is a submodule')] });
+
+    assert.notEqual(first.digest, second.digest);
+  });
+});
+
+describe('a kept answer about broken files', () => {
+  const state: State = {
+    ...fold([]),
+    replacements: new Map([
+      ['acme/web', { digest: 'd', paths: new Set([STOUT.path]), via: 'terminal' }],
+    ]),
+  };
+  const held = (broken: Partial<BrokenProject>, repo = 'Acme/Web') => {
+    const recipes = { broken: () => ({ digest: 'd', files: [STOUT], more: 0, ...broken }) };
+    return replacementFor(state, recipes as unknown as Recipes, { repo, commit: BASE });
+  };
+
+  it('holds for the same files of the repository, whatever case names it', () => {
+    assert.deepEqual(held({}), {
+      files: [{ path: STOUT.path, instead: 'brewery' }],
+      via: 'terminal',
+    });
+  });
+
+  it('does not hold once the files differ', () => {
+    assert.equal(held({ digest: 'e' }), undefined);
+  });
+
+  it('does not hold for a broken file it was not given for', () => {
+    assert.equal(held({ files: [STOUT, { ...MILD, instead: 'default' }] }), undefined);
+  });
+
+  it('does not hold for another repository', () => {
+    assert.equal(held({}, 'acme/app'), undefined);
+  });
+});
+
+describe('a stop about broken files', () => {
+  const stop = reason({
+    files: [STOUT, MILD],
+    rest: ['two recipes\nof one name'],
+    more: 3,
+  });
+
+  it('lists in foedrum stuck each file, what is wrong beyond them and the question', () => {
+    const text = formatStuck(fold(askingAll(stop)));
+
+    for (const line of [
+      `    ${STOUT.path}: not JSON`,
+      `    ${MILD.path}: not JSON`,
+      '    two recipes of one name',
+      `  1. ${BROKEN_QUESTION} (again, cancel)`,
+    ]) {
+      assert.ok(text.split('\n').includes(line), `${line}\n---\n${text}`);
+    }
+  });
+
+  it('says in the status comment what is wrong beyond the files, and how many are not named', () => {
+    const batch = fold(askingAll(stop)).batches.get('b1');
+    assert.ok(batch !== undefined);
+
+    const text = renderStatus(batch);
+
+    assert.match(text, /^- .*mild.*no other version/m);
+    assert.match(text, /^- .*stout.*Brewery version/m);
+    assert.match(text, /^- two recipes of one name$/m);
+    assert.match(text, /^- and 3 more$/m);
+  });
+});

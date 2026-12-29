@@ -441,8 +441,8 @@ A person's own commands are never refused for it, and nothing the Barkeeper deci
 
 The columns are the Barkeeper's commands:
 
-- **end** is `cancel`, `answer <issue> stop` and `answer <issue> close` at a verdict.
-- **recipe**, **retry** and **approve** are those commands.
+- **end** is `cancel`, `answer <issue> stop`, `answer <issue> close` at a verdict and `answer <issue> cancel` at broken files.
+- **recipe**, **retry** and **approve** are those commands, and `answer <issue> again` at broken files is in **retry**.
 - **past** is `skip`, an answer that only ignores findings and a rewind to a step after the stop.
 - **back** is a rewind to or before the step decided at, or one that names no commit for a repository that held work at the latest decision that refuses it ([ADR 2292](../../adr/2292-the-barkeeper-s-rewind-names-every-repository-whose-work-a-person-s-decision-held.md)), or names a commit that lacks that work or that git cannot tell about.
 - **same answer** is an answer to the same question, by its text.

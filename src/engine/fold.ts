@@ -3085,8 +3085,9 @@ function answered(
   lane: Lane | undefined,
   { via, routeBy, replaced }: { via: Surface; routeBy?: string | undefined; replaced?: true },
 ): State {
-  if (lane?.kind !== 'stuck' || lane.reason.kind !== 'broken_project') return state;
-  if (routeBy === undefined) return state;
+  if (lane?.kind !== 'stuck' || lane.reason.kind !== 'broken_project' || routeBy === undefined) {
+    return state;
+  }
   const { repo, digest, files } = lane.reason;
   const held = [...state.batches.values()].filter(
     (batch) =>
