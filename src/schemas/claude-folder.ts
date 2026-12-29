@@ -5,6 +5,8 @@
 import { posix } from 'node:path';
 import { AGENTS } from '../brewers/agents.ts';
 
+const everyOwnFolder = (): string[] => AGENTS.flatMap(({ ownFolders = [] }) => ownFolders);
+
 /**
  * Whether `path` is a top-level own folder of any agent Foedrum knows, or inside one. Read as a
  * checkout reads it: backslashes, `.` and `..` segments and doubled slashes are resolved, since a
@@ -13,7 +15,7 @@ import { AGENTS } from '../brewers/agents.ts';
  */
 export const inClaudeFolder = (path: string): boolean => {
   const plain = posix.normalize(path.replaceAll('\\', '/')).toLowerCase();
-  return AGENTS.flatMap(({ ownFolders = [] }) => ownFolders).some((folder) => {
+  return everyOwnFolder().some((folder) => {
     const own = folder.toLowerCase();
     return plain === own || plain.startsWith(`${own}/`);
   });
@@ -21,7 +23,7 @@ export const inClaudeFolder = (path: string): boolean => {
 
 /** The own folders of every agent as a message names them, such as `.claude/ or .other/`. */
 export const ownFoldersNamed = (quote = ''): string =>
-  AGENTS.flatMap(({ ownFolders = [] }) => ownFolders)
+  everyOwnFolder()
     .map((folder) => `${quote}${folder}/${quote}`)
     .join(' or ');
 
