@@ -14,7 +14,9 @@ import { latestPlan } from '../engine/plan-comment.ts';
 import {
   CLASSES_INPUT,
   type Lens,
+  type OfferedSources,
   type RecipeChoice,
+  type RecipeSources,
   type StepBrewer,
 } from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
@@ -232,7 +234,7 @@ const testLineText = (command: Command): string =>
         .join('\n');
 
 /** Where a recipe's file and those of its brewers and lenses come from, a line under it. */
-const fromLine = ({ from }: RecipeChoice): string => {
+const fromLine = (from: RecipeSources | undefined): string => {
   if (from === undefined) return '';
   const parts = [
     from.recipe,
@@ -243,7 +245,7 @@ const fromLine = ({ from }: RecipeChoice): string => {
 };
 
 /** A line per recipe, its name, type and description, and under it its guidance and sources. */
-const recipeEntries = (choices: readonly RecipeChoice[]): string =>
+const recipeEntries = (choices: readonly RecipeChoice[], sources?: OfferedSources): string =>
   choices
     .map(
       (choice) =>
@@ -252,7 +254,7 @@ const recipeEntries = (choices: readonly RecipeChoice[]): string =>
         `  Choose when: ${choice.guidance.chooseWhen}\n` +
         `  Not when: ${choice.guidance.notWhen}\n` +
         `  Best used: ${choice.guidance.bestUsed}\n` +
-        fromLine(choice),
+        fromLine(sources?.get(choice.name)),
     )
     .join('');
 
@@ -260,7 +262,7 @@ const recipeEntries = (choices: readonly RecipeChoice[]): string =>
 const repositoryEntries = ({ repo, list }: RepositoryRecipes): string =>
   'broken' in list
     ? `Repository ${repo} is broken, so no order can be planned for it: ${unlessSecret(flatLine(list.broken))}\n`
-    : `Repository ${repo}:\n${recipeEntries(list.choices)}`;
+    : `Repository ${repo}:\n${recipeEntries(list.choices, list.sources)}`;
 
 /**
  * The recipes input `name`: those of `choices`, or per repository those of `apart`, each held to a
@@ -269,13 +271,14 @@ const repositoryEntries = ({ repo, list }: RepositoryRecipes): string =>
 const recipesInput = (
   name: string,
   choices: readonly RecipeChoice[],
+  sources?: OfferedSources,
   apart?: readonly RepositoryRecipes[],
 ): PlannedInput =>
   textInput(
     name,
     { kind: 'recipes' },
     apart === undefined
-      ? recipeEntries(choices)
+      ? recipeEntries(choices, sources)
       : apart
           .map((each) =>
             bounded(repositoryEntries(each), MAX_ROUTE_INPUT_BYTES, "repository's recipes"),
@@ -308,10 +311,11 @@ export const planLensInputs = (
   subOrderLines?: number,
   subOrderMostLines?: number,
   apart?: readonly RepositoryRecipes[],
+  sources?: OfferedSources,
 ): PlannedInput[] => [
   planInput('plan', batch, stepBrewer),
   repositoriesInput('repositories', brewery),
-  recipesInput('recipes', choices, apart),
+  recipesInput('recipes', choices, sources, apart),
   ...(subOrderLines === undefined
     ? []
     : [linesInput('subOrderLines', 'sub-order-lines', subOrderLines)]),
@@ -337,6 +341,7 @@ export interface InputsOptions {
   lenses?: ReadonlyMap<string, Lens> | undefined;
   brewery?: BreweryRepositories | undefined;
   choices?: readonly RecipeChoice[] | undefined;
+  sources?: OfferedSources | undefined;
   /** The recipes of each repository apart, for a step that lists them for several. */
   apart?: readonly RepositoryRecipes[] | undefined;
   /** Whether the step corrects the batch's plan. */
@@ -381,6 +386,7 @@ export function inputsOf({
   lenses = new Map(),
   brewery,
   choices = [],
+  sources,
   apart,
   corrects = false,
   planEntry,
@@ -474,7 +480,7 @@ export function inputsOf({
         if (brewery === undefined) throw new Error(`the input "${name}" has no repositories`);
         return repositoriesInput(name, brewery);
       case 'recipes':
-        return recipesInput(name, choices, apart);
+        return recipesInput(name, choices, sources, apart);
       case 'outside-questions':
       case 'outside-answers': {
         const asked = outside[from];

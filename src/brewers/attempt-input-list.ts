@@ -491,6 +491,7 @@ export function createInputsFor(
       lenses: lensesOf(found, asked),
       brewery: repositories,
       choices: found.choices,
+      sources: found.sources,
       apart,
       corrects: found.chosenBy !== undefined || routed?.why === 'findings',
       planEntry: entry,
@@ -551,6 +552,7 @@ export function createInputsFor(
             options.subOrderLines,
             options.subOrderMostLines,
             apart,
+            found.sources,
           )
         : []),
     ]) {

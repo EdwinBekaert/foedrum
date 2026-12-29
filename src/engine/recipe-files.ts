@@ -108,12 +108,21 @@ export interface RecipeChoice {
   type: RecipeType;
   description: string;
   guidance: RecipeGuidance;
-  /** Where its file and those of its brewers and lenses come from, each as `<origin>/<name>`. */
-  from?: { recipe: string; brewers: readonly string[]; lenses: readonly string[] };
 }
 
+/** Where a recipe's file and those of its brewers and lenses come from, each as `<origin>/<name>`. */
+export interface RecipeSources {
+  recipe: string;
+  brewers: readonly string[];
+  lenses: readonly string[];
+}
+
+/** The sources of each recipe offered, by its name. */
+export type OfferedSources = ReadonlyMap<string, RecipeSources>;
+
 /** The recipes a repository's orders can be built by, or why its files give none. */
-export type RecipeList = { choices: readonly RecipeChoice[] } | { broken: string };
+export type RecipeList =
+  { choices: readonly RecipeChoice[]; sources?: OfferedSources | undefined } | { broken: string };
 
 /** Whose file the path of a loaded file names it, written beside its name. */
 const sourced = (path: string, name: string): string => {
@@ -182,6 +191,8 @@ export interface StepBrewer {
    * reviews a plan, those of type `brew`, the recipes a sub-order may run with.
    */
   choices?: readonly RecipeChoice[];
+  /** Beside `choices`: where each of the recipes offered comes from. */
+  sources?: OfferedSources;
   /**
    * On a step that chooses the recipe: the names of those `choices` whose recipe has a verdict
    * step, which its question always offers.
@@ -2221,6 +2232,7 @@ export function loadRecipes(
   // such as a plan's for its sub-orders, what a plan's out doc may name, and what a plan lens step
   // judges those by.
   const choices: RecipeChoice[] = [];
+  const sources = new Map<string, RecipeSources>();
   const scoping = new Set<string>();
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name) || off.has(choice.name)) continue;
@@ -2236,7 +2248,7 @@ export function loadRecipes(
     if (brewing.some(({ brewer }) => brewer.output.schema === PILOT_SCOPE))
       scoping.add(choice.name);
     const steps = stepLevels.filter((step) => step.path === path);
-    const from = {
+    sources.set(choice.name, {
       recipe: sourced(path, choice.name),
       brewers: [
         ...new Set(
@@ -2252,10 +2264,10 @@ export function loadRecipes(
           ),
         ),
       ],
-    };
+    });
     // Every recipe offered says when to choose it: a model choosing it reads that.
     if (guidance === undefined) problems.push(`${path}: ${unguidedLine(choice.name)}`);
-    else choices.push({ ...choice, guidance, from });
+    else choices.push({ ...choice, guidance });
   }
   if (problems.length > 0) return { valid: false, problems };
   const offering = [...recipes].filter(([name]) => !off.has(name));
@@ -2272,14 +2284,14 @@ export function loadRecipes(
         .flatMap((name) => read?.get(name) ?? []);
     });
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
-      if (chooses.includes(id)) return [id, { ...found, choices, verdicts }];
+      if (chooses.includes(id)) return [id, { ...found, choices, sources, verdicts }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
       // A panel's orders name a recipe as a plan's sub-orders do.
       const plans = ORDER_SCHEMAS.includes(found.brewer.output.schema);
       const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       const reviewed = plans && planLenses.length > 0 ? { planLenses } : {};
       return names || plans || tastesPlan
-        ? [id, { ...found, ...reviewed, choices: building }]
+        ? [id, { ...found, ...reviewed, choices: building, sources }]
         : [id, found];
     });
     stepBrewers.set(recipe, new Map(given));
@@ -2318,7 +2330,7 @@ export function loadRecipes(
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
       lens: (name) => lenses.get(name),
-      building: () => ({ choices: building }),
+      building: () => ({ choices: building, sources }),
     },
     checks: {
       find: (recipe, id) => stepChecks.get(recipe)?.get(id)?.checks,

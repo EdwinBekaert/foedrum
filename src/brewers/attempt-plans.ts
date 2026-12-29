@@ -591,9 +591,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           lenses,
           choices,
           recipesOf,
-          origins: new Map(
-            found.choices?.flatMap(({ name, from }) => (from ? [[name, from.recipe]] : [])),
-          ),
+          origins: new Map([...(found.sources ?? [])].map(([name, { recipe }]) => [name, recipe])),
           check: checkOfList(ref),
           repositories: options.repositories?.map(({ repo }) => repo),
           open,
