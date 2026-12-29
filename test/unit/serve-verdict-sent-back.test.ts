@@ -81,24 +81,29 @@ describe('a review recorded on a pull request with a verdict', () => {
       pullRequest: fixPullRequest,
       head: theirHead,
     });
-  /** A head someone else pushed, whose move is recorded and whose checks passed. */
-  const moved = [
-    ...openedOnTap(),
-    baseChecked('b1', firstHead, baseTip, { branchMoved: theirHead }),
-    checksFinished('b1', theirHead, [passedCheck]),
-  ];
-  const read = (...more: Event[]) => {
-    const folded = fold([...moved, ...more]);
+  /** A head someone else pushed, whose checks passed. */
+  const pushed = [...openedOnTap(), checksFinished('b1', theirHead, [passedCheck])];
+  /** The same once a base check noted the move, so no round follows. */
+  const moved = [...pushed, baseChecked('b1', firstHead, baseTip, { branchMoved: theirHead })];
+  const readOn = (log: Event[], ...more: Event[]) => {
+    const folded = fold([...log, ...more]);
     const batch = folded.batches.get('b1') ?? assert.fail('no batch b1');
     return {
       head: checkedHead(folded, batch, fixPullRequest),
       verdict: verdictOn(batch, fixPullRequest, theirHead)?.name,
     };
   };
+  const read = (...more: Event[]) => readOn(moved, ...more);
 
-  it('holds a head someone else pushed, also once the move is recorded', () => {
-    assert.equal(read(given()).head, theirHead);
-    assert.equal(read(reviews(81), given()).head, undefined);
+  it('holds a head someone else pushed while a round can still follow, verdict or not', () => {
+    assert.equal(readOn(pushed, given()).head, theirHead);
+    assert.equal(readOn(pushed, reviews(81), given()).head, undefined);
+  });
+
+  it('holds it once the move is recorded only until a verdict given after the review', () => {
+    assert.equal(read(reviews(81)).head, undefined);
+    assert.equal(read(given(), reviews(81)).head, undefined);
+    assert.equal(read(reviews(81), given()).head, theirHead);
   });
 
   it('ends the verdicts given before it, and one recorded again ends none', () => {

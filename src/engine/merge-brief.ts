@@ -51,19 +51,20 @@ const fixesReviews = (batch: Batch, recipes?: Recipes): boolean =>
 /**
  * Whether something beside its checks holds `head` of `url` back: a conflict or a failing check on
  * the merged tree of that head (a merged tree not checked is not open, nor an older head's), or a
- * recorded review that has to start a fix round.
+ * recorded review that has to start a fix round, unless the caller knows a verdict decided it.
  */
 export const heldBesideChecks = (
   batch: Batch,
   url: string,
   head: string,
   recipes?: Recipes,
+  reviewDecided = false,
 ): boolean => {
   const base = baseChecksOn(batch, url, head).at(-1);
   if (base?.conflicts !== undefined || base?.failed !== undefined) return true;
   // A person's skip left this head as it is.
   const left = batch.pullRequestLeft;
-  if (left?.pullRequest === url && left.head === head) return false;
+  if (reviewDecided || (left?.pullRequest === url && left.head === head)) return false;
   // Read from the record, not `reviewToFix`: that follows only a head the batch pushed, and a
   // recorded review holds the pull request whoever pushed to it since.
   return askedOf(batch, url).reviews.length > 0 && fixesReviews(batch, recipes);

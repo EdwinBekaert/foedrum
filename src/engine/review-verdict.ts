@@ -10,7 +10,7 @@ import {
   latestMove,
   readyOf,
 } from './merge-brief.ts';
-import { headNotPushed, pushedByBatch } from './pull-request.ts';
+import { headNotPushed, pushedByBatch, someoneElsePushed } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
 
 /**
@@ -65,5 +65,9 @@ export const checkedHead = (
   if (batch.lane.kind !== 'on_tap') return undefined;
   if (checked?.kind !== 'finished' || !headNotPushed(state, batch, url)) return undefined;
   if (!everyCheckPassed(checked.checks)) return undefined;
-  return heldBesideChecks(batch, url, checked.head, recipes) ? undefined : checked.head;
+  // Once someone else's push is noted no round takes a recorded review on. A new review ends the
+  // verdicts before it, so one that still stands was given after it and decides.
+  const decided =
+    someoneElsePushed(state, batch, url) && verdictOn(batch, url, checked.head) !== undefined;
+  return heldBesideChecks(batch, url, checked.head, recipes, decided) ? undefined : checked.head;
 };
