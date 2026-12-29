@@ -245,6 +245,15 @@ interface BodyFrom {
 /** The base the latest merge on the line to `commit` brought in. */
 type Merged = (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
 
+/** `Merged` on the line of the batch `batchId`, its ancestry as `push` tells it. */
+export const mergedOn =
+  (state: State, batchId: string, push: BranchPush): Merged =>
+  (commit, signal) =>
+    mergedBaseOnLine(state, batchId, {
+      head: commit,
+      isAncestor: (ancestor, of) => push.isAncestor(ancestor, of, signal),
+    });
+
 /** The files changed up to `commit`, since the base merged on its line or else since `start`. */
 const changedUpTo = async (
   push: BranchPush,
@@ -791,11 +800,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const { batch, repository, revision, round, key: pushed, previous, ended, allowed } = planned;
       const { repo } = repository;
       // The base merged on the line to a commit, which is only known then.
-      const merged = (commit: string, signal?: AbortSignal) =>
-        mergedBaseOnLine(state, batchId, {
-          head: commit,
-          isAncestor: (ancestor, of) => repository.push.isAncestor(ancestor, of, signal),
-        });
+      const merged = mergedOn(state, batchId, repository.push);
       const stage = stageOf(state, stepId, planned);
       if (stage.kind !== 'go') {
         const staged = (key: BatchEffectKey, effect: ActionEffect): EffectKey[] => {

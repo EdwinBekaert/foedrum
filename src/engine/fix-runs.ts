@@ -8,13 +8,12 @@ import { pullRequestOf } from '../schemas/events.ts';
 import type { FixChange, FixEnd } from '../schemas/fix.ts';
 import { type BatchEffectKey, PushResult } from '../schemas/store.ts';
 import type { z } from '../schemas/zod.ts';
-import { mergedBaseOnLine } from './base-merge.ts';
 import { fixChangeRefusal, testsOnlyRefusal } from './fix-change.ts';
 import { type FixResult, type FixSession, fixAttempt } from './fix-session.ts';
 import { type Fix, fixesOf, fixKey } from './fixes.ts';
 import type { Batch, State } from './fold.ts';
 import { branchPushes, knownCommits } from './pull-request.ts';
-import { foundIn, type PullRequestRepository } from './pull-request-actions.ts';
+import { foundIn, mergedOn, type PullRequestRepository } from './pull-request-actions.ts';
 import { keptText } from './review-record.ts';
 import { presentHead } from './review-verdict.ts';
 import { shortSha } from './status-comment.ts';
@@ -98,11 +97,7 @@ export const createFixRuns = ({
     const { repo } = pullRequestOf(fix.pullRequest);
     const start = batch.starts?.[repo.toLowerCase()]?.commit;
     if (start === undefined) return {};
-    const merged = (head: string) =>
-      mergedBaseOnLine(state(), batch.id, {
-        head,
-        isAncestor: (ancestor, of) => at.push.isAncestor(ancestor, of, signal),
-      });
+    const merged = mergedOn(state(), batch.id, at.push);
     const { sensitivePaths: paths = [], unmeasured } = at;
     const change = { start, merged, paths, unmeasured };
     return { found: await foundIn(at.push, change, commit, signal) };
