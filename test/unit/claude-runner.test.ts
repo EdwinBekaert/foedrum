@@ -9,7 +9,7 @@ import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { outDocCopyOf } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
-import { claudeArgs } from '../../src/brewers/claude-command.ts';
+import { claudeArgs } from '../../src/brewers/claude/command.ts';
 import { assembleBrewerPrompt, type BrewerPrompt } from '../../src/brewers/prompt.ts';
 import {
   brewerRunnerWith,

@@ -2,6 +2,8 @@
 // the two of its test runs' slot. They live with the schemas, since an agent's settings are refused
 // any of them.
 
+import { CLAUDE_FORCED_ENV, CLAUDE_LOGIN } from '../brewers/claude/login.ts';
+
 /** What a process needs to start on each platform, and where claude keeps its login. */
 export const BASE_NAMES: readonly string[] = [
   'PATH',
@@ -23,9 +25,9 @@ export const BASE_NAMES: readonly string[] = [
   'HOMEPATH',
   'USER',
   'LOGNAME',
-  'CLAUDE_CONFIG_DIR',
-  // Where claude finds Git Bash on Windows when it is not where claude looks by default.
-  'CLAUDE_CODE_GIT_BASH_PATH',
+  // claude's own: its configuration folder, and where Git Bash is on Windows when that is not where
+  // claude looks by default.
+  ...CLAUDE_LOGIN.names,
 ];
 
 /** The variable that gives a brewer's session the Brewery's folder, where its run finds the slots. */
@@ -62,8 +64,7 @@ const NO_PUSH_CREDENTIALS: readonly (readonly [string, string])[] = [
 export function brewerForcedEnv(): Record<string, string> {
   return {
     npm_config_ignore_scripts: 'true',
-    DISABLE_AUTOUPDATER: '1',
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    ...CLAUDE_FORCED_ENV,
     GIT_TERMINAL_PROMPT: '0',
     GIT_CONFIG_COUNT: String(NO_PUSH_CREDENTIALS.length),
     ...Object.fromEntries(

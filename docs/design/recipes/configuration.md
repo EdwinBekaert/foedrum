@@ -248,6 +248,7 @@ An agent may also name `settings`, which the runner adds to every attempt's own 
 Foedrum stores no key, reads none and checks nothing about billing.
 [The Barkeeper's session](../humans/barkeeper.md) takes the `settings` of its agent into its own settings file too.
 The effort words and the shape of `settings` belong to the block's `kind`: `claude`'s are the words and keys above.
+The `kind` picks the [agent object](how-a-brewer-runs.md#the-agent-object) too, which alone names its program's flags, variables, tool names and texts ([ADR 1600h](../../adr/1600h-nothing-outside-an-agent-s-object-names-its-flags-tools-or-texts.md)); what `foedrum init` sets up in a Brewery, the commands it prints and the plugin it enables in `.claude/settings.json`, is `claude`'s object's `install`.
 The schema can hold a second kind's beside them, refusing a GitHub token in its `env` whatever its own shape takes (`modelsConfigWith`, which only a test calls yet).
 Doctor and serve's setup ask `claude auth status` for the agent in use ([isolation](../platform/isolation.md), [ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)), unless its `settings` name an `apiKeyHelper` or an `env` variable that counts as a login, as below.
 An agent with no `settings` runs on claude's own login, and `settings` are how a Brewery gives its brewers another login or a gateway: the `ANTHROPIC_*` variables of the machine are ignored, and `foedrum doctor` names them ([ADR 0688a](../../adr/0688a-only-the-named-agent-s-login-reaches-a-brewer.md)).

@@ -8,13 +8,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { passed, settleReadings } from '../checks/gravity.ts';
 import { lockfileRefreshes, refreshLockfiles } from '../checks/lockfile.ts';
 import { readingOn, runLine, runSetup } from '../checks/setup.ts';
+import { agentText } from '../engine/agent-facts.ts';
 import { attemptKey } from '../engine/attempt-key.ts';
 import {
   type AttemptEnd,
   type AttemptFacts,
   type AttemptLimits,
   type AttemptStart,
-  agentText,
   type BrewerRunner,
   type CommitsScanned,
   type CommitsSeen,
@@ -57,7 +57,7 @@ import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
 import { outDocCopyOf } from './attempt-session.ts';
-import type { StreamFacts } from './claude-stream.ts';
+import type { StreamFacts } from './claude/stream.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
 
 /** An out doc as the runner found it. */

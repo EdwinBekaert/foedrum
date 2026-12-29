@@ -1,10 +1,11 @@
 // claude as an agent object: its command line, settings file, login, stream and sessions. The rules
 // are docs/design/recipes/how-a-brewer-runs.md's.
 
-import type { AgentProgram, AgentRun, AttemptPlan } from '../agent.ts';
-import { type ClaudeSession, claudeArgs, isSessionId } from '../claude-command.ts';
-import { readClaudeStream } from '../claude-stream.ts';
+import type { AgentProgram, AgentRun, AgentWords, AttemptPlan } from '../agent.ts';
 import type { BrewerPrompt } from '../prompt.ts';
+import { type ClaudeSession, claudeArgs, isSessionId } from './command.ts';
+import { CLAUDE_PLUGIN, type ClaudeInstall } from './install.ts';
+import { claudeIsolation } from './isolation.ts';
 import { CLAUDE_LOGIN } from './login.ts';
 import { claudePermissions } from './permissions.ts';
 import { claudeCannot, claudeCanServe, claudeModelNote } from './serving.ts';
@@ -15,6 +16,8 @@ import {
   openClaudeSession,
 } from './sessions.ts';
 import { claudeSettings } from './settings.ts';
+import { readClaudeStream } from './stream.ts';
+import { CLAUDE_WORDS } from './words.ts';
 
 /** A login key the provider refused, as claude says it on stderr. */
 const INVALID_KEY = /\binvalid api key\b/i;
@@ -53,8 +56,15 @@ const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): 
   };
 };
 
-export const claudeAgent: AgentProgram = {
+export const claudeAgent: AgentProgram & {
+  words(): AgentWords;
+  readonly install: ClaudeInstall;
+} = {
   name: 'claude',
+  words: () => CLAUDE_WORDS,
+  ownFolders: ['.claude'],
+  install: CLAUDE_PLUGIN,
+  isolation: claudeIsolation,
   permissions: claudePermissions,
   login: CLAUDE_LOGIN,
   lastingRefusal: (stderr) => LASTING_REFUSALS.some((refusal) => refusal.test(stderr)),

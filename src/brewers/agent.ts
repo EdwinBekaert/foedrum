@@ -4,6 +4,7 @@
 // docs/design/recipes/interactive-steps.md's.
 
 import type { SetupRun } from '../checks/setup.ts';
+import type { Diagnosis, DoctorFacts } from '../cli/doctor.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { InputSize } from '../engine/brewer-runner.ts';
 import type { ReviewedTree } from '../engine/finding-places.ts';
@@ -15,8 +16,8 @@ import type { BaseMerge } from '../workspace/attempt-commits-git.ts';
 import type { OwnRemote } from '../workspace/clone-git.ts';
 import type { AttemptSystemPrompt } from './attempt-session.ts';
 import type { AttemptPermissions } from './attempt-settings.ts';
-import type { ClaudeCall, ClaudeSession } from './claude-command.ts';
-import type { StreamAsk, StreamReader } from './claude-stream.ts';
+import type { ClaudeCall, ClaudeSession } from './claude/command.ts';
+import type { StreamAsk, StreamReader } from './claude/stream.ts';
 import type { BrewerPrompt } from './prompt.ts';
 import type { SendBackPlan } from './send-back.ts';
 
@@ -211,9 +212,46 @@ export interface Cannot {
   right?: true;
 }
 
+/** What of a program's own no file outside its object may name. */
+export interface AgentWords {
+  flags: readonly string[];
+  /** Names of environment variables; one that ends in `_` stands for every name it starts. */
+  variables: readonly string[];
+  tools: readonly string[];
+  /** Texts the program prints or takes, as it writes them. */
+  texts: readonly string[];
+}
+
+/** What `foedrum init` sets up of a program in a Brewery. */
+export interface AgentInstall {
+  /** The commands each machine runs once, in the Brewery. */
+  commands: readonly string[];
+  /** The content of the program's settings file in the Brewery, over what it holds. */
+  settings(existing: Readonly<Record<string, unknown>>): Record<string, unknown>;
+}
+
+/** What doctor says where `who`, such as `A brewer runs`, is held by no sandbox. */
+export const readsGhLogin = (who: string): string =>
+  `${who} as you here, so it can still read gh's login from the OS keyring or its hosts file.`;
+
+/** What doctor says of check steps on native Windows, whatever agent's brewers run there. */
+export const CHECKS_ON_WINDOWS =
+  "On native Windows, check steps run outside any sandbox, so they can still read gh's login.";
+
+/** How a program keeps a brewer apart from the person on one machine, as doctor says it. */
+export type AgentIsolation = Pick<Diagnosis, 'isolation' | 'advice' | 'problems'>;
+
+/** What of the machine says which level a program's sandbox reaches there. */
+export type IsolationMachine = Pick<DoctorFacts, 'platform' | 'kernelRelease' | 'tools'>;
+
 export interface AgentProgram {
   /** The program's name, as a refusal to start names it. */
   readonly name: string;
+  /** The top-level folders that hold the people's own setup of the program, which no brewer changes. */
+  readonly ownFolders?: readonly string[];
+  readonly install?: AgentInstall;
+  /** Left out by a program with no sandbox of its own, whose brewers its permission rules hold. */
+  isolation?(machine: IsolationMachine): AgentIsolation;
   /** The program's rules and tool list for `rights`. */
   permissions(rights: AgentRights): AgentPermissions;
   /** The variables the program's login needs: by name, and by the start of a name. */

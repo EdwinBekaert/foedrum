@@ -201,7 +201,7 @@ export function modelOf(
   return model;
 }
 
-/** The word `claude --effort` gets for the effort of the brewer's step on `agent`; throws when models.jsonc has none. */
+/** The agent's word for the effort of the brewer's step on `agent`; throws when models.jsonc has none. */
 export function effortOf(
   agent: Pick<Agent, 'efforts'>,
   brewer: Pick<BrewerOnStep, 'name' | 'effort'>,
@@ -246,7 +246,7 @@ export const commits = (brewer: BrewerFrontmatter): boolean =>
 /**
  * The shell commands `rules` allow, once each, in the order first named: each `run` rule's command
  * without its trailing star; none when one of them allows any program. `powershell` rules are left
- * out: the runner's sessions have no PowerShell tool.
+ * out: the runner's sessions have no tool for PowerShell.
  */
 function shellCommandsOf(rules: readonly string[]): string[] {
   const commands = rules.flatMap((rule) => {

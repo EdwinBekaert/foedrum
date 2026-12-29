@@ -1812,12 +1812,12 @@ describe('the default Gauger', () => {
     assert.match(step, /out doc[^\n]*why a listed file stays as it is/);
   });
 
-  it('tells the Gauger to Grep beyond the files {olderTests} lists, since the list is capped (#1749)', () => {
+  it('tells the Gauger to search beyond the files {olderTests} lists, since the list is capped (#1749)', () => {
     const found = gauger();
     const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('3. '));
     assert.match(
       step,
-      /Grep[^.]*beyond (them|the list|the listed files)|beyond (them|the list|the listed files)[^.]*Grep/,
+      /search[^.]*beyond (them|the list|the listed files)|beyond (them|the list|the listed files)[^.]*search/,
     );
   });
 

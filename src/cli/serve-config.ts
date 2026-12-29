@@ -4,6 +4,7 @@
 // docs/design/recipes/configuration.md's.
 
 import { join } from 'node:path';
+import { isolationOf, programOf } from '../brewers/agents.ts';
 import type { RepositorySetup } from '../checks/check-runner.ts';
 import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
@@ -78,7 +79,7 @@ export interface ServeInputs {
     /** The Brewery's test maps, `test-maps/<owner>/<name>.jsonc` (`readTestMaps`). */
     testMaps?: readonly BreweryFile[];
   };
-  diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'problems'>;
+  diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'sandboxedMachine' | 'problems'>;
   /** What was read of each repository's own files, kept by the serve whose setups these are. */
   projects?: ProjectReads;
   /** The machine's facts, for what the agent in use can serve; left out, none is asked. */
@@ -226,8 +227,13 @@ export interface ServeSetup {
   agentNotes?: readonly string[];
   /** Where claude is, as doctor found it. */
   claude: string;
-  /** Whether the isolation level relies on Claude Code's sandbox. */
+  /** Whether the brewers run at the sandboxed level, which the agent in use says. */
   sandbox: boolean;
+  /**
+   * The machine's own level for the check step of a claimed pull request, named where `sandbox`
+   * differs from it.
+   */
+  checksSandbox?: boolean;
   /** Whether check steps run without an OS sandbox: on native Windows only. */
   unsandboxedChecks: boolean;
   /** The brewers' base environment and the runner's forced variables. */
@@ -755,7 +761,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       );
     }
   }
-  const claude = diagnosis.tools.find(({ name }) => name === 'claude')?.path;
+  // doctor's row of the program the agent runs, which its kind names.
+  const claude = diagnosis.tools.find(({ name }) => name === resolved?.agent.kind)?.path;
 
   if (
     problems.length > 0 ||
@@ -767,6 +774,14 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
     return { kind: 'refused', problems };
   }
   const { brewery } = config;
+  // Serve gathers its facts without the Brewery's files, so their diagnosis cannot know the agent in
+  // use: the level of its brewers is asked of the object of the agent resolved here.
+  const { isolation } =
+    inputs.facts === undefined
+      ? diagnosis
+      : isolationOf(programOf(resolved.agent.kind), inputs.facts);
+  const sandbox = isolation.level === 'sandboxed';
+  const { sandboxedMachine = sandbox } = diagnosis;
   const workRoot = workRootOf(local, home, brewery);
   // What was read of each repository's own files outlives every setup of this serve.
   const projects = inputs.projects ?? projectReads();
@@ -816,7 +831,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       github: { hostname: githubHostname(config) },
       ...(agentChecked === undefined ? {} : { agentNotes: agentChecked.startNotes }),
       claude,
-      sandbox: diagnosis.isolation.level === 'sandboxed',
+      sandbox,
+      ...(sandboxedMachine === sandbox ? {} : { checksSandbox: sandboxedMachine }),
       unsandboxedChecks,
       brewerEnv: {
         base: brewerBaseEnv(env, platform),

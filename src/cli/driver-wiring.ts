@@ -940,8 +940,8 @@ export const wireDriver = async (
       clone,
       env: setup.brewerEnv,
       clock,
-      // A claimed pull request's head runs only where the checks are sandboxed.
-      sandbox: setup.sandbox,
+      // A claimed pull request's head runs only on a sandboxed machine, whatever the agent's level.
+      sandbox: setup.checksSandbox ?? setup.sandbox,
       ...(shell.textMeasure === undefined ? {} : { textMeasure: shell.textMeasure }),
       sentBack,
     });

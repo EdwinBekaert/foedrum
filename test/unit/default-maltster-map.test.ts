@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { attemptLimits } from '../../src/brewers/attempt-session.ts';
-import { claudeArgs } from '../../src/brewers/claude-command.ts';
+import { claudeArgs } from '../../src/brewers/claude/command.ts';
 import type { OutDocRead } from '../../src/brewers/runner.ts';
 import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';

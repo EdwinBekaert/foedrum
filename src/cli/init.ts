@@ -5,6 +5,7 @@
 // real ones. The rules are docs/design/humans/commands.md's.
 
 import { posix } from 'node:path';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { npmTestLine, npmTestNotes, readTestLine, testLineNotes } from '../checks/test-line.ts';
 import { parseJsonc } from '../formats/jsonc.ts';
 import { LABEL_COLOR } from '../github/brewery-repository.ts';
@@ -57,12 +58,6 @@ export interface InitPorts {
   shim: ShimPorts;
 }
 
-/** The plugin the Brewery's sessions enable, from this repository as its marketplace. */
-const PLUGIN = 'foedrum@foedrum';
-const PLUGIN_COMMANDS = [
-  'claude plugin marketplace add EdwinBekaert/foedrum',
-  `claude plugin install ${PLUGIN} --scope project`,
-];
 /** The label the intake claims a target repository's issues by. */
 const INTAKE_LABEL = 'foedrum:brew';
 const LABEL_DESCRIPTION = 'Foedrum brews an issue with this label into a pull request';
@@ -691,7 +686,14 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
       repositories,
     };
     const configFile = planObject('foedrum.jsonc', config, brewed);
-    const settings = planSettings(readObject(files.read(at('.claude/settings.json'))));
+    const { install } = claudeAgent;
+    const was = readObject(files.read(at(install.file)));
+    // init writes into the settings there, keeping every key the program's install does not set.
+    const settings = planObject(
+      install.file,
+      was,
+      install.settings(was.kind === 'read' ? was.value : {}),
+    );
     passes(configFile.path, configFile.text, BreweryConfig);
     passes('models.jsonc', MODELS, ModelsConfig);
     passes(settings.path, settings.text, BreweryClaudeSettings);
@@ -799,7 +801,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
   say(report.trimEnd());
   say('');
   say('Each machine runs these once, in the Brewery, for the plugin:');
-  for (const command of PLUGIN_COMMANDS) say(command);
+  for (const command of claudeAgent.install.commands) say(command);
   // A command cannot change its terminal's folder: the line to type next.
   if (folder !== '') {
     say(`The Brewery is in the folder ${folder}`);
@@ -1021,14 +1023,4 @@ const planIgnore = (was: string | undefined): Planned => {
   const eol = was.includes('\r\n') ? '\r\n' : '\n';
   const end = was === '' || was.endsWith('\n') ? '' : eol;
   return { path, text: `${was}${end}${IGNORED}${eol}`, changes: [`+ ${IGNORED}`] };
-};
-
-/** `.claude/settings.json` with the plugin enabled, merged into the settings there. */
-const planSettings = (existing: Existing): Planned => {
-  const was = existing.kind === 'read' ? existing.value : {};
-  const enabled = isRecord(was.enabledPlugins) ? was.enabledPlugins : {};
-  return planObject('.claude/settings.json', existing, {
-    ...was,
-    enabledPlugins: { ...enabled, [PLUGIN]: true },
-  });
 };

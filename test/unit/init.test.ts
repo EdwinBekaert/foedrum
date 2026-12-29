@@ -6,6 +6,8 @@
 import assert from 'node:assert/strict';
 import { posix } from 'node:path';
 import { describe, it } from 'node:test';
+import type { AgentInstall } from '../../src/brewers/agent.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { type InitAnswers, type InitPorts, runInit } from '../../src/cli/init.ts';
 import type { CliResult } from '../../src/cli/run.ts';
 import type { RepositoryFacts } from '../../src/github/repository-facts.ts';
@@ -518,6 +520,29 @@ describe('foedrum init (ADR 0199)', () => {
     assert.deepStrictEqual(parsed(clone, '.claude/settings.json', BreweryClaudeSettings), {
       model: 'opus',
       enabledPlugins: { other: true, 'foedrum@foedrum': true },
+    });
+  });
+
+  it("takes the commands it prints and the settings it writes from claude's object", async (t) => {
+    const object = claudeAgent as { install?: AgentInstall | undefined };
+    const before = object.install;
+    object.install = {
+      ...before,
+      commands: ['set-up-the-other-way'],
+      settings: (was) => ({ ...was, fromTheObject: true }),
+    };
+    t.after(() => {
+      object.install = before;
+    });
+    const clone = brewery({ '.claude/settings.json': JSON.stringify({ model: 'opus' }) });
+    const { lines } = await init(['', '', 'y'], clone);
+    assert.ok(
+      lines.some((line) => line.includes('set-up-the-other-way')),
+      lines.join('\n'),
+    );
+    assert.deepStrictEqual(JSON.parse(clone.files.get('.claude/settings.json') ?? ''), {
+      model: 'opus',
+      fromTheObject: true,
     });
   });
 

@@ -31,7 +31,7 @@ export const SessionId = z
     'Must be 1 to 64 letters, digits, ".", "_" or "-", start and end with a letter or digit',
   );
 
-// Passed to `claude --model`, which on Windows runs through a shell: no spaces, quotes or
+// Passed on the agent's command line, which on Windows runs through a shell: no spaces, quotes or
 // operators, and no leading dash that could read as an option. Here and not in models.ts, which
 // imports the schemas that import the command line module.
 export const ModelId = z

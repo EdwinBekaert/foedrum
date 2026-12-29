@@ -20,8 +20,8 @@ import {
 } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
-import { claudeArgs, interactiveArgs } from '../../src/brewers/claude-command.ts';
-import type { SessionFacts } from '../../src/brewers/claude-init.ts';
+import { claudeArgs, interactiveArgs } from '../../src/brewers/claude/command.ts';
+import type { SessionFacts } from '../../src/brewers/claude/init.ts';
 import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
 import { realRunnerDeps } from '../../src/brewers/runner.ts';
 import { checksEnv } from '../../src/checks/setup.ts';

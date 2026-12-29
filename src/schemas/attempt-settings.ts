@@ -7,7 +7,7 @@ import { z } from './zod.ts';
 /**
  * The login an agent adds to an attempt's settings, as the Brewery wrote it. Its `env`
  * names no variable the runner forces or sets on a brewer or a push could carry, which claude would apply
- * over the brewer's minimal environment; the `ANTHROPIC_*` login variables pass, the model does not.
+ * over the brewer's minimal environment; the agent's login variables pass, the model does not.
  */
 export const AgentSettings = z.strictObject({
   apiKeyHelper: z.string().min(1).optional(),

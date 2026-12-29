@@ -357,7 +357,7 @@ A file or command the session's own events do not show is marked `not shown`; be
 The record holds nothing back by itself.
 A review that fails is recorded with its reason and not started again, among them one whose `setup` failed, one whose pull request merged or closed before it ran and one that serve stopped under, by Ctrl+C or at the end of a wind-down; one whose head moved keeps the commit it read and counts for no later head.
 
-**Code, the verdict and the review:** the `ready` and `review` commands (`src/cli/commands.ts`), `src/engine/review-runs.ts`, `src/engine/review-record.ts`, `src/cli/serve-review.ts` and `src/brewers/review-session.ts`
+**Code, the verdict and the review:** the `ready` and `review` commands (`src/cli/commands.ts`), `src/engine/review-runs.ts`, `src/engine/review-record.ts`, `src/cli/serve-review.ts`, `src/brewers/review-session.ts` and `src/brewers/claude/review.ts` (claude's command line and the reading of its stream)
 
 ### The overview
 
