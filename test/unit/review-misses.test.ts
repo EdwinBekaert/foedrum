@@ -31,14 +31,8 @@ describe('what reviews missed', () => {
     text.split('\n').filter((line) => part.test(line));
   /** `lenses` says that `reviewed` pull requests were reviewed and `missed` of them have a miss. */
   const counts = (text: string, reviewed: number, missed: number): void => {
-    assert.match(
-      text,
-      new RegExp(`\\b${reviewed}\\b[^\\n]*reviewed|reviewed[^\\n]*\\b${reviewed}\\b`, 'i'),
-    );
-    assert.match(
-      text,
-      new RegExp(`\\b${missed}\\b[^\\n]*\\bmiss|with a miss[^\\n]*\\b${missed}\\b`, 'i'),
-    );
+    const pulls = reviewed === 1 ? 'pull request' : 'pull requests';
+    assert.match(text, new RegExp(`^${reviewed} ${pulls} reviewed, ${missed} with a miss$`, 'm'));
   };
   /** The lines that name the issue `ref`, `<repo>#<n>` or its URL. */
   const missesOf = (text: string, repo: string, number: number): string[] =>
@@ -66,12 +60,15 @@ describe('what reviews missed', () => {
     opened(92, `Missed in ${named} and in the next one`);
     opened(93, `Missed in ${named}0`);
     opened(94, `Missed in ${named}`, { author: 'mallory' });
+    // The same number in another repository, or in the same name under another owner.
+    opened(95, `Missed in acme/brewery#${w.number()}`);
+    opened(96, `Missed in other/web#${w.number()}`);
     await w.serve();
 
     const printed = await lenses();
 
     counts(printed, 1, 0);
-    for (const issue of [90, 91, 92, 93, 94]) {
+    for (const issue of [90, 91, 92, 93, 94, 95, 96]) {
       assert.deepEqual(missesOf(printed, 'acme/web', issue), [], printed);
     }
   });

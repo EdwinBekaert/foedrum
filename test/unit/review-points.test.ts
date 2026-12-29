@@ -5,9 +5,21 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ServeShell } from '../../src/cli/serve.ts';
+import type { Verdict } from '../../src/engine/fold.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { learningsInput } from '../../src/engine/learnings.ts';
-import { ALL_KINDS, append, BARKEEPER, eventsOf, grantsOf } from '../helpers/barkeeper.ts';
+import { verdictText } from '../../src/engine/verdict-post.ts';
+import {
+  ALL_KINDS,
+  append,
+  BARKEEPER,
+  eventsOf,
+  grantsOf,
+  REASON,
+  schemaTakes,
+} from '../helpers/barkeeper.ts';
+import { problemDecidedEvent } from '../helpers/events.ts';
+import { reviewedBatch } from '../helpers/review-lessons.ts';
 import {
   dataOf,
   outsideCode,
@@ -222,6 +234,30 @@ describe('the outcome of a problem a review recorded', () => {
     assert.match((await of(ROUNDING.evidence)).text, /the order rounds half down/);
   });
 
+  it('a lesson keeps its number when outcomes come out of order or are replaced', async () => {
+    await reviewed(ROUNDING, CURRENCY);
+    const first = await numberOf(ROUNDING.evidence);
+    const second = await numberOf(CURRENCY.evidence);
+    /** The `lesson#` numbers on the lines of the learnings input that hold `what`. */
+    const lessonsOf = (what: string): string[] =>
+      learningsInput(fold(eventsOf(w.f.store)), [])
+        .text.split('\n')
+        .filter((line) => line.includes(what))
+        .flatMap((line) => /lesson#(\d+)/.exec(line)?.[1] ?? []);
+
+    await taken(second, '--fix', '--always');
+    const [currency, ...others] = lessonsOf(CURRENCY.what);
+    assert.ok(currency !== undefined && others.length === 0, 'one lesson of the second problem');
+    await taken(first, '--fix', '--always');
+    const rounding = lessonsOf(ROUNDING.what);
+    await taken(second, '--leave', 'one currency is sold in', '--always');
+
+    assert.equal(rounding.length, 1);
+    assert.ok(!rounding.includes(currency), `both are lesson#${currency}`);
+    assert.deepEqual(lessonsOf(ROUNDING.what), rounding);
+    assert.ok(lessonsOf(CURRENCY.what).length > 0, 'no lesson of the second problem');
+  });
+
   it('the message of the verdict names each problem that was left and each without an outcome', async () => {
     const unsettled = reviewProblem({
       number: 4,
@@ -272,56 +308,67 @@ describe('the outcome of a problem a review recorded', () => {
     assert.ok(message.includes('the order rounds half down'), message);
   });
 
-  it('a problem and its reason act on nothing in the message of the verdict', async () => {
-    const loud = reviewProblem({ what: 'ping @octocat, fixes #3', evidence: 'seen' });
-    await reviewed(loud);
-    await taken(await numberOf('seen'), '--leave', 'ask @ann, closes #4');
+  // The wording of the message, from a recorded batch: the tests above run it through serve.
+  describe('the message of the verdict on problems that were left', () => {
+    const verdict: Verdict = {
+      pullRequest: 'https://github.com/acme/web/pull/1',
+      head: 'a'.repeat(40),
+      name: 'Barkeeper',
+      reviewed: 'all of it',
+    };
+    /** The message where the review recorded `problems`, each left because of `why`. */
+    const message = (
+      problems: ReturnType<typeof reviewProblem>[],
+      why: string,
+      may: (text: string) => boolean = () => true,
+    ): string => {
+      const events = [
+        ...reviewedBatch(problems),
+        ...problems.map(({ number }) => problemDecidedEvent({ batchId: '12-1', number, why })),
+      ];
+      schemaTakes(events);
+      const batch = fold(events).batches.get('12-1');
+      assert.ok(batch);
+      return verdictText(batch, verdict, may);
+    };
 
-    const message = await w.verdictMessage();
+    it('a problem and its reason act on nothing in the message of the verdict', () => {
+      const loud = reviewProblem({ what: 'ping @octocat, fixes #3' });
 
-    assert.ok(message.includes('octocat') && message.includes('ann'), message);
-    assert.doesNotMatch(outsideCode(message), /@octocat|fixes #3|@ann\b|closes #4/);
-  });
+      const text = message([loud], 'ask @ann, closes #4');
 
-  it('a problem that names a private repository does not name it on a public pull request', async () => {
-    const elsewhere = reviewProblem({ what: 'acme/brewery expects cents', evidence: 'seen there' });
-    await reviewed(elsewhere, CURRENCY);
-    await taken(
-      await numberOf('seen there'),
-      await numberOf(CURRENCY.evidence),
-      '--leave',
-      'later',
-    );
+      assert.ok(text.includes('octocat') && text.includes('ann'), text);
+      assert.doesNotMatch(outsideCode(text), /@octocat|fixes #3|@ann\b|closes #4/);
+    });
 
-    const message = await w.verdictMessage();
+    it('a problem that names a private repository does not name it on a public pull request', () => {
+      const elsewhere = reviewProblem({ number: 3, what: 'acme/brewery expects cents' });
 
-    assert.ok(message.includes(CURRENCY.what), message);
-    assert.doesNotMatch(message, /acme\/brewery/i);
-  });
+      const text = message([elsewhere, CURRENCY], 'later', (each) => !/acme\/brewery/i.test(each));
 
-  it('the message of a great many left problems stays short, says how many more, and keeps what the reviews show', async () => {
-    const many = Array.from({ length: 200 }, (_, at) =>
-      reviewProblem({ number: at + 1, what: `case ${at} ${'x'.repeat(900)}`, evidence: `e${at}.` }),
-    );
-    await reviewed(...many);
-    const numbers = [...(await w.show()).matchAll(/^- Problem (\d+)/gm)].map((found) => found[1]);
-    assert.equal(numbers.length, 200);
-    await taken(...(numbers as string[]), '--leave', 'not this order');
+      assert.ok(text.includes(CURRENCY.what), text);
+      assert.doesNotMatch(text, /acme\/brewery/i);
+    });
 
-    const message = await w.verdictMessage();
+    it('the message of a great many left problems stays short, says how many more, and keeps what the reviews show', () => {
+      const many = Array.from({ length: 200 }, (_, at) =>
+        reviewProblem({ number: at + 1, what: `case ${at} ${'x'.repeat(900)}` }),
+      );
 
-    assert.ok(message.length < 65_536, `${message.length} characters`);
-    assert.match(message, /not this order/);
-    assert.match(message, /\d+ more/);
-    assert.match(message, /What the recorded reviews of/);
+      const text = message(many, 'not this order');
+
+      assert.ok(text.length < 65_536, `${text.length} characters`);
+      assert.match(text, /not this order/);
+      assert.match(text, /\d+ more/);
+      assert.match(text, /What the recorded reviews of/);
+    });
   });
 
   describe('sent back with --points', () => {
-    /** The prompt of the brewers' round after `foedrum send-back --points` of `evidences`. */
-    const sentBack = async (
+    /** Serve brews a pull request a send-back can reach, and its review records `problems`. */
+    const reviewedWithWayBack = async (
       problems: ReturnType<typeof reviewProblem>[],
-      evidences: string[],
-    ): Promise<string> => {
+    ): Promise<void> => {
       w.f.setup = wayBackSetup(w.f.dir.path);
       await w.serve({}, { base: true });
       await w.review();
@@ -329,6 +376,13 @@ describe('the outcome of a problem a review recorded', () => {
         { reviewSession: async () => reviewDone(reviewRecord({ problems })) },
         { base: true },
       );
+    };
+    /** The prompt of the brewers' round after `foedrum send-back --points` of `evidences`. */
+    const sentBack = async (
+      problems: ReturnType<typeof reviewProblem>[],
+      evidences: string[],
+    ): Promise<string> => {
+      await reviewedWithWayBack(problems);
       const numbers: string[] = [];
       for (const evidence of evidences) numbers.push(await numberOf(evidence));
       const before = w.f.plans.length;
@@ -388,14 +442,47 @@ describe('the outcome of a problem a review recorded', () => {
     });
 
     it('a number no review recorded is refused and nothing goes back', async () => {
-      await reviewed(ROUNDING);
+      await reviewedWithWayBack([ROUNDING]);
+      const first = await numberOf(ROUNDING.evidence);
       const count = w.events();
 
-      const sent = await w.cli(['send-back', w.target(), 'Mend it.', '--points', '907']);
+      const sent = await w.cli(['send-back', w.target(), 'Mend it.', '--points', first, '907']);
 
       assert.equal(sent.exitCode, 1, sent.stdout);
       assert.match(sent.stderr, /907/);
       assert.equal(w.events(), count);
+    });
+
+    /** Every kind is handed to the Barkeeper, and `barkeeperDecidesReady` is off. */
+    const handedOverButNoVerdicts = (): void => {
+      append(w.f.store, grantsOf(ALL_KINDS));
+      w.fields = { barkeeperDecidesReady: false };
+    };
+    const barkeeperSendsBack = (...words: string[]) =>
+      w.cli(['send-back', w.target(), 'Mend it.', '--reason', REASON, ...words], {
+        surface: BARKEEPER,
+      });
+
+    it('the Barkeeper may send no points back once barkeeperDecidesReady is off', async () => {
+      await reviewedWithWayBack([ROUNDING]);
+      const first = await numberOf(ROUNDING.evidence);
+      handedOverButNoVerdicts();
+      const count = w.events();
+
+      const sent = await barkeeperSendsBack('--points', first);
+
+      assert.equal(sent.exitCode, 1, sent.stdout);
+      assert.match(sent.stderr, /barkeeperDecidesReady/);
+      assert.equal(w.events(), count);
+    });
+
+    it('the Barkeeper still sends back without points with barkeeperDecidesReady off (regression test)', async () => {
+      await reviewedWithWayBack([ROUNDING]);
+      handedOverButNoVerdicts();
+
+      const sent = await barkeeperSendsBack();
+
+      assert.equal(sent.exitCode, 0, sent.stderr);
     });
   });
 });

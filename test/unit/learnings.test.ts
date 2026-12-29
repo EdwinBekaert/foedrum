@@ -531,17 +531,29 @@ describe('learningsInput: earlier lists', () => {
   });
 
   it('the learnings input holds the lessons since the list answered last', () => {
-    const [old, fresh] = ['2026-10-14T12:00:00.000Z', '2026-10-16T12:00:00.000Z'];
-    const [ordering, routed, asked, started, ended, first] = reviewedWithLessons(2, old);
-    const second = { ...reviewedWithLessons(2, fresh).at(-1) } as Event;
+    // Lesson 1 is from before the list's Cropper started, at `at`; lesson 2 from while the list
+    // waited for its answer, so that Cropper never read it; lesson 3 from after the answer.
+    const [old, waiting, fresh] = [
+      '2026-10-14T12:00:00.000Z',
+      '2026-10-15T12:30:00.000Z',
+      '2026-10-16T12:00:00.000Z',
+    ];
+    const [ordering, routed, asked, started, ended, first] = reviewedWithLessons(3, old);
+    const second = reviewedWithLessons(3, waiting).at(-2) as Event;
+    const third = reviewedWithLessons(3, fresh).at(-1) as Event;
+    const list = listed('908-2', 908, '1', [1]);
 
     const text = textOf([
       ...([ordering, routed, asked, started, ended, first] as Event[]),
-      ...listed('908-2', 908, '1', [1]),
+      // Up to the Stuck that asks the question, then the answer and the resume.
+      ...list.slice(0, 6),
       second,
+      ...list.slice(6),
+      third,
     ]);
 
     assert.ok(text.includes('why 2'), text);
+    assert.ok(text.includes('why 3'), text);
     assert.doesNotMatch(text, /why 1\b/);
   });
 
