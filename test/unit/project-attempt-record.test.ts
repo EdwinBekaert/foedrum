@@ -23,6 +23,7 @@ import { type ProjectGit, projectGit } from '../helpers/project-git.ts';
 import {
   FIRST,
   folder,
+  LATER,
   LIGHT,
   projectSetup,
   projectWriter,
@@ -110,6 +111,59 @@ describe('heldBatch: an earlier attempt, judged by what it recorded', () => {
   });
 });
 
+/** What a stocktake as a batch of `recipe` records: it reads `commit`. */
+const stockedAt = (recipe: string, commit: string): Event =>
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(recordedKey(batchId, recipe)),
+    result: { repo: WEB, commit, steps: [{ step: 'hunt', lens: 'diff/malt' }], earlier: null },
+  });
+
+/** A person's move of the batch to a stocktake, which recorded `LATER`. */
+const movedToStocktake: readonly Event[] = [
+  recipeChosenBy.label({ batchId, recipe: 'hunt', base: LATER, projectFiles: true }),
+  stockedAt('hunt', LATER),
+];
+
+/** A repository that had no file of its own at `FIRST`, and merged its own since. */
+const mergedSince = { [FIRST]: {}, [LATER]: own };
+
+describe('heldBatch: an earlier attempt, judged at the commit of the recipe it ran under', () => {
+  /** The attempts of `brew` a held step reads, once the files at both commits are read. */
+  const keptOver = async (
+    commits: Parameters<typeof projectGit>[0][string],
+    events: readonly Event[],
+  ): Promise<number[]> => {
+    const setup = projectSetup(join(import.meta.dirname, 'made-up'));
+    const state = fold([...events]);
+    const loader = projectLoader(projectGit({ [WEB_CLONE]: commits }).git, () => setup);
+    for (const commit of [FIRST, LATER]) await loader.readAsked({ repo: WEB, commit });
+    const batch = state.batches.get(batchId) as Batch;
+    const cut = heldBatch(state, batch, setup.brewers, setup.repositories);
+    return [...(cut.steps.get('brew')?.attempts.keys() ?? [])];
+  };
+  const counted = chosen({ base: FIRST, projectFiles: true });
+
+  it('drops one that ran under no limit, though the batch moved to a stocktake of a later commit', async () => {
+    const events = [ordered, counted, ...ran(1), ...movedToStocktake];
+
+    assert.deepStrictEqual(await keptOver(mergedSince, events), []);
+  });
+
+  it("keeps a stocktake's at the commit that stocktake recorded, not at its base", async () => {
+    const moved = recipeChosenBy.label({ batchId, recipe: 'porter' });
+    const events = [ordered, counted, stockedAt('stout', LATER), ...ran(1), moved];
+
+    assert.deepStrictEqual(await keptOver(mergedSince, events), [1]);
+  });
+
+  it("drops a stocktake's that recorded that the files did not count, though they count now", async () => {
+    const off = chosen({ base: FIRST, projectFiles: false });
+    const events = [ordered, off, stockedAt('stout', FIRST), ...ran(1), counted, ...ran(2)];
+
+    assert.deepStrictEqual(await keptOver({ [FIRST]: own, [LATER]: own }, events), [2]);
+  });
+});
+
 describe('foedrum resume of an attempt that ran with no file of its repository', () => {
   let dir: TempDir;
   let store: EventStore;
@@ -178,6 +232,13 @@ describe('foedrum resume of an attempt that ran with no file of its repository',
     await opensTheBrewerys([claimed, chosen(), ...ran(1), cancelled]);
 
     assert.deepStrictEqual(project.listed, []);
+  });
+
+  it('keeps the brewer of an attempt that ran under no limit once the batch moved to a stocktake of a later commit', async () => {
+    project = projectGit({ [WEB_CLONE]: mergedSince });
+    const counted = chosen({ base: FIRST, projectFiles: true });
+
+    await opensTheBrewerys([ordered, counted, ...ran(1), ...movedToStocktake, cancelled]);
   });
 
   it('keeps the brewer of an attempt scheduled before any base was recorded', async () => {

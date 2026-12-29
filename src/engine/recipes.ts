@@ -204,10 +204,11 @@ export interface Asked {
   readonly repo?: string;
   readonly commit?: string;
   /**
-   * The batch that asks recorded that its repository's own files count for it, so it keeps them
-   * whatever the repository's switch says now.
+   * What the batch that asks holds of its repository's own files: it keeps them when it recorded
+   * that they count, whatever the repository's switch says now, gets none when its choice recorded
+   * a base with no word on them, and follows the switch when this is left out.
    */
-  readonly counted?: true;
+  readonly counted?: boolean;
 }
 
 export interface Recipes {

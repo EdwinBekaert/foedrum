@@ -85,29 +85,36 @@ export function askedOf(
   // A claimed pull request and a stocktake start at a commit of their own, any other batch at the
   // base its recipe's choice recorded.
   const batch = state.batches.get(batchId);
-  const commit =
-    batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? base;
+  const own = batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit;
+  const commit = own ?? base;
   if (asked.repo === undefined || commit === undefined || projectFiles === false) return asked;
-  return projectFiles === true ? { ...asked, commit, counted: true } : { ...asked, commit };
+  if (projectFiles === true) return { ...asked, commit, counted: true };
+  // A choice that records a base says whether the files count: one with no word counts none.
+  return own === undefined ? { ...asked, commit, counted: false } : { ...asked, commit };
 }
 
 /**
  * What the batch `batchId` asked with when its attempt `ran` was scheduled, by what that attempt
- * recorded alone: a later choice may have moved the base or counted the files, which says nothing
- * of what it ran with. A claimed pull request never records that they count, so nothing is read at
- * its head. A stocktake may record no word on them, and asks by the repository's switch.
+ * recorded alone: a later choice may have moved the base, counted the files or named another
+ * recipe, which says nothing of what it ran with. A claimed pull request never records that they
+ * count, so nothing is read at its head. A stocktake may record no word on them, and asks by the
+ * repository's switch.
  */
 export function askedWhen(
   state: State,
   batchId: string,
-  repositories: Repositories | undefined,
+  repositories: Repositories = [],
   ran: Attempt | undefined,
 ): Asked {
-  const stock =
-    ran?.projectFiles === undefined ? recordedStocktake(state, batchId, ran?.recipe) : undefined;
-  return stock === undefined
-    ? askedOf(state, batchId, repositories, ran?.base, ran?.projectFiles === true)
-    : { repo: stock.repo, commit: stock.commit };
+  const stock = recordedStocktake(state, batchId, ran?.recipe);
+  if (stock !== undefined && ran?.projectFiles === undefined) {
+    return { repo: stock.repo, commit: stock.commit };
+  }
+  const asked = askedFor(repositories, ownRepoOf(state, batchId));
+  const commit = stock?.commit ?? ran?.base;
+  return ran?.projectFiles === true && commit !== undefined
+    ? { ...asked, commit, counted: true }
+    : asked;
 }
 
 /** What an order in `repo` asks with: as `latest`, its latest batch, does, or with none yet. */

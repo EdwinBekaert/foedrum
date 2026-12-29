@@ -87,6 +87,28 @@ describe('a commit of a repository that one batch had read', () => {
   });
 });
 
+describe('a batch whose choice of a recipe recorded a base and no word on the files', () => {
+  it('gets none of them, though another batch had that commit read', async () => {
+    const both = fold(
+      [
+        eventBuilders['batch.ordered']({ batchId: '14-1', order: { issue: 14 } }),
+        recipeChosenBy.label({ batchId: '14-1', recipe: 'stout', base: FIRST }),
+      ],
+      state,
+    );
+    const setup = projectSetup(WORK_ROOT);
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
+    await projectLoader(project.git, () => setup).readFor(both);
+
+    const firstSteps = ['12-1', '14-1'].map(
+      (batchId) =>
+        setup.recipes.find('stout', askedOf(both, batchId, setup.repositories))?.firstStep,
+    );
+
+    assert.deepStrictEqual(firstSteps, ['draft', 'brew']);
+  });
+});
+
 describe('a batch of a repository that was removed from the settings', () => {
   it('waits with a reason that names the repository and where to put it back', async () => {
     const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
