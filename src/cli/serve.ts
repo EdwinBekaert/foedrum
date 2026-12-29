@@ -56,6 +56,7 @@ import { liveSettings } from './live-settings.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { createNotifier, waitingIn } from './notify.ts';
 import { printable } from './printable.ts';
+import { waitSayer } from './project-loader.ts';
 import {
   defaultRefusal,
   type ServeInputs,
@@ -540,46 +541,55 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     drawing.start();
     // Before the setup that takes long, so no change made meanwhile goes unreported.
     live.watch();
-    const { store, driver, reads, client, claims, claimant, baseOf, pushes, checkTree, recipes } =
-      await wireDriver(
-        setup,
-        // The state branch's own lines go through `say` too: each ends the group before it.
-        { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
-        opened,
-        {
-          // The Cellar takes every free batch.
-          takes: () => true,
-          free: startWhenFree,
-          // A wind-down a serve that ended another way left over, in the store or on the state branch,
-          // is ended once the store is caught up, before the setup that takes long: this serve takes
-          // orders as usual. One typed after the store opened is this serve's, since serve holds its
-          // lock by then: its event is after the store's last at open and, after a restore, after the
-          // events the restore brought in.
-          starting: (store) => {
-            const { recipes, repositories } = setup;
-            const first = createCommandLog({ store, recipes, repositories });
-            const opened = store.lastEventId();
-            return async ({ decision }) => {
-              const from =
-                decision === 'restore'
-                  ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
-                  : opened;
-              const typed = store
-                .eventsAfter(from)
-                .some((e) => e.event.type === 'wind_down.started');
-              if (first.state().windDown !== undefined && !typed) {
-                await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
-              }
-            };
-          },
-          say,
-          report,
-          doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
-          drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
-          timed: spend,
-          live: live.setup,
+    const {
+      store,
+      driver,
+      reads,
+      client,
+      claims,
+      claimant,
+      baseOf,
+      projects,
+      pushes,
+      checkTree,
+      recipes,
+    } = await wireDriver(
+      setup,
+      // The state branch's own lines go through `say` too: each ends the group before it.
+      { ...shell, stateBranch: (store) => shell.stateBranch(store, say) },
+      opened,
+      {
+        // The Cellar takes every free batch.
+        takes: () => true,
+        free: startWhenFree,
+        // A wind-down a serve that ended another way left over, in the store or on the state branch,
+        // is ended once the store is caught up, before the setup that takes long: this serve takes
+        // orders as usual. One typed after the store opened is this serve's, since serve holds its
+        // lock by then: its event is after the store's last at open and, after a restore, after the
+        // events the restore brought in.
+        starting: (store) => {
+          const { recipes, repositories } = setup;
+          const first = createCommandLog({ store, recipes, repositories });
+          const opened = store.lastEventId();
+          return async ({ decision }) => {
+            const from =
+              decision === 'restore'
+                ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
+                : opened;
+            const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
+            if (first.state().windDown !== undefined && !typed) {
+              await whenFree(() => void first.issue({ kind: 'end-wind-down' }, clock()));
+            }
+          };
         },
-      );
+        say,
+        report,
+        doing: (what) => drawing.doing(doingWords(what), doingBatch(what)),
+        drove: (batchId, ms) => spend({ part: 'drive', batchId, ms }),
+        timed: spend,
+        live: live.setup,
+      },
+    );
     // The commands a person types are the events after this one: no line for the history. Taken
     // before the fetch of origin's main, which can take long: a command typed meanwhile is said.
     let typedThrough = store.lastEventId();
@@ -877,6 +887,16 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         await whenFree(() => store.withTransaction((tx) => tx.putSlowLoop(slow)));
       }
     };
+    // Reads the files each batch works with, before the tick decides anything for one: a batch
+    // whose files cannot be read waits, said once for each reason, and the next tick reads again.
+    const sayWaits = waitSayer(say);
+    const readProjects = async (): Promise<void> => {
+      const state = driver.state();
+      await projects.readFor(state, signal);
+      for (const id of state.batches.keys()) {
+        sayWaits(id, `batch ${id}`, projects.unread(state, id));
+      }
+    };
     // The counts in force, as the driver has them.
     let applied = started;
     // What the holder file records, apart from `applied`: a write that failed is made again.
@@ -921,6 +941,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         settle(waited);
         break;
       }
+      await readProjects();
       const tickFrom = clock().getTime();
       try {
         await drawing.lively(undefined, () => tick(driver, report));

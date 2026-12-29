@@ -24,7 +24,7 @@ import {
   createCommandLog,
   type FoldingCommandLog,
 } from '../engine/command-log.ts';
-import { type HumanCommand, orderRefusal, type SendBack } from '../engine/decide.ts';
+import { type HumanCommand, hasCommitted, orderRefusal, type SendBack } from '../engine/decide.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import {
@@ -585,6 +585,19 @@ const changeBrewery = async (
     );
   });
 
+/**
+ * `result` of `command`, which says why the files its batch works with could not be read (`unread`)
+ * when it refused and they could not: a refusal for want of a recipe does not say it.
+ */
+const saidWhyUnread = (
+  result: CliResult,
+  command: string,
+  unread: string | undefined,
+): CliResult =>
+  unread === undefined || result.exitCode === 0
+    ? result
+    : { ...result, stderr: `${result.stderr}foedrum ${command}: ${unread}\n` };
+
 /** What `foedrum brew` takes for the batch `batchId`: its issue, as `calledAs` names it. */
 const calledOf = (state: State, batchId: string): string =>
   calledAs(state, foldedBatch(state, batchId));
@@ -754,10 +767,11 @@ const sendBack = async (
   if (text.length > MAX_REVIEW_TEXT_LENGTH) {
     return failed('send-back', `the note is longer than ${MAX_REVIEW_TEXT_LENGTH} characters`);
   }
-  return changeBrewery(
+  let unread: string | undefined;
+  const sent = await changeBrewery(
     'send-back',
     context,
-    (state, issued) => {
+    async (state, issued) => {
       const opened = [...state().batches.keys()].flatMap((batchId) => {
         const url = openedPullRequest(state(), batchId);
         if (url === undefined) return [];
@@ -771,10 +785,13 @@ const sendBack = async (
         return { refused: `${givenName(target)} is no pull request the Brewery opened` };
       }
       const { batchId, url } = latest;
+      // The batch decides with the files it recorded, as every command on a batch does.
+      unread = await context.pinFiles?.(state(), batchId);
       return { kind: 'send-back', ...issued(batchId), pullRequest: url, note: text };
     },
     true,
   );
+  return saidWhyUnread(sent, 'send-back', unread);
 };
 
 /**
@@ -931,7 +948,7 @@ const batchNamed = (
 };
 
 /** `changeBrewery` for a command on one batch, named as `batchNamed` reads it. */
-const changeBatch = (
+const changeBatch = async (
   command: string,
   target: BatchOrIssue,
   context: CliContext,
@@ -941,16 +958,22 @@ const changeBatch = (
     state: () => State,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
-): Promise<CliResult> =>
-  changeBrewery(
+): Promise<CliResult> => {
+  let unread: string | undefined;
+  const changed = await changeBrewery(
     command,
     context,
-    (state, issued) => {
+    async (state, issued) => {
       const batchId = batchNamed(state(), target, command, context);
-      return typeof batchId === 'string' ? build(batchId, issued, state) : batchId;
+      if (typeof batchId !== 'string') return batchId;
+      // The batch decides with the files it recorded, not the Brewery's.
+      unread = await context.pinFiles?.(state(), batchId);
+      return build(batchId, issued, state);
     },
     saysIdle,
   );
+  return saidWhyUnread(changed, command, unread);
+};
 
 /** The refusal of `command` with each problem of the Brewery's own files, none when they pass. */
 const setupRefusal = async (
@@ -1890,9 +1913,15 @@ export const commands: readonly RegisteredCommand[] = [
               refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order: ${typed}`,
             };
           }
-          const choosing = askingOf(foldedBatch(state(), batch).lane)?.choosesRecipe === true;
-          const { repo } = askedOf(state(), batch, repositoriesOf(context));
-          const base = choosing ? await baseNow(context, repo) : {};
+          // The step's own recipe says whether it chooses one, as decide reads it.
+          const { lane, recipe } = foldedBatch(state(), batch);
+          const asking = askedOf(state(), batch, repositoriesOf(context));
+          const stepId = askingOf(lane)?.stepId;
+          const choosing =
+            stepId !== undefined &&
+            recipe !== undefined &&
+            context.recipes().find(recipe.name, asking)?.choosesRecipe(stepId) === true;
+          const base = choosing ? await baseNow(context, asking.repo) : {};
           if ('refused' in base) return base;
           return {
             kind: 'answer',
@@ -1965,7 +1994,31 @@ export const commands: readonly RegisteredCommand[] = [
           // Before anything is ordered or claimed; decide checks it again.
           const recipes = context.recipes();
           const ordering = orderingOf(log.state(), target, aliased, 'recipe', context);
-          const asked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
+          const orderAsked = askedForOrdering(log.state(), ordering, repositoriesOf(context));
+          // A batch that committed and goes on keeps the commit and the files it recorded: its
+          // recipe is asked there, with those files read. An ended one is ordered anew at the base.
+          const earlier =
+            'refused' in ordering
+              ? undefined
+              : latestBatch(
+                  log.state().batches.values(),
+                  ordering.order.issue,
+                  ordering.order.repo,
+                );
+          const orderedAnew = ({ lane }: Batch): boolean =>
+            lane.kind === 'on_tap' || lane.kind === 'cancelled';
+          const keeps = earlier !== undefined && !orderedAnew(earlier) && hasCommitted(earlier);
+          if (keeps) await context.pinFiles?.(log.state(), earlier.id);
+          // Otherwise the recipe is asked at the commit the choice records, when its repository's
+          // files count.
+          const counted =
+            !keeps &&
+            orderAsked.repo !== undefined &&
+            recipes.projectFiles?.(orderAsked.repo) === true;
+          const early = counted ? await baseNow(context, orderAsked.repo) : undefined;
+          if (early !== undefined && 'refused' in early) return failed('recipe', early.refused);
+          const asked: Asked =
+            early?.base === undefined ? orderAsked : { ...orderAsked, commit: early.base };
           const off = recipes.turnedOff?.(recipe, asked);
           if (off !== undefined) return failed('recipe', off);
           if (recipes.find(recipe, asked) === undefined) {
@@ -1982,7 +2035,7 @@ export const commands: readonly RegisteredCommand[] = [
             );
           }
           // Read before anything is ordered or claimed, so a base that cannot be read leaves nothing.
-          const base = await baseNow(context, asked.repo);
+          const base = early ?? (await baseNow(context, asked.repo));
           if ('refused' in base) return failed('recipe', base.refused);
           const lines: string[] = [];
           // Says where the batch is now, and keeps what its effects need once the store is closed.
@@ -1996,11 +2049,7 @@ export const commands: readonly RegisteredCommand[] = [
             return done(`${lines.join('\n')}\n`);
           };
           let batchId: string;
-          if (
-            latest === undefined ||
-            latest.lane.kind === 'on_tap' ||
-            latest.lane.kind === 'cancelled'
-          ) {
+          if (latest === undefined || orderedAnew(latest)) {
             if (typedByBarkeeper(context.surface)) {
               // Before the claim. The default name on an issue with no batch reads no
               // foedrum.jsonc here, so a dry run of it needs none: orderNip holds it to the setting.

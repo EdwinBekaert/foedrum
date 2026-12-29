@@ -50,7 +50,9 @@ A GitHub App comes later, as a second kind of `gh` login.
 ## A repository's own files
 
 A repository's recipes, brewers and lenses under `.foedrum/` are written by whoever merges into it, who need not be whoever runs the Brewery ([ADR 2269c](../adr/2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md)).
-No command or batch asks for these files yet ([recipes](recipes/recipes.md)).
+They count for its orders, read at the commit the batch records, unless its entry in `foedrum.jsonc` sets [`projectFiles`](recipes/configuration.md) to `false` ([recipes](recipes/recipes.md), [ADR 2269e](../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
+A claimed pull request's guest tasting reads none of them, since whoever opened the pull request wrote them.
+A file of theirs also takes the place of one a role setting names, the guest tasting's apart: the sanitizer of `sanitizerBrewer`, which reads the text of the repository's claimed issues before it is cleaned, among them, and the recipe of `barkeeperRecipe`, which the Barkeeper's order then runs under the same right.
 This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)):
 
 - They are read from git's objects at one commit, never from a worktree, and a link or a submodule there is refused.
@@ -60,6 +62,7 @@ This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-cho
   What the cut and that block leave in reach is listed there.
 
 With no OS sandbox, the shell of a project's brewer has the engineer's rights, as any brewer's: what it may run can read and write what the engineer can, another repository's checkout included.
+That holds for a project's sanitizer too, whose prompt holds issue text that nothing has cleaned yet.
 This rests on the row "A brewer reaching outside its worktree" of the [trust boundaries](../trust-boundaries.md).
 
 ## The Barkeeper

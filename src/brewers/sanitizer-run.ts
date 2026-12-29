@@ -48,6 +48,11 @@ export interface SanitizerRunOptions {
   env: { base: Env; forced: Env };
   workRoot: string;
   claude: string;
+  /**
+   * Set when the brewer is a repository's own file, which the run holds as any brewer of a
+   * repository's is held: its file tools read nothing outside the scratch folder.
+   */
+  held?: true;
   /** The shell's brewer runner: claude's runner over the plans it asks for. */
   runner: (claude: string, plan: (start: AttemptStart) => Promise<AttemptPlan>) => BrewerRunner;
   clock: () => Date;
@@ -121,6 +126,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
           settingsFile,
           sessionId: randomUUID(),
           env: { ...env, platform },
+          ...(options.held === undefined ? {} : { held: options.held }),
         }),
       );
       const running = runner.start({ ref, limits: attemptLimits({ brewer }) });

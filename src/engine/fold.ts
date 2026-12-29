@@ -162,6 +162,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** The base its batch recorded when it was scheduled: a later choice may record another. */
       base?: string;
+      /** Whether its repository's own files counted then, as the batch had recorded. */
+      projectFiles?: boolean;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       /** A prove attempt's: what it proves, recorded before it starts. */
@@ -193,6 +195,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** The base its batch recorded when it was scheduled: a later choice may record another. */
       base?: string;
+      /** Whether its repository's own files counted then, as the batch had recorded. */
+      projectFiles?: boolean;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -236,6 +240,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** The base its batch recorded when it was scheduled: a later choice may record another. */
       base?: string;
+      /** Whether its repository's own files counted then, as the batch had recorded. */
+      projectFiles?: boolean;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -831,6 +837,11 @@ export interface Batch {
    */
   base?: string;
   /**
+   * Whether its repository's own files counted when the latest choice of its recipe recorded `base`:
+   * the batch reads them at that commit for as long as it runs. Absent where none was recorded.
+   */
+  projectFiles?: boolean;
+  /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.
    */
@@ -1319,7 +1330,10 @@ export const emptyState: State = {
   systemMap: new Map(),
 };
 
-/** The key of the system map entry of `repo` at its base commit `commit`: a sha holds no `@`. */
+/**
+ * The key of `repo` at its commit `commit`, by which the system map's entries and the files read of
+ * a repository are kept: a sha holds no `@`.
+ */
 export const mapEntryKey = (repo: string, commit: string): string =>
   `${repo.toLowerCase()}@${commit}`;
 
@@ -1569,7 +1583,9 @@ function apply(state: State, event: Event): State {
       // findings stops. The findings a person ignored and the fix list stay, as they do after a
       // rewind: the commits of every run are on the head.
       return updateBatch(
-        updateBatch(state, event.batchId, (batch) => rebased(batch, event.base)),
+        updateBatch(state, event.batchId, (batch) =>
+          rebased(batch, event.base, event.projectFiles),
+        ),
         event.batchId,
         ({
           skipped: _,
@@ -1692,6 +1708,7 @@ function apply(state: State, event: Event): State {
               ...(recipe === undefined ? {} : { recipe }),
               ...(recipeType === undefined ? {} : { recipeType }),
               ...(batch.base === undefined ? {} : { base: batch.base }),
+              ...(batch.projectFiles === undefined ? {} : { projectFiles: batch.projectFiles }),
               ...(chosen === undefined ? {} : { chosen }),
             }),
           }),
@@ -2915,12 +2932,18 @@ function setLane(state: State, batchId: string, lane: Lane): State {
 }
 
 /**
- * `batch` once a choice of its recipe recorded `base`. Another base than before is recorded only
- * while nothing is committed, so the next attempt starts there, not at a task tree with no commit.
+ * `batch` once a choice of its recipe recorded `base` and whether the repository's files counted.
+ * Another base than before is recorded only while nothing is committed, so the next attempt starts
+ * there, not at a task tree with no commit.
  */
-const rebased = (batch: Batch, base: string | undefined): Batch => {
-  if (base === undefined || base === batch.base) return batch;
-  const { taskTree: _tree, starts: _starts, ...rest } = batch;
+const rebased = (
+  batch: Batch,
+  base: string | undefined,
+  projectFiles: boolean | undefined,
+): Batch => {
+  const counted = projectFiles === undefined ? batch : { ...batch, projectFiles };
+  if (base === undefined || base === batch.base) return counted;
+  const { taskTree: _tree, starts: _starts, ...rest } = counted;
   return { ...rest, base };
 };
 

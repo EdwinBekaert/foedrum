@@ -1,5 +1,5 @@
 // A repository's recipes, brewers and lenses, read from git's objects at a commit in the clone,
-// never from a worktree. Nothing calls it yet.
+// never from a worktree.
 
 import type { ProjectFiles } from '../engine/project-files.ts';
 import { type BreweryFile, MAX_INPUT_BYTES } from '../engine/recipe-files.ts';

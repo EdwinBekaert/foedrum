@@ -304,6 +304,12 @@ const RepositoryConfig = z
       .describe(
         'Whether serve orders by itself a Dependabot bump of this repository that GitHub proves, as foedrum pr would, and starts the later round of a pull request a guest tasting reviewed that Dependabot or a login in users opened; false orders nothing by itself, and foedrum pr still works; default true',
       ),
+    projectFiles: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the repository's own recipes, brewers and lenses in .foedrum/ count for its new orders, over the Brewery's and Foedrum's; false uses the Brewery's and Foedrum's only, and a batch already running keeps the files it began with; default true",
+      ),
     description: RepositoryDescription.optional().describe(
       'What the repository is for, in one line, which the system map shows the planners and foedrum doctor',
     ),

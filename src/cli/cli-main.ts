@@ -5,10 +5,11 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
-import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
+import { breweryRecipes, loadBrewery, projectRecipes } from '../engine/brewery-files.ts';
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
-import { emptyState, type State } from '../engine/fold.ts';
+import { emptyState, foldedBatch, type State } from '../engine/fold.ts';
+import { projectReads, unreadFiles } from '../engine/project-shelf.ts';
 import { learningAsked, scheduleLines } from '../engine/schedules.ts';
 import { configuredRepositories } from '../engine/shelf.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -26,8 +27,9 @@ import { createGitHubReads } from '../github/reads.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubShowReads } from '../github/show.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
+import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { userName } from '../platform/env.ts';
-import { messageOf } from '../platform/errors.ts';
+import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { execProcess, stopOnSignals } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -36,6 +38,7 @@ import { ownRemote } from '../workspace/attempt-worktrees.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
+import { projectFilesReader } from '../workspace/project-files-git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import type { BarkeeperShell } from './barkeeper-main.ts';
 import { brewerSource } from './brewer-report.ts';
@@ -49,6 +52,7 @@ import { lensSource } from './lens-report.ts';
 import { boardTerminal, liveTerminal, type TerminalStream } from './live-terminal.ts';
 import { sendExample } from './notify.ts';
 import { packageCommit, readPackageBehind } from './package-behind.ts';
+import { filesWanted } from './project-loader.ts';
 import { firstParentLine, resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
@@ -155,7 +159,16 @@ export const cliFromCheckout = async (
   const repoClone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
   // A rewind's commits are read there.
   const rewindSources = { git: runGitWith(options?.exec), cloneOf: repoClone, exists: existsSync };
-  // The commit the remote has for the base of `repo`, read as the base merge reads it.
+  // The files of the repositories' own `.foedrum/` folders this command read, at the commits it
+  // asked the recipes about, and whether they count for a repository's new orders.
+  const projects = projectReads();
+  const projectsCount = (repo: string): boolean =>
+    !Object.entries(readConfig().repositories).some(
+      ([name, { projectFiles }]) => sameRepo(name, repo) && projectFiles === false,
+    );
+  const readProjectFiles = projectFilesReader(runGitWith(options?.exec));
+  // The commit the remote has for the base of `repo`, read as the base merge reads it, with the
+  // repository's own files at that commit when they count.
   const remoteBase = async (repo: string): Promise<string | undefined> => {
     const root = workRoot();
     const clone = repoClone(repo);
@@ -167,8 +180,41 @@ export const cliFromCheckout = async (
     if (!existsSync(clone)) return undefined;
     const git = runGitWith(options?.exec);
     const push = openBranchPush({ git, clone, own: ownRemote(root, repo) });
-    return push.baseTip(ref.replace('refs/remotes/origin/', ''));
+    const base = await push.baseTip(ref.replace('refs/remotes/origin/', ''));
+    if (base !== undefined && projectsCount(repo)) {
+      projects.set(repo, base, await readProjectFiles(clone, base));
+    }
+    return base;
   };
+  // The files the batch `batchId` works with, at the commit it records: a command decides for a
+  // running batch with them, and a commit it cannot read gives no other version, and says why.
+  const pinFiles = async (state: State, batchId: string): Promise<string | undefined> => {
+    const own = filesWanted(
+      state,
+      foldedBatch(state, batchId),
+      repositoriesOf({ config: readConfig }),
+      projectsCount,
+    );
+    if (own === undefined || projects.get(own.repo, own.commit) !== undefined) return undefined;
+    const unread = (why: string): string => {
+      projects.fail(own.repo, own.commit, why);
+      return unreadFiles(own.repo, own.commit, why);
+    };
+    const clone = repoClone(own.repo);
+    if (clone === undefined || !existsSync(clone)) return unread(`${own.repo} has no clone here`);
+    try {
+      projects.set(own.repo, own.commit, await readProjectFiles(clone, own.commit));
+      return undefined;
+    } catch (error) {
+      return unread(firstLineOf(messageOf(error)));
+    }
+  };
+  const recipesNow = () =>
+    projectRecipes(cwd, {
+      reads: projects,
+      counts: projectsCount,
+      unsandboxed: checksRunUnsandboxed(process.platform),
+    });
   // The client for the GitHub host `config` names, through the runner a test gives. The client reads
   // only its own keys of `options`: its runner, `exec`.
   const ghClient = (config: BreweryConfig) =>
@@ -188,7 +234,8 @@ export const cliFromCheckout = async (
       // A command that changes state never creates a store either; it opens the Brewery's.
       openWritableStore: (path) => (existsSync(path) ? openSqliteEventStore(path) : undefined),
       // Files that do not load refuse the command with doctor's line.
-      recipes: () => breweryRecipes(cwd),
+      recipes: recipesNow,
+      pinFiles,
       brewers: () => brewerSource(loadBrewery(cwd)),
       lenses: () => lensSource(loadBrewery(cwd)),
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
@@ -213,7 +260,7 @@ export const cliFromCheckout = async (
         const { repositories } = readBreweryConfig(readText('foedrum.jsonc'), cwd);
         return gaugerFixes(state, batchId, open, fix, {
           git,
-          recipes: breweryRecipes(cwd),
+          recipes: recipesNow(),
           repositories: configuredRepositories({ repositories }),
           clone: repoClone,
           testMap: (cloneOf) =>

@@ -8,8 +8,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorCode, messageOf } from '../platform/errors.ts';
 import { TurnedOff } from '../schemas/brewery-config.ts';
+import { PathSafeId } from '../schemas/ids.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { z } from '../schemas/zod.ts';
+import { type ProjectShelfOptions, projectShelf } from './project-shelf.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -18,6 +20,7 @@ import {
   loadRecipes,
 } from './recipe-files.ts';
 import type { Recipes } from './recipes.ts';
+import { rolesOf } from './roles.ts';
 
 /**
  * Foedrum's own defaults: `defaults/` of the install this module is in, never of the working
@@ -94,36 +97,66 @@ export function readBreweryFiles(root: string, defaults = FOEDRUM_DEFAULTS): Bre
   };
 }
 
-/** Only `turnedOff` of foedrum.jsonc: its other keys are checked where they are read. */
-const TurnedOffInConfig = z.looseObject({ turnedOff: TurnedOff.optional() });
+/**
+ * Only `turnedOff` and `sanitizerBrewer` of foedrum.jsonc: its other keys are checked where they are
+ * read.
+ */
+const SettingsInConfig = z.looseObject({
+  turnedOff: TurnedOff.optional(),
+  sanitizerBrewer: PathSafeId.optional(),
+});
 
 /**
- * What foedrum.jsonc in `root` turns off, none without the file; throws when it cannot be read, so
- * a file in error never turns a recipe back on.
+ * What foedrum.jsonc in `root` turns off and names as the sanitizer, the defaults without the file;
+ * throws when it cannot be read, so a file in error never turns a recipe back on.
  */
-function readTurnedOff(root: string): TurnedOff | undefined {
-  let text: string;
+function readSettings(root: string): { turnedOff: TurnedOff | undefined; sanitizer: string } {
+  // A missing file sets nothing.
+  let text = '{}';
   try {
     text = readFileSync(join(root, 'foedrum.jsonc'), 'utf8');
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return undefined;
-    throw error;
+    if (errorCode(error) !== 'ENOENT') throw error;
   }
-  const read = readJsonc(text, TurnedOffInConfig);
+  const read = readJsonc(text, SettingsInConfig);
   if (!read.valid) throw new Error(`foedrum.jsonc: ${read.reason.replaceAll('\n', ' ')}`);
-  return read.value.turnedOff;
+  const { turnedOff } = read.value;
+  return { turnedOff, sanitizer: rolesOf(read.value).sanitizerBrewer };
+}
+
+/**
+ * The Brewery's files, what it turns off and their load; throws doctor's message when they are not
+ * valid.
+ */
+function readLoaded(root: string) {
+  const brewery = readBreweryFiles(root);
+  const { turnedOff, sanitizer } = readSettings(root);
+  const loaded = loadRecipes(brewery, turnedOff);
+  if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
+  return { brewery, turnedOff, sanitizer, loaded };
 }
 
 /** The Brewery's loaded files; throws doctor's message when they are not valid. */
 export function loadBrewery(root: string): Extract<LoadedRecipes, { valid: true }> {
-  const loaded = loadRecipes(readBreweryFiles(root), readTurnedOff(root));
-  if (!loaded.valid) throw new Error(invalidRecipes(loaded.problems));
-  return loaded;
+  return readLoaded(root).loaded;
 }
 
 /** The Brewery's recipes; throws doctor's message when its files are not valid. */
 export function breweryRecipes(root: string): Recipes {
   return loadBrewery(root).recipes;
+}
+
+/**
+ * The Brewery's recipes over the files of its repositories that `options.reads` holds, as serve's
+ * shelf gives them, with the sanitizer foedrum.jsonc names; throws doctor's message when the
+ * Brewery's own files are not valid.
+ */
+export function projectRecipes(
+  root: string,
+  options: Pick<ProjectShelfOptions, 'counts' | 'reads' | 'unsandboxed'>,
+): Recipes {
+  const { brewery, turnedOff, sanitizer, loaded } = readLoaded(root);
+  return projectShelf(loaded, { ...options, brewery, turnedOff, sanitizer }).recipes;
 }
 
 /**
