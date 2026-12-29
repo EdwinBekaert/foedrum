@@ -19,6 +19,7 @@ import { standingWaits } from './merge-after.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
 import type { Recipes } from './recipes.ts';
+import { finishedReviews } from './review-follow-up.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
 import { mayName } from './sibling-pull-requests.ts';
@@ -53,11 +54,9 @@ const reviewsDone = (
   url: string,
   head: string,
 ): (ReviewDone & { named: boolean; since: string | undefined })[] =>
-  (batch.headReviews ?? []).flatMap((review) =>
-    review.pullRequest === url && review.head === head && review.end?.kind === 'done'
-      ? [{ ...review.end, named: review.files !== undefined, since: review.since }]
-      : [],
-  );
+  finishedReviews(batch, url)
+    .filter((review) => review.head === head)
+    .map((review) => ({ ...review.end, named: review.files !== undefined, since: review.since }));
 
 /** The commands `reviews` ran by their events, once each. */
 const commandsRun = (reviews: readonly ReviewDone[]): string[] => [

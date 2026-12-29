@@ -829,21 +829,34 @@ const latestOpener = (
     })
     .at(-1);
 
-/** The pull request `given` names, `<alias>#<n>` or its URL, among those the Brewery opened. */
+/** The repository and number of the pull request `given` names, `<alias>#<n>` or its URL. */
+const namedAt = (
+  given: string,
+  config: BreweryConfig,
+): { repo: string; number: number } | { refused: string } => {
+  const target = splitIssue(given);
+  if (target === undefined) return pullRequestOf(given);
+  const place = placeOf(target.alias, config);
+  return 'refused' in place ? place : { repo: place.host, number: target.issue };
+};
+
+/** The pull request `given` names (`namedAt`), among those the Brewery opened. */
 const openedAs = (
   state: State,
   given: string,
   config: BreweryConfig,
 ): { batch: Batch; url: string; head: string } | { refused: string } => {
-  const target = splitIssue(given);
-  let at: { repo: string; number: number };
-  if (target === undefined) at = pullRequestOf(given);
-  else {
-    const place = placeOf(target.alias, config);
-    if ('refused' in place) return place;
-    at = { repo: place.host, number: target.issue };
-  }
+  const at = namedAt(given, config);
+  if ('refused' in at) return at;
   return latestOpener(state, at.repo, at.number) ?? notOpened(given);
+};
+
+/** Why `url` is refused when it is not on `host`, the only one gh reads. */
+const hostRefusal = (url: string, host: string): string | undefined => {
+  const typed = new URL(url).hostname;
+  return typed.toLowerCase() === host.toLowerCase()
+    ? undefined
+    : `${url} is on ${typed}, not on ${host}, which gh reads`;
 };
 
 /** As `openedAs`, for a command that only an open pull request takes. */
@@ -933,19 +946,10 @@ const awaitedAt = (
   config: BreweryConfig,
 ): { url: string; repo: string | undefined; named: string } | { refused: string } => {
   const host = githubHostname(config);
-  const target = splitIssue(given);
-  let at: { repo: string; number: number };
-  if (target === undefined) {
-    const typed = new URL(given).hostname;
-    if (typed.toLowerCase() !== host.toLowerCase()) {
-      return { refused: `${given} is on ${typed}, not on ${host}, which gh reads` };
-    }
-    at = pullRequestOf(given);
-  } else {
-    const place = placeOf(target.alias, config);
-    if ('refused' in place) return place;
-    at = { repo: place.host, number: target.issue };
-  }
+  const elsewhere = splitIssue(given) === undefined ? hostRefusal(given, host) : undefined;
+  if (elsewhere !== undefined) return { refused: elsewhere };
+  const at = namedAt(given, config);
+  if ('refused' in at) return at;
   const repo = [...Object.keys(config.repositories), config.brewery].find(
     (each) => each !== undefined && sameRepo(each, at.repo),
   );
@@ -2425,11 +2429,8 @@ export const commands: readonly RegisteredCommand[] = [
       // Read as serve reads a pull request's end, before anything is recorded, on gh's
       // host only: the tracker reads the repository's pull request there, whatever host was typed.
       const config = context.config();
-      const host = githubHostname(config);
-      const typed = new URL(pullRequest).hostname;
-      if (typed.toLowerCase() !== host.toLowerCase()) {
-        return failed('merged', `${pullRequest} is on ${typed}, not on ${host}, which gh reads`);
-      }
+      const elsewhere = hostRefusal(pullRequest, githubHostname(config));
+      if (elsewhere !== undefined) return failed('merged', elsewhere);
       const { tracker } = context.queue(config);
       let state: Awaited<ReturnType<typeof tracker.pullRequest>>;
       try {

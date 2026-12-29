@@ -64,6 +64,7 @@ import { effectKey } from './effect-key.ts';
 import { same } from './issue-claims.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
+import { finishedReviews } from './review-follow-up.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
@@ -2960,8 +2961,8 @@ const endedVerdicts = (
  */
 const numbered = (end: ReviewEnd, reviews: readonly HeadReview[], url: string): ReviewEnd => {
   if (end.kind !== 'done') return end;
-  const earlier = reviews.flatMap((review) =>
-    review.pullRequest === url && review.end?.kind === 'done' ? review.end.problems : [],
+  const earlier = finishedReviews({ headReviews: reviews }, url).flatMap(
+    (review) => review.end.problems,
   );
   const used = new Set(earlier.map(({ number }) => number));
   let most = [...earlier, ...end.problems].reduce((top, { number }) => Math.max(top, number), 0);
