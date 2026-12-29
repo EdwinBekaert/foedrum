@@ -21,6 +21,8 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { githubToken } from '../helpers/order-secrets.ts';
 import { type Folder, projectGit } from '../helpers/project-git.ts';
 import {
+  API,
+  API_CLONE,
   BREWERY,
   FIRST,
   firstVersion,
@@ -113,16 +115,58 @@ const accepted = (cellar: Cellar, batchId: string, word: string): void => {
 describe('a broken file of a repository', () => {
   const f = serveFixture();
 
-  /** What Foedrum commented on issue `issue`, without code marks and escapes. */
-  const commented = (issue: number): string =>
-    (f.api.comments.get(`${BREWERY}#${issue}`) ?? [])
-      .map(({ body }) => body)
-      .join('\n')
-      .replace(/[`*]/g, '')
-      .replace(/\\([\\_[\]#|~!.-])/g, '$1');
+  const bodiesOf = (issue: number): string[] =>
+    (f.api.comments.get(`${BREWERY}#${issue}`) ?? []).map(({ body }) => body);
+
+  /** `text` without code marks and escapes. */
+  const read = (text: string): string =>
+    text.replace(/[`*]/g, '').replace(/\\([\\_[\]#|~!.-])/g, '$1');
+
+  /** What Foedrum commented on issue `issue`. */
+  const commented = (issue: number): string => read(bodiesOf(issue).join('\n'));
+
+  /** The status comment of issue `issue`, and no other comment on it. */
+  const statusOf = (issue: number): string =>
+    read(
+      bodiesOf(issue)
+        .filter((body) => body.includes('### Foedrum · batch '))
+        .join('\n'),
+    );
 
   const lineOf = (text: string, file: string, version: RegExp): boolean =>
     text.split('\n').some((line) => line.includes(file) && version.test(line));
+
+  /** A line that says which version is used, not only that there is one. */
+  const usedOf = (version: string): RegExp =>
+    new RegExp(`^(?=.*${version})(?=.*(used|uses|instead|in place|replac))`, 'i');
+
+  /** Whether `text` names both files of `twoBroken`, each with the version used for it. */
+  const namesBoth = (text: string): [boolean, boolean] => [
+    lineOf(text, RECIPE, usedOf('Brewery')),
+    lineOf(text, SANITIZER, usedOf('default')),
+  ];
+
+  /** Comments `body` on issue 12, a second after now, as `author`. */
+  const replies = (cellar: Cellar, body: string, author = 'ann', association = 'OWNER'): void => {
+    const key = `${BREWERY}#12`;
+    const before = f.api.comments.get(key) ?? [];
+    const created = new Date(cellar.now().getTime() + 1_000).toISOString();
+    const id = 9_000 + before.length;
+    f.api.comments.set(key, [...before, { id, author, association, body, created }]);
+  };
+
+  /** Whether an event of `batchId` records that a reply on GitHub decided it. */
+  const byReply = (cellar: Cellar, batchId: string, type: Event['type']): boolean =>
+    cellar
+      .events()
+      .some(
+        (event) =>
+          event.type === type &&
+          'batchId' in event &&
+          event.batchId === batchId &&
+          'via' in event &&
+          event.via === 'comment',
+      );
 
   /** A Cellar of `acme/web` with these folders by commit, and the orders `batches`. */
   const cellarOf = (
@@ -273,9 +317,7 @@ describe('a broken file of a repository', () => {
     for (const batchId of ORDERS) {
       assert.deepStrictEqual(stepsOf(cellar, batchId).slice(0, 1), ['brew'], cellar.story());
     }
-    const text = commented(12);
-    assert.ok(lineOf(text, `${RECIPE}`, /Brewery/), text);
-    assert.ok(lineOf(text, SANITIZER, /default/i), text);
+    assert.deepStrictEqual(namesBoth(statusOf(12)), [true, true], statusOf(12));
   });
 
   it("replaces the broken files and no other: the project's sound brewer still counts", async () => {
@@ -289,14 +331,16 @@ describe('a broken file of a repository', () => {
 
   it('says in the status comment of each order that runs on the answer that it does', async () => {
     const cellar = await asking(twoBroken);
+    for (const issue of [13, 14]) {
+      assert.deepStrictEqual(namesBoth(statusOf(issue)), [false, false], statusOf(issue));
+    }
 
     accepted(cellar, '12-1', 'replace');
     await run(cellar, ...ORDERS);
     await cellar.serve({ ticks: 6 });
 
     for (const issue of [13, 14]) {
-      const text = commented(issue);
-      assert.ok(lineOf(text, RECIPE, /Brewery/), `#${issue}: ${text}`);
+      assert.deepStrictEqual(namesBoth(statusOf(issue)), [true, true], statusOf(issue));
     }
   });
 
@@ -311,13 +355,25 @@ describe('a broken file of a repository', () => {
     return cellar;
   };
 
-  it('holds the answer for a later order while the files on the base are unchanged, though the base moved', async () => {
+  it('holds the answer over a restart for a later order while the files on the base are unchanged, though the base moved', async () => {
     const cellar = await replaced(twoBroken);
 
     await run(cellar, '13-1');
+    await cellar.serve({ ticks: 6 });
 
     assert.deepStrictEqual(askers(cellar), ['12-1'], cellar.story());
     assert.deepStrictEqual(stepsOf(cellar, '13-1').slice(0, 1), ['brew']);
+    assert.deepStrictEqual(namesBoth(statusOf(13)), [true, true], statusOf(13));
+  });
+
+  it('asks again for a later order once a sound file of the base changed, the broken ones as they were', async () => {
+    const newer = folder(projectWriter('cellarman', 'Brew the order the newer way.'));
+    const cellar = await replaced({ ...twoBroken, ...newer });
+
+    await cellar.serve({ ticks: 20 });
+
+    assert.deepStrictEqual(askers(cellar), ['12-1', '13-1'], cellar.story());
+    assert.deepStrictEqual(stepsOf(cellar, '13-1'), []);
   });
 
   it('asks again for a later order once the files on the base changed and one is broken', async () => {
@@ -335,6 +391,52 @@ describe('a broken file of a repository', () => {
     await run(cellar, '13-1');
 
     assert.match(promptOf(cellar.session('13-1', 'draft')), /Draft the order the later way\./);
+  });
+
+  it('asks one question for each project with broken files, and an answer leaves the other open', async () => {
+    f.api = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        [BREWERY]: [],
+        [WEB]: [22, 23].map((number) => ({
+          number,
+          labels: [],
+          author: 'alice',
+          title: 'Dark',
+          body: 'Add it to the web.',
+        })),
+        [API]: [21, 24].map((number) => ({
+          number,
+          labels: [],
+          author: 'alice',
+          title: 'Dark',
+          body: 'Add it to the api.',
+        })),
+      },
+    });
+    const setup = projectSetup(f.dir.path, {
+      repositories: [WEB, API],
+      fields: { concurrency: 4 },
+    });
+    const project = projectGit({
+      [WEB_CLONE]: { [FIRST]: brokenStout },
+      [API_CLONE]: { [FIRST]: brokenStout },
+    });
+    const cellar = projectCellar(f, { setup: { ...setup, sandbox: true }, project });
+    cellar.order('web-22', { issue: 22, repo: WEB });
+    cellar.order('api-21', { issue: 21, repo: API });
+    cellar.order('web-23', { issue: 23, repo: WEB });
+    cellar.order('api-24', { issue: 24, repo: API });
+    await cellar.serve({ ticks: 30 });
+    assert.deepStrictEqual(askers(cellar).toSorted(), ['api-21', 'web-22'], cellar.story());
+
+    accepted(cellar, 'web-22', 'replace');
+    await run(cellar, 'web-22', 'web-23');
+
+    assert.equal(stepsOf(cellar, 'web-23')[0], 'brew', cellar.story());
+    assert.equal(laneOf(cellar, 'api-21'), 'stuck broken_project');
+    assert.equal(laneOf(cellar, 'api-24'), 'ordered');
+    assert.equal(stops(cellar).length, 2, cellar.story());
   });
 
   it('ends the order that asks at cancel, and lets the next waiting order ask', async () => {
@@ -376,27 +478,58 @@ describe('a broken file of a repository', () => {
     assert.equal(Date.parse(next?.remindAt ?? '') - due, defaultReminderMs);
   });
 
-  it('keeps the question open over a restart and does not ask it twice', async () => {
-    const cellar = await asking(brokenStout);
+  it('takes the answer again from a reply on the Brewery issue', async () => {
+    const cellar = await asking(brokenStout, projectStout(laterVersion));
+    cellar.tips.set(WEB, LATER);
 
-    await cellar.serve({ ticks: 20 });
-    await cellar.serve({ ticks: 20 });
+    replies(cellar, '/foedrum answer again');
+    await run(cellar, ...ORDERS);
 
-    assert.equal(stops(cellar).length, 1, cellar.story());
-    assert.equal(laneOf(cellar, '12-1'), 'stuck broken_project');
+    assert.ok(byReply(cellar, '12-1', 'batch.resumed'), cellar.story());
+    assert.match(promptOf(cellar.session('12-1', 'draft')), /Draft the order the later way\./);
   });
 
-  it('keeps the answer to use another version over a restart', async () => {
-    const cellar = cellarOf({ [FIRST]: twoBroken }, ['12-1']);
-    await cellar.serve({ ticks: 20 });
-    accepted(cellar, '12-1', 'replace');
-    await run(cellar, '12-1');
+  it('takes the answer replace from a reply on the Brewery issue', async () => {
+    const cellar = await asking(twoBroken);
 
-    cellar.order('13-1', { issue: 13 });
-    await run(cellar, '13-1');
+    replies(cellar, '/foedrum answer replace');
+    await run(cellar, ...ORDERS);
 
-    assert.deepStrictEqual(askers(cellar), ['12-1'], cellar.story());
-    assert.deepStrictEqual(stepsOf(cellar, '13-1').slice(0, 1), ['brew']);
+    assert.ok(byReply(cellar, '12-1', 'batch.resumed'), cellar.story());
+    assert.deepStrictEqual(stepsOf(cellar, '12-1').slice(0, 1), ['brew']);
+  });
+
+  it('takes the answer cancel from a reply on the Brewery issue', async () => {
+    const cellar = await asking(brokenStout);
+
+    replies(cellar, '/foedrum answer cancel');
+    await cellar.serve({ ticks: 40 });
+
+    assert.ok(byReply(cellar, '12-1', 'batch.cancelled'), cellar.story());
+    assert.equal(laneOf(cellar, '12-1'), 'cancelled');
+  });
+
+  it("takes no answer from a stranger's reply, nor from a sentence that quotes the command", async () => {
+    const cellar = await asking(brokenStout, projectStout(laterVersion));
+    cellar.tips.set(WEB, LATER);
+
+    replies(cellar, '/foedrum answer cancel', 'mallory', 'NONE');
+    replies(cellar, 'Do not type /foedrum answer cancel before the fix is merged.');
+    replies(cellar, '/foedrum answer again');
+    await run(cellar, ...ORDERS);
+
+    assert.equal(stepsOf(cellar, '12-1')[0], 'draft', cellar.story());
+  });
+
+  it('takes a reply once: it does not answer the question asked after it', async () => {
+    const cellar = await asking(brokenStout);
+
+    replies(cellar, '/foedrum answer again');
+    await cellar.serve({ ticks: 40 });
+    await cellar.serve({ ticks: 40 });
+
+    assert.equal(stops(cellar).length, 2, cellar.story());
+    assert.equal(laneOf(cellar, '12-1'), 'stuck broken_project');
   });
 
   it('lets the Barkeeper look again with its retry right', async () => {
@@ -447,11 +580,16 @@ describe('a broken file of a repository', () => {
   });
 
   it('escapes the text of a broken file in the question, and leaves no secret in it', async () => {
-    const key = `marmalade @acme/everyone <img src=x> ${githubToken()}`;
-    await asking({ 'recipes/stout.jsonc': JSON.stringify({ [key]: 1 }) });
+    // Two files, so the line a secret filter leaves out is not the one the markup is on.
+    await asking({
+      'recipes/stout.jsonc': JSON.stringify({ 'marmalade @acme/everyone <img src=x>': 1 }),
+      'recipes/mild.jsonc': JSON.stringify({ [`quince ${githubToken()}`]: 1 }),
+    });
 
-    const bodies = (f.api.comments.get(`${BREWERY}#12`) ?? []).map(({ body }) => body).join('\n');
+    const bodies = bodiesOf(12).join('\n');
     assert.ok(bodies.includes(RECIPE.slice('.foedrum/'.length)), bodies);
+    assert.ok(bodies.includes('recipes/mild.jsonc'), bodies);
+    assert.match(bodies, /marmalade/);
     assert.ok(!bodies.includes(githubToken()), bodies);
     // What GitHub renders: code blocks and code spans are shown as they are written.
     const rendered = bodies.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
