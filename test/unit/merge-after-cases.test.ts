@@ -12,6 +12,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { mergeAfterEffects, recordAwaited, waitPath } from '../../src/engine/merge-after.ts';
+import { readyForReviewEffects } from '../../src/engine/ready-for-review.ts';
 import { statusEffects } from '../../src/engine/status-comment.ts';
 import { githubClaimHost } from '../../src/github/claims.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
@@ -116,6 +117,20 @@ describe('a wait for a pull request of another repository', () => {
     assert.doesNotMatch(w.status(), VAULT);
   });
 
+  it('a wait for a repository that left the Brewery can still be taken back', async () => {
+    await withVault();
+    await waitForVault();
+    w.fields = {};
+    const other = 'https://github.com/acme/vault/pull/5';
+
+    ok(await mergeAfter([w.target(), other, '--clear']));
+
+    const cleared = eventsOf(w.f.store).flatMap((event) =>
+      event.type === 'pull_request.merge_after_cleared' ? [event.other] : [],
+    );
+    assert.deepEqual(cleared, [other]);
+  });
+
   it('the status comment of a private Brewery names it, the comment on the public one does not', async () => {
     await withVault();
 
@@ -198,6 +213,35 @@ describe('a wait, beside its specification', () => {
     await w.serve();
 
     assert.equal(w.draft(), true, lines());
+  });
+
+  it('a pull request may wait for one of the Brewery’s own repository', async () => {
+    w.fields = { brewery: 'acme/brewery' };
+    const other = await brewed();
+    other.repo = 'acme/brewery';
+
+    ok(await mergeAfter([w.target(), 'https://github.com/acme/brewery/pull/90']));
+
+    assert.equal(mergeAfterOthers().at(-1), 'https://github.com/acme/brewery/pull/90');
+  });
+
+  it('a pull request that ended while it waited is not turned into a draft', async () => {
+    await brewed();
+    ok(await w.ready());
+    await w.serve();
+    assert.equal(w.draft(), false, lines());
+    ok(await mergeAfter([w.target(), 'web#90']));
+    const { due } = readyForReviewEffects({ host: {} as never, recipes: w.f.setup.recipes });
+    const waiting = eventsOf(w.f.store);
+    const ended = eventBuilders['pull_request.ended']({
+      batchId: '12-1',
+      pullRequest: urlOf(),
+      state: 'merged',
+    });
+
+    // While it is open, the wait makes a draft of it.
+    assert.equal(due(fold(waiting), '12-1').length, 1);
+    assert.deepEqual(due(fold([...waiting, ended]), '12-1'), []);
   });
 
   it('a wait that stands already is not set again', async () => {
@@ -372,6 +416,16 @@ describe('the parts of a wait', () => {
     const cancelled = [...waiting, eventBuilders['batch.cancelled']({ batchId: '12-1' })];
 
     assert.deepEqual(await read(false, cancelled), { failures: [], issued: 0 });
+  });
+
+  it('the wait of a pull request that ended is read no more', async () => {
+    const ended = eventBuilders['pull_request.ended']({
+      batchId: '12-1',
+      pullRequest,
+      state: 'closed',
+    });
+
+    assert.deepEqual(await read(false, [...waiting, ended]), { failures: [], issued: 0 });
   });
 
   it('a wait of a pull request that ended closes no circle and gets no comment', () => {

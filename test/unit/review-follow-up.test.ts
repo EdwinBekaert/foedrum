@@ -310,6 +310,12 @@ describe('a follow-up review', () => {
     assert.equal(new Set(numbers).size, 4, `${numbers}`);
   });
 
+  it('two problems of one record that share a number get numbers of their own', async () => {
+    const numbers = await reviewedAtH1(ROUNDING, { ...CURRENCY, number: ROUNDING.number });
+
+    assert.equal(new Set(numbers).size, 2, `${numbers}`);
+  });
+
   it('the next follow-up starts at the commit the last follow-up read', async () => {
     await reviewedAtH1();
     await push(H2);
