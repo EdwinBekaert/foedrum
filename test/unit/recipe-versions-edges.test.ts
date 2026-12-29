@@ -28,6 +28,7 @@ import { ownFiles } from '../helpers/project-files.ts';
 import {
   APP,
   attemptStarted,
+  fakeFiles,
   HEAD,
   planned,
   plansOver,
@@ -125,6 +126,44 @@ describe('a recipe named with its version', () => {
     assert.equal(recipes.turnedOff?.('brewery/mild'), undefined);
   });
 
+  it('keeps the versions of two names apart, each taken from its own load', () => {
+    const inDefaults = (name: string) => {
+      const file = builds(name, 'idler');
+      return { ...file, path: `defaults/${file.path}` };
+    };
+    const { brewers } = shelfOver({
+      ...brewery({ recipes: [builds('mild', 'cellarman')] }),
+      defaults: {
+        brewers: [
+          defaultSanitizer,
+          { ...brewerFile('idler', {}), path: 'defaults/brewers/idler.md' },
+        ],
+        recipes: [inDefaults('stout'), inDefaults('mild')],
+      },
+    });
+
+    assert.equal(brewers.find('default/stout', 'brew')?.brewer.name, 'idler');
+    assert.equal(brewers.find('default/mild', 'brew')?.brewer.name, 'idler');
+  });
+
+  it('is kept by a running batch when the Brewery turned off a brewer it uses since', () => {
+    const files = brewery({
+      brewers: [brewerFile('brewmaster', {}), brewerFile('spare', {})],
+    });
+    const reads = projectReads();
+    reads.set(SITE, SITE_AT, ownFiles({ recipes: [builds('porter', 'spare')] }));
+    const turnedOff = { brewers: ['spare'] };
+    const { recipes } = projectShelf(loadedFrom(files, turnedOff), {
+      brewery: files,
+      turnedOff,
+      unsandboxed: false,
+      counts: () => true,
+      reads,
+    });
+
+    assert.ok(recipes.find('project/porter', { repo: SITE, commit: SITE_AT, counted: true }));
+  });
+
   it('is not taken over the broken files of its repository', () => {
     const { recipes } = shelfOver(house(), [[SITE, SITE_AT, broken]]);
     const asked = { repo: SITE, commit: SITE_AT };
@@ -184,6 +223,37 @@ const planning = (): Event[] => {
 const porter = builds('porter', 'cellarman');
 
 describe("a plan over several repositories' lists", () => {
+  it("reads each repository's files to make a finished planner's lists again", async () => {
+    const reads = projectReads();
+    const files = house();
+    const shelf = projectShelf(loadedFrom(files), {
+      brewery: files,
+      unsandboxed: false,
+      counts: () => true,
+      reads,
+    });
+    const events: Event[] = [
+      ...planning(),
+      eventBuilders['step.finished']({
+        batchId: 'b1',
+        stepId: 'plan',
+        outcome: { kind: 'succeeded', output: null },
+      }),
+    ];
+    const plans = plansOver(events, shelf.brewers, {
+      files: fakeFiles,
+      readFiles: async ({ repo, commit }) => {
+        assert.ok(repo && commit);
+        reads.set(repo, commit, ownFiles(repo === SITE ? { recipes: [porter] } : {}));
+      },
+    });
+
+    const inputs = await plans.rebuildInputs({ batchId: 'b1', stepId: 'plan', attempt: 1 });
+
+    const list = inputs.find(({ name }) => name === 'recipes')?.text ?? '';
+    assert.match(list.slice(list.indexOf(`Repository ${SITE}:`)), /- porter \(brew\): /);
+  });
+
   it('refuses a sub-order of a repository whose files are broken', () => {
     const plans = plansOver(planning(), shelfOver(house(), [[SITE, SITE_AT, broken]]).brewers);
 
@@ -288,6 +358,19 @@ describe("the walk's repositories to read", () => {
 
     assert.deepStrictEqual(read(true), [SITE]);
     assert.deepStrictEqual(read(false), []);
+  });
+
+  it('are those of its Ordered batches with a recipe label', () => {
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: 'site-7', order: { issue: 7, repo: SITE } }),
+      eventBuilders['effect.applied']({ key: '["site-7","order.issue"]', result: 20 }),
+    ]);
+    const { recipes } = shelfOver(house());
+    const limits = limitsOf(10, recipes, [{ repo: APP }, { repo: SITE }]);
+
+    assert.deepStrictEqual(reposToRead(state, [targetIssue(20, ['recipe:porter'])], [], limits), [
+      SITE,
+    ]);
   });
 });
 

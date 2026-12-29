@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { limitLines, limitsOf } from '../../src/engine/limits.ts';
 import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
 import { recipeFile } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { type Folder, projectGit } from '../helpers/project-git.ts';
 import {
@@ -158,7 +159,7 @@ describe("a recipe's concurrency, per version", () => {
     fakeGitHubApi({
       login: 'ann',
       issues: {
-        [BREWERY]: [12, 13].map((number) => ({
+        [BREWERY]: [12, 13, 14].map((number) => ({
           number,
           labels: [],
           author: 'ann',
@@ -236,6 +237,34 @@ describe("a recipe's concurrency, per version", () => {
     await run(cellar);
 
     assert.deepStrictEqual(chosenIds(cellar), ['api-21', 'web-22', 'web-23'], cellar.story());
+  });
+
+  it("leaves a sub-order unordered while its repository's own recipe is at its limit", async () => {
+    const cellar = ofBoth(house(), own({ concurrency: 1 }), folder());
+    const subOrders = [12, 13].map((issue) => ({ issue, repo: WEB }));
+    f.store.withTransaction((tx) => {
+      for (const event of [
+        eventBuilders['batch.ordered']({ batchId: '14-1', order: { issue: 14 } }),
+        eventBuilders['order.decomposed']({ batchId: '14-1', subOrders, dependencies: [] }),
+        eventBuilders['batch.on_tap']({ batchId: '14-1', pullRequests: [] }),
+      ]) {
+        tx.append(event);
+      }
+    });
+    for (const { issue } of subOrders) {
+      const found = f.api.issue(BREWERY, issue);
+      assert.ok(found);
+      found.labels = ['recipe:stout'];
+    }
+
+    await run(cellar);
+
+    const ordered = cellar
+      .events()
+      .flatMap((each) =>
+        each.type === 'batch.ordered' && each.batchId !== '14-1' ? [each.order.issue] : [],
+      );
+    assert.deepStrictEqual(ordered, [12], cellar.story());
   });
 
   it("counts a Brewery recipe's batches in every repository: regression test", async () => {
