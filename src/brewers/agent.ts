@@ -176,11 +176,7 @@ export interface SessionMachine {
 }
 
 /** What of this machine an agent wakes a session with. */
-export interface TellMachine {
-  env: Readonly<Record<string, string | undefined>>;
-  platform: NodeJS.Platform;
-  /** The person's home folder. */
-  home: string;
+export interface TellMachine extends Pick<SessionMachine, 'env' | 'platform' | 'home'> {
   /** The person's user id, which Windows has none of. */
   uid?: number | undefined;
   /** A path's own entry, a link's and not its target's; throws when there is none. */
