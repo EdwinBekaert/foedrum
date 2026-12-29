@@ -872,7 +872,14 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
     const { by, via, commit, body, comments, more } = review;
     if (via !== undefined) {
       const who = promptDecider(by, via);
-      return [`- ${who} sent it back with this note (${reviewName(id)}):`, ...indented(body)];
+      return [
+        `- ${who} sent it back with this note (${reviewName(id)}):`,
+        ...indented(body),
+        ...comments.flatMap(({ path, line, body: said }) => [
+          `- A problem a review recorded, to fix, at ${path}${line === undefined ? '' : `:${line}`}:`,
+          ...indented(said),
+        ]),
+      ];
     }
     return [
       `- Review ${id} by ${by}${commit === undefined ? '' : ` on ${commit}`}:`,

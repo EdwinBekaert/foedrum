@@ -7,7 +7,7 @@ import type { ReviewEnd } from '../schemas/review.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { Batch, HeadReview, State } from './fold.ts';
 import { knownCommits } from './pull-request.ts';
-import { unsolvedProblems } from './review-follow-up.ts';
+import { leftProblems, unsolvedProblems } from './review-follow-up.ts';
 import { keptText, reviewEnd } from './review-record.ts';
 import type { ReviewSession } from './review-session.ts';
 
@@ -64,7 +64,9 @@ export const createReviewRuns = ({
     try {
       const followUp =
         since === undefined ? undefined : { since, problems: unsolvedProblems(batch, pullRequest) };
+      const left = leftProblems(batch, pullRequest);
       const request = {
+        ...(left.length === 0 ? {} : { left }),
         inputs: await inputs(batch, pullRequest, signal),
         batchId: batch.id,
         pullRequest,

@@ -20,9 +20,11 @@ import {
   type FailingPass,
   type GravityReading,
   type HeardComments,
+  MAX_REVIEW_PATH_LENGTH,
   MOST_FAILED_CHECKS,
   MOST_OPEN_FINDINGS,
   MOST_RECORDED_FINDINGS,
+  MOST_REVIEW_COMMENTS,
   MOST_REVIEWS,
   type MutantPlace,
   type MutantRecord,
@@ -35,6 +37,7 @@ import {
   type PullRequestOrigin,
   type RankPlace,
   type Receipt,
+  type ReviewComment,
   type RightKind,
   type RoundsOut,
   type ScheduleRoute,
@@ -54,6 +57,7 @@ import { type BlockerKind, type StoredFinding, tastingOf } from '../schemas/out-
 import { panelOf } from '../schemas/pilot-panel.ts';
 import { scopeOf } from '../schemas/pilot-scope.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
+import type { ReviewDone } from '../schemas/review.ts';
 import type { InfectionVerdict, Question, StepOutcome } from '../schemas/step-outcome.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import {
@@ -120,7 +124,13 @@ import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './gu
 import { GUEST_BRIEF_QUESTION } from './guest-brief.ts';
 import type { MissingCapability } from './handover.ts';
 import { same } from './issue-claims.ts';
-import { innkeeperSources, provable, readAccepted, withProofMarks } from './learning-list.ts';
+import {
+  attemptSources,
+  innkeeperSources,
+  provable,
+  readAccepted,
+  withProofMarks,
+} from './learning-list.ts';
 import { changesPlan } from './lens-rounds.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
@@ -161,6 +171,7 @@ import {
   skippedByWhen,
 } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
+import { finishedReviews } from './review-follow-up.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { askedOf as askedOfBatch, type Repositories, recipesAsked, recipesFor } from './shelf.ts';
@@ -333,6 +344,8 @@ export type RecordedEvent = Extract<
       | 'pull_request.merge_after_set'
       | 'pull_request.merge_after_cleared'
       | 'pull_request.awaited_read'
+      | 'pull_request.problem_decided'
+      | 'pull_request.missed'
       | 'effect.applied';
   }
 >;
@@ -653,6 +666,8 @@ export interface SendBack {
   batchId: string;
   pullRequest: string;
   note: string;
+  /** Problems a review recorded that go back with the note, by number. */
+  points?: readonly number[];
   by: string;
   via: Surface;
 }
@@ -1117,11 +1132,46 @@ function goOnFromPanel(
   goBack(draft, batchId, back, { from: stepId, why: 'panel' });
 }
 
+/** A problem sent back, as a comment of the note's review: its place, and what shows it. */
+const pointComment = (problem: ReviewDone['problems'][number]): ReviewComment => {
+  const { number, path, line, what, evidence, checked, command = '', notShown } = problem;
+  const claimed = notShown ? `Said to be run, not shown: ${command}` : `Run: ${command}`;
+  const how = checked === 'run' ? claimed : 'Not said to be run.';
+  return {
+    id: number,
+    path: path.slice(0, MAX_REVIEW_PATH_LENGTH) || '(no file named)',
+    ...(line !== undefined && line > 0 ? { line } : {}),
+    body: [`Problem ${number}: ${what}`, `Evidence: ${evidence}`, how].join('\n'),
+  };
+};
+
+/** The problems `numbers` names, as the reviews of `pullRequest` recorded them. */
+const pointComments = (
+  batch: Batch,
+  pullRequest: string,
+  numbers: readonly number[],
+): ReviewComment[] => {
+  if (numbers.length > MOST_REVIEW_COMMENTS) {
+    throw new Refusal(
+      `a note takes at most ${MOST_REVIEW_COMMENTS} points: send the rest with a second one`,
+    );
+  }
+  const recorded = finishedReviews(batch, pullRequest).flatMap(({ end }) => end.problems);
+  return numbers.map((number) => {
+    const problem = recorded.find((each) => each.number === number);
+    if (problem === undefined) {
+      throw new Refusal(`no review of ${pullRequest} recorded a problem ${number}`);
+    }
+    return pointComment(problem);
+  });
+};
+
 /**
  * Records the note as one more review that asks for changes, ahead of GitHub's, so it sends the
- * batch back as they do.
+ * batch back as they do. Each point sent with it is a comment of that review, and is to be fixed.
  */
-function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBack): void {
+function sendBack(draft: Draft, command: SendBack): void {
+  const { batchId, pullRequest, note, by, via } = command;
   const batch = draft.batch(batchId);
   if (batch.pullRequestEnds?.[pullRequest] !== undefined) {
     throw new Refusal(`pull request ${pullRequest} has ended: nothing is sent back`);
@@ -1153,7 +1203,9 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
   }
   const { reviews: waiting, more: leftOut } = askedOf(batch, pullRequest);
   const notes = waitingNotes(batch, pullRequest);
-  if (notes.some(({ body }) => body === note)) {
+  const points = [...new Set(command.points)];
+  const comments = pointComments(batch, pullRequest, points);
+  if (notes.some((each) => each.body === note && isDeepStrictEqual(each.comments, comments))) {
     throw new Refusal('that note already waits for its round');
   }
   if (notes.length >= MOST_REVIEWS) {
@@ -1162,10 +1214,15 @@ function sendBack(draft: Draft, { batchId, pullRequest, note, by, via }: SendBac
   const sent = (batch.reviewsKept?.[pullRequest] ?? []).filter(({ via }) => via !== undefined);
   const all = [
     ...notes,
-    { id: SEND_BACK_IDS + sent.length + 1, by, body: note, comments: [], via },
+    { id: SEND_BACK_IDS + sent.length + 1, by, body: note, comments, via },
     ...waiting.filter((review) => review.via === undefined),
   ];
   draft.push(reviewsRecord(batchId, pullRequest, all, leftOut));
+  for (const number of points) {
+    const type = 'pull_request.problem_decided';
+    const point = { type, batchId, pullRequest, number, outcome: 'fix', by, via } as const;
+    draft.push({ ...point, at: draft.after(0) });
+  }
 }
 
 function run(draft: Draft, command: Command): Event[] {
@@ -2137,7 +2194,7 @@ function provableSources(
       repo,
     );
   }
-  const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
+  const sources = lesson !== undefined && 'sources' in lesson ? attemptSources(lesson.sources) : [];
   const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
   return recipe === undefined
     ? []

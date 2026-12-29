@@ -234,6 +234,9 @@ function rule(state: State, event: Event): string | undefined {
     case 'pull_request.review_ended':
     // How an awaited pull request stands says nothing of the batch's lane either.
     case 'pull_request.awaited_read':
+    // Said of a recorded review, whatever became of its batch and its pull request since.
+    case 'pull_request.problem_decided':
+    case 'pull_request.missed':
       return undefined;
     case 'pull_request.verdict_given':
     case 'pull_request.review_asked':

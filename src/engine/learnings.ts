@@ -8,12 +8,12 @@ import type { Proposed } from '../schemas/learning-list.ts';
 import { BREWERY } from '../schemas/lesson.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
-import { type LessonFacts, namedIn } from './learning-list.ts';
+import { type LessonFacts, lessonsOf, namedIn } from './learning-list.ts';
 import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 import { sameRepo } from './task-tree.ts';
-import { actorOf } from './typed-by.ts';
+import { actorOf, decider } from './typed-by.ts';
 
 /**
  * A house-yeast rule the base already holds: its layer (`brewery`, or a repository's `owner/name`),
@@ -144,17 +144,38 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
 };
 
 /**
+ * The lines of the lessons a person gave after `since` and by `until` (ms since the epoch), the
+ * newest last.
+ */
+const lessonLines = (batches: readonly Batch[], since: number, until: number): string[] =>
+  batches
+    .flatMap((batch) => lessonsOf(batch).map((each) => ({ ...each, batch: batch.id })))
+    .flatMap(({ batch, lesson, said, problem }) => {
+      const at = Date.parse(said.at);
+      if (at <= since || at > until) return [];
+      const place = `${problem.path}${problem.line === undefined ? '' : `:${problem.line}`}`;
+      const reason = said.why === undefined ? '' : `; reason: ${oneLine(said.why)}`;
+      const line = `${batch} lesson#${lesson}: said by a person (${decider(said.by, said.via)}): always ${said.outcome}: ${oneLine(place)}: ${oneLine(problem.what)}${reason}`;
+      return [{ at, line }];
+    })
+    .sort((a, b) => a.at - b.at)
+    .map(({ line }) => line);
+
+/**
  * `proposals` with the sources `state` records only: a source counts when its batch ran that
  * attempt of that step, so a model cannot cite what never ran, and the attempt is no
- * prove attempt.
+ * prove attempt; or when its batch holds that lesson.
  */
 export const recordedSources = (state: State, proposals: readonly Proposed[]): Proposed[] =>
   proposals.map((proposal) =>
     'sources' in proposal
       ? {
           ...proposal,
-          sources: proposal.sources.filter(({ batch, step, attempt }) => {
-            const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+          sources: proposal.sources.filter((source) => {
+            const batch = state.batches.get(source.batch);
+            if (batch === undefined) return false;
+            if ('lesson' in source) return source.lesson <= lessonsOf(batch).length;
+            const ran = batch.steps.get(source.step)?.attempts.get(source.attempt);
             return ran !== undefined && ran.proof === undefined;
           }),
         }
@@ -293,6 +314,8 @@ export const learningsInput = (
         ]
       : attemptLines(batch, cut.read, until, rulesAtBase),
   );
+  // Last, so the budget leaves a person's lessons out after everything else.
+  lines.push(...lessonLines(batches, cut?.read ?? Number.NEGATIVE_INFINITY, until));
   const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
     ...ruleLines(rulesAtBase, unread),

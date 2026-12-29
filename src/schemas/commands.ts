@@ -491,11 +491,25 @@ export type CloseCommand = z.infer<typeof CloseCommand>;
  * `foedrum send-back <pull-request> <note>`: sends a pull request the Brewery opened, `<alias>#<n>`,
  * back to its brewers with the note.
  */
-export const SendBackCommand = z.strictObject({
-  command: z.literal('send-back'),
-  'pull-request': IssueTarget,
-  note: NonEmpty,
-});
+/** A problem of a review, by the number `foedrum review --show` gives it. */
+const ProblemNumber = z
+  .string()
+  .regex(/^[1-9]\d{0,8}$/, 'Give each problem by its number')
+  .transform(Number);
+
+export const SendBackCommand = z
+  .strictObject({
+    command: z.literal('send-back'),
+    'pull-request': IssueTarget,
+    note: NonEmpty,
+    // `--points` takes the number after it; the words after that are the rest of its list.
+    points: z.array(ProblemNumber).optional(),
+    numbers: z.array(ProblemNumber),
+  })
+  .refine(
+    ({ points, numbers }) => points !== undefined || numbers.length === 0,
+    'Give the numbers of problems after --points',
+  );
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
 
 /** A pull request Foedrum opened, as `ready` and `review` take it: `<alias>#<n>` or its URL. */
@@ -557,6 +571,20 @@ export const ReviewCommand = z
     '--follow-up and --files do not go together: a follow-up reviews what changed',
   );
 export type ReviewCommand = z.infer<typeof ReviewCommand>;
+
+/**
+ * `foedrum point <pull-request> <number>... (--fix | --leave <why>) [--always]`: the outcome of
+ * problems its reviews recorded; with `--always` also a lesson for later changes.
+ */
+export const PointCommand = z.strictObject({
+  command: z.literal('point'),
+  'pull-request': NamedPullRequest,
+  numbers: z.array(ProblemNumber),
+  fix: z.literal(true).optional(),
+  leave: z.string().optional(),
+  always: z.literal(true).optional(),
+});
+export type PointCommand = z.infer<typeof PointCommand>;
 
 /**
  * `foedrum merge-after <pull-request> <other> [--clear]`: the first is not ready until the other is

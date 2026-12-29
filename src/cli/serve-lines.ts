@@ -433,6 +433,10 @@ const commandLine = (
         event.batchId,
         `the pull request's wait for ${event.other} taken back by ${plain(event.by)}`,
       );
+    case 'pull_request.problem_decided': {
+      const marked = `problem ${event.number} of the pull request marked ${event.outcome}`;
+      return ofBatch(event.batchId, byWhom(event, marked, after(plain(event.why))));
+    }
     case 'effect.applied': {
       // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
       const { by, via, key, result } = event;
@@ -482,6 +486,7 @@ const commandLine = (
     case 'pull_request.review_started':
     case 'pull_request.review_ended':
     case 'pull_request.awaited_read':
+    case 'pull_request.missed':
       return undefined;
     default: {
       const unhandled: never = event;

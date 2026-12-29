@@ -14,6 +14,8 @@ export interface ReviewRequest {
   files?: readonly string[];
   /** For a follow-up, which reviews what changed since an earlier one. */
   followUp?: FollowUp;
+  /** Problems of earlier reviews that were left, which this one is not to report again. */
+  left?: ReviewPromptInput['left'];
 }
 
 /** What the session says it did; only what its events show is taken as shown. */

@@ -5,15 +5,24 @@
 import { quoted } from '../checks/quoted.ts';
 import type { AttemptReads, Receipt } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
-import type { Lesson, LessonSource, RuleScope } from '../schemas/lesson.ts';
+import type {
+  Lesson,
+  LessonCite,
+  LessonSource,
+  ProposalSource,
+  RuleScope,
+} from '../schemas/lesson.ts';
 import { dismissedWhysOf } from '../schemas/out-doc.ts';
+import type { ReviewDone } from '../schemas/review.ts';
 import type { Question } from '../schemas/step-outcome.ts';
-import type { Attempt, Proof, State, Step, Taught } from './fold.ts';
+import type { Attempt, Batch, ProblemOutcome, Proof, State, Step, Taught } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { ranIn } from './ran-in.ts';
 import { counted, receiptParts } from './receipt.ts';
 import { recipeVersion } from './recipes.ts';
+import { finishedReviews } from './review-follow-up.ts';
 import { sameRepo } from './task-tree.ts';
+import { decider } from './typed-by.ts';
 
 /** The answer that accepts no proposal. */
 const NONE = 'none';
@@ -75,16 +84,49 @@ const dismissalsOf = (ran: Finished, rule: string): string[] => {
 };
 
 /**
+ * The lessons of `batch`: the latest `--always` word on each problem, numbered in the order the
+ * problems first got one, so a later word keeps its lesson's number.
+ */
+export const lessonsOf = (batch: Batch) => {
+  const words = new Map<string, ProblemOutcome>();
+  for (const each of batch.outcomes ?? []) {
+    if (each.always) words.set(`${each.pullRequest} ${each.number}`, each);
+  }
+  return [...words.values()].map((said, at) => ({
+    lesson: at + 1,
+    said,
+    // `point` records an outcome only for a problem a review recorded.
+    problem: finishedReviews(batch, said.pullRequest)
+      .flatMap(({ end }) => end.problems)
+      .find(({ number }) => number === said.number) as ReviewDone['problems'][number],
+  }));
+};
+
+/** What a person said in the lesson a proposal cites; none when the store holds no such lesson. */
+const lessonEvidence = (state: State, { batch, lesson }: LessonCite): string[] => {
+  const found = state.batches.get(batch);
+  const cited = found === undefined ? undefined : lessonsOf(found)[lesson - 1];
+  if (cited === undefined) return [];
+  const { said, problem } = cited;
+  const why = said.why === undefined ? '' : `: ${quotedWithoutSecrets(said.why)}`;
+  return [
+    `evidence ${batch} lesson#${lesson}: ${quotedWithoutSecrets(problem.what)} (always ${said.outcome}${why}), said by ${decider(said.by, said.via)}`,
+  ];
+};
+
+/** The sources among `sources` that are attempts, which alone can be proved. */
+export const attemptSources = (sources: readonly LessonSource[]): ProposalSource[] =>
+  sources.filter((source): source is ProposalSource => 'step' in source);
+
+/**
  * What `state` records of the attempt a proposal cites, after a fixed prefix: the handover lines it
  * left, each cut and then JSON-quoted, since the model that wrote them must not pass for an option,
  * then the counts of its receipt, then, for an exception to `rule`, its dismissals of that rule.
  * None for an attempt that did not finish, or that the store does not hold.
  */
-const evidenceOf = (
-  state: State,
-  { batch, step, attempt }: LessonSource,
-  rule: string | undefined,
-) => {
+const evidenceOf = (state: State, source: LessonSource, rule: string | undefined) => {
+  if ('lesson' in source) return lessonEvidence(state, source);
+  const { batch, step, attempt } = source;
   const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (found?.phase !== 'finished') return [];
   const { receipt, usage, handover = [] } = found;
@@ -197,7 +239,7 @@ type GuidanceLesson = Extract<Lesson, { kind: 'guidance' }>;
  */
 export const provable = (
   state: State,
-  source: LessonSource,
+  source: ProposalSource,
   recipe: string,
   repo?: string,
 ): boolean => recipeVersion(runnable(state, source, repo)?.recipe ?? '').name === recipe;
@@ -205,7 +247,7 @@ export const provable = (
 /** The attempt `source` names when a prove attempt can run it again, whatever its recipe. */
 const runnable = (
   state: State,
-  { batch, step, attempt }: LessonSource,
+  { batch, step, attempt }: ProposalSource,
   repo: string | undefined,
 ): Finished | undefined => {
   const ran = state.batches.get(batch)?.steps.get(step);
@@ -231,8 +273,8 @@ export const innkeeperSources = (
   sources: readonly LessonSource[],
   chooses: (recipe: string, step: string, batch: string) => boolean,
   repo?: string,
-): LessonSource[] =>
-  sources.flatMap((cited) => {
+): ProposalSource[] =>
+  attemptSources(sources).flatMap((cited) => {
     const steps = state.batches.get(cited.batch)?.steps ?? [];
     const found = [
       cited,
@@ -437,7 +479,9 @@ const markOf = (
   { id, sources, recipe }: RuleLesson,
   repo: string | undefined,
 ): string | undefined => {
-  if (!sources.some((source) => provable(state, source, recipe, repo))) return NO_PROVABLE_SOURCE;
+  if (!attemptSources(sources).some((source) => provable(state, source, recipe, repo))) {
+    return NO_PROVABLE_SOURCE;
+  }
   const latest = latestProof(proofs, id);
   if (latest === undefined) return undefined;
   const { ended, proof } = latest;
@@ -602,8 +646,25 @@ export interface ProposalCheck {
   store?: State;
 }
 
-const sameSource = (a: LessonSource, b: LessonSource) =>
-  a.batch === b.batch && a.step === b.step && a.attempt === b.attempt;
+/** A cite as one text, the same for what cites the same attempt or lesson. */
+const citeKey = (source: LessonSource): string =>
+  'lesson' in source
+    ? `${source.batch} lesson#${source.lesson}`
+    : `${source.batch} ${source.step}#${source.attempt}`;
+
+const sameSource = (a: LessonSource, b: LessonSource) => citeKey(a) === citeKey(b);
+
+const citedLessons = (proposal: Proposed): LessonCite[] =>
+  sourcesOf(proposal).flatMap((source) => ('lesson' in source ? [source] : []));
+
+/** A refused proposal, naming each lesson of a person's that it cites, so the list says of it why. */
+const refusal = (proposal: Proposed, why: string): { id: string; why: string } => {
+  const lessons = citedLessons(proposal).map(citeKey);
+  return {
+    id: proposal.id,
+    why: lessons.length === 0 ? why : `${why}, from ${lessons.join(', ')}`,
+  };
+};
 
 /** The distinct batches that must cite an exception: one batch's dismissal is no exception yet. */
 const EXCEPTION_BATCHES = 2;
@@ -615,7 +676,7 @@ export const tooFewBatches = (cited: number, needed: number): string =>
 /**
  * Refuses each curation that names a rule the layer in its `repo` lacks among `listed`, so one
  * curation never mixes layers, and each exception for a rule its layer lacks, that already has one, or
- * that fewer than two batches cite.
+ * that fewer than two batches cite; a person's lesson needs no second batch.
  */
 export const checkLayers = (
   proposals: readonly Proposed[],
@@ -630,16 +691,12 @@ export const checkLayers = (
       );
       const batches = new Set(proposal.sources.map(({ batch }) => batch)).size;
       if (held === undefined) {
-        refused.push({
-          id: proposal.id,
-          why: `the input lists no rule ${proposal.rule} of ${proposal.repo}`,
-        });
+        const why = `the input lists no rule ${proposal.rule} of ${proposal.repo}`;
+        refused.push(refusal(proposal, why));
       } else if (held.rule.doNotApplyWhen !== undefined) {
-        refused.push({
-          id: proposal.id,
-          why: `rule ${proposal.rule} of ${proposal.repo} already has a do not apply when`,
-        });
-      } else if (batches < EXCEPTION_BATCHES) {
+        const why = `rule ${proposal.rule} of ${proposal.repo} already has a do not apply when`;
+        refused.push(refusal(proposal, why));
+      } else if (batches < EXCEPTION_BATCHES && citedLessons(proposal).length === 0) {
         refused.push({ id: proposal.id, why: tooFewBatches(batches, EXCEPTION_BATCHES) });
       } else kept.push(proposal);
       continue;
@@ -671,7 +728,8 @@ const distinctCounted = (citing: readonly string[], counted: ReadonlySet<string>
  * person left out counts only the batches the store gained after the latest answer of a list that
  * left out its id or a source it cites, never a batch that list cited, and a guidance change only
  * batches with a sign. A curation cites no batch: it is kept unless a person left it out, and then
- * it counts every batch after that answer.
+ * it counts every batch after that answer. A proposal that cites a person's lesson no list left out
+ * needs no batch at all.
  */
 export const checkProposals = (
   proposals: readonly Proposed[],
@@ -688,7 +746,11 @@ export const checkProposals = (
         sources.some((source) => cited.some((each) => sameSource(source, each))),
     );
     const isCuration = !('sources' in proposal);
-    if (isCuration && leftOut.length === 0) {
+    const freshLesson = citedLessons(proposal).some(
+      (lesson) =>
+        !leftOut.some(({ sources }) => sources.some((source) => sameSource(source, lesson))),
+    );
+    if (freshLesson || (isCuration && leftOut.length === 0)) {
       kept.push(proposal);
       continue;
     }
@@ -710,12 +772,10 @@ export const checkProposals = (
       proposal.kind === 'exception' ? Math.max(EXCEPTION_BATCHES, lessonRepeats) : lessonRepeats;
     if (batches >= needed) kept.push(proposal);
     else {
-      refused.push({
-        id: proposal.id,
-        why: isCuration
-          ? `${batches} of ${needed} batches came after the answer that left it out`
-          : `${batches} of ${needed} batches that count cite it`,
-      });
+      const why = isCuration
+        ? `${batches} of ${needed} batches came after the answer that left it out`
+        : `${batches} of ${needed} batches that count cite it`;
+      refused.push(refusal(proposal, why));
     }
   }
   return { kept, refused };

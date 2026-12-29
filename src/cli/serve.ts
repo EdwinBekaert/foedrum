@@ -38,6 +38,7 @@ import { githubOrderText } from '../github/order-text.ts';
 import { githubBumpOrderReads, githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewInputs } from '../github/review-inputs.ts';
+import { githubMissReader } from '../github/review-misses.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
@@ -791,6 +792,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
         followsHandPushes: settings.barkeeperDecidesReady,
         reviews: githubReviewReader(reads),
+        misses: {
+          reader: githubMissReader(reads),
+          repos: [setup.brewery, ...repositories.map(({ repo }) => repo)],
+        },
         drafts,
         recipes,
         releases: githubReleaseReader(reads, client),

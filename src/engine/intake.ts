@@ -3,6 +3,7 @@
 //   (`pull_request.ended`), the fact a claimed batch's release waits for;
 // - records the checks on each open pull request's head: since when it waits for them, and how
 //   each one finished once they all have;
+// - records each issue that names a reviewed pull request as one its review missed;
 // - records as held each pull request marked ready that a person made a draft again, and lifts
 //   the hold of each that is ready again;
 // - checks each open pull request whose base's tip moved against that tip;
@@ -108,6 +109,7 @@ import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
+import { type MissReader, recordMisses } from './review-misses.ts';
 import { awaitsVerdict } from './review-verdict.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import { sameIssue } from './sub-issues.ts';
@@ -229,6 +231,11 @@ export interface IntakeOptions {
    * someone in `authors` that ask for changes change; none by default.
    */
   reviews?: PullRequestReviewReader;
+  /**
+   * What reads the issues of `repos` that may name a pull request a review missed, which each pass
+   * records once a review finished; none by default.
+   */
+  misses?: { reader: MissReader; repos: readonly string[] };
   /**
    * What reads whether an open pull request is a draft, by which each pass records a person's hold
    * of one Foedrum marked ready; none by default.
@@ -585,10 +592,13 @@ export const createIntake = (options: IntakeOptions): Intake => {
     checks,
     checkTestStep,
     reviews,
+    misses,
     drafts,
     releases,
     limits = NO_LIMITS,
   } = options;
+  // The latest update of each repository's issues read for misses; a new intake reads them again.
+  const cursors = new Map<string, string>();
   const { defaultRecipe, bumps, pullRequestRecipe = PULL_REQUEST_RECIPE, baseOf } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
@@ -1184,6 +1194,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (reviews !== undefined && !signal.aborted) {
       const who = { users: authors, self: claimant.login };
       await recordReviews({ log, reader: reviews, clock, failed, ...who }, signal);
+    }
+    if (misses !== undefined && !signal.aborted) {
+      const read = { log, ...misses, users: authors, cursors, clock, failed };
+      await recordMisses(read, signal);
     }
     // After the checks and reviews, which say whether a brief is still current.
     if (drafts !== undefined && !signal.aborted) {

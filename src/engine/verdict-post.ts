@@ -19,7 +19,7 @@ import { standingWaits } from './merge-after.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
 import type { Recipes } from './recipes.ts';
-import { finishedReviews } from './review-follow-up.ts';
+import { finishedReviews, leftProblems, undecidedProblems } from './review-follow-up.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
 import { mayName } from './sibling-pull-requests.ts';
@@ -29,6 +29,8 @@ import { shortSha } from './status-comment.ts';
 const MOST_UNREAD = 30;
 const MOST_RUN = 20;
 const LONGEST = 200;
+/** The most problems left, or without an outcome, that a message names. */
+const MOST_PROBLEMS = 20;
 /** The longest what a person says was reviewed or left out is shown. */
 export const LONGEST_SAID = 2_000;
 
@@ -111,6 +113,25 @@ const shownLines = (reviews: ReturnType<typeof reviewsDone>, may: May): string[]
   ];
 };
 
+/** A section that names `problems` of the reviews, each with why it was left when it was. */
+const problemLines = (
+  title: string,
+  problems: readonly { number: number; what: string; why?: string }[],
+  may: May,
+): string[] => {
+  const line = (text: string) => plainWithin(withoutClosingKeywords(text), LONGEST);
+  const named = problems.slice(0, MOST_PROBLEMS).map(({ number, what, why }) => {
+    if (!may(`${what} ${why ?? ''}`)) {
+      return `- Problem ${number}: [left out: it names a repository this pull request may not name]`;
+    }
+    const because = why === undefined ? '' : `, left because: ${line(why)}`;
+    return `- Problem ${number}: ${line(what)}${because}`;
+  });
+  const more = problems.length - named.length;
+  if (more > 0) named.push(`- and ${more} more`);
+  return named.length === 0 ? [] : ['', `**${title}**`, ...named];
+};
+
 /** The message of `verdict`, on the pull request of `batch` it was given on. */
 export const verdictText = (batch: Batch, verdict: Verdict, may: May): string => {
   const said = (text: string): string =>
@@ -127,6 +148,9 @@ export const verdictText = (batch: Batch, verdict: Verdict, may: May): string =>
       '',
       `**What the recorded reviews of ${code(shortSha(head))} show**`,
       ...shownLines(reviewsDone(batch, pullRequest, head), may),
+      // Of every head's reviews: neither holds the pull request back, so the message says them.
+      ...problemLines('Problems that were left', leftProblems(batch, pullRequest), may),
+      ...problemLines('Problems without an outcome', undecidedProblems(batch, pullRequest), may),
     ].join('\n'),
   );
 };

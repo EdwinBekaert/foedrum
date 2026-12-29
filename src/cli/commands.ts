@@ -143,6 +143,7 @@ import {
   type OrderTarget,
   PauseCommand,
   PicksCommand,
+  PointCommand,
   PrCommand,
   RankCommand,
   ReadyCommand,
@@ -183,7 +184,13 @@ import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
-import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
+import {
+  formatLensModels,
+  formatLensReport,
+  formatMisses,
+  lensModels,
+  lensReport,
+} from './lens-report.ts';
 import {
   MOST_NOTES,
   newestDecisions,
@@ -780,13 +787,26 @@ const WAIT_SURFACES =
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
 
+/** Why a command on problems is not the Barkeeper's once the engineer decides what is ready. */
+const NO_POINTS =
+  'foedrum.jsonc sets barkeeperDecidesReady to false: the Barkeeper gives no problem an outcome';
+
 /** Sends the pull request `<alias>#<n>` of `foedrum send-back` back with the note. */
 const sendBack = async (
   target: OrderTarget,
   note: string,
+  points: readonly number[],
   context: CliContext,
 ): Promise<CliResult> => {
-  const place = placeOf(target.alias, context.config());
+  const config = context.config();
+  if (
+    points.length > 0 &&
+    typedByBarkeeper(context.surface) &&
+    config.barkeeperDecidesReady === false
+  ) {
+    return failed('send-back', NO_POINTS);
+  }
+  const place = placeOf(target.alias, config);
   if ('refused' in place) return failed('send-back', place.refused);
   // As a review's text is: without the lines that look like a secret, which the log would keep.
   const { text, hasWords } = readNote(note);
@@ -804,7 +824,7 @@ const sendBack = async (
       const { batch, url } = latest;
       // The batch decides with the files it recorded, as every command on a batch does.
       unread = await context.pinFiles?.(state(), batch.id);
-      return { kind: 'send-back', ...issued(batch.id), pullRequest: url, note: text };
+      return { kind: 'send-back', ...issued(batch.id), pullRequest: url, note: text, points };
     },
     true,
   );
@@ -1011,6 +1031,60 @@ const mergeAfter = async (input: MergeAfterCommand, context: CliContext): Promis
         ? `${given} no longer waits for ${awaited}\n`
         : `${given} waits for ${awaited}: it is not ready until that one is merged\n`,
     );
+  });
+};
+
+/** `foedrum point`: what is to happen with problems the reviews of a pull request recorded. */
+const point = async (input: PointCommand, context: CliContext): Promise<CliResult> => {
+  const { 'pull-request': given, numbers, fix, leave, always } = input;
+  const refused = (why: string) => failed('point', why);
+  const config = context.config();
+  if ((fix === undefined) === (leave === undefined)) {
+    return refused('give one of --fix and --leave <why>');
+  }
+  const said = leave === undefined ? undefined : readNote(leave);
+  if (said?.hasWords === false) return refused('--leave <why> says nothing that may be kept');
+  if (said !== undefined && said.text.length > LONGEST_SAID) {
+    return refused(`--leave takes at most ${LONGEST_SAID} characters`);
+  }
+  if (typedByBarkeeper(context.surface) && config.barkeeperDecidesReady === false) {
+    return refused(NO_POINTS);
+  }
+  // A lesson is a person's word, which `once` has the permission prompt ask for.
+  if (always && context.surface === 'barkeeper') {
+    return refused(
+      '--always records a lesson a person gave: once the engineer said so, type it as foedrum once point, which asks them',
+    );
+  }
+  return writeBrewery('point', context, async (log) => {
+    const found = openedAs(log.state(), given, config);
+    if ('refused' in found) return refused(found.refused);
+    const { batch, url } = found;
+    const recorded = new Set(
+      finishedReviews(batch, url).flatMap(({ end }) => end.problems.map(({ number }) => number)),
+    );
+    const unknown = numbers.filter((number) => !recorded.has(number));
+    if (unknown.length > 0) {
+      return refused(`no review of ${given} recorded a problem ${unknown.join(', ')}`);
+    }
+    for (const number of new Set(numbers)) {
+      const event = {
+        type: 'pull_request.problem_decided' as const,
+        batchId: batch.id,
+        pullRequest: url,
+        number,
+        outcome: fix ? ('fix' as const) : ('leave' as const),
+        ...(said === undefined ? {} : { why: said.text }),
+        ...(always ? { always } : {}),
+        by: context.user(),
+        via: context.surface,
+        at: context.now().toISOString(),
+      };
+      const decision = log.issue({ kind: 'record', event }, context.now());
+      if (decision.kind === 'refused') return refused(decision.reason);
+    }
+    const marked = `${[...new Set(numbers)].join(', ')} of ${given} marked ${fix ? 'fix' : 'leave'}`;
+    return done(`problem ${marked}\n`);
   });
 };
 
@@ -1960,9 +2034,9 @@ export const commands: readonly RegisteredCommand[] = [
       const show = (state: State, events: readonly StoredEvent[]) => {
         const ran = recipesRun(events.map(({ event }) => event));
         const models = formatLensModels(lensModels(state, source, ran));
-        return done(
-          `${formatLensReport(lensReport(state, source, ran))}${models === '' ? '' : `\n${models}`}`,
-        );
+        const report = formatLensReport(lensReport(state, source, ran));
+        const misses = formatMisses(state);
+        return done([report, models, misses].filter((part) => part !== '').join('\n'));
       };
       // A fresh Brewery: every lens, none with a round yet.
       return readBrewery(
@@ -2983,11 +3057,29 @@ export const commands: readonly RegisteredCommand[] = [
     summary: 'Send a pull request the Brewery opened back to its brewers with a note',
     changesState: true,
     positionals: ['pull-request', 'note'],
+    rest: 'numbers',
+    restOptional: true,
+    options: { points: 'number' },
+    repeated: ['points'],
+    synopsis: '[--points <number>...]',
     terminalOnly:
       'From a session a person reviews the pull request on GitHub; this is for the Barkeeper and a terminal',
     schema: SendBackCommand,
-    handler: async ({ 'pull-request': pullRequest, note }, context) =>
-      sendBack(pullRequest, note, context),
+    handler: async ({ 'pull-request': pullRequest, note, points = [], numbers }, context) =>
+      sendBack(pullRequest, note, [...points, ...numbers], context),
+  }),
+  define({
+    name: 'point',
+    summary: 'Give problems a review of a pull request recorded an outcome: to fix, or left',
+    changesState: true,
+    positionals: ['pull-request'],
+    rest: 'numbers',
+    options: { leave: 'why' },
+    flags: ['fix', 'always'],
+    synopsis: '<number>... (--fix | --leave <why>) [--always]',
+    terminalOnly: VERDICT_SURFACES,
+    schema: PointCommand,
+    handler: async (input, context) => point(input, context),
   }),
   define({
     name: 'ready',
