@@ -153,12 +153,7 @@ export function loadBrewery(root: string): Extract<LoadedRecipes, { valid: true 
   });
   // Left out: with it a choice would record whether a repository's files count, which none do.
   const { projectFiles: _, ...asTheBrewery } = recipes;
-  return {
-    ...loaded,
-    recipes: asTheBrewery,
-    brewers: { ...loaded.brewers, ...brewers },
-    checks,
-  };
+  return { ...loaded, recipes: asTheBrewery, brewers, checks };
 }
 
 /** The Brewery's recipes; throws doctor's message when its files are not valid. */
