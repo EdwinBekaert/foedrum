@@ -6,7 +6,7 @@
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import type { Origin } from '../schemas/events.ts';
 import { mapEntryKey } from './fold.ts';
-import { loadProject, type ProjectFiles } from './project-files.ts';
+import { loadProject, type ProjectFiles, versionNeedsOff } from './project-files.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -202,6 +202,10 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
         }
         const version = versionLoad(name, origin, asked).load;
         if (!version.valid) return version.problems.join('; ');
+        return (
+          version.recipes.turnedOff?.(name) ??
+          (versionNeedsOff(version, recipe, turnedOff).join('; ') || undefined)
+        );
       }
       return shelfAt(asked, recipe)?.recipes.turnedOff?.(name, asked);
     },

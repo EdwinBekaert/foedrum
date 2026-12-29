@@ -18,7 +18,7 @@ import {
   nameOf,
   type StepBrewers,
 } from './recipe-files.ts';
-import type { Asked } from './recipes.ts';
+import { type Asked, recipeVersion } from './recipes.ts';
 
 /** A repository's own files, each by its path in the repository, under `.foedrum/`. */
 export type ProjectFiles = Required<FilesByKind>;
@@ -85,30 +85,55 @@ const lensesRead = ({ brewers }: Loaded, recipe: string, id: string): string[] =
   ...new Map(brewers.find(recipe, id)?.lenses).keys(),
 ];
 
+/** What the step `id` of `recipe` needs that is turned off, as `brewer <name>` or `lens <name>`. */
+const stepNeedsOff = (
+  loaded: Loaded,
+  recipe: string,
+  id: string,
+  brewer: string,
+  { brewers = [], lenses = [] }: TurnedOff,
+): string[] => [
+  ...(brewers.includes(brewer) ? [`brewer ${brewer}`] : []),
+  ...lensesRead(loaded, recipe, id)
+    .filter((lens) => lenses.includes(lens))
+    .map((lens) => `lens ${lens}`),
+];
+
+const needsOffLine = (recipe: string, id: string, need: string): string =>
+  `the recipe ${recipe} at step "${id}" needs the ${need}, which the Brewery turned off in foedrum.jsonc`;
+
+/**
+ * One line for each brewer or lens turned off that the version `recipe` names needs: a setup checks
+ * the needs of the closest versions alone.
+ */
+export const versionNeedsOff = (
+  loaded: Loaded,
+  recipe: string,
+  turnedOff: TurnedOff = {},
+): string[] => {
+  const { name } = recipeVersion(recipe);
+  return loaded.catalog.stepLevels.flatMap(({ path, stepId: id, brewer }) =>
+    nameOf(path) === name
+      ? stepNeedsOff(loaded, name, id, brewer, turnedOff).map((need) =>
+          needsOffLine(recipe, id, need),
+        )
+      : [],
+  );
+};
+
 /**
  * One line for each brewer or lens turned off that a repository's own recipe or brewer brings into
  * a recipe in use. The Brewery's own needs are `turnedOffProblems`'.
  */
-function turnedOffNeeds(
-  loaded: Loaded,
-  own: ProjectFiles,
-  { recipes = [], brewers = [], lenses = [] }: TurnedOff,
-): string[] {
+function turnedOffNeeds(loaded: Loaded, own: ProjectFiles, turnedOff: TurnedOff): string[] {
   const ownRecipes = new Set(own.recipes.map(({ path }) => path));
   const ownBrewers = new Map(own.brewers.map(({ path }) => [nameOf(path), path]));
   return loaded.catalog.stepLevels.flatMap(({ path, stepId: id, brewer }) => {
     const recipe = nameOf(path);
     const file = ownRecipes.has(path) ? path : ownBrewers.get(brewer);
-    if (file === undefined || recipes.includes(recipe)) return [];
-    const needs = [
-      ...(brewers.includes(brewer) ? [`brewer ${brewer}`] : []),
-      ...lensesRead(loaded, recipe, id)
-        .filter((lens) => lenses.includes(lens))
-        .map((lens) => `lens ${lens}`),
-    ];
-    return needs.map(
-      (need) =>
-        `${file}: the recipe ${recipe} at step "${id}" needs the ${need}, which the Brewery turned off in foedrum.jsonc`,
+    if (file === undefined || turnedOff.recipes?.includes(recipe)) return [];
+    return stepNeedsOff(loaded, recipe, id, brewer, turnedOff).map(
+      (need) => `${file}: ${needsOffLine(recipe, id, need)}`,
     );
   });
 }
