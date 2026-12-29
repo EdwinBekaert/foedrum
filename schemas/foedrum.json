@@ -36,6 +36,16 @@
       "minimum": 1,
       "maximum": 20
     },
+    "barkeeperDecidesReady": {
+      "description": "Whether a pull request Foedrum opened stays a draft until the Barkeeper, or an assistant session, or a person gives its head a verdict with `foedrum ready`; false marks it ready once its checks pass; default true",
+      "type": "boolean"
+    },
+    "reviewConcurrency": {
+      "description": "How many review sessions of `foedrum review` may run at once; they take no brewing slot; default 2",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
     "lessonRepeats": {
       "description": "How many distinct batches must cite a proposal of a learning list before it reaches a person; default 2",
       "type": "integer",

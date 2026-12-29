@@ -81,11 +81,14 @@ export function claudeSettings(
     toolchain = {},
     agentSettings = {},
     additionalDirectories,
+    reads = [],
     held,
   }: Omit<AttemptPermissions, 'allow' | 'deny'>,
   rules: AgentPermissions,
 ): AttemptSettings {
-  const allowRead = toolchainReads(toolchain);
+  const toolchainFolders = toolchainReads(toolchain);
+  // A sandbox path is a POSIX one, and native Windows, whose paths are not, has no sandbox.
+  const allowRead = [...toolchainFolders, ...reads.filter((folder) => posix.isAbsolute(folder))];
   // Parsed apart, so an agent's key never takes the place of one the runner writes.
   const login = validSettings(AgentSettings, agentSettings);
   const hidden = Object.keys(login.env ?? {});
@@ -123,7 +126,7 @@ export function claudeSettings(
                 }
               : {}),
             ...(allowRead.length > 0
-              ? { filesystem: { allowRead, denyRead: allowRead.flatMap(npmConfigsIn) } }
+              ? { filesystem: { allowRead, denyRead: toolchainFolders.flatMap(npmConfigsIn) } }
               : {}),
           },
         }

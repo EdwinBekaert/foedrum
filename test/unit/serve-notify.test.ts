@@ -43,7 +43,8 @@ describe('runServe with a notify command (#1062)', () => {
 
   beforeEach(() => {
     now = t0.getTime();
-    f.setup = { ...f.setup, notify: { command: COMMAND } };
+    // A pull request is one to merge by its checks alone only with the setting off.
+    f.setup = { ...f.setup, notify: { command: COMMAND }, barkeeperDecidesReady: false };
     // The one issue of the batch, so the intake orders no other.
     f.api = fakeGitHubApi({
       login: 'ann',

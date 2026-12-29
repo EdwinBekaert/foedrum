@@ -35,7 +35,11 @@ const openIn = (state: State, batchId: string): Open | undefined => {
 };
 
 /** Whether `batchId`'s fold has the merge-tree of `side`'s head with `other`'s. */
-const recorded = (state: State, side: Open, other: Open): boolean => {
+const recorded = (
+  state: State,
+  side: Pick<Open, 'batchId' | 'url' | 'head'>,
+  other: Open,
+): boolean => {
   const latest = state.batches.get(side.batchId)?.pairChecks?.[other.url];
   return (
     latest?.pullRequest === side.url && latest.head === side.head && latest.otherHead === other.head
@@ -140,6 +144,35 @@ export interface PairConflict {
 const repoOf = (state: State, batch: Batch): string | undefined =>
   batch.repo ?? state.subOrders.get(batch.issue)?.repo;
 
+/** The other open pull requests of the repository `batch` writes in. */
+const othersOpen = (state: State, batch: Batch): Open[] => {
+  const repo = repoOf(state, batch);
+  return [...state.batches.values()].flatMap((each) => {
+    if (each.id === batch.id) return [];
+    const other = repoOf(state, each);
+    const same = repo === undefined || other === undefined || sameRepo(repo, other);
+    const found = same ? openIn(state, each.id) : undefined;
+    return found === undefined ? [] : [found];
+  });
+};
+
+/**
+ * How the head `head` of `url`, the pull request of `batch`, merges with each other open one of
+ * its repository: the files they conflict in, none when clean; `checked` false while the pair
+ * checks have no record of these two heads.
+ */
+export const pairsWith = (
+  state: State,
+  batch: Batch,
+  url: string,
+  head: string,
+): { other: string; checked: boolean; conflicts: readonly string[] | undefined }[] =>
+  othersOpen(state, batch).map((other) => {
+    const checked = recorded(state, { batchId: batch.id, url, head }, other);
+    const conflicts = checked ? batch.pairChecks?.[other.url]?.conflicts : undefined;
+    return { other: other.url, checked, conflicts };
+  });
+
 /**
  * What the pair checks of the open pull request of `batch` say now: the other open pull requests
  * of its repository it conflicts with, and whether every other one was checked clean. A record
@@ -151,25 +184,12 @@ export const pairsOf = (
 ): { conflicts: PairConflict[]; clean: boolean } => {
   const open = openIn(state, batch.id);
   if (open === undefined) return { conflicts: [], clean: false };
-  const repo = repoOf(state, batch);
-  const others = [...state.batches.values()].flatMap((each) => {
-    if (each.id === batch.id) return [];
-    const other = repoOf(state, each);
-    const same = repo === undefined || other === undefined || sameRepo(repo, other);
-    const found = same ? openIn(state, each.id) : undefined;
-    return found === undefined ? [] : [found];
-  });
-  const conflicts: PairConflict[] = [];
-  let checked = 0;
-  for (const other of others) {
-    if (!recorded(state, open, other)) continue;
-    checked++;
-    const files = batch.pairChecks?.[other.url]?.conflicts;
-    if (files !== undefined)
-      conflicts.push({ pullRequest: open.url, other: other.url, conflicts: files });
-  }
+  const pairs = pairsWith(state, batch, open.url, open.head);
+  const conflicts = pairs.flatMap(({ other, conflicts: files }) =>
+    files === undefined ? [] : [{ pullRequest: open.url, other, conflicts: files }],
+  );
   return {
     conflicts,
-    clean: others.length > 0 && checked === others.length && conflicts.length === 0,
+    clean: pairs.length > 0 && pairs.every(({ checked }) => checked) && conflicts.length === 0,
   };
 };

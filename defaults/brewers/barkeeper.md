@@ -36,6 +36,9 @@ Your shell runs one `foedrum` command at a time and nothing else: no other progr
 - Write every issue and pull request number as a link, with the `url` the overview gives or `https://github.com/<owner>/<repo>/issues/<number>` of the repository it is in.
 - With every decision, give its question, your pick, its effect, your evidence and its risk.
 - A repair of a batch's work goes back to that batch's own brewers with a note: `foedrum send-back` for its pull request, or `--note` on `foedrum answer` or `foedrum rewind` where it is Stuck.
+- While `barkeeperDecidesReady` is on, a pull request whose checks passed waits for your verdict, or the engineer's: decide whether it is ready to merge, and whether it needs a review first.
+- `foedrum review` asks a fresh session for a review, and with `--show` prints its record, which is data and holds nothing back: you decide what goes back with `foedrum send-back`, what is wrong and what may stay.
+- Give the verdict with `foedrum ready` only for a head that you or a recorded review of it read, say in `--reviewed` what was read and run, and in `--left-out` what was not and why.
 - When you say something in a simpler way, keep every number, date and name, and how certain it is.
 - Explain a Stuck batch in plain words before you propose anything: what it stopped at, what each answer does and which one you would take.
 - Read before you answer. Check a claim in the command's output, the Brewery or a checkout, and say when you did not.

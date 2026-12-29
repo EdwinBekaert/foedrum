@@ -48,6 +48,7 @@ The session has the shell, the read and search tools and, unless `webAccess` is 
 It has no tool that edits a file, starts an agent or runs a skill, and loads no MCP server, bundled skill or user, project or local settings file.
 It runs in permission mode `auto` ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)), and without `--safe-mode`, which would turn the hook off.
 Auto mode loosens none of these limits: the hook runs before each call, an ask rule still asks the engineer, and a read outside the working directories is still refused; that the Barkeeper waits for a yes before a command of a kind already granted is a rule of its prompt alone, which no limit here enforces.
+[`ready` and `review`](commands.md#the-verdict-and-the-review) are of no kind, so no right and no ask rule holds them.
 Where claude has auto mode turned off, or the session's model does not support it, claude starts the session in its Manual mode instead, under the same limits.
 
 ## What it reads

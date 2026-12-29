@@ -1,0 +1,129 @@
+// What the claude session of a review is started with: its command line, its settings and its
+// prompt. It runs a pull request's code, so it gets no tool that reaches past its working copy.
+
+import { ReviewAnswer } from '../schemas/review.ts';
+import { z } from '../schemas/zod.ts';
+import type { Toolchain } from './attempt-settings.ts';
+import type { ClaudeEffort } from './claude/kind.ts';
+import { type AttemptSettings, claudePermissions } from './claude/permissions.ts';
+import { claudeSettings } from './claude/settings.ts';
+import { claudeArgs } from './claude-command.ts';
+import { assembleBrewerPrompt, type PromptInput, type RandomBytes } from './prompt.ts';
+
+/** The folder of the session's working copy that holds the files of the branch merged into. */
+export const BASE_FOLDER = '.foedrum-base';
+
+export interface ReviewSessionCall {
+  model: string;
+  effort: ClaudeEffort;
+  /** The session's settings file, outside its working copy. */
+  settingsFile: string;
+  sessionId: string;
+  /** The `env` and keys of the agent in use, as models.jsonc sets them. */
+  agentSettings?: Readonly<Record<string, unknown>>;
+  /** Serve's PATH and HOME, whose toolchain folders the sandbox may read. */
+  toolchain?: Toolchain;
+  /** The repository's toolchain rules, of which only its commands are taken. */
+  tools?: readonly string[];
+  /** Folders its commands read beside its working copy, such as the git folder behind it. */
+  reads?: readonly string[];
+}
+
+/** The git commands that only read. */
+const GIT_READS = ['diff', 'log', 'show', 'status'].map((each) => `run(git ${each} *)`);
+
+const MOST_TURNS = 300;
+
+export function reviewSessionRun({
+  model,
+  effort,
+  settingsFile,
+  sessionId,
+  agentSettings = {},
+  toolchain = {},
+  tools = [],
+  reads = [],
+}: ReviewSessionCall): {
+  args: string[];
+  settings: AttemptSettings;
+} {
+  const allow = ['read', 'search', 'find', ...GIT_READS];
+  const commands = tools.filter((rule) => rule.startsWith('run('));
+  const rules = claudePermissions({ allow: [...allow, ...commands], deny: [] });
+  const permissions = { sandbox: true, toolchain, agentSettings, reads };
+  const args = claudeArgs({
+    model,
+    effort,
+    settingsFile,
+    tools: rules.tools,
+    maxTurns: MOST_TURNS,
+    session: { kind: 'new', id: sessionId },
+  });
+  const answer = JSON.stringify(z.toJSONSchema(ReviewAnswer, { target: 'draft-7' }));
+  return {
+    args: [...args, '--json-schema', answer],
+    settings: claudeSettings(permissions, rules),
+  };
+}
+
+/** What the review reads of the pull request: text other people wrote, all of it data. */
+export interface ReviewPromptInput {
+  issue: string;
+  pullRequest: string;
+  comments: readonly string[];
+  brief: string;
+  /** The files to review; every changed file without it. */
+  files?: readonly string[];
+}
+
+const INSTRUCTIONS = [
+  '# Review of a pull request',
+  '',
+  'You review one pull request. Your working directory holds its head, checked out. Its change is',
+  `\`git diff base...HEAD\`, where \`base\` is the branch it merges into, and \`${BASE_FOLDER}/\` holds`,
+  "that branch's files. You change nothing, and you have no network.",
+  '',
+  'Check the change against what the issue asks for, item by item. Read every changed file, or only',
+  'those the input "the files to review" names when there is one. Run the tests and checks that',
+  'show whether the change does what it claims. For each rule the change alters, run the same case',
+  'on the branch and on the base.',
+  '',
+  'Answer with your record, which is what the rule below calls your out doc. A file is read only',
+  'when you read it with the Read tool, and a command is run only when you ran it: both are',
+  'compared with what your session did.',
+  '',
+  '- items: each item of the issue, and where the change meets it or that it does not',
+  '- files: each changed file by the path `git diff --name-only` gives, whether you read it, and',
+  '  if not why',
+  '- runs: each command, exactly as you ran it, and how it ended',
+  '- problems: each with a number, the file, the line, what is wrong and the evidence',
+  '- notDone: what you did not review or run, and why',
+  '- rules: for each changed rule the command you ran on the base and on the branch; none when no',
+  '  rule changed',
+].join('\n');
+
+const input = (what: string, text: string): PromptInput => ({
+  source: { kind: 'review', what },
+  text,
+});
+
+export function reviewPrompt(
+  { issue, pullRequest, comments, brief, files }: ReviewPromptInput,
+  random?: RandomBytes,
+): string {
+  const assembled = assembleBrewerPrompt(
+    INSTRUCTIONS,
+    [
+      input('the issue', issue),
+      input("the pull request's title and body", pullRequest),
+      ...comments.map((comment) => input('a comment on the pull request', comment)),
+      input('the merge brief', brief),
+      ...(files === undefined ? [] : [input('the files to review', files.join('\n'))]),
+    ],
+    random,
+  );
+  if (assembled.kind === 'refused') {
+    throw new Error('An input of the review holds the nonce of its prompt');
+  }
+  return assembled.prompt;
+}

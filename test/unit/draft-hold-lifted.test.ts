@@ -21,6 +21,7 @@ import { judgedLog, judgedNow, recorded } from '../helpers/judged-checks-log.ts'
 import {
   baseChecked,
   baseTip,
+  briefed,
   briefMarked,
   checksFinished,
   checksPending,
@@ -118,6 +119,27 @@ describe("lifting a person's hold of a pull request", () => {
   it('marks no draft of a ready pull request never held whose latest push pushed nothing', () => {
     const { due } = logOf([...readyOnTap(), pushed('b1', secondHead, 2, { empty: true })]);
     assert.deepStrictEqual(due(), []);
+  });
+
+  it('leaves one ready by its verdict ready after a push that pushed nothing, and marks a draft once a later push moves its head', () => {
+    const passed = [...openedOnTap(), checksFinished('b1', firstHead, [passedCheck])];
+    const verdict = eventBuilders['pull_request.verdict_given']({
+      batchId: 'b1',
+      pullRequest: fixPullRequest,
+      head: firstHead,
+    });
+    const { log, due } = logOf([
+      ...briefed(passed, { awaitsVerdict: true }),
+      verdict,
+      briefMarked('ready', { ready: true }),
+      pushed('b1', secondHead, 2, { empty: true }),
+    ]);
+    assert.deepStrictEqual(due(), []);
+
+    const later = pushed('b1', 'f'.repeat(40), 3);
+    assert.ok(later.type === 'effect.applied');
+    assert.equal(log.issue({ kind: 'record', event: later }, judgedNow).kind, 'accepted');
+    assert.deepStrictEqual(due(), [{ batchId: 'b1', effect: 'brief.1.draft.1' }]);
   });
 
   it('marks a draft once a push moves the head after an empty one: regression test', () => {

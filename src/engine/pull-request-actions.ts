@@ -215,6 +215,8 @@ export interface PullRequestActionsOptions {
   evaluation?: EvaluationHost;
   /** The recipe the question names, which measures that text; split-batch by default. */
   evaluationRecipe?: string;
+  /** Set while a verdict is what makes a pull request ready, which its body then says. */
+  awaitsVerdict?: boolean;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies. */
@@ -566,6 +568,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       ...(siblings === undefined ? {} : { siblings }),
       ...(testFirstOff === undefined ? {} : { testFirstOff }),
       ...(login === undefined ? {} : { login }),
+      awaitsVerdict: options.awaitsVerdict === true,
     });
   };
 

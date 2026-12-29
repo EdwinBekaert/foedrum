@@ -12,7 +12,7 @@ describe('runServe with a notify command and a pull request it follows (#1062)',
   const f = serveFixture();
 
   it('tells of it once, when it is no longer a draft', async () => {
-    f.setup = { ...f.setup, notify: { command: 'send' } };
+    f.setup = { ...f.setup, notify: { command: 'send' }, barkeeperDecidesReady: false };
     const drafts: (boolean | undefined)[] = [];
     const { sent, exec } = recordingRunner(async () => {
       drafts.push(f.api.pulls[0]?.draft);

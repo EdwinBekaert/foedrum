@@ -49,7 +49,7 @@ describe('runServe with a recipe with no way back and a review that asks for a f
         pullRequests: [],
       }),
     });
-    f.setup = { ...f.setup, recipes };
+    f.setup = { ...f.setup, recipes, barkeeperDecidesReady: false };
     // A store of its own: the fixture's batch is routed to a recipe these do not have.
     f.store = openSqliteEventStore(':memory:');
     const log = createCommandLog({ store: f.store, recipes });

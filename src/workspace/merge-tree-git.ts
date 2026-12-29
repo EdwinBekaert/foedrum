@@ -6,8 +6,10 @@
 // pass a fake one.
 
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { MergeTreeResult } from '../engine/base-check.ts';
+import { borrowedStores } from '../platform/check-sandbox.ts';
+import { errorCode } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import { removeTree } from '../platform/remove.ts';
@@ -75,17 +77,36 @@ const mergeOf = (result: GitResult): { tree: string; conflicts: string[] } => {
   return { tree: tree.trim(), conflicts };
 };
 
-/** How `head` and `tip`, both full shas the clone has, merge. */
+/**
+ * Fetches the head of pull request `number` into the clone's objects: it may be in no branch of
+ * the remote's, as a fork's, or one pushed by hand. The ref at `tip` makes the fetch bring only
+ * what the clone lacks.
+ */
+const fetchHead = async (dir: OwnGitDir, number: number, tip: string): Promise<void> => {
+  await dir.run(['update-ref', 'refs/heads/base', fullSha(tip)]);
+  await dir.fetch(`+refs/pull/${number}/head:refs/heads/pull`, CHECKOUT_TIMEOUT_MS);
+};
+
+/**
+ * How `head` and `tip`, both full shas, merge: the clone has them, else `head` is that of the pull
+ * request `pullRequest`, which is fetched first.
+ */
 export const openMergeTree = ({ git, clone, own }: MergeTreeOptions) => {
   const names = ownNamesOf(git, clone);
-  return async (head: string, tip: string, signal?: AbortSignal): Promise<MergeTreeResult> => {
+  return async (
+    head: string,
+    tip: string,
+    signal?: AbortSignal,
+    pullRequest?: number,
+  ): Promise<MergeTreeResult> => {
     const args = mergeArgs(head, tip);
     if (own === undefined) {
       throw new Error(`The merge-tree in ${clone} names no URL to reach the remote by`);
     }
-    const result = await withOwnGitDir(git, clone, own, names, signal, (dir) =>
-      dir.read(args, { timeoutMs: MERGE_TIMEOUT_MS }),
-    );
+    const result = await withOwnGitDir(git, clone, own, names, signal, async (dir) => {
+      if (pullRequest !== undefined) await fetchHead(dir, pullRequest, tip);
+      return dir.read(args, { timeoutMs: MERGE_TIMEOUT_MS });
+    });
     const { conflicts } = mergeOf(result);
     return conflicts.length === 0 ? { kind: 'clean' } : { kind: 'conflicts', files: conflicts };
   };
@@ -164,15 +185,20 @@ const checkedOut = async <T>(
   await writeFile(join(dir.path, 'objects', 'info', 'alternates'), `${dir.objects}\n`);
   const worktree = dir.path.replace(/\.git$/, '.tree');
   try {
-    const added = await dir.read(
-      ['worktree', 'add', '--quiet', '--detach', '--end-of-options', worktree, commit],
-      { timeoutMs: CHECKOUT_TIMEOUT_MS },
-    );
-    if (added.code !== 0) throw new Error(`git worktree add failed: ${gitFailure(added)}`);
+    await addWorktree(dir, worktree, commit);
     return await use(worktree);
   } finally {
     await removeTree(worktree);
   }
+};
+
+/** A detached worktree of `commit` at `path`, checked out from `dir`. */
+const addWorktree = async (dir: OwnGitDir, path: string, commit: string): Promise<void> => {
+  const added = await dir.read(
+    ['worktree', 'add', '--quiet', '--detach', '--end-of-options', path, commit],
+    { timeoutMs: CHECKOUT_TIMEOUT_MS },
+  );
+  if (added.code !== 0) throw new Error(`git worktree add failed: ${gitFailure(added)}`);
 };
 
 /**
@@ -280,6 +306,69 @@ const hashInTree = (
     ],
     { ...aborts(signal), env: { GIT_OBJECT_DIRECTORY: dir.objects } },
   );
+
+/** A pull request's head to check out beside the tip of the branch it merges into. */
+export interface PullRequestAt {
+  number: number;
+  /** The full sha checked out, though the pull request may head another by now. */
+  head: string;
+  /** The full sha of that tip, which the clone has. */
+  tip: string;
+  /** The folder of the worktree that gets the tip's files. */
+  baseFolder: string;
+}
+
+/**
+ * Runs `use` with a worktree of `head`, and in `baseFolder` of it one of `tip`, both checked out
+ * from a git directory of Foedrum's own where `base` is the tip: `git diff base...HEAD` there is the
+ * pull request's change. `changed` is the files of that change, and `reads` the folders git in the
+ * worktree reads beside it. All of it goes when `use` ends, also when it fails.
+ */
+export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions & { own: OwnRemote }) => {
+  const names = ownNamesOf(git, clone);
+  return async <T>(
+    { number, head, tip, baseFolder }: PullRequestAt,
+    use: (worktree: string, found: { changed: string[]; reads: string[] }) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> =>
+    withOwnGitDir(git, clone, own, names, signal, async (dir) => {
+      await fetchHead(dir, number, tip);
+      const since = fullSha((await dir.run(['merge-base', tip, fullSha(head)])).trim());
+      const listed = await dir.run([
+        'diff',
+        '--name-only',
+        '-z',
+        '--no-renames',
+        '--no-ext-diff',
+        '--end-of-options',
+        since,
+        head,
+      ]);
+      const found = {
+        changed: listed.split('\0').filter((name) => name !== ''),
+        reads: [dir.path, dir.objects, ...borrowedStores(dirname(dir.objects))],
+      };
+      return checkedOut(
+        { git, clone },
+        dir,
+        head,
+        async (worktree) => {
+          const base = join(worktree, baseFolder);
+          // A link the head holds there could lead the checkout out of the tree.
+          const taken = await lstat(base).catch((error: unknown) => {
+            if (errorCode(error) === 'ENOENT') return undefined;
+            throw error;
+          });
+          if (taken !== undefined) {
+            throw new Error(`The pull request holds ${baseFolder}, where the base goes`);
+          }
+          await addWorktree(dir, base, tip);
+          return use(worktree, found);
+        },
+        signal,
+      );
+    });
+};
 
 /** A file of a scratch tree rewritten after its checkout: a mutant's. */
 export interface TreeEdit {

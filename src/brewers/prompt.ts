@@ -134,7 +134,9 @@ export type InputSource =
    */
   | { kind: 'decisions'; barkeeper?: true }
   /** That an answered attempt got no session to continue: it starts again from the task tree. */
-  | { kind: 'starts-again'; step: string };
+  | { kind: 'starts-again'; step: string }
+  /** A text the session of a review reads, `what` naming which. */
+  | { kind: 'review'; what: string };
 
 export interface PromptInput {
   /** The brewer's input name (`inputs[].name`, the `{variable}` in its body), when it has one. */
@@ -306,6 +308,8 @@ function describeSource(source: InputSource): string {
     }
     case 'starts-again':
       return `why step ${source.step} starts again: the session that asked could not be resumed`;
+    case 'review':
+      return source.what;
     default: {
       const never: never = source;
       throw new Error(`Unknown input source ${JSON.stringify(never)}`);

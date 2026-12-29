@@ -3,12 +3,19 @@
 // merge one that is not ready (docs/design/humans/states.md). Pure.
 
 import { type Batch, type State, unendedPullRequests } from './fold.ts';
-import { briefNow, everyCheckPassed, readyOf, reviewToFix } from './merge-brief.ts';
+import {
+  briefNow,
+  everyCheckPassed,
+  heldBesideChecks,
+  readyOf,
+  reviewToFix,
+} from './merge-brief.ts';
 import { headNotPushed, openedPullRequest, openOf, someoneElsePushed } from './pull-request.ts';
 import { draftHeld, stillDraft } from './ready-for-review.ts';
 import type { Recipes } from './recipes.ts';
+import { awaitsVerdict, checkedHead, verdictOn } from './review-verdict.ts';
 
-export type Unready = 'draft' | 'checks' | 'brief' | 'review' | 'pushed';
+export type Unready = 'draft' | 'checks' | 'brief' | 'review' | 'pushed' | 'verdict';
 
 /** What a surface says in place of `merge a pull request`. */
 export const unreadyWords: Record<Unready, string> = {
@@ -17,6 +24,7 @@ export const unreadyWords: Record<Unready, string> = {
   brief: 'no merge yet, a pull request waits for its merge brief',
   review: 'no merge yet, a pull request waits for the fix round of its review',
   pushed: 'look at a pull request someone else pushed to',
+  verdict: "no merge yet, a pull request waits for the Barkeeper's review",
 };
 
 const unreadyOf = (
@@ -27,6 +35,14 @@ const unreadyOf = (
 ): Unready | undefined => {
   // One the ledger did not open gets no brief and no draft mark.
   if (url !== openedPullRequest(state, batch.id)) return undefined;
+  // Where it waits for verdicts, a checked head is ready once it has one, whoever pushed it.
+  if (awaitsVerdict(state, batch, url)) {
+    const head = checkedHead(state, batch, url, recipes);
+    if (head !== undefined) {
+      if (verdictOn(batch, url, head) === undefined) return 'verdict';
+      return draftHeld(state, batch.id) ? 'draft' : undefined;
+    }
+  }
   // Once their push is found no check is read again (`openOf`), so no earlier pass counts.
   if (someoneElsePushed(state, batch, url)) return 'pushed';
   const followed = openOf(state, batch) !== undefined;
@@ -39,6 +55,8 @@ const unreadyOf = (
     const failing =
       record !== undefined && !(record.kind === 'finished' && everyCheckPassed(record.checks));
     if (failing) return 'checks';
+    // One someone else pushed that something holds back is no draft to mark ready.
+    if (theirs && heldBesideChecks(batch, url, record.head, recipes)) return 'pushed';
     return stillDraft(state, batch.id) ? 'draft' : undefined;
   }
   // A person's hold outlasts the brief: named once nothing else is waited for.

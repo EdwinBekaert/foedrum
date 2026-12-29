@@ -1,9 +1,9 @@
 // When a brewed pull request is ready to merge: the latest record of the checks on the head the
 // batch pushed finished with none failed, its latest base check of that head found no conflict and
 // no failing check on the merged tree, no recorded review of it has to start a fix round, and the
-// batch is On tap. And the merge briefs the ledger recorded, one per ready record, and those
-// outdated, to be hidden (docs/design/humans/github.md). Pure: the brief's effects and the status
-// comment read it.
+// batch is On tap. While the Barkeeper decides, the head also needs a verdict (review-verdict.ts).
+// And the merge briefs the ledger recorded, one per ready record, and those outdated, to be hidden
+// (docs/design/humans/github.md). Pure: the brief's effects and the status comment read it.
 
 import { createHash } from 'node:crypto';
 import type { HeadCheck } from '../schemas/events.ts';
@@ -12,6 +12,7 @@ import { type BatchEffectKey, PushResult } from '../schemas/store.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Batch, baseChecksOn, headChecksText, type State } from './fold.ts';
 import { checkPassed } from './pr-checks.ts';
+import { askedOf } from './pr-reviews.ts';
 import { openOf, recordedPushes } from './pull-request.ts';
 import { pullRequestProblem, recipeHasWayBack } from './pull-request-fix.ts';
 import type { Recipes } from './recipes.ts';
@@ -40,10 +41,34 @@ export const everyCheckPassed = (checks: readonly HeadCheck[]): boolean =>
  * as every default recipe does.
  */
 export const reviewToFix = (state: State, batch: Batch, recipes?: Recipes): boolean =>
-  pullRequestProblem(state, batch)?.kind === 'review' &&
-  (recipes === undefined ||
-    batch.recipe === undefined ||
-    recipeHasWayBack(recipes, batch.recipe.name));
+  pullRequestProblem(state, batch)?.kind === 'review' && fixesReviews(batch, recipes);
+
+const fixesReviews = (batch: Batch, recipes?: Recipes): boolean =>
+  recipes === undefined ||
+  batch.recipe === undefined ||
+  recipeHasWayBack(recipes, batch.recipe.name);
+
+/**
+ * Whether something beside its checks holds `head` of `url` back: a conflict or a failing check on
+ * the merged tree of that head (a merged tree not checked is not open, nor an older head's), or a
+ * recorded review that has to start a fix round, unless the caller knows a verdict decided it.
+ */
+export const heldBesideChecks = (
+  batch: Batch,
+  url: string,
+  head: string,
+  recipes?: Recipes,
+  reviewDecided = false,
+): boolean => {
+  const base = baseChecksOn(batch, url, head).at(-1);
+  if (base?.conflicts !== undefined || base?.failed !== undefined) return true;
+  // A person's skip left this head as it is.
+  const left = batch.pullRequestLeft;
+  if (reviewDecided || (left?.pullRequest === url && left.head === head)) return false;
+  // Read from the record, not `reviewToFix`: that follows only a head the batch pushed, and a
+  // recorded review holds the pull request whoever pushed to it since.
+  return askedOf(batch, url).reviews.length > 0 && fixesReviews(batch, recipes);
+};
 
 /**
  * The record that makes the open pull request of `batch` ready to merge, or `undefined` while it
@@ -57,11 +82,7 @@ export const readyOf = (state: State, batch: Batch, recipes?: Recipes): ReadyRec
   const latest = batch.pullRequestChecks?.[open.url];
   if (latest?.kind !== 'finished' || latest.head !== open.head) return undefined;
   if (!everyCheckPassed(latest.checks)) return undefined;
-  // A conflict or a failing check on the merged tree of this head is open; a merged tree not
-  // checked is not, nor an older head's.
-  const base = baseChecksOn(batch, open.url, open.head).at(-1);
-  if (base?.conflicts !== undefined || base?.failed !== undefined) return undefined;
-  if (reviewToFix(state, batch, recipes)) return undefined;
+  if (heldBesideChecks(batch, open.url, open.head, recipes)) return undefined;
   const { checks, more } = latest;
   return {
     pullRequest: open.url,
@@ -147,7 +168,7 @@ export const briefLine = (state: State, batch: Batch, recipes?: Recipes): BriefL
  * else's (`moved`), or gone. A push that pushed nothing (`empty`, `refused`, `held`, or one the
  * remote `rejected`) left it where the one before did.
  */
-const latestMove = (state: State, batchId: string): PushResult | undefined =>
+export const latestMove = (state: State, batchId: string): PushResult | undefined =>
   recordedPushes(state, batchId)
     .flatMap((recorded) => {
       const parsed = PushResult.safeParse(recorded);

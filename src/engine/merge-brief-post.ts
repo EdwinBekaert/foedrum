@@ -74,6 +74,7 @@ import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
 import { counted } from './receipt.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
+import { verdictOn } from './review-verdict.ts';
 import {
   dispositionKey,
   type StepLenses,
@@ -125,6 +126,11 @@ export interface MergeBriefEffectsOptions {
   login?: string;
   /** The proof branch on the code host, whose files the Lab tech's proof links; none links none. */
   proofUrl?: string;
+  /**
+   * Set while the Barkeeper decides what is ready, by how a command names a pull request: a brief
+   * then says it waits for a verdict, with the commands that give one.
+   */
+  awaitsVerdict?: (url: string) => string;
 }
 
 /** How much of a model's text is read for secrets: what `plain` shows, and room past it. */
@@ -715,6 +721,26 @@ const filedLines = (state: State, batch: Batch, recipes: Recipes, told: Told): s
   return cappedInAll(lines);
 };
 
+/**
+ * What a brief says of its pull request once every check passed: ready to merge, or, while the
+ * Barkeeper decides that, waiting for a verdict on the head, with the commands that open the
+ * Barkeeper and with which a person gives the verdict.
+ */
+const standingLines = (
+  batch: Batch,
+  { pullRequest, head }: ReadyRecord,
+  target: string | undefined,
+): string => {
+  const passed = `Every check on ${code(shortSha(head))} finished and passed, and nothing else is open on it.`;
+  const waits = 'Foedrum does not merge it: it waits for whoever merges this pull request.';
+  if (target === undefined) return `**Ready to merge.** ${passed} ${waits}`;
+  if (verdictOn(batch, pullRequest, head) !== undefined) {
+    return `**Checks passed, with a verdict.** ${passed} The verdict has a comment of its own. ${waits}`;
+  }
+  const command = `foedrum ready ${target} --head ${head} --reviewed "<what you reviewed>"`;
+  return `**Checks passed, waits for the Barkeeper's review.** ${passed} It stays a draft until this head has a verdict: \`foedrum barkeeper\` opens the Barkeeper, and a person gives the verdict with \`${command}\`.`;
+};
+
 /** The brief after its title line, for `ready`, the record that makes `batch` ready. */
 const briefRest = (
   state: State,
@@ -724,6 +750,7 @@ const briefRest = (
   redProof: (recipe: string) => string | undefined,
   login: string | undefined,
   proofUrl: string | undefined,
+  target: string | undefined,
 ): string => {
   const { told, toldClaim } = toldFrame(state, batch);
   const { steps, onHead } = stepsOf(state, batch, recipes);
@@ -755,9 +782,7 @@ const briefRest = (
   ];
   const sections = [
     [`Foedrum · batch ${code(batch.id)} · ${link(ready.pullRequest)}`],
-    [
-      `**Ready to merge.** Every check on ${head} finished and passed, and nothing else is open on it. Foedrum does not merge it: it waits for whoever merges this pull request.`,
-    ],
+    [standingLines(batch, ready, target)],
     ...(look === undefined ? [] : [[look]]),
     ...(read === undefined ? [] : [[read]]),
     ['**What changed since it opened**', ...changedLines(state, batch)],
@@ -857,8 +882,18 @@ interface DueBrief {
 }
 
 /** A brief's ledger result, checked: the id comes from the code host, and the ledger keeps it. */
-const resultOf = (comment: number, { pullRequest, head, digest }: ReadyRecord): MergeBrief =>
-  MergeBrief.parse({ comment: commentId(comment), pullRequest, head, digest });
+const resultOf = (
+  comment: number,
+  { pullRequest, head, digest }: ReadyRecord,
+  awaits: boolean,
+): MergeBrief =>
+  MergeBrief.parse({
+    comment: commentId(comment),
+    pullRequest,
+    head,
+    digest,
+    ...(awaits ? { awaitsVerdict: true } : {}),
+  });
 
 /** The repository and number of the pull request at `url`, when it is one. */
 const whereOf = (url: string): { repo: string; number: number } | undefined => {
@@ -898,12 +933,14 @@ export const applyHide = async (
 
 /**
  * The merge brief of each ready pull request, for the driver: due when `readyOf` gives a record
- * the latest brief was not posted for, or whose brief was hidden, found among the Brewery's own
- * comments by its record's line and its marker, else posted. And each outdated brief, hidden as
- * outdated before the next brief is posted: found when its comment is hidden or gone.
+ * the latest brief was not posted for, or whose brief was hidden, or whose brief was posted before
+ * the Barkeeper's part in it changed, found among the Brewery's own comments by its record's line
+ * and its marker, else posted. And each outdated brief, hidden as outdated before the next brief
+ * is posted: found when its comment is hidden or gone.
  */
 export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffects => {
-  const { host, recipes, redProof = () => undefined, login, proofUrl } = options;
+  const { host, recipes, redProof = () => undefined, login, proofUrl, awaitsVerdict } = options;
+  const awaits = awaitsVerdict !== undefined;
   // The brief, or the brief to hide, behind each key `due` gave; the driver asks `due` before it
   // applies a key.
   const briefs = new Map<string, DueBrief>();
@@ -921,7 +958,7 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       // By the record alone: another record's brief a killed driver posted under this key stays,
       // and a base that moved since changes the text, not the record.
       const found = await host.find(repo, number, briefOf('', key, ready), signal);
-      return found === undefined ? undefined : { result: resultOf(found.id, ready) };
+      return found === undefined ? undefined : { result: resultOf(found.id, ready, awaits) };
     },
     apply: async (key, signal) => {
       const hide = hides.get(key);
@@ -929,7 +966,8 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       const { repo, number, rest, ready } = briefFor(key);
       const title = await host.title(repo, number, signal);
       const text = `${titleLine(title, ready.head)}\n\n${rest}`;
-      return resultOf(await host.create(repo, number, briefOf(text, key, ready), signal), ready);
+      const comment = await host.create(repo, number, briefOf(text, key, ready), signal);
+      return resultOf(comment, ready, awaits);
     },
   };
   return {
@@ -946,13 +984,16 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       });
       const bound = recipesFor(recipes, state, batchId, options.repositories);
       const ready = readyOf(state, batch, bound);
-      if (ready === undefined || currentBrief(state, batchId, ready) !== undefined) return outdated;
+      if (ready === undefined) return outdated;
+      const current = currentBrief(state, batchId, ready);
+      if (current !== undefined && (current.awaitsVerdict === true) === awaits) return outdated;
       const where = whereOf(ready.pullRequest);
       if (where === undefined) return outdated;
       const key = briefKey(batchId, latestBrief(state, batchId).next);
       const asked = askedOf(state, batchId, options.repositories);
       const proofStep = (recipe: string) => redProof(recipe, asked);
-      const rest = briefRest(state, batch, ready, bound, proofStep, login, proofUrl);
+      const target = awaitsVerdict?.(ready.pullRequest);
+      const rest = briefRest(state, batch, ready, bound, proofStep, login, proofUrl, target);
       briefs.set(effectKey.encode(key), { ...where, rest, ready });
       return [...outdated, key];
     },
