@@ -64,11 +64,13 @@ const outsideProblems = (asked: readonly string[], { most, names }: OutsideBound
  * only a person's answer chooses. Each of the `verdicts`, the choices whose recipe has a verdict
  * step, is added to the question's options when it lacks it, so a person can always choose it.
  * With `outside`, its outside questions are held to those bounds, and the question carries them.
+ * The question says where each option of `origins` comes from, its options staying recipe names.
  */
 export const recipeChoiceOutDocOf = (
   choices: readonly string[],
   verdicts: readonly string[] = [],
   outside?: OutsideBounds,
+  origins: ReadonlyMap<string, string> = new Map(),
 ): z.ZodType<OutDocFrontmatter> =>
   Contract.superRefine((doc, ctx) => {
     if (doc.status === 'done') {
@@ -106,14 +108,19 @@ export const recipeChoiceOutDocOf = (
     doc.status === 'needs_input'
       ? {
           ...doc,
-          questions: doc.questions.map((question) => ({
-            ...question,
-            options: [
+          questions: doc.questions.map((question) => {
+            const options = [
               ...question.options,
               ...verdicts.filter((v) => !question.options.includes(v)),
-            ],
-            ...(doc.outside?.length ? { outside: doc.outside } : {}),
-          })),
+            ];
+            const from = options.flatMap((option) => origins.get(option) ?? []);
+            return {
+              ...question,
+              q: from.length === 0 ? question.q : `${question.q} (${from.join(', ')})`,
+              options,
+              ...(doc.outside?.length ? { outside: doc.outside } : {}),
+            };
+          }),
         }
       : doc,
   );

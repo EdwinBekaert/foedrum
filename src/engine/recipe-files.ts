@@ -110,6 +110,26 @@ export interface RecipeChoice {
   guidance: RecipeGuidance;
 }
 
+/** Where a recipe's file and those of its brewers and lenses come from, each as `<origin>/<name>`. */
+export interface RecipeSources {
+  recipe: string;
+  brewers: readonly string[];
+  lenses: readonly string[];
+}
+
+/** The sources of each recipe offered, by its name. */
+export type OfferedSources = ReadonlyMap<string, RecipeSources>;
+
+/** The recipes a repository's orders can be built by, or why its files give none. */
+export type RecipeList =
+  { choices: readonly RecipeChoice[]; sources?: OfferedSources | undefined } | { broken: string };
+
+/** Whose file the path of a loaded file names it, written beside its name. */
+const sourced = (path: string, name: string): string => {
+  if (path.startsWith('.foedrum/')) return `project/${name}`;
+  return `${path.startsWith('defaults/') ? 'default' : 'brewery'}/${name}`;
+};
+
 /** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults. */
 export interface Lens {
   /** Its folder and file name: `diff/<name>` or `plan/<name>`. */
@@ -171,6 +191,8 @@ export interface StepBrewer {
    * reviews a plan, those of type `brew`, the recipes a sub-order may run with.
    */
   choices?: readonly RecipeChoice[];
+  /** Beside `choices`: where each of the recipes offered comes from. */
+  sources?: OfferedSources;
   /**
    * On a step that chooses the recipe: the names of those `choices` whose recipe has a verdict
    * step, which its question always offers.
@@ -188,6 +210,10 @@ export interface StepBrewer {
    */
   held?: string;
 }
+
+/** Whether the lenses of `found` review a plan, not a diff. */
+export const reviewsAPlan = ({ together, lens }: Pick<StepBrewer, 'together' | 'lens'>): boolean =>
+  (together?.[0] ?? lens)?.startsWith('plan/') === true;
 
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */
 const CHOOSES = {
@@ -237,6 +263,8 @@ export interface StepBrewers {
    * Optional: without it a brewer's lens texts are those of its `StepBrewer.lenses`.
    */
   lens?(name: string, asked?: Asked): Lens | undefined;
+  /** The recipes a plan's sub-orders may be built by, as `asked` asks; absent where none are told. */
+  building?(asked?: Asked): RecipeList;
 }
 
 /** The checks of the loaded recipes' check steps. */
@@ -2208,6 +2236,7 @@ export function loadRecipes(
   // such as a plan's for its sub-orders, what a plan's out doc may name, and what a plan lens step
   // judges those by.
   const choices: RecipeChoice[] = [];
+  const sources = new Map<string, RecipeSources>();
   const scoping = new Set<string>();
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name) || off.has(choice.name)) continue;
@@ -2222,6 +2251,24 @@ export function loadRecipes(
     }
     if (brewing.some(({ brewer }) => brewer.output.schema === PILOT_SCOPE))
       scoping.add(choice.name);
+    const steps = stepLevels.filter((step) => step.path === path);
+    sources.set(choice.name, {
+      recipe: sourced(path, choice.name),
+      brewers: [
+        ...new Set(
+          brewerFiles
+            .filter(({ value }) => steps.some(({ brewer }) => brewer === value.name))
+            .map((file) => sourced(file.path, file.value.name)),
+        ),
+      ],
+      lenses: [
+        ...new Set(
+          brewing.flatMap(({ lenses: read }) =>
+            [...new Map(read).values()].map((lens) => sourced(lens.path, lens.name)),
+          ),
+        ),
+      ],
+    });
     // Every recipe offered says when to choose it: a model choosing it reads that.
     if (guidance === undefined) problems.push(`${path}: ${unguidedLine(choice.name)}`);
     else choices.push({ ...choice, guidance });
@@ -2241,14 +2288,13 @@ export function loadRecipes(
         .flatMap((name) => read?.get(name) ?? []);
     });
     const given = [...steps].map(([id, found]): [string, StepBrewer] => {
-      if (chooses.includes(id)) return [id, { ...found, choices, verdicts }];
+      if (chooses.includes(id)) return [id, { ...found, choices, sources, verdicts }];
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
       // A panel's orders name a recipe as a plan's sub-orders do.
       const plans = ORDER_SCHEMAS.includes(found.brewer.output.schema);
-      const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       const reviewed = plans && planLenses.length > 0 ? { planLenses } : {};
-      return names || plans || tastesPlan
-        ? [id, { ...found, ...reviewed, choices: building }]
+      return names || plans || reviewsAPlan(found)
+        ? [id, { ...found, ...reviewed, choices: building, sources }]
         : [id, found];
     });
     stepBrewers.set(recipe, new Map(given));
@@ -2287,6 +2333,7 @@ export function loadRecipes(
       find: (recipe, id) => stepBrewers.get(recipe)?.get(id),
       has: (recipe, id) => recipes.get(recipe)?.has(id) ?? false,
       lens: (name) => lenses.get(name),
+      building: () => ({ choices: building, sources }),
     },
     checks: {
       find: (recipe, id) => stepChecks.get(recipe)?.get(id)?.checks,

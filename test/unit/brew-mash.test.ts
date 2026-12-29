@@ -78,6 +78,9 @@ describe('runBrew', () => {
       recommended: 'mild',
       whyBlocking: 'The recipe decides what runs next',
     });
+    /** The question of `which` as a person reads and answers it, with where each option is from. */
+    const asked = (issue: number): string =>
+      `${which(issue).q} (brewery/stout, brewery/mild, default/infection-check)`;
     const mash = (issue: number): BrewRequest => ({ ...request, target: { issue }, mash: true });
 
     it('orders and routes an issue with no batch to mash-in, and stops with its question: exit 4', async () => {
@@ -95,7 +98,7 @@ describe('runBrew', () => {
       assert.ok(f.lines.includes('foedrum mash: ordered #13'), f.lines.join('\n'));
       assert.deepStrictEqual(f.lines.slice(-4), [
         'foedrum mash: #13 needs input at innkeep:',
-        'foedrum mash:   1. Which recipe brews #13? Suggested: mild: one small change (stout, mild, infection-check; recommended: mild)',
+        'foedrum mash:   1. Which recipe brews #13? Suggested: mild: one small change (brewery/stout, brewery/mild, default/infection-check) (stout, mild, infection-check; recommended: mild)',
         'foedrum mash:      why it blocks: The recipe decides what runs next',
         'foedrum mash: answer them in order with foedrum answer 13 <answer 1>, then brew again',
       ]);
@@ -180,7 +183,7 @@ describe('runBrew', () => {
             batchId: '13-1',
             by: 'ann',
             via: 'terminal',
-            answers: [{ q: which(13).q, answer: choice }],
+            answers: [{ q: asked(13), answer: choice }],
           },
           t0,
         );
@@ -448,7 +451,7 @@ describe('runBrew', () => {
       );
       const claimed = mashSetup({ config: config({}, web) });
       assert.equal(await runBrew(claimed, shell(behave.needInput([which(40)])), mash(40)), 4);
-      const answers = [{ q: which(40).q, answer: 'stout' }];
+      const answers = [{ q: asked(40), answer: 'stout' }];
       const answer = {
         kind: 'answer',
         batchId: 'web-7',
@@ -493,7 +496,7 @@ describe('runBrew', () => {
             batchId,
             by: 'ann',
             via: 'terminal',
-            answers: [{ q: which(issue).q, answer: choice }],
+            answers: [{ q: asked(issue), answer: choice }],
           },
           t0,
         );

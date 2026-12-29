@@ -65,7 +65,7 @@ export const plannedOrder = (
 });
 
 // Built at run time: a commit is hexadecimal, and a literal of that length reads as a key.
-const COMMIT = ['0123456789ab', 'cdef'.repeat(7)].join('');
+export const COMMIT = ['0123456789ab', 'cdef'.repeat(7)].join('');
 const at = '2026-10-15T12:00:00.000Z';
 const deadlineAt = '2026-10-15T13:00:00.000Z';
 const sessionId = ['00000000', '0000', '4000', '8000', '000000000006'].join('-');

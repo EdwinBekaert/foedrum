@@ -585,6 +585,28 @@
             "additionalProperties": false
           }
         },
+        "bases": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+              },
+              "commit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              }
+            },
+            "required": [
+              "repo",
+              "commit"
+            ],
+            "additionalProperties": false
+          }
+        },
         "interactiveSince": {
           "type": "string",
           "format": "date-time",

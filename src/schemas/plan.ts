@@ -239,9 +239,44 @@ export const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx, where = AS_SUB_O
 export const PlanOutDoc = outDocFrontmatter(planKeys).superRefine(checkPlan);
 export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
 
-/** The rule of a plan whose sub-orders may run with `recipes`, the Brewery's recipes of type `brew`. */
+/**
+ * The recipes of type `brew` of one repository, or why its files give none; undefined where the
+ * step lists one list for them all.
+ */
+export type RecipesOf = (repo: string) => readonly string[] | { broken: string } | undefined;
+
+/**
+ * Why the recipe of a sub-order of `repo` is not one of `recipes`, those of the Brewery, or of
+ * `own`, those of its repository; undefined when it is.
+ */
+const wrongRecipe = (
+  recipe: string,
+  repo: string,
+  recipes: readonly string[],
+  own: ReturnType<RecipesOf>,
+): string | undefined => {
+  if (own !== undefined && 'broken' in own) {
+    return `The recipe files of ${repo} are broken, so no sub-order can be planned for it: ${own.broken}`;
+  }
+  const taken = own ?? recipes;
+  if (taken.includes(recipe)) return undefined;
+  const whose = own === undefined ? 'the Brewery' : repo;
+  return taken.length === 0
+    ? `A sub-order builds, and ${whose} has no recipe of type brew: it has no ${recipe} to run`
+    : `A sub-order builds, so its recipe is one of ${whose}'s recipes of type brew, ${taken.join(', ')}: not ${recipe}`;
+};
+
+/**
+ * The rule of a plan whose sub-orders may run with `recipes`, the Brewery's recipes of type `brew`,
+ * or per repository with those of `recipesOf`.
+ */
 const checkRecipes =
-  (recipes: readonly string[], mayBrewNone = false, { list, within } = AS_SUB_ORDERS) =>
+  (
+    recipes: readonly string[],
+    mayBrewNone = false,
+    { list, within } = AS_SUB_ORDERS,
+    recipesOf?: RecipesOf,
+  ) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
     const { subOrders = [] } = doc;
     // A person's entry is no row of its order, so a plan of those alone would never end.
@@ -256,16 +291,10 @@ const checkRecipes =
         path: [list],
       });
     }
-    subOrders.forEach(({ recipe }, at) => {
-      if (recipes.includes(recipe)) return;
-      ctx.addIssue({
-        code: 'custom',
-        message:
-          recipes.length === 0
-            ? `A sub-order builds, and the Brewery has no recipe of type brew: it has no ${recipe} to run`
-            : `A sub-order builds, so its recipe is one of the Brewery's recipes of type brew, ${recipes.join(', ')}: not ${recipe}`,
-        path: [list, at, ...within, 'recipe'],
-      });
+    subOrders.forEach(({ recipe, repo }, at) => {
+      const message = wrongRecipe(recipe, repo, recipes, recipesOf?.(repo));
+      if (message === undefined) return;
+      ctx.addIssue({ code: 'custom', message, path: [list, at, ...within, 'recipe'] });
     });
   };
 
@@ -289,9 +318,9 @@ const checkChecks =
 
 /** What `recipes` and the ceiling on checks hold orders to that are filed with no planner. */
 export const checkFiled =
-  (recipes: readonly string[], where: Listed) =>
+  (recipes: readonly string[], where: Listed, recipesOf?: RecipesOf) =>
   (doc: PlanDoc, ctx: z.RefinementCtx): void => {
-    checkRecipes(recipes, true, where)(doc, ctx);
+    checkRecipes(recipes, true, where, recipesOf)(doc, ctx);
     checkChecks(undefined, where)(doc, ctx);
   };
 
@@ -303,8 +332,11 @@ export const checkFiled =
 export const planOutDocOf = (
   recipes: readonly string[],
   mostChecks?: number,
+  recipesOf?: RecipesOf,
 ): z.ZodType<PlanOutDoc> =>
-  PlanOutDoc.superRefine(checkRecipes(recipes)).superRefine(checkChecks(mostChecks));
+  PlanOutDoc.superRefine(checkRecipes(recipes, false, AS_SUB_ORDERS, recipesOf)).superRefine(
+    checkChecks(mostChecks),
+  );
 
 /** The name of the out doc schema of a walk-through of a stocktake: a plan with a decision for each open finding. */
 export const STOCKTAKE_PLAN = 'stocktake-plan';
@@ -345,8 +377,9 @@ export const stocktakePlanOutDocOf = (
   recipes: readonly string[],
   open: number,
   mostChecks?: number,
+  recipesOf?: RecipesOf,
 ): z.ZodType<StocktakePlanOutDoc> =>
-  StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true))
+  StocktakePlanOutDoc.superRefine(checkRecipes(recipes, true, AS_SUB_ORDERS, recipesOf))
     .superRefine(checkChecks(mostChecks))
     .superRefine((doc, ctx) => {
       if (doc.status !== 'done') return;

@@ -189,6 +189,8 @@ export const projectStout = ({ word, second }: Version = firstVersion): Folder =
 export interface Session {
   ref: AttemptStart['ref'];
   plan: AttemptPlan;
+  /** What its out doc is held to. */
+  limits: AttemptStart['limits'];
 }
 
 /** How a session ends when it succeeds: with what its step's out doc needs, `more` on top. */
@@ -305,7 +307,7 @@ export const projectCellar = (f: ServeFixture, options: CellarOptions) => {
         start: (start) => ({
           ended: plan(start).then(
             (made): AttemptEnd | Promise<AttemptEnd> => {
-              const session = { ref: start.ref, plan: made };
+              const session = { ref: start.ref, plan: made, limits: start.limits };
               sessions.push(session);
               writeFileSync(made.settingsFile, '{}');
               return play?.(session) ?? succeeded(session);

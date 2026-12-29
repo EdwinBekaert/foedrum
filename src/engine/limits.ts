@@ -4,12 +4,14 @@
 // restart holds the same. An issue "blocked by" an open issue on GitHub is a hold too, but the
 // intake reads its links.
 
+import type { Origin } from '../schemas/events.ts';
 import { breweryIssueOf, orderRefOf } from './claim-order-of.ts';
 import { orderName } from './claim-orders.ts';
 import {
   type Batch,
   deadlineHeld,
   hasRunningAttempt,
+  mapEntryKey,
   orderKey,
   orderOfBatch,
   pauseOf,
@@ -21,8 +23,9 @@ import type { TargetIssue } from './issue-claims.ts';
 import type { QueuedOrder } from './ranks.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
-import type { Asked, Recipes } from './recipes.ts';
-import { askedFor, type Repositories } from './shelf.ts';
+import { type Asked, type Recipes, recipeVersion } from './recipes.ts';
+import { ownRepoOf } from './repository-of.ts';
+import { askedFor, askedOf, type Repositories } from './shelf.ts';
 
 /** Three orders planned or built at once, by default (decided by the maintainer, 2026-10-26). */
 export const DEFAULT_OPEN_ORDERS = 3;
@@ -33,6 +36,12 @@ export interface Limits {
   openOrders: number;
   /** The `concurrency` of the recipe called `name`, or undefined when it has none. */
   recipe(name: string, asked?: Asked): number | undefined;
+  /** Whose file the recipe `name` is, as asked; absent where no versions are told apart. */
+  origin?(name: string, asked: Asked): Origin | undefined;
+  /** Whether the own files of `repo` count for a new choice there; absent where none do. */
+  counts?(repo: string): boolean;
+  /** The Brewery's repositories, by which a batch's own is told. */
+  repositories?: Repositories;
 }
 
 /** A link that holds an issue: `#3` in its own repository, `owner/name#3` else. */
@@ -56,7 +65,26 @@ export const limitsOf = (
 ): Limits => ({
   openOrders,
   recipe: (name, asked = askedFor(repositories)) => recipes.find(name, asked)?.concurrency,
+  origin: (name, asked) => recipes.origin?.(name, asked),
+  counts: (repo) => recipes.projectFiles?.(repo) === true,
+  repositories,
 });
+
+/**
+ * What one `concurrency` counts apart: the batches on one version of a recipe file, a project's
+ * own those of its repository alone. A choice that recorded no version counts by its name.
+ */
+const versionKey = (
+  recipe: string,
+  origin: Origin | undefined,
+  repo: string | undefined,
+): string =>
+  origin === undefined
+    ? recipe
+    : mapEntryKey(
+        origin === 'project' ? (repo ?? '') : '',
+        `${origin}/${recipeVersion(recipe).name}`,
+      );
 
 const orderedOrBrewing = ({ lane }: Batch): boolean =>
   lane.kind === 'ordered' || lane.kind === 'brewing';
@@ -170,35 +198,92 @@ export interface StartTally {
   start(entry: QueuedOrder): void;
 }
 
-/** Each recipe's batches Brewing, by name, in the order they were ordered. */
-const brewingByRecipe = (state: State): Map<string, string[]> => {
-  const brewing = new Map<string, string[]>();
+/** The batches Brewing on each version of a recipe, in the order they were ordered. */
+const brewingByRecipe = (
+  state: State,
+  { repositories = [] }: Limits,
+): Map<string, { name: string; ids: string[] }> => {
+  const brewing = new Map<string, { name: string; ids: string[] }>();
   for (const batch of state.batches.values()) {
     const name = batch.recipe?.name;
     if (batch.lane.kind !== 'brewing' || name === undefined) continue;
-    brewing.set(name, [...(brewing.get(name) ?? []), batch.id]);
+    const { repo } = askedFor(repositories, ownRepoOf(state, batch.id));
+    const key = versionKey(name, batch.recipeOrigin, repo);
+    const found = brewing.get(key) ?? { name, ids: [] };
+    found.ids.push(batch.id);
+    brewing.set(key, found);
   }
   return brewing;
+};
+
+/** The recipe each issue `listed` names, by its one label. */
+const labelledBy = (listed: readonly TargetIssue[]) => {
+  const labels = new Map(listed.map((found) => [found.number, found.labels]));
+  return (issue: number | undefined): string | undefined =>
+    issue === undefined ? undefined : oneRecipe(labels.get(issue) ?? []);
+};
+
+/** The Ordered batches that the pass will route by their Brewery issue's label, each with it. */
+const orderedByLabel = (state: State, listed: readonly TargetIssue[]) => {
+  const recipeOf = labelledBy(listed);
+  return [...state.batches.values()].flatMap((batch) => {
+    if (batch.lane.kind !== 'ordered') return [];
+    const name = recipeOf(breweryIssueOf(state, batch));
+    return name === undefined ? [] : [{ batch, name }];
+  });
+};
+
+/**
+ * The repositories whose own files say which version a recipe of the walk's is: those of its
+ * sub-orders and Ordered batches with a recipe label, where their files count. Their base is to be
+ * read before the tally.
+ */
+export const reposToRead = (
+  state: State,
+  listed: readonly TargetIssue[],
+  queue: readonly QueuedOrder[],
+  { repositories = [], counts }: Limits,
+): readonly string[] => {
+  const recipeOf = labelledBy(listed);
+  const repos = [
+    ...queue.flatMap(({ subOrder }) =>
+      subOrder === undefined || recipeOf(subOrder.issue) === undefined
+        ? []
+        : [state.subOrders.get(subOrder.issue)?.repo],
+    ),
+    ...orderedByLabel(state, listed).map(({ batch }) => ownRepoOf(state, batch.id)),
+  ].map((repo) => askedFor(repositories, repo).repo);
+  return [...new Set(repos)].filter(
+    (repo): repo is string => repo !== undefined && counts?.(repo) === true,
+  );
 };
 
 /**
  * A tally of what is open and brewing now; `listed`: the Brewery's issues read in this pass. A
  * recipe counts its batches Brewing and the Ordered ones the pass will route to it, by their
- * Brewery issue's one label as listed, as the Brewery's `concurrency` counts both.
+ * Brewery issue's one label as listed, as the Brewery's `concurrency` counts both, each version of
+ * it apart. `commits`: the base read of each repository of `reposToRead`.
  */
 export const startTally = (
   state: State,
   listed: readonly TargetIssue[],
   limits: Limits,
+  commits: ReadonlyMap<string, string> = new Map(),
 ): StartTally => {
-  const labels = new Map(listed.map((found) => [found.number, found.labels]));
-  const recipeOf = (issue: number | undefined): string | undefined =>
-    issue === undefined ? undefined : oneRecipe(labels.get(issue) ?? []);
-  const counts = new Map([...brewingByRecipe(state)].map(([name, ids]) => [name, ids.length]));
-  for (const batch of state.batches.values()) {
-    if (batch.lane.kind !== 'ordered') continue;
-    const name = recipeOf(breweryIssueOf(state, batch));
-    if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const recipeOf = labelledBy(listed);
+  /** The version of the recipe `name` an order of `repo` takes, and what its limit is asked with. */
+  const versionAt = (name: string, repo: string | undefined) => {
+    const asked = askedFor(limits.repositories ?? [], repo);
+    const commit = asked.repo === undefined ? undefined : commits.get(asked.repo);
+    const at = commit === undefined ? asked : { ...asked, commit };
+    return { at, key: versionKey(name, limits.origin?.(name, at), at.repo) };
+  };
+  const counts = new Map(
+    [...brewingByRecipe(state, limits)].map(([key, { ids }]) => [key, ids.length]),
+  );
+  for (const { batch, name } of orderedByLabel(state, listed)) {
+    const { key } = versionAt(name, ownRepoOf(state, batch.id));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const counted = new Set(openOrders(state, limits.openOrders).keys());
   const continued = state.pauses.continued ?? [];
@@ -213,14 +298,13 @@ export const startTally = (
   return {
     hold: (entry) => {
       const name = entryRecipe(entry);
-      // Asked with the sub-order's repository; any other entry has none of its own yet.
-      const repo = subOrderOf(entry)?.repo;
-      const limit =
-        name === undefined
-          ? undefined
-          : limits.recipe(name, repo === undefined ? undefined : { repo });
-      if (name !== undefined && limit !== undefined && (counts.get(name) ?? 0) >= limit) {
-        return { kind: 'recipe', recipe: name, limit };
+      if (name !== undefined) {
+        // Asked with the sub-order's repository; any other entry has none of its own yet.
+        const { at, key } = versionAt(name, subOrderOf(entry)?.repo);
+        const limit = limits.recipe(name, at);
+        if (limit !== undefined && (counts.get(key) ?? 0) >= limit) {
+          return { kind: 'recipe', recipe: name, limit };
+        }
       }
       // A new order waits at the limit. A part of an order helps finish it and does not, unless a
       // person continued that order and it has no slot.
@@ -233,22 +317,30 @@ export const startTally = (
     },
     start: (entry) => {
       const name = entryRecipe(entry);
-      if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
+      if (name !== undefined) {
+        const { key } = versionAt(name, subOrderOf(entry)?.repo);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
       counted.add(orderKey(entry.order));
     },
   };
 };
 
-/** What holds the route of an Ordered batch to `recipe`: its batches Brewing at its limit. */
+/**
+ * What holds the route of an Ordered batch to `recipe`: the batches Brewing on the version `asked`
+ * takes, at its limit.
+ */
 export const routeHold = (
   state: State,
   recipe: string,
   limits: Limits,
-  asked?: Asked,
+  asked: Asked,
 ): Hold | undefined => {
   const limit = limits.recipe(recipe, asked);
-  const brewing = brewingByRecipe(state).get(recipe)?.length ?? 0;
-  return limit !== undefined && brewing >= limit ? { kind: 'recipe', recipe, limit } : undefined;
+  if (limit === undefined) return undefined;
+  const key = versionKey(recipe, limits.origin?.(recipe, asked), asked.repo);
+  const brewing = brewingByRecipe(state, limits).get(key)?.ids.length ?? 0;
+  return brewing >= limit ? { kind: 'recipe', recipe, limit } : undefined;
 };
 
 /** Why a hold holds, in one line. */
@@ -273,8 +365,11 @@ export const holdText = (hold: Hold): string => {
  */
 export const limitLines = (state: State, limits: Limits): string[] => {
   const lines: string[] = [];
-  for (const [name, ids] of brewingByRecipe(state)) {
-    const limit = limits.recipe(name);
+  for (const { name, ids } of brewingByRecipe(state, limits).values()) {
+    // Asked as its first batch asks: each batch of a version takes the same file.
+    const [first = ''] = ids;
+    const asked = askedOf(state, first, limits.repositories);
+    const limit = limits.recipe(name, asked);
     if (limit === undefined || ids.length < limit) continue;
     lines.push(
       `recipe ${name}: ${ids.length} of ${limit} at once (${ids.join(', ')}); its next orders wait`,

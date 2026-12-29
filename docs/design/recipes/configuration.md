@@ -207,6 +207,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
 - `foedrum doctor` lists what is turned off, and prints each refusal with its fix.
 - An existing Brewery need do nothing: without `turnedOff`, nothing is turned off.
 - What is turned off holds for a repository's own files too: a project recipe that needs a brewer or lens turned off is held for new orders, and a batch already on it goes on.
+- The load checks the needs of the closest version of each recipe alone. A [version a label names](../intake/routing.md) that needs a brewer or lens turned off starts nothing new, and a batch already on it goes on ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 
 **Code, role settings and schedules:** `rolesOf` (`src/engine/roles.ts`), what each setting names checked at load by `defaultRecipeProblem` and `roleProblems` (`src/engine/recipe-files.ts`), the refusals of `turnedOffProblems` (`src/engine/turned-off.ts`), and the order of `schedules` and its missing entries in `scheduleOrderProblems` and `missingSchedules` (`src/engine/schedules.ts`)
 
