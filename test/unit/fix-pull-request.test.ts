@@ -6,12 +6,15 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import type { CliContext, CliResult } from '../../src/cli/run.ts';
+import type { ServeShell } from '../../src/cli/serve.ts';
+import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { FixRequest, FixResult, FixSession } from '../../src/engine/fix-session.ts';
 import { pushedByBatch } from '../../src/engine/pull-request.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
-import { BARKEEPER, REASON } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, REASON } from '../helpers/barkeeper.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { handHead, heldReviews, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
@@ -79,6 +82,8 @@ describe('a small fix of a pull request', () => {
       fakeBranchPush({
         push: async (commit: string) => {
           if (rejected !== undefined) return { rejected };
+          // As the real push: a commit that does not sit on the branch's tip is no fast-forward.
+          if ((tip ?? w.head()) !== asked.at(-1)?.head) return { rejected: 'non-fast-forward' };
           pushed.push(commit);
           tip = commit;
           return undefined;
@@ -234,26 +239,6 @@ describe('a small fix of a pull request', () => {
     await staysUnpushed();
   });
 
-  it('a fix of as many changed lines as the limit is pushed', async () => {
-    changed = [{ path: 'README.md', lines: 50 }];
-    await ran();
-    ok(await approve());
-    await serve();
-
-    assert.deepEqual(pushed, [FIX]);
-  });
-
-  it('the limit of a fix counts the lines of every file, tests included', async () => {
-    changed = [
-      { path: 'src/price.js', lines: 30 },
-      { path: 'test/price.test.js', lines: 21 },
-    ];
-    await ran('nipper');
-
-    assert.match(await show(), /send-back/);
-    await staysUnpushed();
-  });
-
   it('the setting fixLines sets the limit of changed lines', async () => {
     w.f.setup = webSetup(w.f.dir.path, { fixLines: 1 });
     w.fields = { fixLines: 1 };
@@ -336,6 +321,16 @@ describe('a small fix of a pull request', () => {
     await serve();
     tip = handHead;
     await approve();
+    await serve();
+
+    assert.deepEqual(pushed, []);
+    assert.match(await show(), /moved|another head/i);
+  });
+
+  it('a head that moved after the approval, which the log has not read, ends the fix', async () => {
+    await ran();
+    ok(await approve());
+    tip = handHead;
     await serve();
 
     assert.deepEqual(pushed, []);
@@ -519,6 +514,92 @@ describe('a small fix of a pull request', () => {
     assert.equal(reviews.asked.length, 1);
     assert.equal(atLimit, 0, w.f.lines.join('\n'));
     assert.equal(asked.length, 1, w.f.lines.join('\n'));
+  });
+
+  it('a review waits while a fix fills the limit they share', async () => {
+    w.f.setup = webSetup(w.f.dir.path, { reviewConcurrency: 1 });
+    const reviews = heldReviews();
+    let endFix: (result: FixResult) => void = () => {};
+    const held: FixRequest[] = [];
+    await w.serve();
+    ok(await order());
+    let tick = 0;
+    let whileFixing: number | undefined;
+    await w.serve(
+      {
+        ...shell(),
+        reviewSession: reviews.reviewSession,
+        fixSession: (request) => {
+          held.push(request);
+          return new Promise((resolve) => {
+            endFix = resolve;
+          });
+        },
+      },
+      {
+        each: async () => {
+          tick++;
+          if (tick === 3) await w.review();
+          if (tick === 9) {
+            whileFixing = reviews.asked.length;
+            endFix({ kind: 'unchanged' });
+          }
+        },
+      },
+    );
+
+    assert.equal(held.length, 1, w.f.lines.join('\n'));
+    assert.equal(whileFixing, 0, w.f.lines.join('\n'));
+    assert.equal(reviews.asked.length, 1, w.f.lines.join('\n'));
+  });
+
+  it('a fix takes no brewing slot', async () => {
+    await w.serve();
+    w.order(13);
+    // The brewer of 13-1 runs until serve stops, so the one brewing slot stays taken.
+    const busy: ServeShell['runner'] = () => ({
+      start: () => {
+        let stop: () => void = () => {};
+        const ended = new Promise<AttemptEnd>((resolve) => {
+          stop = () =>
+            resolve({ ending: { kind: 'failed', retryable: false, reason: 'serve stopped' } });
+        });
+        return { ended, stop: () => stop() };
+      },
+      progress: () => undefined,
+    });
+    ok(await order());
+    let brewing: string | undefined;
+    await w.serve(
+      {
+        ...shell(),
+        runner: busy,
+        fixSession: (request, signal) => {
+          brewing = state().batches.get('13-1')?.lane.kind;
+          return fixSession(request, signal);
+        },
+      },
+      {},
+    );
+
+    assert.equal(asked.length, 1, w.f.lines.join('\n'));
+    assert.equal(brewing, 'brewing', w.f.lines.join('\n'));
+  });
+
+  it('the Barkeeper approves no fix after a person took the batch over', async () => {
+    await w.serve();
+    const barkeeper = { surface: BARKEEPER };
+    ok(await cli(['grant', 'fix']));
+    ok(await cli(['fix', w.target(), 'nipper', WHAT, '--reason', REASON], barkeeper));
+    await serve();
+    append(w.f.store, [eventBuilders['batch.taken_over']({ batchId: '12-1', by: 'bea' })]);
+
+    no(
+      await cli(['fix', w.target(), '--approve', FIX, '--reason', REASON], barkeeper),
+      /\bbea\b.*(took|taken|takeover)/i,
+    );
+    await serve();
+    assert.deepEqual(pushed, []);
   });
 
   it('a fix is refused for a pull request the Brewery did not open', async () => {

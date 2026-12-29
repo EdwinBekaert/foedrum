@@ -4,9 +4,11 @@
 // starts.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { routeOf } from '../../src/brewers/attempt-routes.ts';
 import { type CliResult, runCli } from '../../src/cli/run.ts';
+import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -291,6 +293,32 @@ describe('a pull request the Barkeeper sends back', () => {
     const count = eventsOf(store).length;
 
     refused(await sendBack(store, 'api#12', recipes, SECOND_NOTE), /\bbea\b.*stop/i);
+
+    assert.equal(eventsOf(store).length, count);
+  });
+
+  it('gets no fix of the Barkeeper after a person stopped its batch', async () => {
+    const store = onTap(['send-back', 'fix']);
+    succeeds(await sendBack(store));
+    goesBack(store);
+    append(store, [eventBuilders['step.started']({ batchId: 'b1', stepId: 'plan', attempt: 2 })]);
+    person(store, { kind: 'stop', order: { issue: 100 } });
+    const count = eventsOf(store).length;
+
+    refused(
+      await runCli(
+        ['fix', 'api#12', 'nipper', SECOND_NOTE, '--reason', REASON],
+        storeCliContext(store, recipes, {
+          surface: BARKEEPER,
+          config: () => issuesConfig,
+          brewers: () => ({
+            brewers: [{ name: 'nipper', path: join(FOEDRUM_DEFAULTS, 'brewers', 'nipper.md') }],
+            step: () => undefined,
+          }),
+        }),
+      ),
+      /\bbea\b.*stop/i,
+    );
 
     assert.equal(eventsOf(store).length, count);
   });

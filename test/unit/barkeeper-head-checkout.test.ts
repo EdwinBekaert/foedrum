@@ -13,6 +13,7 @@ import {
   barkeeperSession,
   type ClaudeStart,
 } from '../helpers/barkeeper-session.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { checksFinished, openedOnTap, passedCheck } from '../helpers/open-pull-request.ts';
 
 const PULL_REQUEST = 'https://github.com/acme/web/pull/12';
@@ -83,11 +84,55 @@ describe("a head checkout in the Barkeeper's session", () => {
 
   it('holds the head someone else pushed, once the log has read it', async () => {
     const barkeeper = session([checksFinished('b1', HAND_HEAD, [passedCheck], PULL_REQUEST)]);
+    barkeeper.unfetched.add(HAND_HEAD);
     const result = await checkedOut(barkeeper);
 
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(headCheckouts(barkeeper, HAND_HEAD).length, 1);
     assert.ok(result.stdout.includes(HAND_HEAD), result.stdout);
+  });
+
+  it('is not made when the head cannot be fetched, and says why', async () => {
+    const barkeeper = session([checksFinished('b1', HAND_HEAD, [passedCheck], PULL_REQUEST)]);
+    barkeeper.unfetched.add(HAND_HEAD);
+    let result: { exitCode: number; stderr: string } | undefined;
+    await barkeeper.open({
+      during: async (start) => {
+        barkeeper.failing.fetch.add('web');
+        result = await barkeeper.command(['checkout', 'web#12'], start.env);
+      },
+    });
+
+    assert.notEqual(result?.exitCode, 0);
+    assert.match(result?.stderr ?? '', /could not read from remote repository/);
+    assert.deepEqual(headCheckouts(barkeeper, HAND_HEAD), []);
+  });
+
+  it('is not made of a pull request that merged', async () => {
+    const barkeeper = session([
+      eventBuilders['pull_request.ended']({
+        batchId: 'b1',
+        pullRequest: PULL_REQUEST,
+        state: 'merged',
+      }),
+    ]);
+    const result = await checkedOut(barkeeper);
+
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /merged/);
+    assert.deepEqual(headCheckouts(barkeeper, HEAD), []);
+  });
+
+  it("is made only in the Barkeeper's session", async () => {
+    const barkeeper = session();
+    const result = await barkeeper.command(['checkout', 'web#12'], {
+      PATH: '/made-up/bin',
+      HOME: barkeeper.home,
+    });
+
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /Barkeeper's session/i);
+    assert.deepEqual(barkeeper.made, []);
   });
 
   it('is not made of a pull request the Brewery did not open', async () => {

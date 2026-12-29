@@ -185,6 +185,8 @@ export const barkeeperSession = (
   // The fake git: each clone's refs of origin move when it is fetched.
   const fetched = new Set<string>();
   const failing = { fetch: new Set<string>(), add: new Set<string>() };
+  /** Commits the clones lack until a fetch of a pull request's head, its branch or the sha. */
+  const unfetched = new Set<string>();
   const checkouts = new Map<string, Checkout>();
   /** Every checkout ever added, in order. */
   const made: Checkout[] = [];
@@ -198,11 +200,15 @@ export const barkeeperSession = (
   };
   /** The branch each clone's last fetch named, which is what its FETCH_HEAD then holds. */
   const fetchHead = new Map<string, string>();
+  /** The commit each fetched ref of a pull request brought. */
+  const brought = new Map<string, string>();
   const shaOf = (repo: 'web' | 'api', revision: string): string | undefined => {
     const name = revision.replace(/\^\{commit\}$/, '');
-    if (/^[0-9a-f]{40}$/.test(name)) return name;
+    if (/^[0-9a-f]{40}$/.test(name)) return unfetched.has(name) ? undefined : name;
     if (name === 'FETCH_HEAD') {
       const last = fetchHead.get(repo);
+      // A fetch of a pull request's head leaves that head there.
+      if (last !== undefined && brought.has(last)) return brought.get(last);
       return last === undefined ? undefined : shaOf(repo, `origin/${last}`);
     }
     const remote = /^(?:refs\/remotes\/|remotes\/)?origin\/(.+)$/.exec(name)?.[1];
@@ -251,6 +257,12 @@ export const barkeeperSession = (
         const [, refspec = ''] = words;
         const [source = ''] = refspec.replace(/^\+/, '').split(':');
         if (source !== '') fetchHead.set(repo, source.replace(/^refs\/heads\//, ''));
+        for (const sha of [...unfetched]) {
+          if (words.some((word) => word.includes(sha) || /pull\/\d+\/head|foedrum\//.test(word))) {
+            unfetched.delete(sha);
+            brought.set(source.replace(/^refs\/heads\//, ''), sha);
+          }
+        }
         return ok();
       }
       case 'rev-parse': {
@@ -392,6 +404,7 @@ export const barkeeperSession = (
     checkouts,
     made,
     failing,
+    unfetched,
     hooks,
     signals,
     starts,

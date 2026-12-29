@@ -42,6 +42,8 @@ describe('what the brewer of a fix is told', () => {
     const task = fixTask({ brewer: 'gauger', order: ORDER });
     assert.match(task, /holds the code/i);
     assert.match(task, TESTS_ONLY);
+    // How a real mistake of the code reaches the fix.
+    assert.match(task, /blocked/);
   });
 
   it('holds why the first try was refused', () => {
