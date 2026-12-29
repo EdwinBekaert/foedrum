@@ -9,7 +9,6 @@ import { usesFamily } from './model.ts';
 const CANNOT: readonly Cannot[] = [
   { what: 'list the models a login may use' },
   { what: 'tell how many tokens are left before a limit' },
-  { what: 'be woken by a message: a session reads one only at its next turn' },
   {
     what: "see a 5-hour limit, so doctor and serve's start may say it can serve while that limit holds",
   },

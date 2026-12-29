@@ -56,5 +56,9 @@ export const CLAUDE_WORDS: AgentWords = {
     'claude plugin',
     'claude auth',
     'noreply@anthropic.com',
+    'messagingSocketPath',
+    'peerToken',
+    'cc-msg-',
+    'cross-session-message',
   ],
 };

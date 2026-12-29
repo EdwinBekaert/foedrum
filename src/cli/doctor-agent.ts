@@ -2,6 +2,7 @@
 // own attempts remember and what it cannot do. The rules are docs/design/platform/isolation.md's and
 // docs/design/recipes/configuration.md's.
 
+import type { Cannot } from '../brewers/agent.ts';
 import { programOf } from '../brewers/agents.ts';
 import { listed } from '../brewers/attempt-session.ts';
 import { LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
@@ -77,7 +78,10 @@ export const agentChecks = (
     startNotes.push(...said);
   }
 
-  const cannot = program.cannot();
+  const untold: Cannot = {
+    what: 'be woken by a message: a session reads one only at its next turn',
+  };
+  const cannot = [...program.cannot(), ...(program.tell === undefined ? [untold] : [])];
   lines.push(
     ...(cannot.length === 0 ? [] : [`The agent ${name} cannot:`]),
     ...cannot.map(({ what }) => `  - ${what}`),

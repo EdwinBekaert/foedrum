@@ -3,12 +3,14 @@
 // the rest. The rules are docs/design/recipes/how-a-brewer-runs.md's and, for sessions,
 // docs/design/recipes/interactive-steps.md's.
 
+import type { Duplex } from 'node:stream';
 import type { SetupRun } from '../checks/setup.ts';
 import type { Diagnosis, DoctorFacts } from '../cli/doctor.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { InputSize } from '../engine/brewer-runner.ts';
 import type { ReviewedTree } from '../engine/finding-places.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
+import type { Timers } from '../platform/processes.ts';
 import type { AttemptReads, HeardComments, OutOfTokens, Usage } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ModelLevel } from '../schemas/models.ts';
@@ -173,6 +175,21 @@ export interface SessionMachine {
   exists: (path: string) => boolean;
 }
 
+/** What of this machine an agent wakes a session with. */
+export interface TellMachine extends Pick<SessionMachine, 'env' | 'platform' | 'home'> {
+  /** The person's user id, which Windows has none of. */
+  uid?: number | undefined;
+  /** A path's own entry, a link's and not its target's; throws when there is none. */
+  lstat: (path: string) => { uid: number; isSocket(): boolean; isSymbolicLink(): boolean };
+  /** A connection to a session's address, which emits `connect` once it is open. */
+  connect: (address: string) => Duplex;
+  timers: Timers;
+  random: (size: number) => Uint8Array;
+}
+
+/** Whether the program's inbox took a whole message, in words, or why it did not. */
+export type TellAnswer = { delivered: true; said: string } | { delivered: false; why: string };
+
 /** What the variables of a process say of the agent's session it runs inside, if any. */
 export interface InsideSession {
   /** The session keeps the terminal, so no other session can open in it. */
@@ -277,6 +294,11 @@ export interface AgentProgram {
    * program keeps one.
    */
   sessionId?(opened: { cwd: string; startedAt: Date }): string | undefined;
+  /**
+   * Wakes the session `sessionId` with `text`, marked as data from another session. Left out by a
+   * program whose sessions read a message only at their next turn.
+   */
+  tell?(sessionId: string, text: string, machine?: TellMachine): Promise<TellAnswer>;
   /** Whether `id` is a session id the program takes. */
   takesSessionId(id: string): boolean;
   /** Whether the program keeps the session `id` on this machine. */
