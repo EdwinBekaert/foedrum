@@ -299,17 +299,19 @@ export const someoneElsePushed = (state: State, batch: Batch, url: string): bool
   return moved === true || pushed?.moved !== undefined || pushed?.gone === true;
 };
 
+/** Whether a push of `batchId` made the commit `head`. */
+export const pushedByBatch = (state: State, batchId: string, head: string | undefined): boolean =>
+  recordedPushes(state, batchId).some(
+    (recorded) => PushResult.safeParse(recorded).data?.commit === head,
+  );
+
 /**
  * Whether the latest checks read on `url` were of a head no push of `batch` made: someone else
  * pushed it, though no base check or round may have found that yet. An earlier round's head is the
  * batch's own, and stays on record until a newer head's checks are read.
  */
-export const headNotPushed = (state: State, batch: Batch, url: string): boolean => {
-  const head = batch.pullRequestChecks?.[url]?.head;
-  return !recordedPushes(state, batch.id).some(
-    (recorded) => PushResult.safeParse(recorded).data?.commit === head,
-  );
-};
+export const headNotPushed = (state: State, batch: Batch, url: string): boolean =>
+  !pushedByBatch(state, batch.id, batch.pullRequestChecks?.[url]?.head);
 
 /**
  * The commits the state records for `batchId`, which a 40-character hexadecimal word may name
@@ -745,12 +747,14 @@ export interface PullRequestTextInput {
   login?: string;
   /** The changed files of text a model reads that split-batch cannot measure, as git writes them. */
   unmeasuredText?: readonly string[];
+  /** Set while a verdict on its head, beside passed checks, is what makes a pull request ready. */
+  awaitsVerdict?: boolean;
 }
 
 export interface PullRequestText {
   title: string;
   body: string;
-  /** Opened as a draft, always: its merge brief marks it ready. */
+  /** Opened as a draft, always: its merge brief or a verdict marks it ready. */
   draft: boolean;
 }
 
@@ -966,14 +970,16 @@ const unmeasuredSection = (files: readonly string[], isCommit: IsCommit): string
 const noHow = (writer: string | undefined): string =>
   writer === undefined ? 'No How it works.' : `No How it works: the ${writer} wrote none.`;
 
-/** Why the pull request is a draft: Foedrum marks it ready with its merge brief. */
+/** Why the pull request is a draft, by what makes Foedrum mark it ready. */
 const DRAFT = 'Opens as a draft: Foedrum marks it ready for review once its merge brief is posted.';
+const DRAFT_AWAITING_VERDICT =
+  'Opens as a draft: Foedrum marks it ready for review once its head has a verdict and every check on it passed.';
 
 /**
  * What a skip went past, a line each, the Tasters that ask for changes, and why the
  * pull request is a draft. Worded to hold of a ready one too, which a later round renders it on.
  */
-const draftLine = (reports: readonly StepReport[]): string => {
+const draftLine = (reports: readonly StepReport[], awaitsVerdict: boolean): string => {
   const asking = reports.filter(({ tasting }) => tasting?.verdict === 'changes');
   const pastLines = reports
     .flatMap(({ past }) => (past === undefined ? [] : [past]))
@@ -984,7 +990,7 @@ const draftLine = (reports: readonly StepReport[]): string => {
     asking.length === 0
       ? ''
       : `A Taster asks for changes (${asking.map(({ stepId }) => stepId).join(', ')}); its findings are listed below.`,
-    DRAFT,
+    awaitsVerdict ? DRAFT_AWAITING_VERDICT : DRAFT,
   ]
     .filter((part) => part !== '')
     .join('\n\n');
@@ -1013,6 +1019,7 @@ export const pullRequestText = ({
   testFirstOff,
   login,
   unmeasuredText = [],
+  awaitsVerdict = false,
 }: PullRequestTextInput): PullRequestText => {
   const order = closes === undefined ? undefined : `${closes.repo}#${closes.issue}`;
   const oneLine = title.replace(/\s+/g, ' ').trim();
@@ -1043,7 +1050,7 @@ export const pullRequestText = ({
     ...(testFirstOff === undefined ? [] : [testFirstOffLine(testFirstOff, isCommit)]),
     // Without how it works, a person reads the change first, whatever the Tasters say.
     ...(written?.sections?.howItWorks === undefined ? [noHow(writer)] : []),
-    draftLine(reports),
+    draftLine(reports, awaitsVerdict),
   ].join('\n\n');
   // A Brewery issue is closed by the engine once its pull requests merged.
   const closing = order === undefined ? [] : [`Closes ${order}`];
@@ -1130,7 +1137,6 @@ export const pullRequestText = ({
   return {
     title: oneLine === '' ? (order ?? 'Brewed by Foedrum') : oneLine.slice(0, MAX_TITLE),
     body: key === undefined ? body : markedBody(key, body),
-    // Marked ready once its merge brief is posted.
     draft: true,
   };
 };

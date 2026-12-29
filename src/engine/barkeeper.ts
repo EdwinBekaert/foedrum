@@ -1,7 +1,7 @@
 // What the Barkeeper, an assistant that runs `foedrum` with FOEDRUM_SURFACE=barkeeper set, may do:
 // each command read as reading, as its own memory, of a kind the engineer hands over, or refused
-// (docs/design/humans/commands.md). Its memory needs no right. Whatever else no kind names is
-// refused. `foedrum once` needs no right for a command of a kind.
+// (docs/design/humans/commands.md). Its memory, `ready` and `review` need no right. Whatever else
+// no kind names is refused. `foedrum once` needs no right for a command of a kind.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
@@ -41,6 +41,8 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
     'doctor status show stuck brewers lenses handover decisions picks replay barkeeper',
   ),
   ...classed('memory', 'note'),
+  // The setting that makes it the one to decide what is ready gives these, so no right does.
+  ...classed('memory', 'ready review'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
   ...classed('kind', 'group file label close send-back'),
   ...classed(
@@ -201,6 +203,12 @@ const ROWS = [
   row('wound down', ['wind_down.started'], ['recipe', 'nip'], 'wound the Brewery down'),
   // What names who decided and leaves the Barkeeper nothing to undo.
   row('cancelled', ['batch.cancelled'], [], 'cancelled the batch'),
+  row(
+    'verdict given or review asked',
+    ['pull_request.verdict_given', 'pull_request.review_asked'],
+    [],
+    'gave a verdict or asked for a review',
+  ),
   row('right handed over or taken back', ['right.granted', 'right.revoked'], [], 'set a right'),
   row('command on an issue', ['effect.applied'], [], 'changed an issue'),
   row(

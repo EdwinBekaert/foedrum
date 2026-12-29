@@ -87,7 +87,7 @@ describe('wireDriver with a reviewed pull request whose recipe has no way back (
     });
 
     const wired = await wireDriver(
-      { ...f.setup, recipes },
+      { ...f.setup, recipes, barkeeperDecidesReady: false },
       f.shell({ fetch: api.fetch }),
       { lock: f.lock },
       { takes: () => true, say: () => {}, report: () => {} },

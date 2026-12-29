@@ -1,7 +1,9 @@
 // A brewed pull request is a draft until its merge brief is posted, and ready for review exactly
 // while that brief is current: marked ready once the brief is current, and turned back
 // to a draft once it is not (a new head outdated it, or a re-run of its head no longer passes),
-// while the pull request is still the batch's. Each mark through the ledger, the `k`th
+// while the pull request is still the batch's. Where it waits for verdicts, it is ready exactly
+// while its checked head has one, by the checks and not by the brief. Each mark through the
+// ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
 // the code host before it is applied. A draft found where Foedrum had not started to turn the pull
 // request into one is a person's: recorded as held, and no later brief marks it ready until the
@@ -14,17 +16,19 @@ import type { BatchEffectKey } from '../schemas/store.ts';
 import type { CommandLog } from './command-log.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
-import type { State } from './fold.ts';
+import type { Batch, State } from './fold.ts';
 import { briefNow, latestBrief } from './merge-brief.ts';
 import {
   headNotPushed,
   latestPush,
   openedDraftless,
+  openedPullRequest,
   ownPullRequestOf,
   pushedNothing,
   someoneElsePushed,
 } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
+import { awaitsVerdict, checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
 
 /** The draft state of a pull request on the code host, by its URL. */
@@ -100,17 +104,16 @@ export const stillDraft = (state: State, batchId: string): boolean => {
 
 /**
  * Whether a draft on the code host is a person's, by the marks of `batchId`: a person's hold
- * (`held`) not lifted since, or more marks to ready than to a draft of its latest brief, so Foedrum
- * made it ready and did not turn it back.
+ * (`held`) not lifted since, or more marks to ready than to a draft of its latest brief, or of
+ * none, so Foedrum made it ready and did not turn it back. Where it waits for verdicts it may be
+ * ready before its next brief, so the last mark of any brief tells.
  */
 export const personsDraft = (state: State, batchId: string): boolean => {
   const { next, latest } = latestBrief(state, batchId);
-  if (latest === undefined) return false;
   const n = next - 1;
-  return (
-    heldByPerson(state, batchId, n) ||
-    marks(state, batchId, n, 'ready') > marks(state, batchId, n, 'draft')
-  );
+  if (heldByPerson(state, batchId, n)) return true;
+  if (latest?.awaitsVerdict === true) return lastMark(state, batchId, n) === 'ready';
+  return marks(state, batchId, n, 'ready') > marks(state, batchId, n, 'draft');
 };
 
 /** What one look at the draft states of the open pull requests reads and records with. */
@@ -130,11 +133,29 @@ interface AwaitedMark {
   draft: boolean;
 }
 
+/** The pull request the marks of `batchId` are of: its latest brief's, else the one it opened. */
+const markedPullRequest = (state: State, batchId: string): string | undefined =>
+  latestBrief(state, batchId).latest?.pullRequest ?? openedPullRequest(state, batchId);
+
+/**
+ * The pull request of `batch` while the driver holds it ready: its brief is current, or, where it
+ * waits for verdicts, its checked head has one.
+ */
+const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | undefined => {
+  const url = markedPullRequest(state, batch.id);
+  if (url === undefined || !awaitsVerdict(state, batch, url)) {
+    return briefNow(state, batch, recipes)?.pullRequest;
+  }
+  const head = checkedHead(state, batch, url, recipes);
+  return head !== undefined && verdictOn(batch, url, head) !== undefined ? url : undefined;
+};
+
 /**
  * The mark the draft state of the pull request of `batchId` can bring: a ready one while it is open
  * and either a person holds it or it is still a draft after a push that pushed nothing, which no
  * brief follows to mark it ready; else a person's hold of one Foedrum marked ready. The latter only
- * while the brief is current: else the driver turns it into a draft itself, under that key.
+ * while Foedrum holds it ready (`madeReady`: its brief is current, or its checked head has a
+ * verdict): else the driver turns it into a draft itself, under that key.
  */
 const awaitedMark = (
   state: State,
@@ -151,9 +172,9 @@ const awaitedMark = (
     return url === undefined ? undefined : { url, key: next('ready'), draft: false };
   }
   const bound = recipes && recipesFor(recipes, state, batchId, repositories);
-  const brief = batch && briefNow(state, batch, bound);
-  if (brief === undefined || !personsDraft(state, batchId)) return undefined;
-  return { url: brief.pullRequest, key: next('draft'), draft: true };
+  const url = batch && madeReady(state, batch, bound);
+  if (url === undefined || !personsDraft(state, batchId)) return undefined;
+  return { url, key: next('draft'), draft: true };
 };
 
 /**
@@ -203,7 +224,9 @@ interface DueDraftState {
  * merge brief is current, a draft again once it is not, after a mark that made it ready. Never once
  * someone else pushed to it, which the head its checks were read on can show before any base check
  * does, nor while its latest push pushed nothing, nor for a brief a later one replaced, whose pull
- * request the later one marks.
+ * request the later one marks. Where it waits for verdicts, ready only while its checked head has
+ * one, a head someone else pushed too, and a draft again whenever the marks say ready and it has
+ * none.
  */
 export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): DriverEffects => {
   const { host, recipes } = options;
@@ -226,11 +249,25 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       if (batch === undefined) return [];
       const { next, latest } = latestBrief(state, batchId);
       const n = next - 1;
-      if (latest === undefined) return [];
       // Ready on the code host while it has one more mark to ready than to a draft.
       const ready = marks(state, batchId, n, 'ready');
       const drafted = marks(state, batchId, n, 'draft');
       const bound = recipes && recipesFor(recipes, state, batchId, options.repositories);
+      const url = markedPullRequest(state, batchId);
+      if (url === undefined) return [];
+      if (awaitsVerdict(state, batch, url)) {
+        if (batch.pullRequestEnds?.[url] !== undefined) return [];
+        if (madeReady(state, batch, bound) !== undefined) {
+          return heldByPerson(state, batchId, n) || !stillDraft(state, batchId)
+            ? []
+            : due(markKey(batchId, n, 'ready', ready + 1), url, 'ready');
+        }
+        // No brief follows a push that pushed nothing, so a draft would never be marked ready again.
+        return lastMark(state, batchId, n) !== 'ready' || pushedNothing(latestPush(state, batchId))
+          ? []
+          : due(markKey(batchId, n, 'draft', drafted + 1), url, 'draft');
+      }
+      if (latest === undefined) return [];
       if (briefNow(state, batch, bound) !== undefined) {
         if (heldByPerson(state, batchId, n)) return [];
         return ready > drafted

@@ -403,6 +403,20 @@ export const BreweryConfig = z
       .describe(
         'How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap',
       ),
+    barkeeperDecidesReady: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a pull request Foedrum opened stays a draft until the Barkeeper, or an assistant session, or a person gives its head a verdict with `foedrum ready`; false marks it ready once its checks pass; default true',
+      ),
+    reviewConcurrency: z
+      .int()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        'How many review sessions of `foedrum review` may run at once; they take no brewing slot; default 2',
+      ),
     lessonRepeats: z
       .int()
       .min(1)

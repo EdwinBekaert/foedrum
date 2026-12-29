@@ -61,7 +61,7 @@ export const givenName = ({
 
 // `<alias>#<n>`, `#<n>` or `<n>`; `undefined` when it is none of them. `#` starts a comment in
 // bash and PowerShell, so a Brewery issue may go without it.
-const splitIssue = (text: string): OrderTarget | undefined => {
+export const splitIssue = (text: string): OrderTarget | undefined => {
   const parts = /^(?:([^#]*)#)?([1-9][0-9]*)$/.exec(text);
   const [, alias, digits = ''] = parts ?? [];
   const issue = Number(digits);
@@ -497,6 +497,58 @@ export const SendBackCommand = z.strictObject({
   note: NonEmpty,
 });
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
+
+/** A pull request Foedrum opened, as `ready` and `review` take it: `<alias>#<n>` or its URL. */
+const NamedPullRequest = z
+  .string()
+  .refine(
+    (text) => splitIssue(text) !== undefined || PullRequestUrl.safeParse(text).success,
+    'Must be <alias>#<n> or the URL of a pull request',
+  );
+
+/**
+ * The name `--as` may give: one word, so the `by` it extends, or the verdict's message it heads,
+ * stays one line.
+ */
+export const AS_NAME = /^[A-Za-z0-9._-]{1,40}$/;
+
+/**
+ * `foedrum ready <pull-request> --head <sha> --reviewed <what> [--left-out <what and why>]
+ * [--as <name>]`: the verdict that the head of a pull request is ready to merge.
+ */
+export const ReadyCommand = z.strictObject({
+  command: z.literal('ready'),
+  'pull-request': NamedPullRequest,
+  head: z.string({ error: 'Give --head <sha>, the head you reviewed' }),
+  reviewed: z.string({ error: 'Give --reviewed <what> you reviewed' }),
+  'left-out': z.string().optional(),
+  // It heads the message on the pull request, so it can name no one and act on nothing.
+  as: z.string().regex(AS_NAME, '--as takes one word of letters, digits, -, _ and .').optional(),
+});
+export type ReadyCommand = z.infer<typeof ReadyCommand>;
+
+const ReviewedPath = z
+  .string()
+  .regex(
+    /^(?!\/|[A-Za-z]:)(?!(?:.*[\\/])?\.\.(?:[\\/]|$)).+$/,
+    'A file is named by its path in the repository, never one outside it',
+  );
+
+/** `foedrum review <pull-request> [--files <paths>...] [--show]`: a review of its present head. */
+export const ReviewCommand = z
+  .strictObject({
+    command: z.literal('review'),
+    'pull-request': NamedPullRequest,
+    // `--files` takes the path after it; the words after that are the rest of its list.
+    files: z.array(ReviewedPath).optional(),
+    paths: z.array(ReviewedPath),
+    show: z.literal(true).optional(),
+  })
+  .refine(
+    ({ paths, files }) => files !== undefined || paths.length === 0,
+    'Name files with --files <paths>..., and leave --files out for every changed file',
+  );
+export type ReviewCommand = z.infer<typeof ReviewCommand>;
 
 /** `foedrum barkeeper`: the Barkeeper's session; with `--json` the Brewery's overview. */
 export const BarkeeperCommand = z.strictObject({

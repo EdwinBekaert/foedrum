@@ -246,6 +246,10 @@ export interface ServeSetup {
   notify?: { command: string; quietHours?: QuietHours };
   /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
+  /** Whether the Barkeeper, or an assistant session, decides when a pull request is ready. */
+  barkeeperDecidesReady?: boolean;
+  /** How many review sessions may run at once; they take no brewing slot. */
+  reviewConcurrency?: number;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
   lessonRepeats: number;
   /** The changed lines a plan aims each sub-order at, which plans and their sizing lens read. */
@@ -436,6 +440,9 @@ export const attemptClone = (
   if (config.brewery === undefined) return undefined;
   return managedClonePath(workRootOf(local, home, config.brewery), repo);
 };
+
+/** The branch a repository's `origin/<branch>` base names. */
+export const branchOf = (base: string): string => base.slice(base.indexOf('/') + 1);
 
 /** The ref of a repository's base in a clone of it. */
 export const baseRef = ({ base }: { base?: string | undefined }): string =>
@@ -840,6 +847,10 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       ...(config.checkConcurrency === undefined
         ? {}
         : { checkConcurrency: config.checkConcurrency }),
+      barkeeperDecidesReady: config.barkeeperDecidesReady !== false,
+      ...(config.reviewConcurrency === undefined
+        ? {}
+        : { reviewConcurrency: config.reviewConcurrency }),
     },
   };
 };

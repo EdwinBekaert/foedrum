@@ -227,7 +227,14 @@ function rule(state: State, event: Event): string | undefined {
     case 'barkeeper.noted':
     // decide records it with the events that left the order over, which have the lane rules.
     case 'order.ended':
+    // The fold refuses a start or an end of a review that is not there; a batch may leave its lane
+    // while one runs.
+    case 'pull_request.review_started':
+    case 'pull_request.review_ended':
       return undefined;
+    case 'pull_request.verdict_given':
+    case 'pull_request.review_asked':
+      return openPullRequestOf(state, event);
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
     // A continue answers the question of a batch whose issue changed.
@@ -456,6 +463,19 @@ function endable(
   return ours
     ? undefined
     : `batch ${event.batchId} neither opened nor waits for ${event.pullRequest}`;
+}
+
+/** A verdict and a review are of a pull request the batch opened, which has not ended. */
+function openPullRequestOf(
+  state: State,
+  event: Extract<Event, { type: 'pull_request.verdict_given' | 'pull_request.review_asked' }>,
+): string | undefined {
+  const batch = state.batches.get(event.batchId);
+  if (batch === undefined) return undefined;
+  const open =
+    openedPullRequest(state, batch.id) === event.pullRequest &&
+    batch.pullRequestEnds?.[event.pullRequest] === undefined;
+  return open ? undefined : `batch ${batch.id} has no open pull request ${event.pullRequest}`;
 }
 
 /**

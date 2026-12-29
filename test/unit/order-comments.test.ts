@@ -221,6 +221,7 @@ describe('the comments an order holds', () => {
       ['base_check_failed.1', 'A check failed on the merged tree.'],
       ['close.comment', 'Closed: its pull requests merged.'],
       ['brief.1', '### Merge? A title\n\n<!-- foedrum:brief https://x/pull/1 abc def -->', '\n'],
+      ['verdict.1', 'Barkeeper: ready to merge\n\nReviewed: all of it'],
       [
         'guest-brief',
         '### Guest tasting: A title @ `abc1234`\n\n**Findings**\nNo finding was recorded.',
@@ -297,6 +298,7 @@ describe('the comments an order holds', () => {
         'engine/pilot-actions.ts',
         'engine/review-reply.ts',
         'engine/stocktake-actions.ts',
+        'engine/verdict-post.ts',
       ],
     );
     // Only these post to an issue's comments, and each takes only a MarkedComment: a path that ends
