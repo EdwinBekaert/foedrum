@@ -302,6 +302,7 @@ Both commands below take `<alias>#<n>` or the pull request's URL, run from a ter
 `foedrum ready <pull-request> --head <sha> --reviewed <what> [--left-out <what and why>] [--as <name>]` records the verdict that the pull request is ready to merge at that head, the full sha.
 It is posted as `Barkeeper` without `--as`, a name of at most 40 letters, digits, dots, hyphens and underscores; the Barkeeper passes no `--as`, so its verdicts are always posted as `Barkeeper`.
 It is refused without `--head` or `--reviewed`, for a text over 2,000 characters, for a pull request the Brewery did not open or that ended, for another head than the present one, and while the setting is off.
+One head still takes a verdict with the setting off: a head no push of the batch made, on a pull request that waits for a verdict from while the setting was on, since no new merge brief comes for it; serve goes on reading its checks.
 It may be given while the checks run.
 A head no push of the batch made is the present one only once serve has read checks on it.
 What has to be fixed goes back to the brewers with `send-back`.

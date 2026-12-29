@@ -120,7 +120,8 @@ The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` a
 
 [`foedrum review`](humans/commands.md#the-verdict-and-the-review) gives a pull request's text, comments and brief to a model that chooses commands and runs that pull request's code on the Brewery's machine ([ADR 1211c](../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)).
 Only a person or the Barkeeper starts one, for a pull request the Brewery opened, and the command is refused where no OS sandbox is available.
-The Barkeeper needs no right for it or for [`foedrum ready`](humans/commands.md#the-verdict-and-the-review), so text that steers it can make it start a review or give a verdict; a verdict marks a pull request ready once its checks passed and merges nothing, and `barkeeperDecidesReady: false` refuses it.
+The Barkeeper needs no right for it or for [`foedrum ready`](humans/commands.md#the-verdict-and-the-review), so text that steers it can make it start a review or give a verdict; a verdict marks a pull request ready once its checks passed and merges nothing, and `barkeeperDecidesReady: false` refuses it, [but for a head pushed by hand that still waits](humans/commands.md#the-verdict-and-the-review).
+On native Windows, which has no OS sandbox, serve also records a review it finds asked for as failed, before any of the pull request's code runs.
 
 - Its commands run in Claude Code's sandbox, as a brewer's do, which must start or the session fails; it is given no network, and the environment is a brewer's, with no GitHub token.
 - It has the read, search and shell tools and no web tool, no edit tool, no MCP server and no Agent; its shell is allowed the git commands that only read and the `run(…)` rules of the repository's `tools`.
