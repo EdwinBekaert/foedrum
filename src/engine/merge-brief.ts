@@ -54,7 +54,6 @@ const fixesReviews = (batch: Batch, recipes?: Recipes): boolean =>
  * recorded review that has to start a fix round.
  */
 export const heldBesideChecks = (
-  state: State,
   batch: Batch,
   url: string,
   head: string,
@@ -82,7 +81,7 @@ export const readyOf = (state: State, batch: Batch, recipes?: Recipes): ReadyRec
   const latest = batch.pullRequestChecks?.[open.url];
   if (latest?.kind !== 'finished' || latest.head !== open.head) return undefined;
   if (!everyCheckPassed(latest.checks)) return undefined;
-  if (heldBesideChecks(state, batch, open.url, open.head, recipes)) return undefined;
+  if (heldBesideChecks(batch, open.url, open.head, recipes)) return undefined;
   const { checks, more } = latest;
   return {
     pullRequest: open.url,

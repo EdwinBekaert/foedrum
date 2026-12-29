@@ -65,5 +65,5 @@ export const checkedHead = (
   if (batch.lane.kind !== 'on_tap') return undefined;
   if (checked?.kind !== 'finished' || !headNotPushed(state, batch, url)) return undefined;
   if (!everyCheckPassed(checked.checks)) return undefined;
-  return heldBesideChecks(state, batch, url, checked.head, recipes) ? undefined : checked.head;
+  return heldBesideChecks(batch, url, checked.head, recipes) ? undefined : checked.head;
 };

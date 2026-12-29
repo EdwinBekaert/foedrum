@@ -56,7 +56,7 @@ const unreadyOf = (
       record !== undefined && !(record.kind === 'finished' && everyCheckPassed(record.checks));
     if (failing) return 'checks';
     // One someone else pushed that something holds back is no draft to mark ready.
-    if (theirs && heldBesideChecks(state, batch, url, record.head, recipes)) return 'pushed';
+    if (theirs && heldBesideChecks(batch, url, record.head, recipes)) return 'pushed';
     return stillDraft(state, batch.id) ? 'draft' : undefined;
   }
   // A person's hold outlasts the brief: named once nothing else is waited for.
