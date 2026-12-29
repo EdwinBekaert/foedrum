@@ -78,7 +78,7 @@ export interface ServeInputs {
     /** The Brewery's test maps, `test-maps/<owner>/<name>.jsonc` (`readTestMaps`). */
     testMaps?: readonly BreweryFile[];
   };
-  diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'problems'>;
+  diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'sandboxedMachine' | 'problems'>;
   /** The machine's facts, for what the agent in use can serve; left out, none is asked. */
   facts?: DoctorFacts;
 }
@@ -212,8 +212,13 @@ export interface ServeSetup {
   agentNotes?: readonly string[];
   /** Where claude is, as doctor found it. */
   claude: string;
-  /** Whether the isolation level relies on Claude Code's sandbox. */
+  /** Whether the brewers run at the sandboxed level, which the agent in use says. */
   sandbox: boolean;
+  /**
+   * The machine's own level for the check step of a claimed pull request, named where `sandbox`
+   * differs from it.
+   */
+  checksSandbox?: boolean;
   /** Whether check steps run without an OS sandbox: on native Windows only. */
   unsandboxedChecks: boolean;
   /** The brewers' base environment and the runner's forced variables. */
@@ -745,6 +750,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
     inputs.facts === undefined
       ? diagnosis
       : isolationOf(programOf(resolved.agent.kind), inputs.facts);
+  const sandbox = isolation.level === 'sandboxed';
+  const { sandboxedMachine = sandbox } = diagnosis;
   const workRoot = workRootOf(local, home, brewery);
   const shelf = shelfOf(loaded, config.turnedOff);
   const roles = rolesOf(config);
@@ -782,7 +789,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       github: { hostname: githubHostname(config) },
       ...(agentChecked === undefined ? {} : { agentNotes: agentChecked.startNotes }),
       claude,
-      sandbox: isolation.level === 'sandboxed',
+      sandbox,
+      ...(sandboxedMachine === sandbox ? {} : { checksSandbox: sandboxedMachine }),
       unsandboxedChecks,
       brewerEnv: {
         base: brewerBaseEnv(env, platform),

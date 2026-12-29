@@ -32,7 +32,12 @@ import {
   type TastingSuggestions,
   tastingSuggestions,
 } from '../engine/tasting-suggestions.ts';
-import { pastaResolverGap, pastaUpstream, setupStack } from '../platform/check-sandbox.ts';
+import {
+  machineSandboxed,
+  pastaResolverGap,
+  pastaUpstream,
+  setupStack,
+} from '../platform/check-sandbox.ts';
 import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import { agentEnv } from '../schemas/attempt-settings.ts';
@@ -224,6 +229,11 @@ export interface Diagnosis {
   /** The last serve loop that took long, in one line, when the store holds one; never a problem. */
   serve?: string;
   isolation: { level: IsolationLevel; why: string };
+  /**
+   * Whether the machine is at the sandboxed level whatever agent runs. A diagnosis without it has
+   * `isolation` stand for the machine too.
+   */
+  sandboxedMachine?: boolean;
   advice: readonly string[];
   problems: readonly Problem[];
   /**
@@ -923,6 +933,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(modelTraffic === undefined ? {} : { modelTraffic }),
     ...(read?.valid ? { agent: agentLine(agent, facts.tasting?.used.at(-1)?.agent) } : {}),
     isolation,
+    sandboxedMachine: machineSandboxed(facts),
     advice,
     ...(checks === undefined ? {} : { agentLines: checks.lines }),
     problems,

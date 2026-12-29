@@ -1,6 +1,7 @@
 // The level claude's sandbox holds a brewer to on this machine, and what doctor advises there. The
 // rules are docs/design/platform/isolation.md's.
 
+import { isWsl1 } from '../../platform/check-sandbox.ts';
 import {
   type AgentIsolation,
   CHECKS_ON_WINDOWS,
@@ -60,11 +61,8 @@ export const claudeIsolation = ({
         [WSL2_ADVICE, wsl2Sandbox(true)],
       );
     case 'linux': {
-      // WSL 1 runs Linux programs on the Windows kernel, which has no bubblewrap; WSL 2 has. WSL 1
-      // reports a release such as 4.4.0-19041-Microsoft; WSL 2 kernels say microsoft-standard,
-      // and later also WSL2.
       const wsl = /microsoft/i.test(kernelRelease);
-      if (wsl && !/microsoft-standard|wsl2/i.test(kernelRelease)) {
+      if (isWsl1(kernelRelease)) {
         return level({ level: 'permissions only', why: 'WSL 1 has no sandbox' }, [
           WSL2_ADVICE,
           wsl2Sandbox(false),
