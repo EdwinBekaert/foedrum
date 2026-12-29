@@ -2,6 +2,7 @@
 // these. A name added to the object goes in here too.
 
 import type { AgentWords } from '../agent.ts';
+import { WEB_TOOLS } from './barkeeper.ts';
 import {
   CLAUDE_PATH_TOOLS,
   CLAUDE_SHELL_TOOLS,
@@ -36,8 +37,7 @@ export const CLAUDE_WORDS: AgentWords = {
     ...CLAUDE_SHELL_TOOLS.map(([tool]) => tool),
     'Grep',
     'Glob',
-    'WebSearch',
-    'WebFetch',
+    ...WEB_TOOLS,
     'Task',
     'Agent',
     'AskUserQuestion',

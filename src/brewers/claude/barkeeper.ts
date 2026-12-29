@@ -14,7 +14,7 @@ export const BARKEEPER_VARIABLES = {
 // leave the hook out.
 export const BARKEEPER_LEFT_OUT = /^(?:anthropic_.*|claude_code_safe_mode|claude_code_simple)$/i;
 
-const WEB_TOOLS = ['WebSearch', 'WebFetch'];
+export const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
 /** The built-in tools of the session: none that edits a file, starts an agent or runs a skill. */
 export const barkeeperTools = (webAccess: boolean): string[] => [
