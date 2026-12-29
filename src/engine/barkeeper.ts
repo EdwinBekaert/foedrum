@@ -317,6 +317,8 @@ export type KindCommand =
       batchId: string;
       answers: readonly { answer: string }[];
       findings?: { fix: readonly number[] | 'all'; ignore: readonly number[] | 'all' } | undefined;
+      /** As a cancel's: a `cancel` at broken files ends an order not yet routed. */
+      labelled?: true | undefined;
     }
   | { kind: 'approve' | 'skip' | 'retry'; batchId: string }
   | { kind: 'rewind'; batchId: string; toStepId: string }

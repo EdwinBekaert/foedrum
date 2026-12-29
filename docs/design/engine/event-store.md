@@ -37,6 +37,7 @@ A `batch.stuck` with `broken_project` is the one question about a repository's b
 The `batch.resumed` that answers it holds a new routing deadline, `replaced` when the answer picked those other versions, and `reply`, the comment the answer was read from.
 The fold gives that deadline to each Ordered batch of the repository, which waited, and keeps a replacing answer per repository with its digest; a `batch.cancelled` of the asking batch holds a `routeBy` for the same release.
 A `batch.recipe_chosen` that runs on a kept answer holds `replaced`, the files and versions, and who answered from where.
+The kept answer is folded from the events of the batch that gave it, so rack does not archive that batch, nor the group it belongs to, while the answer is its repository's latest one that replaced files.
 
 ## State outside the event store
 

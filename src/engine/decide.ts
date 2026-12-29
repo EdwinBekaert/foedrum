@@ -234,9 +234,11 @@ export type HumanCommand =
       note?: string;
       /** The comment on the Brewery issue the answer was read from. */
       reply?: number;
+      labelled?: true;
     } & Issuer)
   /**
-   * `labelled`, here and on cancel, and `orders`: as `KindCommand`'s, only on the Barkeeper's.
+   * `labelled`, here, above and on cancel, and `orders`: as `KindCommand`'s, only on the
+   * Barkeeper's.
    * `refusedText`: why its reader refuses it, so that it is never accepted. `base`: the commit the
    * base branch of the order's repository is at as the recipe is chosen.
    */

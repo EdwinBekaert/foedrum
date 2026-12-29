@@ -157,6 +157,8 @@ export interface Replacement {
   readonly digest: string;
   readonly paths: ReadonlySet<string>;
   readonly via: Surface;
+  /** The batch that gave the answer: its events hold it, so rack keeps that batch. */
+  readonly batchId?: string;
 }
 
 /**
@@ -231,6 +233,11 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** The commits the other repositories' recipes are listed at. */
       bases?: readonly { repo: string; commit: string }[];
+      /**
+       * The kept answers as it recorded those commits or its checkouts: its lists are read with
+       * these, so a later answer changes nothing its out doc is held to.
+       */
+      replacements?: State['replacements'];
       /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
       /** Since when it waits for an evaluation issue; its deadline does not run out meanwhile. */
@@ -280,6 +287,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** The commits the other repositories' recipes are listed at, kept from its start. */
       bases?: readonly { repo: string; commit: string }[];
+      /** The kept answers its lists were read with, kept from its start. */
+      replacements?: State['replacements'];
       /** An interactive step's: when its session opened, kept from its start. */
       interactiveSince?: string;
       /** The digests of what it read. */
@@ -1827,6 +1836,9 @@ function apply(state: State, event: Event): State {
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
           ...(event.bases === undefined ? {} : { bases: event.bases }),
+          ...((event.checkouts ?? event.bases) === undefined || state.replacements === undefined
+            ? {}
+            : { replacements: state.replacements }),
           ...(event.interactiveSince === undefined
             ? {}
             : { interactiveSince: event.interactiveSince }),
@@ -2303,7 +2315,9 @@ function apply(state: State, event: Event): State {
         lane: { kind: 'cancelled', by, via },
         stoppedAt: at,
       }));
-      return routeBy === undefined ? cancelled : answered(cancelled, lane, { via, routeBy });
+      return routeBy === undefined
+        ? cancelled
+        : answered(cancelled, lane, { batchId, via, routeBy });
     }
     case 'pull_request.ended': {
       const { batchId, pullRequest, state: end, at } = event;
@@ -3158,7 +3172,12 @@ function setLane(state: State, batchId: string, lane: Lane): State {
 function answered(
   state: State,
   lane: Lane | undefined,
-  { via, routeBy, replaced }: { via: Surface; routeBy?: string | undefined; replaced?: true },
+  {
+    batchId,
+    via,
+    routeBy,
+    replaced,
+  }: { batchId: string; via: Surface; routeBy?: string | undefined; replaced?: true },
 ): State {
   if (lane?.kind !== 'stuck' || lane.reason.kind !== 'broken_project' || routeBy === undefined) {
     return state;
@@ -3180,6 +3199,7 @@ function answered(
     digest,
     paths,
     via,
+    batchId,
   });
   return { ...released, replacements };
 }

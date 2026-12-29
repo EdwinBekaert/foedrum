@@ -5,7 +5,7 @@ import type { BrokenFile, ReplacedFile, StuckReason } from '../schemas/events.ts
 import type { Batch, Replaced, State } from './fold.ts';
 import type { Asked, Recipes } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
-import { askedFor, type Repositories } from './shelf.ts';
+import { askedFor, type Repositories, withReplaced } from './shelf.ts';
 
 /** What the stop asks, which `foedrum answer` and a reply on the Brewery issue answer. */
 export const BROKEN_QUESTION =
@@ -46,7 +46,11 @@ export const askerOf = (state: State, repo: string): Batch | undefined =>
  * The files the kept answer replaces of those `asked` names: only while they are the files it was
  * given for, and it named every one that is broken now.
  */
-export function replacementFor(state: State, recipes: Recipes, asked: Asked): Replaced | undefined {
+export function replacementFor(
+  state: Pick<State, 'replacements'>,
+  recipes: Pick<Recipes, 'broken'>,
+  asked: Asked,
+): Replaced | undefined {
   const broken = recipes.broken?.(asked);
   if (broken === undefined || asked.repo === undefined) return undefined;
   const held = state.replacements?.get(asked.repo.toLowerCase());
@@ -55,6 +59,16 @@ export function replacementFor(state: State, recipes: Recipes, asked: Asked): Re
     ? { files: replacedOf(broken.files), via: held.via }
     : undefined;
 }
+
+/**
+ * `asked` for a choice not made yet: with what the kept answer replaces now, which the choice
+ * records, and nothing an earlier choice replaced.
+ */
+export const askedWithAnswer = (
+  state: Pick<State, 'replacements'>,
+  recipes: Pick<Recipes, 'broken'>,
+  { replaced: _, ...asked }: Asked,
+): Asked => withReplaced(asked, replacementFor(state, recipes, asked));
 
 /**
  * The batch whose question the Ordered batch `batchId` waits for, when it waits for one. A guest

@@ -857,6 +857,7 @@ export const wireDriver = async (
     const plans = createAttemptPlans({
       state,
       brewers: setup.brewers,
+      recipes: setup.recipes,
       models: setup.models,
       repoTools: (repo) =>
         setup.repositories

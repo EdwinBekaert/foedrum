@@ -129,7 +129,8 @@ const lastDeadline = (batch: Batch): number =>
  * The batches that go together, in the state's order: every batch of an issue, a split order
  * with its sub-orders', and a batch with the batches of the evaluation issue it handed over. Only a
  * group whose batches are all finished is listed, and only once its newest attempt's deadline is
- * `TASTING_DAYS` days old, so the tasting suggestions read that many days of attempts.
+ * `TASTING_DAYS` days old, so the tasting suggestions read that many days of attempts. Never the
+ * group that holds a repository's kept answer about its broken files: a forget would drop it.
  */
 export const finishedGroups = (
   state: State,
@@ -165,10 +166,12 @@ export const finishedGroups = (
     groups.set(key, [...(groups.get(key) ?? []), batch]);
   }
   const until = now.getTime() - TASTING_DAYS * DAY_MS;
+  const answers = new Set([...(state.replacements?.values() ?? [])].map((each) => each.batchId));
   return [...groups.values()].filter(
     (group) =>
-      group.every((batch) => finished(state, batch, recipes, repositories)) &&
-      Math.max(...group.map(lastDeadline)) <= until,
+      group.every(
+        (batch) => !answers.has(batch.id) && finished(state, batch, recipes, repositories),
+      ) && Math.max(...group.map(lastDeadline)) <= until,
   );
 };
 
