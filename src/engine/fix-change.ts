@@ -33,7 +33,7 @@ export const fixChangeRefusal = (
   if (uncounted.length > 0) {
     return `it changes binary files (${named(uncounted)}), which no limit of lines can hold: use foedrum send-back`;
   }
-  const lines = changed.reduce((sum, file) => sum + (file.lines ?? 0), 0);
+  const lines = changed.reduce((sum, file) => sum + Number(file.lines), 0);
   return lines > limit
     ? `it changes ${lines} lines, above the ${limit} a fix may change (fixLines): use foedrum send-back`
     : undefined;

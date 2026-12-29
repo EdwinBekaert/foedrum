@@ -208,9 +208,10 @@ export const createFixRuns = ({
   return {
     /** Starts what is due, as far as the limit goes; never waits for a fix. */
     poll(): void {
-      const { batches, windDown } = state();
+      const folded = state();
+      const { batches, windDown } = folded;
       for (const batch of batches.values()) {
-        for (const fix of fixesOf(state(), batch.id)) {
+        for (const fix of fixesOf(folded, batch.id)) {
           const key = `${batch.id}.${fix.n}`;
           if (fix.end !== undefined || running.has(key)) continue;
           const due = next(batch, fix, windDown !== undefined);
