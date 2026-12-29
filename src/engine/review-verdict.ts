@@ -3,8 +3,14 @@
 // Pure.
 
 import type { Batch, State, Verdict } from './fold.ts';
-import { everyCheckPassed, latestBrief, latestMove, readyOf } from './merge-brief.ts';
-import { headNotPushed } from './pull-request.ts';
+import {
+  everyCheckPassed,
+  heldBesideChecks,
+  latestBrief,
+  latestMove,
+  readyOf,
+} from './merge-brief.ts';
+import { headNotPushed, pushedByBatch } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
 
 /**
@@ -25,20 +31,26 @@ export const verdictOn = (batch: Batch, url: string, head: string): Verdict | un
   );
 
 /**
- * Whether `url` waits for verdicts: its latest merge brief was posted while the Barkeeper decides;
- * with no brief, as after a push by hand, a verdict was given on it.
+ * Whether `url` waits for verdicts: its latest merge brief was posted while the Barkeeper decides,
+ * or no brief was ever posted and a verdict was given on it. A head someone else pushed gets no
+ * brief of its own, so there a verdict on such a head says so too, whatever the older brief said.
  */
 export const awaitsVerdict = (state: State, batch: Batch, url: string): boolean => {
   const { latest } = latestBrief(state, batch.id);
-  return latest === undefined
-    ? batch.verdicts?.some((each) => each.pullRequest === url) === true
-    : latest.awaitsVerdict === true;
+  const given = batch.verdicts?.filter((each) => each.pullRequest === url) ?? [];
+  if (latest === undefined) return given.length > 0;
+  if (latest.awaitsVerdict === true) return true;
+  return (
+    headNotPushed(state, batch, url) &&
+    given.some(({ head }) => !pushedByBatch(state, batch.id, head))
+  );
 };
 
 /**
  * The head of `url` that only a verdict may still be missing from: the one whose checks make it
- * ready to merge, else one someone else pushed whose every check passed. Not by its merge brief: a
- * brief that cannot be posted holds no verdict back.
+ * ready to merge, else one someone else pushed whose every check passed while the batch is on tap
+ * and nothing else holds it back. Not by its merge brief: a brief that cannot be posted holds no
+ * verdict back.
  */
 export const checkedHead = (
   state: State,
@@ -49,6 +61,9 @@ export const checkedHead = (
   const ready = readyOf(state, batch, recipes);
   if (ready?.pullRequest === url) return ready.head;
   const checked = batch.pullRequestChecks?.[url];
+  // A batch a note sent back brews again, though its push has not found the branch moved yet.
+  if (batch.lane.kind !== 'on_tap') return undefined;
   if (checked?.kind !== 'finished' || !headNotPushed(state, batch, url)) return undefined;
-  return everyCheckPassed(checked.checks) ? checked.head : undefined;
+  if (!everyCheckPassed(checked.checks)) return undefined;
+  return heldBesideChecks(state, batch, url, checked.head, recipes) ? undefined : checked.head;
 };

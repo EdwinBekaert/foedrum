@@ -19,7 +19,7 @@ import { batchesOf } from './bump-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { RecordedEvent } from './decide.ts';
 import { type Batch, type State, sameHeadChecks } from './fold.ts';
-import { openedPullRequest, openOf } from './pull-request.ts';
+import { openedPullRequest, openOf, pushedByBatch } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
 
 /**
@@ -79,6 +79,11 @@ export interface CheckReadOptions {
    * on checks read before.
    */
   waitsForVerdict?: (state: State, batch: Batch, url: string) => boolean;
+  /**
+   * Merges a head someone else pushed, whose checks are followed, with its base
+   * (`checkHandHead`): before any record of its checks, so none reads ready ahead of a conflict.
+   */
+  mergeHandHead?: (of: { batch: Batch; pullRequest: string; head: string }) => Promise<void>;
 }
 
 /** Whether a check that finished with `conclusion` passed. */
@@ -280,6 +285,11 @@ export const recordChecks = async (
     }
     // A pass given up at its deadline records nothing more.
     if (signal.aborted) return;
+    const followed = followedOpenOf(state, batch, options) === url;
+    if (followed && !pushedByBatch(state, batch.id, head)) {
+      await options.mergeHandHead?.({ batch, pullRequest: url, head });
+      if (signal.aborted) return;
+    }
     // The latest record, when it is of this head: a record of another never counts for it.
     const before = latest?.head === head ? latest : undefined;
     const finished: FinishedCheck[] = [];

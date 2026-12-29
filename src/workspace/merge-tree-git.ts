@@ -77,17 +77,36 @@ const mergeOf = (result: GitResult): { tree: string; conflicts: string[] } => {
   return { tree: tree.trim(), conflicts };
 };
 
-/** How `head` and `tip`, both full shas the clone has, merge. */
+/**
+ * Fetches the head of pull request `number` into the clone's objects: it may be in no branch of
+ * the remote's, as a fork's, or one pushed by hand. The ref at `tip` makes the fetch bring only
+ * what the clone lacks.
+ */
+const fetchHead = async (dir: OwnGitDir, number: number, tip: string): Promise<void> => {
+  await dir.run(['update-ref', 'refs/heads/base', fullSha(tip)]);
+  await dir.fetch(`+refs/pull/${number}/head:refs/heads/pull`, CHECKOUT_TIMEOUT_MS);
+};
+
+/**
+ * How `head` and `tip`, both full shas, merge: the clone has them, else `head` is that of the pull
+ * request `pullRequest`, which is fetched first.
+ */
 export const openMergeTree = ({ git, clone, own }: MergeTreeOptions) => {
   const names = ownNamesOf(git, clone);
-  return async (head: string, tip: string, signal?: AbortSignal): Promise<MergeTreeResult> => {
+  return async (
+    head: string,
+    tip: string,
+    signal?: AbortSignal,
+    pullRequest?: number,
+  ): Promise<MergeTreeResult> => {
     const args = mergeArgs(head, tip);
     if (own === undefined) {
       throw new Error(`The merge-tree in ${clone} names no URL to reach the remote by`);
     }
-    const result = await withOwnGitDir(git, clone, own, names, signal, (dir) =>
-      dir.read(args, { timeoutMs: MERGE_TIMEOUT_MS }),
-    );
+    const result = await withOwnGitDir(git, clone, own, names, signal, async (dir) => {
+      if (pullRequest !== undefined) await fetchHead(dir, pullRequest, tip);
+      return dir.read(args, { timeoutMs: MERGE_TIMEOUT_MS });
+    });
     const { conflicts } = mergeOf(result);
     return conflicts.length === 0 ? { kind: 'clean' } : { kind: 'conflicts', files: conflicts };
   };
@@ -313,9 +332,7 @@ export const openPullRequestTree = ({ git, clone, own }: MergeTreeOptions & { ow
     signal?: AbortSignal,
   ): Promise<T> =>
     withOwnGitDir(git, clone, own, names, signal, async (dir) => {
-      await dir.run(['update-ref', 'refs/heads/base', fullSha(tip)]);
-      // The head may be in no branch of the remote's: a fork's, or one pushed by hand.
-      await dir.fetch(`+refs/pull/${number}/head:refs/heads/pull`, CHECKOUT_TIMEOUT_MS);
+      await fetchHead(dir, number, tip);
       const since = fullSha((await dir.run(['merge-base', tip, fullSha(head)])).trim());
       const listed = await dir.run([
         'diff',

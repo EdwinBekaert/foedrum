@@ -46,6 +46,23 @@ export const reviewToFix = (state: State, batch: Batch, recipes?: Recipes): bool
     recipeHasWayBack(recipes, batch.recipe.name));
 
 /**
+ * Whether something beside its checks holds `head` of `url` back: a conflict or a failing check on
+ * the merged tree of that head (a merged tree not checked is not open, nor an older head's), or a
+ * recorded review that has to start a fix round.
+ */
+export const heldBesideChecks = (
+  state: State,
+  batch: Batch,
+  url: string,
+  head: string,
+  recipes?: Recipes,
+): boolean => {
+  const base = baseChecksOn(batch, url, head).at(-1);
+  if (base?.conflicts !== undefined || base?.failed !== undefined) return true;
+  return reviewToFix(state, batch, recipes);
+};
+
+/**
  * The record that makes the open pull request of `batch` ready to merge, or `undefined` while it
  * is not.
  */
@@ -57,11 +74,7 @@ export const readyOf = (state: State, batch: Batch, recipes?: Recipes): ReadyRec
   const latest = batch.pullRequestChecks?.[open.url];
   if (latest?.kind !== 'finished' || latest.head !== open.head) return undefined;
   if (!everyCheckPassed(latest.checks)) return undefined;
-  // A conflict or a failing check on the merged tree of this head is open; a merged tree not
-  // checked is not, nor an older head's.
-  const base = baseChecksOn(batch, open.url, open.head).at(-1);
-  if (base?.conflicts !== undefined || base?.failed !== undefined) return undefined;
-  if (reviewToFix(state, batch, recipes)) return undefined;
+  if (heldBesideChecks(state, batch, open.url, open.head, recipes)) return undefined;
   const { checks, more } = latest;
   return {
     pullRequest: open.url,

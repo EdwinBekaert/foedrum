@@ -3,7 +3,13 @@
 // merge one that is not ready (docs/design/humans/states.md). Pure.
 
 import { type Batch, type State, unendedPullRequests } from './fold.ts';
-import { briefNow, everyCheckPassed, readyOf, reviewToFix } from './merge-brief.ts';
+import {
+  briefNow,
+  everyCheckPassed,
+  heldBesideChecks,
+  readyOf,
+  reviewToFix,
+} from './merge-brief.ts';
 import { headNotPushed, openedPullRequest, openOf, someoneElsePushed } from './pull-request.ts';
 import { draftHeld, stillDraft } from './ready-for-review.ts';
 import type { Recipes } from './recipes.ts';
@@ -49,6 +55,8 @@ const unreadyOf = (
     const failing =
       record !== undefined && !(record.kind === 'finished' && everyCheckPassed(record.checks));
     if (failing) return 'checks';
+    // One someone else pushed that something holds back is no draft to mark ready.
+    if (theirs && heldBesideChecks(state, batch, url, record.head, recipes)) return 'pushed';
     return stillDraft(state, batch.id) ? 'draft' : undefined;
   }
   // A person's hold outlasts the brief: named once nothing else is waited for.

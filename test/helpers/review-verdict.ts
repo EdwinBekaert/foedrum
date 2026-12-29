@@ -26,7 +26,7 @@ import { fakeBranchPush } from './fake-branch-push.ts';
 import { fakeGitHubApi } from './fake-github-api.ts';
 import { fakeLock } from './fake-lock.ts';
 import { fakeRecipes } from './fake-recipes.ts';
-import { config, local, serveInputs } from './serve-brewery.ts';
+import { config, local, recipe, serveInputs } from './serve-brewery.ts';
 import { serveFixture, t0 } from './serve-fixture.ts';
 
 export type Checks = 'passed' | 'pending' | 'failed';
@@ -50,6 +50,28 @@ export const webSetup = (workRoot: string, fields: Record<string, unknown> = {})
   );
   if (result.kind !== 'ready') return assert.fail(`serve refused: ${result.problems.join('; ')}`);
   return { ...result.setup, workRoot, stateWorktree: stateWorktreePath(workRoot) };
+};
+
+/** `webSetup` whose stout takes a note or a review back to its brew step. */
+export const wayBackSetup = (workRoot: string): ServeSetup => {
+  const stout = JSON.parse(recipe) as { steps: Record<string, unknown>[] };
+  stout.steps[1] = { action: 'openPullRequest', onPullRequestFail: { goto: 'brew', maxRounds: 2 } };
+  const { files } = serveInputs();
+  const made = serveSetup(
+    serveInputs({
+      files: {
+        ...files,
+        config: webConfig(),
+        local: local({ workRoot }),
+        brewery: {
+          ...files.brewery,
+          recipes: [{ path: 'recipes/stout.jsonc', text: JSON.stringify(stout) }],
+        },
+      },
+    }),
+  );
+  if (made.kind !== 'ready') return assert.fail(made.problems.join('; '));
+  return { ...made.setup, workRoot, stateWorktree: stateWorktreePath(workRoot) };
 };
 
 /** foedrum.jsonc as the CLI reads it; fails when the schema refuses it. */

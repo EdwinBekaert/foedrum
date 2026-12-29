@@ -30,7 +30,7 @@ Any other waits for the first of these that holds, and these words take the plac
 
 | It waits while | The words |
 |---|---|
-| someone else pushed to it, as a base check or a round found, or someone else pushed its head and its latest push pushed nothing | `look at a pull request someone else pushed to` |
+| someone else pushed to it, as a base check or a round found, or someone else pushed its head and either its latest push pushed nothing, or its merge with the base conflicts or a recorded review has to start a fix round, with its checks passed | `look at a pull request someone else pushed to` |
 | no brief can come for it (someone else pushed its head, or its latest push pushed nothing) and the checks read last have not passed | `no merge yet, a pull request waits for green checks` |
 | no brief can come for it and the log leaves it a draft | `mark a draft pull request ready` |
 | a recorded review of it has to start a fix round | `no merge yet, a pull request waits for the fix round of its review` |

@@ -14,7 +14,7 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type BaseCheck, type Batch, baseChecksOn, type State } from './fold.ts';
 import type { MergedCheckDue } from './merged-checks.ts';
-import { openOf } from './pull-request.ts';
+import { openOf, pushedByBatch } from './pull-request.ts';
 import { pullRequestRoute, pullRequestWhy, sentBackFrom } from './pull-request-fix.ts';
 import { personsDraft } from './ready-for-review.ts';
 import { type Recipes, skippedByWhen } from './recipes.ts';
@@ -32,8 +32,16 @@ export interface BaseCheckRepository {
   base: string;
   /** The commit the remote's `base` points at now (`BranchPush.baseTip`). */
   tip(base: string, signal?: AbortSignal): Promise<string>;
-  /** How `head` and `tip`, both full shas the clone has, merge. */
-  mergeTree(head: string, tip: string, signal?: AbortSignal): Promise<MergeTreeResult>;
+  /**
+   * How `head` and `tip`, both full shas, merge. The clone has them, else `head` is that of the
+   * pull request numbered `pullRequest`, which is fetched first.
+   */
+  mergeTree(
+    head: string,
+    tip: string,
+    signal?: AbortSignal,
+    pullRequest?: number,
+  ): Promise<MergeTreeResult>;
   /**
    * The commit the remote's bottle branch `branch` points at now (`BranchPush.remoteTip`), or
    * `undefined` when it has no such branch.
@@ -70,30 +78,71 @@ const lastTip = (state: State, batch: Batch, url: string, head: string): string 
   return mergeResults(state, batch.id).at(-1)?.merge.base;
 };
 
+const recordCheck = (
+  { log, clock, failed }: BaseCheckOptions,
+  batchId: string,
+  pullRequest: string,
+  branch: string,
+  { tip, head }: { tip: string; head: string },
+  found: { conflicts?: string[]; branchMoved?: string },
+): void => {
+  const event = {
+    type: 'pull_request.base_checked',
+    batchId,
+    pullRequest,
+    branch,
+    tip,
+    head,
+    ...found,
+  } as const;
+  const decision = log.issue({ kind: 'record', event }, clock());
+  if (decision.kind === 'refused') {
+    failed(`recording the check of ${pullRequest}`, new Error(decision.reason));
+  }
+};
+
+/** What a check records of `merged`: the files it conflicts in, when it does. */
+const conflictsOf = (merged: MergeTreeResult): { conflicts?: string[] } => {
+  const files = merged.kind === 'conflicts' ? merged.files.slice(0, MAX_CONFLICTS) : [];
+  return files.length === 0 ? {} : { conflicts: files };
+};
+
+/**
+ * Merges `head`, which someone else pushed to the pull request `pullRequest` of `batch`, with its
+ * base's tip, once for each tip, and records what it found, so a conflict holds it back whatever
+ * its verdict. Nothing of the head runs.
+ */
+export const checkHandHead = async (
+  options: BaseCheckOptions,
+  { batch, pullRequest, head }: { batch: Batch; pullRequest: string; head: string },
+  signal: AbortSignal,
+): Promise<void> => {
+  let repository: BaseCheckRepository;
+  try {
+    repository = repositoryOf(options.log.state(), batch.id, options.repositories);
+  } catch {
+    // A repository without a base check: nothing to check it with.
+    return;
+  }
+  const { base } = repository;
+  try {
+    const tip = await repository.tip(base, signal);
+    const before = batch.baseChecks?.findLast(
+      (check) => check.pullRequest === pullRequest && check.head === head,
+    );
+    if (before?.tip === tip) return;
+    const { number } = pullRequestOf(pullRequest);
+    const merged = await repository.mergeTree(head, tip, signal, number);
+    if (signal.aborted) return;
+    recordCheck(options, batch.id, pullRequest, base, { tip, head }, conflictsOf(merged));
+  } catch (error) {
+    options.failed(`merging ${pullRequest} with ${base}`, error);
+  }
+};
+
 /** One pass: checks every open pull request whose base moved, and records each check. */
 export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal): Promise<void> => {
-  const { log, repositories, clock, failed } = options;
-  const record = (
-    batchId: string,
-    pullRequest: string,
-    branch: string,
-    { tip, head }: { tip: string; head: string },
-    found: { conflicts?: string[]; branchMoved?: string },
-  ): void => {
-    const event = {
-      type: 'pull_request.base_checked',
-      batchId,
-      pullRequest,
-      branch,
-      tip,
-      head,
-      ...found,
-    } as const;
-    const decision = log.issue({ kind: 'record', event }, clock());
-    if (decision.kind === 'refused') {
-      failed(`recording the check of ${pullRequest}`, new Error(decision.reason));
-    }
-  };
+  const { log, repositories, failed } = options;
   // Each base's tip once per pass; `undefined` when it could not be read.
   const tips = new Map<BaseCheckRepository, string | undefined>();
   const tipOf = async (repository: BaseCheckRepository): Promise<string | undefined> => {
@@ -136,7 +185,8 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     // Gone: the pull request is closing, and its end is recorded next pass.
     if (branchTip === undefined || signal.aborted) continue;
     if (branchTip !== open.head) {
-      record(
+      recordCheck(
+        options,
         batch.id,
         open.url,
         repository.base,
@@ -177,13 +227,13 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
       });
       continue;
     }
-    const files = merged.kind === 'conflicts' ? merged.files.slice(0, MAX_CONFLICTS) : [];
-    record(
+    recordCheck(
+      options,
       batch.id,
       open.url,
       repository.base,
       { tip, head: open.head },
-      files.length === 0 ? {} : { conflicts: files },
+      conflictsOf(merged),
     );
   }
 };
@@ -357,8 +407,12 @@ export const baseConflictEffects = (options: BaseConflictEffectsOptions): Driver
           : undefined;
       if (kind !== 'on_tap' && sentBack === undefined) return [];
       const bound = recipesFor(recipes, state, batchId, options.repositories);
+      // A post speaks of a head Foedrum pushed, so one someone else pushed gets none.
+      const ours = conflictPosts(batch).filter(
+        ({ check }) => check.head === undefined || pushedByBatch(state, batchId, check.head),
+      );
       const posts = [
-        ...conflictPosts(batch).map(({ n, check }) => ({
+        ...ours.map(({ n, check }) => ({
           check,
           key: conflictKey(batchId, n),
           text: conflictText(batchId, check, fixRounds(bound, batch, true)),

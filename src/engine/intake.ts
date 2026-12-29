@@ -32,7 +32,7 @@
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Event, OrderRef, PullRequestOrigin } from '../schemas/events.ts';
 import { followedPullRequests } from './approved-plan.ts';
-import { type BaseCheckRepository, checkBases } from './base-check.ts';
+import { type BaseCheckRepository, checkBases, checkHandHead } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
 import {
@@ -1147,6 +1147,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
           ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
           followsHandPushes: options.followsHandPushes === true,
           waitsForVerdict: awaitsVerdict,
+          mergeHandHead: (of) =>
+            checkHandHead({ log, repositories: bases, clock, failed }, of, signal),
         },
         signal,
       );
