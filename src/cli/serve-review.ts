@@ -10,6 +10,7 @@ import { checksEnv, runSetup, setupRunOf } from '../checks/setup.ts';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
 import { eventsOf } from '../engine/review-record.ts';
 import type { ReviewSession } from '../engine/review-session.ts';
+import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import { pullRequestOf } from '../schemas/events.ts';
@@ -70,6 +71,11 @@ export const reviewSessionOf = ({
   const { workRoot, models, brewerEnv } = setup;
   return async ({ inputs, pullRequest, head, files }, signal) => {
     try {
+      // The setup runs the pull request's code, and a request may be in the log without the
+      // command's own check of this machine.
+      if (checksRunUnsandboxed(platform)) {
+        throw new Error("native Windows has no OS sandbox to run the pull request's code in");
+      }
       const { repo, number } = pullRequestOf(pullRequest);
       const repository = repositoryIn(setup, repo);
       if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);

@@ -65,6 +65,7 @@ describe('the session of a review: what it refuses and fails on', () => {
     onHead = (_worktree: string) => {},
     gitFails = false,
     baseFails = false,
+    platform = 'linux' as NodeJS.Platform,
   } = {}) => {
     const { git } = fakeGit((cwd, args) => {
       if (baseFails && args.some((arg) => arg.endsWith('.foedrum-base'))) {
@@ -85,7 +86,7 @@ describe('the session of a review: what it refuses and fails on', () => {
     const session = reviewSessionOf({
       setup,
       git,
-      platform: 'linux',
+      platform,
       setupExec: async (_file, _args, options) => {
         setups.push(options.cwd);
         return exit({ exitCode: setupExit });
@@ -143,6 +144,16 @@ describe('the session of a review: what it refuses and fails on', () => {
     const failing = await run({ setupExit: 1 });
     assert.match(reasonOf(failing.result), /setup failed/);
     assert.deepEqual(failing.started, []);
+  });
+
+  it('runs neither the setup nor claude on native Windows, which has no OS sandbox', async () => {
+    const installing = { command: 'npm ci', timeout: '1m' };
+    const repositories = setup.repositories.map((each) => ({ ...each, setup: installing }));
+    setup = { ...setup, repositories };
+
+    const { result, started, setups } = await run({ platform: 'win32' });
+    assert.match(reasonOf(result), /no OS sandbox/);
+    assert.deepEqual([setups, started], [[], []]);
   });
 
   it('says how claude ended when it was killed, and when it answered nothing', async () => {
