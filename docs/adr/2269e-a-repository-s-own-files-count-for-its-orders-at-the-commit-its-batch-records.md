@@ -21,6 +21,7 @@ A repository's files are written by whoever merges into it, so the same switch h
   A driver also reads before it starts an attempt, since a stocktake records its commit only then.
   The files at the base a choice will record are read before the choice.
   `foedrum retry`, `skip`, `answer`, `approve`, `rewind`, `cancel` and `send-back`, and `recipe` for a batch that committed and goes on, read the files their batch recorded before they decide.
+  `foedrum resume` of a finished attempt reads the files that attempt was scheduled under, its base and `projectFiles`, whatever the batch chose since, and opens nothing when they cannot be read.
   They come from git objects in the repository's clone, never from its worktree.
   The shelf answers from what was read.
   A restart reads them again, so a fold of the recorded events reads no git.

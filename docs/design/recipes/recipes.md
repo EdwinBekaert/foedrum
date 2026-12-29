@@ -153,7 +153,7 @@ They are read from git's objects at a commit, never from a worktree, and a link,
 A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other: its new orders are not routed, and no file of the same name from the Brewery or the defaults stands in.
 
 **Which commit.** The choice of a batch's recipe records `projectFiles`, whether the files counted, beside the base commit ([the event store](../engine/event-store.md)); the batch then reads the files at that commit for as long as it runs, whatever the switch says later and wherever the base moves.
-A batch whose choice recorded no base reads none of them.
+A batch whose choice recorded no base reads none of them, a stocktake apart.
 A stocktake reads them at the commit it recorded itself, and a claimed pull request's guest tasting reads none.
 A stocktake of a Brewery with several repositories records no `projectFiles`, since no repository is known at its choice: it follows the switch as it is when its files are read.
 
@@ -162,7 +162,9 @@ A stocktake of a Brewery with several repositories records no `projectFiles`, si
 Their driver also reads before it starts an attempt, since a stocktake records its commit only then, and each reads the files at the base a choice is to record before the choice.
 Typed at the terminal, `foedrum retry`, `skip`, `answer`, `approve`, `rewind`, `cancel` and `send-back` read the files their batch recorded before they decide, as `foedrum recipe` does for a batch that committed and goes on; any other choice of a recipe reads them at the base as it is then.
 Any other command decides about a batch under way with the Brewery's and Foedrum's files.
+`foedrum resume` of a finished attempt reads the files that attempt was scheduled under, and opens nothing when they cannot be read ([drivers](../engine/drivers.md)).
 A batch whose files cannot be read waits: nothing starts, expires or is lost for it, `serve` says why in one line and reads again at its next tick, and other batches go on.
+The files of a repository that is no longer under `repositories` in `foedrum.jsonc` cannot be read, and the line says to put it back there.
 It is one of the waits with no deadline [the invariants](../engine/invariants.md) list.
 An order whose files cannot be read at its choice stays unrouted.
 
@@ -188,7 +190,7 @@ A batch asks with its own repository, or with the Brewery's only one when it has
 A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
 The commit is a claimed pull request's head, a stocktake's commit, or else the base commit [the choice of the batch's recipe recorded](../engine/event-store.md); a batch whose `projectFiles` is false asks with none.
 A choice that is yet to be recorded is asked with the base it is to record.
-Asked with no commit, or one nothing was read at, the answer is from the Brewery's and Foedrum's files; asked with a commit whose read failed or whose files do not load, there is none, so no other version is used.
+Asked with no commit, one nothing was read at, or one of a repository whose files do not count for the asker, the answer is from the Brewery's and Foedrum's files, though another batch had that commit read; where they do count, a commit whose read failed or whose files do not load gives no answer, so no other version is used.
 
 **Code, finding by name:** `projectShelf` in `src/engine/project-shelf.ts` over `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; which repository and commit are asked with, `askedOf`, `askedOfOrder` and `askedFor` in `src/engine/shelf.ts`; a command that reads the files for itself asks `projectRecipes` for recipes and `loadBrewery` for brewers and lenses (`src/engine/brewery-files.ts`)
 
