@@ -943,7 +943,13 @@ describe("serve over a repository's own files", () => {
     );
   });
 
-  it('uses no project file for a guest tasting, while an order of the repository uses them', async () => {
+  // The check runner reads the real platform, and on native Windows nothing sandboxes the head.
+  const sandboxed =
+    process.platform === 'win32' && 'the head runs only where an OS sandbox holds it';
+
+  it('uses no project file for a guest tasting, while an order of the repository uses them', {
+    skip: sandboxed,
+  }, async () => {
     const own: Folder = {
       ...projectStout(),
       ...folder(
