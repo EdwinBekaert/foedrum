@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { answersOf } from '../../src/brewers/attempt-notes.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
@@ -12,6 +13,7 @@ import { openDriver } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { provable } from '../../src/engine/learning-list.ts';
+import { MASH_OVERRIDE_REASON } from '../../src/engine/mash-in.ts';
 import { projectReads, projectShelf } from '../../src/engine/project-shelf.ts';
 import { learningAsked } from '../../src/engine/schedules.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -142,5 +144,41 @@ describe('a batch on a named version, asked for by its recipe', () => {
 
     assert.equal(provable(state, SOURCE, 'stout'), true);
     assert.equal(provable(state, SOURCE, 'pale'), false);
+  });
+});
+
+describe('a mash override of a batch that asked under a named version', () => {
+  const ref = { batchId: 'b1', stepId: 'innkeep' };
+  const deadlineAt = '2026-12-15T13:00:00.000Z';
+  const person = { batchId: 'b1', by: 'ada', via: 'terminal' } as const;
+
+  /** The Innkeeper's answers after `first` asked on attempt 1 and the override chose `onto`. */
+  const given = (first: string, onto: string): string | undefined => {
+    const attempt = (number: number, answer: string) => [
+      eventBuilders['step.scheduled']({ ...ref, attempt: number, deadlineAt }),
+      eventBuilders['input.received']({
+        ...ref,
+        by: person.by,
+        via: person.via,
+        answers: [{ q: `Which ${answer}?`, answer }],
+      }),
+    ];
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
+      recipeChosenBy.label({ recipe: first }),
+      ...attempt(1, 'old'),
+      recipeChosenBy.human({ ...person, recipe: onto, reason: MASH_OVERRIDE_REASON }),
+      ...attempt(2, 'new'),
+    ]).batches.get('b1');
+    assert.ok(batch !== undefined);
+    return answersOf(batch, 'innkeep')?.text;
+  };
+
+  it('leaves out the answers given under a version of mash-in', () => {
+    assert.equal(given('default/mash-in', 'house-mash'), 'Q: Which new?\nA: new');
+  });
+
+  it('leaves out the answers given under a version of the recipe it chooses', () => {
+    assert.equal(given('brewery/house-mash', 'house-mash'), 'Q: Which new?\nA: new');
   });
 });

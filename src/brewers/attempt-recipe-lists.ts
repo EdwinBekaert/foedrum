@@ -43,8 +43,9 @@ const startCommits = (
 
 /**
  * What to ask each repository's list with, for the attempt `ref` of `found`; none where the step
- * lists one list. A choice of the batch's recipe is of one list, a held step is given its own
- * repository's alone, and a Brewery with one repository has one.
+ * lists one list. A step that chooses the batch's recipe, or proposals, has its out doc held to one
+ * list (`verdicts` marks both), a held step is given its own repository's alone, and a Brewery with
+ * one repository has one.
  */
 export function repositoriesListed(
   {

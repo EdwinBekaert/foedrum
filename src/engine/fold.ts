@@ -64,6 +64,7 @@ import {
 import { effectKey } from './effect-key.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
+import { recipeVersion } from './recipes.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
@@ -3117,8 +3118,8 @@ const withAnswersCut = (
     [...steps].map(([id, step]) => {
       const latest = nextAttemptOf(step) - 1;
       const inputs = step.inputs.map((input) => {
-        const recipe = step.attempts.get(input.attempt)?.recipe;
-        return input.cutAt === undefined && (recipe === asking || recipe === MASH_IN)
+        const { name } = recipeVersion(step.attempts.get(input.attempt)?.recipe ?? '');
+        return input.cutAt === undefined && (name === asking || name === MASH_IN)
           ? { ...input, cutAt: latest }
           : input;
       });
