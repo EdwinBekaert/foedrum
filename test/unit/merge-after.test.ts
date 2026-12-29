@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { waitingIn } from '../../src/cli/notify.ts';
+import { createNotifier, type Waiting, waitingIn } from '../../src/cli/notify.ts';
 import type { CliContext } from '../../src/cli/run.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { githubClaimHost } from '../../src/github/claims.ts';
@@ -23,6 +23,11 @@ const OTHER = 'web#90';
 const OTHER_URL = 'https://github.com/acme/web/pull/90';
 /** The other pull request as any text may name it. */
 const NAMED = /(web#90|web\/pull\/90)(?!\d)/;
+/** What a public text says of one it may not name. */
+const UNNAMED = '(another pull request|a pull request in a private repository)';
+const WAITS_UNNAMED = new RegExp(`(waits? for|merges? after) ${UNNAMED}`, 'i');
+const CLOSED_UNNAMED = new RegExp(`${UNNAMED}\\b[^\\n]*closed without (a merge|merging)`, 'i');
+const DECISION = /waits? for a decision/i;
 
 describe('a pull request that is to merge after another one', () => {
   const w = verdictBrewery();
@@ -88,12 +93,33 @@ describe('a pull request that is to merge after another one', () => {
     ok(shown);
     return shown.stdout;
   };
-  const toMerge = (): string[] =>
+  const waiting = (): Waiting[] =>
     waitingIn(createCommandLog({ store: w.f.store, recipes: w.f.setup.recipes }).state(), {
       brewery: 'Acme/Brewery',
       hostname: 'github.com',
       recipes: w.f.setup.recipes,
-    }).flatMap((each) => (each.kind === 'merge' ? [each.url] : []));
+    });
+  const toMerge = (): string[] =>
+    waiting().flatMap((each) => (each.kind === 'merge' ? [each.url] : []));
+  /** The message the notify command gets of what waits now; empty when it gets none. */
+  const notified = async (): Promise<string> => {
+    let message = '';
+    const notifier = createNotifier({
+      command: 'tell',
+      cwd: w.f.dir.path,
+      exec: async (_file, _args, options) => {
+        message = options.stdin ?? '';
+        return { exitCode: 0, stdout: '', stderr: '', output: '' };
+      },
+      clock: () => t0,
+      zone: 'UTC',
+      say: (line) => assert.fail(line),
+    });
+    for (const each of waiting()) notifier.add(each);
+    notifier.pass(undefined, true);
+    await notifier.settled();
+    return message;
+  };
   const laneLabels = (): string[] =>
     w.labels().filter((label) => label.startsWith('foedrum:') && label !== 'foedrum:claimed');
   /** Whether one line of `text` names the other pull request and matches `saying`. */
@@ -216,12 +242,14 @@ describe('a pull request that is to merge after another one', () => {
 
   it('the lane label of a pull request that waits asks for no merge', async () => {
     await ready();
-    const before = laneLabels();
-    assert.equal(before.length, 1, `${w.labels()}`);
+    assert.deepEqual(laneLabels(), ['foedrum:awaiting-merge']);
 
     await waitFor();
+    assert.deepEqual(laneLabels(), [], `${w.labels()}`);
 
-    assert.ok(!laneLabels().includes(before[0] ?? ''), `${w.labels()}`);
+    ok(await mergeAfter([w.target(), OTHER, '--clear']));
+    await w.serve();
+    assert.deepEqual(laneLabels(), ['foedrum:awaiting-merge']);
   });
 
   it('the notify message does not name a pull request that waits', async () => {
@@ -266,9 +294,33 @@ describe('a pull request that is to merge after another one', () => {
   });
 
   it('a wait on a closed pull request is named as waiting for a decision', async () => {
+    const other = await ready();
+    await waitFor();
+    assert.doesNotMatch(await status(), DECISION);
+
+    other.closed = true;
+    await w.serve();
+
+    assert.ok(saysOfOther(await status(), DECISION), await status());
+  });
+
+  it('the lane label of a wait on a closed pull request asks for an answer', async () => {
     await closedOther();
 
-    assert.match(await status(), /decision|decide/i);
+    assert.deepEqual(laneLabels(), ['foedrum:awaiting-answer']);
+  });
+
+  it('the notify message says that the other was closed and waits for a decision', async () => {
+    const other = await ready();
+    await waitFor();
+    assert.equal(await notified(), '');
+
+    other.closed = true;
+    await w.serve();
+
+    const message = await notified();
+    assert.match(message, DECISION);
+    assert.match(message, /closed without (a merge|merging)/i);
   });
 
   it('a closed pull request that is opened again and merged ends the wait', async () => {
@@ -291,6 +343,36 @@ describe('a pull request that is to merge after another one', () => {
     ok(await mergeAfter([w.target(), OTHER, '--clear']));
     await w.serve();
 
+    assert.equal(w.draft(), false, lines());
+  });
+
+  it('a merge of the other leaves a head with no verdict a draft', async () => {
+    await ready();
+    await waitFor();
+    w.pushByHand(H2);
+    await w.serve();
+
+    await merge();
+    assert.equal(w.draft(), true, lines());
+
+    ok(await w.ready());
+    await w.serve();
+    assert.equal(w.draft(), false, lines());
+  });
+
+  it('a cleared wait leaves a pull request with failed checks a draft', async () => {
+    await brewed();
+    await waitFor();
+    ok(await w.ready());
+    w.checks = 'failed';
+    await w.serve();
+
+    ok(await mergeAfter([w.target(), OTHER, '--clear']));
+    await w.serve();
+    assert.equal(w.draft(), true, lines());
+
+    w.checks = 'passed';
+    await w.serve();
     assert.equal(w.draft(), false, lines());
   });
 
@@ -405,8 +487,8 @@ describe('a pull request that is to merge after another one', () => {
     ok(await mergeAfter([w.target(1), w.target(0)]));
   });
 
-  /** web, and a repository `vault` beside it, which is private. */
-  const withVault = async (): Promise<void> => {
+  /** web, and a repository `vault` beside it, which is private, with a pull request. */
+  const withVault = async (): Promise<FakeApiPull> => {
     const repository = (alias: string) =>
       repositoryConfig({
         alias,
@@ -419,7 +501,7 @@ describe('a pull request that is to merge after another one', () => {
     w.fields = { repositories };
     w.visibility('acme/vault', 'private');
     await w.serve();
-    opened({ repo: 'acme/vault', number: 5 });
+    return opened({ repo: 'acme/vault', number: 5 });
   };
   const VAULT = /vault(#|\/pull\/)5|acme\/vault/i;
   const publicTexts = (): string => [w.f.api.pulls[0]?.body ?? '', ...w.comments()].join('\n');
@@ -427,13 +509,38 @@ describe('a pull request that is to merge after another one', () => {
   it('a public text does not name a repository it may not name', async () => {
     await withVault();
     w.visibility('acme/brewery', 'public');
+    assert.doesNotMatch(publicTexts(), WAITS_UNNAMED);
+    assert.doesNotMatch(w.status(), WAITS_UNNAMED);
 
     await waitFor('vault#5');
 
-    assert.match(publicTexts(), /wait/i);
+    assert.ok(
+      w.comments().some((body) => WAITS_UNNAMED.test(body)),
+      publicTexts(),
+    );
+    assert.match(w.status(), WAITS_UNNAMED);
     assert.doesNotMatch(publicTexts(), VAULT);
     assert.doesNotMatch(w.status(), VAULT);
     assert.match(await status(), VAULT);
+  });
+
+  it('a public text says that one it may not name was closed, without naming it', async () => {
+    const other = await withVault();
+    w.visibility('acme/brewery', 'public');
+    await waitFor('vault#5');
+    assert.doesNotMatch(publicTexts(), CLOSED_UNNAMED);
+    assert.doesNotMatch(w.status(), CLOSED_UNNAMED);
+
+    other.closed = true;
+    await w.serve();
+
+    assert.ok(
+      w.comments().some((body) => CLOSED_UNNAMED.test(body)),
+      publicTexts(),
+    );
+    assert.match(w.status(), CLOSED_UNNAMED);
+    assert.doesNotMatch(publicTexts(), VAULT);
+    assert.doesNotMatch(w.status(), VAULT);
   });
 
   it('a status comment in a private repository names the private one it waits for', async () => {

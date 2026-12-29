@@ -296,7 +296,13 @@ describe('a follow-up review', () => {
     const [first = 0, second = 0] = await reviewedAtH1(ROUNDING, CURRENCY);
     await push(H2);
     const fresh = [problem(1, 61, 'the total was negative'), problem(1, 62, 'the tax ran twice')];
-    await followUp(recordOf(fresh, [{ number: first, answer: 'solved', evidence: 'fixed' }]));
+    // Both solved, the highest number too, so no unsolved problem holds the count up.
+    await followUp(
+      recordOf(fresh, [
+        { number: first, answer: 'solved', evidence: 'fixed' },
+        { number: second, answer: 'solved', evidence: 'printed' },
+      ]),
+    );
 
     const shown = await w.show();
 
