@@ -312,12 +312,12 @@ describe('a lesson of a problem with no line and no reason', () => {
 
     const shown = asked.replaceAll('\\"', '"');
     assert.ok(
-      shown.includes('evidence 12-1 lesson#1: "wrong case 1" (always fix), said by ada'),
+      shown.includes('evidence 12-1 lesson#1: "wrong case 1" (always fix), said by a person'),
       shown,
     );
     assert.ok(
       shown.includes(
-        'evidence 12-1 lesson#2: "wrong case 2" (always leave: "a rate"), said by ada',
+        'evidence 12-1 lesson#2: "wrong case 2" (always leave: "a rate"), said by a person',
       ),
       shown,
     );
