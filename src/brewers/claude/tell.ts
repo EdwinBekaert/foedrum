@@ -198,9 +198,8 @@ export const claudeTell = async (
       continue;
     }
     const refusal = refusalOf(address, machine);
-    const held = keyOf(folder, names, session, platform);
-    if (refusal !== undefined) answer = not(refusal);
-    else if (held.why !== undefined) answer = not(held.why);
+    const held = refusal === undefined ? keyOf(folder, names, session, platform) : { why: refusal };
+    if (held.why !== undefined) answer = not(held.why);
     else {
       const auth = held.key === undefined ? '' : `${lineOf({ type: 'auth', token: held.key })}\n`;
       answer = await send(address, `${auth}${message}\n`, machine);
