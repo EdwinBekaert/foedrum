@@ -120,6 +120,52 @@ describe('runBrew', () => {
       );
     });
 
+    for (const [what, claimedOrder] of [
+      ['a Brewery issue', false],
+      ['a claimed order', true],
+    ] as const) {
+      it(`brews ${what} whose label names the version of its recipe: exit 0`, async () => {
+        const host = fakeGitHubApi({
+          login: 'ann',
+          issues: {
+            'acme/brewery': [
+              {
+                number: 40,
+                labels: ['recipe:brewery/stout'],
+                author: 'ann',
+                title: 'Dark',
+                body: 'Dark.',
+              },
+            ],
+            'acme/web': [
+              { number: 7, labels: ['foedrum'], author: 'ann', title: 'Dark', body: 'Dark.' },
+            ],
+          },
+        });
+        if (claimedOrder) {
+          log().issue(
+            { kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } },
+            t0,
+          );
+          const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
+          log().issue(
+            { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+            t0,
+          );
+        }
+        const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
+        const byOrder = { ...request, target: { issue: 40 } };
+
+        assert.equal(await runBrew(targetSetup(), claimed, byOrder), 0, f.lines.join('\n'));
+
+        const batches = [...log().state().batches.values()];
+        assert.deepStrictEqual(
+          batches.map(({ lane }) => lane.kind),
+          ['on_tap'],
+        );
+      });
+    }
+
     it("routes an Ordered claimed batch by its recorded Brewery issue's label, never its target issue's: exit 0 (ADR 0156)", async () => {
       const host = fakeGitHubApi({
         login: 'ann',
