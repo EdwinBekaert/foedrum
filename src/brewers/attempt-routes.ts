@@ -38,7 +38,7 @@ import type { StepBrewer } from '../engine/recipe-files.ts';
 import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
 import { actorOf, promptDecider } from '../engine/typed-by.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from '../formats/input-text.ts';
-import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
+import { findingInClaudeFolder, ownFoldersNamed } from '../schemas/claude-folder.ts';
 import {
   type GravityReading,
   type HeadCheck,
@@ -225,8 +225,8 @@ export function routeOf(
   const apart = takes(from);
   const group =
     why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf, apart) : undefined;
-  // The findings under `.claude/`, which no brewer may change, wait for a person; the round answers
-  // the others.
+  // The findings under an agent's own folder, which no brewer may change, wait for a person; the
+  // round answers the others.
   const person = [
     ...roundFindings(routing),
     ...(group ?? []).flatMap(({ findings }) => findings),
@@ -255,7 +255,7 @@ export function routeOf(
       ? []
       : [
           [
-            'Of its findings, these are under .claude/, which no brewer may change, so leave them as they are for a person:',
+            `Of its findings, these are under ${ownFoldersNamed()}, which no brewer may change, so leave them as they are for a person:`,
             ...person.map(changeLine),
           ].join('\n'),
         ]),
@@ -474,8 +474,8 @@ export function findingsRouteOf(
     );
     return { from, findings: [...findings, ...joined] };
   }
-  // A finding under `.claude/` is a person's, and one that names a doc is the docs step's where it
-  // takes them: the round answers the others.
+  // A finding under an agent's own folder is a person's, and one that names a doc is the docs
+  // step's where it takes them: the round answers the others.
   const apart = takes(from);
   const answered = docsStep ? docsFindingsOf : apart ? codeFindingsOf : roundFindings;
   const own = answered(routing)

@@ -2,13 +2,8 @@
 // Foedrum needs, the effective isolation level and what is missing. doctor-facts.ts gathers the
 // facts. The rules are docs/design/platform/isolation.md's.
 
-import {
-  type AgentIsolation,
-  type CommandAnswer,
-  type Remembered,
-  readsGhLogin,
-} from '../brewers/agent.ts';
-import { programOf } from '../brewers/agents.ts';
+import type { CommandAnswer, Remembered } from '../brewers/agent.ts';
+import { isolationOf, programOf } from '../brewers/agents.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
 import { claudeIgnoredVariables, claudeModelTraffic } from '../brewers/claude/doctor.ts';
 import { loginNames } from '../brewers/claude/kind.ts';
@@ -269,13 +264,6 @@ const GH_INSTALL =
 // gh's token line, masked or not, and anything that looks like a token, never quoted in a report.
 const TOKEN_LINE = /token:|\b(?:gh[opsu]_|github_pat_)/i;
 const GH_HELPER = /(?:^|[\s!'"\\/])gh(?:\.exe)?['"]?\s+auth\s+git-credential(?:\s|$)/i;
-
-/** What a program with no sandbox of its own is held by: its permission rules alone. */
-const NO_SANDBOX: AgentIsolation = {
-  isolation: { level: 'permissions only', why: "the agent's program has no sandbox" },
-  advice: [readsGhLogin('A brewer runs')],
-  problems: [],
-};
 
 /**
  * Ubuntu 24.04 and later keep bwrap from making the user namespaces its sandbox needs, unless an
@@ -841,11 +829,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   );
   // The level is the program's to say; with no agent known, claude's, the one kind models.jsonc takes.
   const program = inUse === undefined ? claudeAgent : programOf(inUse.kind);
-  const {
-    isolation,
-    advice: levelAdvice,
-    problems: sandboxProblems,
-  } = program?.isolation?.(facts) ?? NO_SANDBOX;
+  const { isolation, advice: levelAdvice, problems: sandboxProblems } = isolationOf(program, facts);
   const advice =
     facts.platform === 'linux' && facts.restrictsUserns === true
       ? [...levelAdvice, USERNS_ADVICE]

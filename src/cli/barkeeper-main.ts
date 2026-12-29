@@ -224,11 +224,12 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   if (run.newWindow) return openWindow(cwd, run, shell, resolve);
   const noSession = noSessionsOf(run.env, shell.platform, shell.tty);
   if (noSession !== undefined) {
-    const why =
-      noSession === 'no-terminal'
-        ? 'standard input is no terminal'
-        : 'this is a Claude Code session, which keeps its terminal';
-    return said(5, `${why}; run foedrum barkeeper in a terminal`);
+    // Keyed by the reason, so a new one does not compile without its words.
+    const why: Record<typeof noSession, string> = {
+      'no-terminal': 'standard input is no terminal',
+      'claude-code': 'this is a Claude Code session, which keeps its terminal',
+    };
+    return said(5, `${why[noSession]}; run foedrum barkeeper in a terminal`);
   }
 
   const readText = (...path: string[]): string | undefined => {

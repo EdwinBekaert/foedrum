@@ -19,14 +19,20 @@ export const inClaudeFolder = (path: string): boolean => {
   });
 };
 
-/** Whether a finding is about a file under `.claude/`. */
+/** The own folders of every agent as a message names them, such as `.claude/ or .other/`. */
+export const ownFoldersNamed = (quote = ''): string =>
+  AGENTS.flatMap(({ ownFolders = [] }) => ownFolders)
+    .map((folder) => `${quote}${folder}/${quote}`)
+    .join(' or ');
+
+/** Whether a finding is about a file under an agent's own folder. */
 export const findingInClaudeFolder = ({ file }: { file?: string | undefined }): boolean =>
   file !== undefined && inClaudeFolder(file);
 
-/** Whether there are findings and every one is about a file under `.claude/`. */
+/** Whether there are findings and every one is about a file under an agent's own folder. */
 export const allInClaudeFolder = (findings: readonly { file?: string | undefined }[]): boolean =>
   findings.length > 0 && findings.every(findingInClaudeFolder);
 
-/** Whether a sub-order that touches `paths` is a person's: it touches something, all under `.claude/`. */
+/** Whether a sub-order that touches `paths` is a person's: it touches something, all in such a folder. */
 export const forAPerson = (paths: readonly string[] | undefined): boolean =>
   paths !== undefined && paths.length > 0 && paths.every(inClaudeFolder);

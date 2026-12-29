@@ -96,8 +96,8 @@ import {
   answerFormsOf,
   cannotTellText,
   decidesWhat,
-  FOR_A_PERSON,
   findingsAnswer,
+  forAPersonHeading,
   latestFirst,
   leftForPerson,
   listsProposals,
@@ -527,7 +527,7 @@ const openLines = (
       `${numbered ? `${at + 1}.` : '-'} ${code(stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
   );
   if (more > 0) listed.push(`- ${code(stepId)}: and ${more} more`);
-  if (leftForPerson({ rounds, open, more })) return [`${FOR_A_PERSON}:`, ...listed];
+  if (leftForPerson({ rounds, open, more })) return [`${forAPersonHeading()}:`, ...listed];
   return [
     ...(listed.length === 0
       ? [`Still open after ${after}: no finding was recorded.`]

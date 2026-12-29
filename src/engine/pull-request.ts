@@ -1079,8 +1079,8 @@ export const pullRequestText = ({
   const placed = (stepId: string, what: string, found: Dismissed | PreExisting) =>
     `${stepId}: ${what} at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`;
   // What was ignored of the findings, and who ignored it, a person by the login: first, so the cut
-  // of a long list takes them last. A finding under `.claude/` no brewer could change is left for a
-  // person.
+  // of a long list takes them last. A finding under an agent's own folder, which no brewer could
+  // change, is left for a person.
   const ignoring = reports.flatMap(({ stepId, ignored = [] }) =>
     ignored.map((each) =>
       finding(

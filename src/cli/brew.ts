@@ -652,10 +652,12 @@ export const runBrew = async (
     const sessionLine = (why: BrewRequest['noSessions'], state: State): string => {
       const brew = `foedrum brew ${called(state)}`;
       if (why === undefined) return `run ${brew} again to reopen the session`;
-      // Any other reason is an agent's session this runs inside.
-      return why === 'no-terminal'
-        ? `stdin is not a terminal, and claude needs one: run ${brew} in a terminal`
-        : `run ${brew} in a terminal to open its session`;
+      // Keyed by the reason, so a new one does not compile without its line.
+      const lines: Record<typeof why, string> = {
+        'no-terminal': `stdin is not a terminal, and claude needs one: run ${brew} in a terminal`,
+        'claude-code': `run ${brew} in a terminal to open its session`,
+      };
+      return lines[why];
     };
     // A batch that waits for a session when a brew that opens one starts: the person runs it now,
     // once; within the run the batch never retries by itself. Read after a re-mash's choice, which

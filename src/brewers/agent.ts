@@ -234,6 +234,10 @@ export interface AgentInstall {
 export const readsGhLogin = (who: string): string =>
   `${who} as you here, so it can still read gh's login from the OS keyring or its hosts file.`;
 
+/** What doctor says of check steps on native Windows, whatever agent's brewers run there. */
+export const CHECKS_ON_WINDOWS =
+  "On native Windows, check steps run outside any sandbox, so they can still read gh's login.";
+
 /** How a program keeps a brewer apart from the person on one machine, as doctor says it. */
 export type AgentIsolation = Pick<Diagnosis, 'isolation' | 'advice' | 'problems'>;
 

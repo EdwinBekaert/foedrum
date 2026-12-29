@@ -162,8 +162,8 @@ const unlistedIn = (
  * killed none or, proven by its own red test, left some alive. A survivor a later run killed, or
  * dropped as its line is gone, is left out, and so
  * is one an issue in the ledger already lists. An attempt whose own stop a person skipped or
- * answered gives none, and neither does one the batch is Stuck at: `.claude/` findings no brewer
- * may change stay there for a person.
+ * answered gives none, and neither does one the batch is Stuck at: findings under an agent's own
+ * folder, which no brewer may change, stay there for a person.
  */
 const cappedOf = (state: State, batch: Batch, recipes: Recipes): Capped[] => {
   const { id: batchId, lane } = batch;

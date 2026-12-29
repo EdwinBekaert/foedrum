@@ -4,6 +4,7 @@
 // docs/design/recipes/configuration.md's.
 
 import { join } from 'node:path';
+import { isolationOf, programOf } from '../brewers/agents.ts';
 import type { RepositorySetup } from '../checks/check-runner.ts';
 import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
@@ -738,6 +739,12 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
     return { kind: 'refused', problems };
   }
   const { brewery } = config;
+  // Serve gathers its facts without the Brewery's files, so their diagnosis cannot know the agent in
+  // use: the level of its brewers is asked of the object of the agent resolved here.
+  const { isolation } =
+    inputs.facts === undefined
+      ? diagnosis
+      : isolationOf(programOf(resolved.agent.kind), inputs.facts);
   const workRoot = workRootOf(local, home, brewery);
   const shelf = shelfOf(loaded, config.turnedOff);
   const roles = rolesOf(config);
@@ -775,7 +782,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       github: { hostname: githubHostname(config) },
       ...(agentChecked === undefined ? {} : { agentNotes: agentChecked.startNotes }),
       claude,
-      sandbox: diagnosis.isolation.level === 'sandboxed',
+      sandbox: isolation.level === 'sandboxed',
       unsandboxedChecks,
       brewerEnv: {
         base: brewerBaseEnv(env, platform),
