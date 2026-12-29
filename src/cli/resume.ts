@@ -407,12 +407,9 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // the brewer of the attempt it proves.
     const of = brewerRefOf(state, ref);
     const recipe = attemptRecipeOf(state, of) ?? '';
-    // The base the attempt was scheduled under, which a later choice may have moved.
-    const base = state.batches
-      .get(of.batchId)
-      ?.steps.get(of.stepId)
-      ?.attempts.get(of.attempt)?.base;
-    const asked = askedOf(state, of.batchId, setup.repositories, base);
+    // What the attempt was scheduled under, which a later choice may have changed.
+    const ran = state.batches.get(of.batchId)?.steps.get(of.stepId)?.attempts.get(of.attempt);
+    const asked = askedOf(state, of.batchId, setup.repositories, ran?.base, ran?.projectFiles);
     // Nothing else here reads the repository's files: unread, the shelf answers with the Brewery's.
     const unread = await projectLoader(shell.git ?? runGit, () => setup).readAsked(asked);
     if (unread !== undefined) {

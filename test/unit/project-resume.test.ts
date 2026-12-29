@@ -158,6 +158,21 @@ describe("foedrum resume of a finished attempt over a repository's own files", (
     openedAsProjects(await resume());
   });
 
+  it('keeps them for that attempt when a later choice, with nothing committed, counted them no more', async () => {
+    append(store, [
+      recipeChosenBy.human({
+        batchId: '12-1',
+        recipe: 'stout',
+        base: LATER,
+        projectFiles: false,
+        origin: 'brewery',
+      }),
+      eventBuilders['batch.cancelled']({ batchId: '12-1' }),
+    ] satisfies Event[]);
+
+    openedAsProjects(await resume());
+  });
+
   it('opens nothing when that commit cannot be read, and says why', async () => {
     project.lost.add(FIRST);
 

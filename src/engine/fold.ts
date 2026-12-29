@@ -162,6 +162,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** The base its batch recorded when it was scheduled: a later choice may record another. */
       base?: string;
+      /** Whether its repository's own files counted then, as the batch had recorded. */
+      projectFiles?: boolean;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       /** A prove attempt's: what it proves, recorded before it starts. */
@@ -193,6 +195,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** The base its batch recorded when it was scheduled: a later choice may record another. */
       base?: string;
+      /** Whether its repository's own files counted then, as the batch had recorded. */
+      projectFiles?: boolean;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -236,6 +240,8 @@ export type Attempt =
       recipeType?: RecipeType;
       /** The base its batch recorded when it was scheduled: a later choice may record another. */
       base?: string;
+      /** Whether its repository's own files counted then, as the batch had recorded. */
+      projectFiles?: boolean;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -1702,6 +1708,7 @@ function apply(state: State, event: Event): State {
               ...(recipe === undefined ? {} : { recipe }),
               ...(recipeType === undefined ? {} : { recipeType }),
               ...(batch.base === undefined ? {} : { base: batch.base }),
+              ...(batch.projectFiles === undefined ? {} : { projectFiles: batch.projectFiles }),
               ...(chosen === undefined ? {} : { chosen }),
             }),
           }),
