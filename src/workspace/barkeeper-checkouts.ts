@@ -4,7 +4,7 @@
 // left.
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { nodeFiles } from '../checks/text-comparison.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -86,12 +86,20 @@ export const addHeadCheckout = async (
   const { repo } = source;
   const clone = cloneOf(source);
   const checkout = join(headsOf(folder), repoFolder(repo), `${number}-${head.slice(0, 12)}`);
-  if (existsSync(checkout)) return checkout;
+  // Written once the checkout is whole: one cut off halfway, this process killed too, is made again.
+  const whole = `${checkout}.whole`;
+  if (existsSync(whole)) return checkout;
+  if (existsSync(checkout)) {
+    await removeTree(checkout);
+    // Twice by force: git keeps a worktree locked while it adds it.
+    await inClone(git)(clone, ['worktree', 'remove', '--force', '--force', checkout]);
+  }
   const options = { timeoutMs: FETCH_TIMEOUT_MS };
   // The head by its pull request: someone else's push may be on no branch fetched by default.
   const fetch = [...CLONE_FETCH_ARGS, REMOTE, `refs/pull/${number}/head`];
   await gitOutput(inClone(git), clone, fetch, options);
   await addDetached(git, clone, checkout, fullSha(head), options);
+  writeFileSync(whole, '');
   return checkout;
 };
 

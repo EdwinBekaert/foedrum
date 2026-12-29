@@ -1,7 +1,7 @@
 // What the ledger keeps of a small fix, each an effect of its batch: `fix.<n>` its order, then
 // `fix.<n>.try.<t>`, `.change.<t>` and `.answer.<t>` of each try, and `fix.<n>.end`.
 
-import { CommitSha } from './store.ts';
+import { CommitSha, PushResult } from './store.ts';
 import { z } from './zod.ts';
 
 const Filled = z.string().min(1);
@@ -13,8 +13,15 @@ export const FixOrder = z.strictObject({
   order: Filled,
 });
 
-/** The commit a try made and its diff, which wait for an answer. */
-export const FixChange = z.strictObject({ commit: CommitSha, patch: Filled });
+/**
+ * The commit a try made and its diff, which wait for an answer; `found` is what a merge brief names
+ * of the whole change up to it, absent where the batch records no start.
+ */
+export const FixChange = z.strictObject({
+  commit: CommitSha,
+  patch: Filled,
+  found: PushResult.pick({ sensitive: true, look: true, size: true }).optional(),
+});
 
 /** The answer to a try's change: with no `why`, it is approved. */
 export const FixAnswer = z.strictObject({ commit: CommitSha, why: Filled.optional() });

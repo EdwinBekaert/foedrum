@@ -17,6 +17,7 @@ import { pullRequestOf } from '../schemas/events.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
+import { AS_COMMITTED } from '../workspace/clone-commits.ts';
 import { aborts, gitOutput, inClone } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
@@ -109,8 +110,9 @@ export const fixSessionOf =
         ? { kind: 'mistake', mistake: ending.summary }
         : { kind: 'failed', reason: whyNot(ending) };
     }
+    // As committed, as the scan and the line count read it: whoever approves reads what is pushed.
     const read = async (args: readonly string[]): Promise<string> =>
-      gitOutput(inClone(git), clone, args, aborts(signal));
+      gitOutput(inClone(git), clone, args, { ...aborts(signal), ...AS_COMMITTED });
     const tip = `refs/heads/${worktree.branch}^{commit}`;
     const commit = (await read(['rev-parse', '--verify', '--end-of-options', tip])).trim();
     if (commit === head) return { kind: 'unchanged' };

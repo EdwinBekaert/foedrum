@@ -17,8 +17,9 @@ const TestPlaces = z.looseObject({ modules: z.array(TestMapModule).min(1) });
 /** The changed lines a fix may hold when foedrum.jsonc sets no `fixLines`. */
 export const DEFAULT_FIX_LINES = 50;
 
-// A repository's own brewers, lenses and recipes, which its new orders run with.
-const OWN_TEXT = /^\.foedrum\/(?:brewers|lenses|recipes)\//;
+// What a model reads and no measuring covers: a repository's own brewers, lenses and recipes, which
+// its new orders run with, and the guide the Barkeeper's session starts with.
+const OWN_TEXT = /^(?:\.foedrum\/(?:brewers|lenses|recipes)\/|defaults\/barkeeper\/guide\.md$)/;
 
 /** Why the change of a fix is not pushed, or undefined when nothing in it keeps it. */
 export const fixChangeRefusal = (

@@ -2,7 +2,7 @@
 // or a head it already holds. A fake GitHub and a fake git; no process starts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type { CliContext, CliResult } from '../../src/cli/run.ts';
@@ -123,5 +123,31 @@ describe('a head checkout that is not made', () => {
 
     assert.equal(second, first);
     assert.equal(calls.length, made);
+  });
+
+  it('is made again, not handed out, after git was cut off halfway', async () => {
+    const calls: string[] = [];
+    const dir = makeTempDir('head-checkout-cut');
+    let cut = true;
+    const git: Git = async (_cwd, args) => {
+      const path = args.includes('add') ? args.at(-2) : undefined;
+      calls.push(args.filter((arg) => !arg.startsWith('-')).join(' '));
+      if (path === undefined) return ok();
+      mkdirSync(path, { recursive: true });
+      if (!cut) return ok();
+      writeFileSync(join(path, 'partial.js'), '');
+      return { ...ok(), code: 128 };
+    };
+    const source = { repo: 'acme/web', clone: dir.path, base: '' };
+    await assert.rejects(addHeadCheckout(git, dir.path, source, 12, HEAD), /git worktree failed/);
+    cut = false;
+    calls.length = 0;
+    const made = await addHeadCheckout(git, dir.path, source, 12, HEAD);
+    const left = existsSync(join(made, 'partial.js'));
+    dir.remove();
+
+    assert.equal(left, false);
+    assert.ok(calls[0]?.startsWith('worktree remove'), calls.join('\n'));
+    assert.ok(calls.at(-1)?.startsWith('worktree add'), calls.join('\n'));
   });
 });

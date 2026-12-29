@@ -5,14 +5,16 @@ import { readNote } from '../brewers/attempt-notes.ts';
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
 import { messageOf } from '../platform/errors.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import type { FixEnd } from '../schemas/fix.ts';
+import type { FixChange, FixEnd } from '../schemas/fix.ts';
 import { type BatchEffectKey, PushResult } from '../schemas/store.ts';
+import type { z } from '../schemas/zod.ts';
+import { mergedBaseOnLine } from './base-merge.ts';
 import { fixChangeRefusal, testsOnlyRefusal } from './fix-change.ts';
 import { type FixResult, type FixSession, fixAttempt } from './fix-session.ts';
 import { type Fix, fixesOf, fixKey } from './fixes.ts';
 import type { Batch, State } from './fold.ts';
 import { branchPushes, knownCommits } from './pull-request.ts';
-import type { BranchPush } from './pull-request-actions.ts';
+import { foundIn, type PullRequestRepository } from './pull-request-actions.ts';
 import { keptText } from './review-record.ts';
 import { presentHead } from './review-verdict.ts';
 import { shortSha } from './status-comment.ts';
@@ -22,8 +24,8 @@ const STOPPED = 'serve stopped while it ran';
 const MAX_PATCH = 60_000;
 
 /** What a fix needs of the repository of its pull request. */
-export interface FixRepository {
-  push: BranchPush;
+export interface FixRepository
+  extends Pick<PullRequestRepository, 'push' | 'sensitivePaths' | 'unmeasured'> {
   /** The test map the Brewery keeps of it; without it, the map is the repository's own. */
   testMap?: { text?: string } | undefined;
 }
@@ -43,7 +45,7 @@ export interface FixRunsOptions {
   failed?: (what: string, error: unknown) => void;
 }
 
-type Change = { commit: string; patch: string };
+type Change = z.infer<typeof FixChange>;
 
 const movedTo = (head: string | undefined): string =>
   head === undefined
@@ -86,8 +88,29 @@ export const createFixRuns = ({
     return read !== undefined && 'text' in read ? read.text : undefined;
   };
 
+  // Read while the change is judged, so a read that fails leaves nothing pushed.
+  const foundOf = async (
+    batch: Batch,
+    at: FixRepository,
+    fix: Fix,
+    commit: string,
+  ): Promise<Pick<Change, 'found'>> => {
+    const { repo } = pullRequestOf(fix.pullRequest);
+    const start = batch.starts?.[repo.toLowerCase()]?.commit;
+    if (start === undefined) return {};
+    const merged = (head: string) =>
+      mergedBaseOnLine(state(), batch.id, {
+        head,
+        isAncestor: (ancestor, of) => at.push.isAncestor(ancestor, of, signal),
+      });
+    const { sensitivePaths: paths = [], unmeasured } = at;
+    const change = { start, merged, paths, unmeasured };
+    return { found: await foundIn(at.push, change, commit, signal) };
+  };
+
   /** The change a try's result leaves to be answered, or why nothing of it is pushed. */
   const judged = async (
+    batch: Batch,
     at: FixRepository,
     fix: Fix,
     result: FixResult,
@@ -110,7 +133,7 @@ export const createFixRuns = ({
     if (refusal !== undefined) return refusal;
     return patch.length > MAX_PATCH
       ? `its change is longer than ${MAX_PATCH} characters, too long for one small fix: use foedrum send-back`
-      : { commit, patch };
+      : { commit, patch, ...(await foundOf(batch, at, fix, commit)) };
   };
 
   const tried = async (batch: Batch, at: FixRepository, fix: Fix): Promise<void> => {
@@ -129,7 +152,7 @@ export const createFixRuns = ({
       };
       const result = await session(request, signal);
       signal.throwIfAborted();
-      outcome = await judged(at, fix, result);
+      outcome = await judged(batch, at, fix, result);
     } catch (error) {
       outcome = signal.aborted ? STOPPED : `it failed: ${readNote(messageOf(error)).text}`;
     }

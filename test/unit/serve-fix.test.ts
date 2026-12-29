@@ -128,6 +128,37 @@ describe('the session of a small fix that does not end done', () => {
     assert.deepEqual(result, { kind: 'failed', reason: 'it was cancelled' });
   });
 
+  it('reads the change it shows as committed, past a replace ref of the clone', async () => {
+    const commit = '34'.repeat(20);
+    const asked: [string | undefined, string | undefined][] = [];
+    const result = await fixSessionOf({
+      setup,
+      git: async (_cwd, args, options) => {
+        const command = args.find((arg) => !arg.startsWith('-'));
+        asked.push([command, options?.env?.GIT_NO_REPLACE_OBJECTS]);
+        return ok(command === 'diff' ? '+The flag.\n' : `${commit}\n`);
+      },
+      platform: 'linux',
+      worktrees: async () =>
+        ({
+          create: async () => ({ path: setup.workRoot, branch: 'foedrum/12-1/small-fix/1' }),
+        }) as unknown as AttemptWorktrees,
+      runner: () => ({
+        start: () => ({
+          ended: Promise.resolve({ ending: { kind: 'succeeded' } as Ending }),
+          stop: () => {},
+        }),
+        progress: () => undefined,
+      }),
+    })(request(), new AbortController().signal);
+
+    assert.deepEqual(result, { kind: 'done', commit, patch: '+The flag.\n' });
+    assert.deepEqual(asked, [
+      ['rev-parse', '1'],
+      ['diff', '1'],
+    ]);
+  });
+
   it('refuses a brewer the Brewery has no file of', async () => {
     await assert.rejects(run(failed, request({ brewer: 'nobody' })), /no brewer file nobody/);
   });
