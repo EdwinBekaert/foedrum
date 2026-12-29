@@ -28,6 +28,7 @@ export const CLAUDE_WORDS: AgentWords = {
     '--tools',
     '--safe-mode',
     '--append-system-prompt-file',
+    '--json-schema',
     SKILLS_OFF,
     MCP_ONLY,
   ],

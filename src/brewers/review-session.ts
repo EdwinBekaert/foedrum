@@ -6,8 +6,8 @@ import { z } from '../schemas/zod.ts';
 import type { Toolchain } from './attempt-settings.ts';
 import type { ClaudeEffort } from './claude/kind.ts';
 import { type AttemptSettings, claudePermissions } from './claude/permissions.ts';
+import { claudeReviewArgs } from './claude/review.ts';
 import { claudeSettings } from './claude/settings.ts';
-import { claudeArgs } from './claude-command.ts';
 import { assembleBrewerPrompt, type PromptInput, type RandomBytes } from './prompt.ts';
 
 /** The folder of the session's working copy that holds the files of the branch merged into. */
@@ -51,19 +51,19 @@ export function reviewSessionRun({
   const commands = tools.filter((rule) => rule.startsWith('run('));
   const rules = claudePermissions({ allow: [...allow, ...commands], deny: [] });
   const permissions = { sandbox: true, toolchain, agentSettings, reads };
-  const args = claudeArgs({
-    model,
-    effort,
-    settingsFile,
-    tools: rules.tools,
-    maxTurns: MOST_TURNS,
-    session: { kind: 'new', id: sessionId },
-  });
   const answer = JSON.stringify(z.toJSONSchema(ReviewAnswer, { target: 'draft-7' }));
-  return {
-    args: [...args, '--json-schema', answer],
-    settings: claudeSettings(permissions, rules),
-  };
+  const args = claudeReviewArgs(
+    {
+      model,
+      effort,
+      settingsFile,
+      tools: rules.tools,
+      maxTurns: MOST_TURNS,
+      session: { kind: 'new', id: sessionId },
+    },
+    answer,
+  );
+  return { args, settings: claudeSettings(permissions, rules) };
 }
 
 /** What the review reads of the pull request: text other people wrote, all of it data. */
@@ -89,8 +89,8 @@ const INSTRUCTIONS = [
   'on the branch and on the base.',
   '',
   'Answer with your record, which is what the rule below calls your out doc. A file is read only',
-  'when you read it with the Read tool, and a command is run only when you ran it: both are',
-  'compared with what your session did.',
+  'when you read it with your tool that reads a file, not with a command, and a command is run',
+  'only when you ran it: both are compared with what your session did.',
   '',
   '- items: each item of the issue, and where the change meets it or that it does not',
   '- files: each changed file by the path `git diff --name-only` gives, whether you read it, and',
