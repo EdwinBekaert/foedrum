@@ -104,18 +104,33 @@ export const githubOrderApproval =
     return approvedAt(batch, { labelled }, filterOf(repo), users);
   };
 
-/** Reads the comments of `repo#issue`, every page, for a reply among them. */
+/** Every comment of `repo#issue`, every page. */
+const commentsOf = async (
+  reads: GitHubReads,
+  repo: string,
+  issue: number,
+  signal: AbortSignal | undefined,
+) => {
+  const said = `the comments of ${repo}#${issue}`;
+  const path = `${issuePath(repo, issue)}/comments?per_page=${pageSize}`;
+  return (await reads.pages(path, said, signal)).map((item) =>
+    checked(GitHubActivityComment, item, said),
+  );
+};
+
+/** Reads the comments of `repo#issue` for a reply among them. */
 export const githubIssueComments =
   (reads: GitHubReads): IssueReplies =>
-  async (repo, issue, signal) => {
-    const said = `the comments of ${repo}#${issue}`;
-    const path = `${issuePath(repo, issue)}/comments?per_page=${pageSize}`;
-    return (await reads.pages(path, said, signal)).map((item) => {
-      const comment = checked(GitHubActivityComment, item, said);
-      const { id, user, created_at: created, updated_at: updated, body } = comment;
-      return { id, by: user?.login, created, updated, body };
-    });
-  };
+  async (repo, issue, signal) =>
+    (await commentsOf(reads, repo, issue, signal)).map(
+      ({ id, user, created_at: created, updated_at: updated, body }) => ({
+        id,
+        by: user?.login,
+        created,
+        updated,
+        body,
+      }),
+    );
 
 /** The activity of `repo#issue`, and the GraphQL id of each comment GitHub names one for. */
 const readActivity =
@@ -125,7 +140,6 @@ const readActivity =
     issue: number,
     signal?: AbortSignal,
   ): Promise<{ activity: OrderActivity; nodes: ReadonlyMap<number, string> }> => {
-    const path = issuePath(repo, issue);
     const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
 
     const editing = `the edits of ${repo}#${issue}`;
@@ -135,22 +149,18 @@ const readActivity =
       .issueOrPullRequest;
     const edited = editsOf(found);
 
-    const said = `the comments of ${repo}#${issue}`;
     const nodes = new Map<number, string>();
-    const comments = (await reads.pages(`${path}/comments?per_page=${pageSize}`, said, signal)).map(
-      (item) => {
-        const comment = checked(GitHubActivityComment, item, said);
-        if (comment.node_id !== undefined) nodes.set(comment.id, comment.node_id);
-        return {
-          id: comment.id,
-          by: comment.user?.login,
-          association: comment.author_association,
-          created: comment.created_at,
-          updated: comment.updated_at,
-          body: comment.body,
-        };
-      },
-    );
+    const comments = (await commentsOf(reads, repo, issue, signal)).map((comment) => {
+      if (comment.node_id !== undefined) nodes.set(comment.id, comment.node_id);
+      return {
+        id: comment.id,
+        by: comment.user?.login,
+        association: comment.author_association,
+        created: comment.created_at,
+        updated: comment.updated_at,
+        body: comment.body,
+      };
+    });
     const more = found.userContentEdits.pageInfo.hasNextPage ? { moreEdits: true as const } : {};
     return { activity: { labelled, renamed, edited, ...more, comments }, nodes };
   };

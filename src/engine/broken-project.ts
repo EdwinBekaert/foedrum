@@ -13,6 +13,12 @@ export const BROKEN_QUESTION =
 
 export type BrokenReason = Extract<StuckReason, { kind: 'broken_project' }>;
 
+/** Each broken file a stop names, by its path, then what is wrong that names none of them. */
+export const brokenNames = ({
+  files,
+  rest = [],
+}: Pick<BrokenReason, 'files' | 'rest'>): string[] => [...files.map(({ path }) => path), ...rest];
+
 const hasInstead = (file: BrokenFile): file is BrokenFile & ReplacedFile =>
   file.instead !== undefined;
 

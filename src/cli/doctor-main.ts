@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { rememberedByAgent } from '../engine/agent-memory.ts';
 import { readBreweryFiles, readHouseYeast } from '../engine/brewery-files.ts';
+import { brokenNames } from '../engine/broken-project.ts';
 import { fold } from '../engine/fold.ts';
 import {
   EVENT_STORE_VERSION,
@@ -41,8 +42,7 @@ export const readTasting = (cwd: string): TastingFact => {
       const events = store.eventsAfter(0).map(({ event }) => event);
       const broken = [...fold(events).batches.values()].flatMap(({ id, lane }) => {
         if (lane.kind !== 'stuck' || lane.reason.kind !== 'broken_project') return [];
-        const { repo, files, rest = [] } = lane.reason;
-        return [{ batchId: id, repo, files: [...files.map(({ path }) => path), ...rest] }];
+        return [{ batchId: id, repo: lane.reason.repo, files: brokenNames(lane.reason) }];
       });
       return {
         used: modelsUsed(events),

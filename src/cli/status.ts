@@ -11,7 +11,7 @@ import {
   subOrdersDoneWords,
   waitingWords,
 } from '../engine/batch-state.ts';
-import { waitsForAsker } from '../engine/broken-project.ts';
+import { brokenNames, waitsForAsker } from '../engine/broken-project.ts';
 import {
   type CheckSlots,
   mergedTreeRef,
@@ -171,10 +171,8 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     case 'guest_brief':
       return `the guest tasting ended at ${reason.stepId}: its brief waits for your say whether it is posted on ${repo ?? ''}#${issue}`;
     // Every broken file, named: a repository's own paths, so kept on the one line and printable.
-    case 'broken_project': {
-      const named = [...reason.files.map(({ path }) => path), ...(reason.rest ?? [])];
-      return `broken files of ${reason.repo}: ${oneLine(printable(named.join(', ')))}`;
-    }
+    case 'broken_project':
+      return `broken files of ${reason.repo}: ${oneLine(printable(brokenNames(reason).join(', ')))}`;
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
