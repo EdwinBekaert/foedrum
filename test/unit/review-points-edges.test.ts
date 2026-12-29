@@ -211,15 +211,19 @@ describe('the edges of the problems a review records', () => {
       updated,
       body: '',
     });
+    const updates: Record<string, ReturnType<typeof found>[]> = {
+      'acme/web': [found(90, '2026-10-19T00:00:00.000Z'), found(91, '2026-10-22T00:00:00.000Z')],
+      'acme/brewery': [found(12, '2026-10-20T00:00:00.000Z')],
+    };
     const options = {
       log: createCommandLog({ store: w.f.store, recipes: w.f.setup.recipes }),
       reader: {
-        updated: async (_repo: string, since: string) => {
-          asked.push(since);
-          return [found(90, '2026-10-19T00:00:00.000Z'), found(91, '2026-10-20T00:00:00.000Z')];
+        updated: async (repo: string, since: string) => {
+          asked.push(`${repo} ${since}`);
+          return updates[repo] ?? [];
         },
       },
-      repos: ['acme/web'],
+      repos: ['acme/web', 'acme/brewery'],
       users: ['ann'],
       cursors: new Map<string, string>(),
       clock: () => new Date(AFTER),
@@ -229,21 +233,25 @@ describe('the edges of the problems a review records', () => {
     await recordMisses(options, new AbortController().signal);
     await recordMisses(options, new AbortController().signal);
 
-    assert.equal(asked[1], '2026-10-20T00:00:00.000Z', asked.join('\n'));
+    assert.deepEqual(asked.slice(2), [
+      'acme/web 2026-10-22T00:00:00.000Z',
+      'acme/brewery 2026-10-20T00:00:00.000Z',
+    ]);
   });
 
   it('a read that finds nothing goes on from the same time, and a stopped serve reads none', async () => {
     await w.reviewedWith(reviewDone());
     const asked: string[] = [];
+    const busy = { number: 90, author: 'ann', created: AFTER, body: '' };
     const options = {
       log: createCommandLog({ store: w.f.store, recipes: w.f.setup.recipes }),
       reader: {
         updated: async (repo: string, since: string) => {
           asked.push(`${repo} ${since}`);
-          return [];
+          return repo === 'acme/web' ? [{ ...busy, updated: '2026-10-22T00:00:00.000Z' }] : [];
         },
       },
-      repos: ['acme/web'],
+      repos: ['acme/web', 'acme/brewery'],
       users: ['ann'],
       cursors: new Map<string, string>(),
       clock: () => new Date(AFTER),
@@ -256,8 +264,10 @@ describe('the edges of the problems a review records', () => {
     stopped.abort();
     await recordMisses(options, stopped.signal);
 
-    assert.equal(asked.length, 2, asked.join('\n'));
-    assert.equal(asked[1], asked[0]);
+    assert.equal(asked.length, 4, asked.join('\n'));
+    // The quiet repository goes on from where both started, not from the busy one's update.
+    const start = asked[0]?.split(' ')[1];
+    assert.deepEqual([asked[1], asked[3]], [`acme/brewery ${start}`, `acme/brewery ${start}`]);
   });
 });
 

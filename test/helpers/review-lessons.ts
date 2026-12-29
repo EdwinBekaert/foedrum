@@ -14,19 +14,32 @@ const taken = (events: Event[]): Event[] => {
   return events;
 };
 
-/** Batch `12-1` whose review of its pull request recorded `problems` and ended done. */
-export const reviewedBatch = (
+/**
+ * One more review of batch `12-1`, its `review`th, that recorded `problems` and ended done: of
+ * `pullRequest` when given, and with `answers` to the problems of the reviews before it.
+ */
+export const oneReview = (
   problems: ReturnType<typeof reviewProblem>[],
-  at = '2026-10-15T12:00:00.000Z',
+  {
+    review = 1,
+    pullRequest,
+    answers,
+  }: {
+    review?: number;
+    pullRequest?: string;
+    answers?: { number: number; answer: 'solved' | 'still there'; evidence: string }[];
+  } = {},
 ): Event[] => {
   const batchId = '12-1';
   return taken([
-    eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: at }),
-    recipeChosenBy.label({ batchId, recipe: 'stout', reason: 'label' }),
-    eventBuilders['pull_request.review_asked']({ batchId }),
-    eventBuilders['pull_request.review_started']({ batchId }),
+    eventBuilders['pull_request.review_asked']({
+      batchId,
+      ...(pullRequest === undefined ? {} : { pullRequest }),
+    }),
+    eventBuilders['pull_request.review_started']({ batchId, review }),
     eventBuilders['pull_request.review_ended']({
       batchId,
+      review,
       end: {
         kind: 'done',
         changed: ['src/price.js'],
@@ -37,8 +50,22 @@ export const reviewedBatch = (
         problems,
         notDone: [],
         rules: [],
+        ...(answers === undefined ? {} : { answers }),
       },
     }),
+  ]);
+};
+
+/** Batch `12-1` whose review of its pull request recorded `problems` and ended done. */
+export const reviewedBatch = (
+  problems: ReturnType<typeof reviewProblem>[],
+  at = '2026-10-15T12:00:00.000Z',
+): Event[] => {
+  const batchId = '12-1';
+  return taken([
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe: 'stout', reason: 'label' }),
+    ...oneReview(problems),
   ]);
 };
 

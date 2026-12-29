@@ -7,7 +7,9 @@ import { describe, it } from 'node:test';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import type { Verdict } from '../../src/engine/fold.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { lessonsOf } from '../../src/engine/learning-list.ts';
 import { learningsInput } from '../../src/engine/learnings.ts';
+import { outcomeOf } from '../../src/engine/review-follow-up.ts';
 import { verdictText } from '../../src/engine/verdict-post.ts';
 import {
   ALL_KINDS,
@@ -19,7 +21,7 @@ import {
   schemaTakes,
 } from '../helpers/barkeeper.ts';
 import { problemDecidedEvent } from '../helpers/events.ts';
-import { reviewedBatch } from '../helpers/review-lessons.ts';
+import { oneReview, reviewedBatch } from '../helpers/review-lessons.ts';
 import {
   dataOf,
   outsideCode,
@@ -115,23 +117,28 @@ describe('the outcome of a problem a review recorded', () => {
     assert.ok(log().includes('rounding comes with the next order'), log());
   });
 
-  it('the outcome of a problem of one pull request is not that of another with the same number', async () => {
-    w.order(13);
-    await w.serve();
-    for (const at of [0, 1]) {
-      await w.review([], at);
-      await w.serve({
-        reviewSession: async () => reviewDone(reviewRecord({ problems: [ROUNDING] })),
-      });
-    }
-    const first = await of(ROUNDING.evidence);
-    const other = await of(ROUNDING.evidence, 1);
-    assert.equal(first.number, other.number, 'both pull requests number from the same start');
+  it('the outcome of a problem of one pull request is not that of another with the same number', () => {
+    const one = 'https://github.com/acme/web/pull/1';
+    const two = 'https://github.com/acme/web/pull/2';
+    const events = [
+      ...reviewedBatch([ROUNDING]),
+      ...oneReview([{ ...CURRENCY, number: 1 }], { review: 2, pullRequest: two }),
+      problemDecidedEvent({ batchId: '12-1', pullRequest: one, why: 'only one', always: true }),
+      problemDecidedEvent({ batchId: '12-1', pullRequest: two, outcome: 'fix', always: true }),
+    ];
+    schemaTakes(events);
+    const batch = fold(events).batches.get('12-1');
+    assert.ok(batch);
 
-    await taken(`${first.number}`, '--leave', 'only this pull request may');
-
-    assert.match((await of(ROUNDING.evidence)).text, /only this pull request may/);
-    assert.doesNotMatch((await of(ROUNDING.evidence, 1)).text, /only this pull request may/);
+    assert.equal(outcomeOf(batch, one, 1)?.outcome, 'leave');
+    assert.equal(outcomeOf(batch, two, 1)?.outcome, 'fix');
+    assert.deepEqual(
+      lessonsOf(batch).map(({ said, problem }) => [said.outcome, problem.what]),
+      [
+        ['leave', ROUNDING.what],
+        ['fix', CURRENCY.what],
+      ],
+    );
   });
 
   it('leaving a problem without a reason is refused', async () => {
@@ -350,6 +357,33 @@ describe('the outcome of a problem a review recorded', () => {
       assert.doesNotMatch(text, /acme\/brewery/i);
     });
 
+    it('a reason that names a private repository does not name it on a public pull request', () => {
+      const why = 'acme/brewery expects cents';
+
+      const text = message([TOTAL], why, (each) => !/acme\/brewery/i.test(each));
+
+      assert.match(text, /- Problem 3: /);
+      assert.doesNotMatch(text, /acme\/brewery/i);
+    });
+
+    it('a problem a later review answered as solved is not named as one without an outcome', () => {
+      const events = [
+        ...reviewedBatch([ROUNDING, CURRENCY]),
+        ...oneReview([], {
+          review: 2,
+          answers: [{ number: 1, answer: 'solved', evidence: 'price(0.005) gave 0.01' }],
+        }),
+      ];
+      schemaTakes(events);
+      const batch = fold(events).batches.get('12-1');
+      assert.ok(batch);
+
+      const text = verdictText(batch, verdict, () => true);
+
+      assert.ok(text.includes(CURRENCY.what), text);
+      assert.ok(!text.includes(ROUNDING.what), text);
+    });
+
     it('the message of a great many left problems stays short, says how many more, and keeps what the reviews show', () => {
       const many = Array.from({ length: 200 }, (_, at) =>
         reviewProblem({ number: at + 1, what: `case ${at} ${'x'.repeat(900)}` }),
@@ -454,6 +488,21 @@ describe('the outcome of a problem a review recorded', () => {
 
       assert.equal(other.exitCode, 0, other.stderr);
       assert.match((await of(CURRENCY.evidence)).text, /\bfix\b/i);
+    });
+
+    it('the same note with the same points is refused while it waits for its round', async () => {
+      await reviewedWithWayBack([ROUNDING]);
+      const first = await numberOf(ROUNDING.evidence);
+      const send = () => w.cli(['send-back', w.target(), 'Mend these.', '--points', first]);
+      const sent = await send();
+      assert.equal(sent.exitCode, 0, sent.stderr);
+      const count = w.events();
+
+      const again = await send();
+
+      assert.equal(again.exitCode, 1, again.stdout);
+      assert.match(again.stderr, /already waits/);
+      assert.equal(w.events(), count);
     });
 
     it('a number no review recorded is refused and nothing goes back', async () => {
