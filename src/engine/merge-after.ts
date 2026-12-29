@@ -173,7 +173,7 @@ export const mergeAfterEffects = ({
       const { wait, repo, number } = dueFor(key);
       await visibility.read(signal);
       const waits = awaitedText([wait], namedIn(visibility.of, repo));
-      const text = `This pull request ${waits}. It is not ready until then.`;
+      const text = `This pull request ${waits}. It is not ready while it waits.`;
       const body = markedComment(text, key);
       return { comment: commentId(await host.create(repo, number, body, signal)) };
     },
