@@ -6,7 +6,7 @@
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import { BREWERY } from '../schemas/lesson.ts';
-import { dispositionsOf } from '../schemas/out-doc.ts';
+import { dispositionsOf, placeOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
 import { type LessonFacts, lessonsOf, namedIn } from './learning-list.ts';
 import { ranIn } from './ran-in.ts';
@@ -153,7 +153,7 @@ const lessonLines = (batches: readonly Batch[], since: number, until: number): s
     .flatMap(({ batch, lesson, said, problem }) => {
       const at = Date.parse(said.at);
       if (at <= since || at > until) return [];
-      const place = `${problem.path}${problem.line === undefined ? '' : `:${problem.line}`}`;
+      const place = placeOf({ file: problem.path, line: problem.line });
       const reason = said.why === undefined ? '' : `; reason: ${oneLine(said.why)}`;
       const line = `${batch} lesson#${lesson}: said by a person (${decider(said.by, said.via)}): always ${said.outcome}: ${oneLine(place)}: ${oneLine(problem.what)}${reason}`;
       return [{ at, line }];

@@ -89,7 +89,7 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
-import { finishedReviews } from '../engine/review-follow-up.ts';
+import { finishedReviews, recordedProblems } from '../engine/review-follow-up.ts';
 import { reviewShown } from '../engine/review-show.ts';
 import { awaitsVerdict, presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
@@ -791,6 +791,10 @@ const ISSUE_WRITE =
 const NO_POINTS =
   'foedrum.jsonc sets barkeeperDecidesReady to false: the Barkeeper gives no problem an outcome';
 
+/** The Barkeeper typed it, while foedrum.jsonc leaves what is ready to the engineer. */
+const barkeeperNotDeciding = (config: BreweryConfig, { surface }: CliContext): boolean =>
+  typedByBarkeeper(surface) && config.barkeeperDecidesReady === false;
+
 /** Sends the pull request `<alias>#<n>` of `foedrum send-back` back with the note. */
 const sendBack = async (
   target: OrderTarget,
@@ -799,11 +803,7 @@ const sendBack = async (
   context: CliContext,
 ): Promise<CliResult> => {
   const config = context.config();
-  if (
-    points.length > 0 &&
-    typedByBarkeeper(context.surface) &&
-    config.barkeeperDecidesReady === false
-  ) {
+  if (points.length > 0 && barkeeperNotDeciding(config, context)) {
     return failed('send-back', NO_POINTS);
   }
   const place = placeOf(target.alias, config);
@@ -986,7 +986,7 @@ const mergeAfter = async (input: MergeAfterCommand, context: CliContext): Promis
   const { 'pull-request': given, other: awaited, clear = false } = input;
   const refused = (why: string) => failed('merge-after', why);
   const config = context.config();
-  if (typedByBarkeeper(context.surface) && config.barkeeperDecidesReady === false) {
+  if (barkeeperNotDeciding(config, context)) {
     return refused(
       'foedrum.jsonc sets barkeeperDecidesReady to false: the Barkeeper neither sets nor takes back a wait',
     );
@@ -1047,7 +1047,7 @@ const point = async (input: PointCommand, context: CliContext): Promise<CliResul
   if (said !== undefined && said.text.length > LONGEST_SAID) {
     return refused(`--leave takes at most ${LONGEST_SAID} characters`);
   }
-  if (typedByBarkeeper(context.surface) && config.barkeeperDecidesReady === false) {
+  if (barkeeperNotDeciding(config, context)) {
     return refused(NO_POINTS);
   }
   // A lesson is a person's word, which `once` has the permission prompt ask for.
@@ -1060,14 +1060,13 @@ const point = async (input: PointCommand, context: CliContext): Promise<CliResul
     const found = openedAs(log.state(), given, config);
     if ('refused' in found) return refused(found.refused);
     const { batch, url } = found;
-    const recorded = new Set(
-      finishedReviews(batch, url).flatMap(({ end }) => end.problems.map(({ number }) => number)),
-    );
+    const recorded = new Set(recordedProblems(batch, url).map(({ number }) => number));
     const unknown = numbers.filter((number) => !recorded.has(number));
     if (unknown.length > 0) {
       return refused(`no review of ${given} recorded a problem ${unknown.join(', ')}`);
     }
-    for (const number of new Set(numbers)) {
+    const named = [...new Set(numbers)];
+    for (const number of named) {
       const event = {
         type: 'pull_request.problem_decided' as const,
         batchId: batch.id,
@@ -1082,7 +1081,7 @@ const point = async (input: PointCommand, context: CliContext): Promise<CliResul
       };
       log.issue({ kind: 'record', event }, context.now());
     }
-    const marked = `${[...new Set(numbers)].join(', ')} of ${given} marked ${fix ? 'fix' : 'leave'}`;
+    const marked = `${named.join(', ')} of ${given} marked ${fix ? 'fix' : 'leave'}`;
     return done(`problem ${marked}\n`);
   });
 };

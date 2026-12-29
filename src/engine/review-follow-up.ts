@@ -15,6 +15,12 @@ export const finishedReviews = (
       : [],
   );
 
+/** Every problem the finished reviews of `url` recorded. */
+export const recordedProblems = (
+  batch: Pick<Batch, 'headReviews'>,
+  url: string,
+): ReviewDone['problems'] => finishedReviews(batch, url).flatMap(({ end }) => end.problems);
+
 /** The outcome that holds for the problem `number` of `url`: the latest one said. */
 export const outcomeOf = (
   { outcomes }: Pick<Batch, 'outcomes'>,
@@ -40,13 +46,11 @@ export const unsolvedProblems = (batch: Batch, url: string): ReviewDone['problem
 
 /** Every problem of the reviews of `url` that was left, with the reason given. */
 export const leftProblems = (batch: Batch, url: string) =>
-  finishedReviews(batch, url)
-    .flatMap(({ end }) => end.problems)
-    .flatMap((problem) => {
-      const said = outcomeOf(batch, url, problem.number);
-      // `point` records no problem as left without its reason.
-      return said?.outcome === 'leave' ? [{ ...problem, why: said.why as string }] : [];
-    });
+  recordedProblems(batch, url).flatMap((problem) => {
+    const said = outcomeOf(batch, url, problem.number);
+    // `point` records no problem as left without its reason.
+    return said?.outcome === 'leave' ? [{ ...problem, why: said.why as string }] : [];
+  });
 
 /** The problems nobody gave an outcome, those a later review answered as solved apart. */
 export const undecidedProblems = (batch: Batch, url: string): ReviewDone['problems'] =>

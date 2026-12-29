@@ -1,6 +1,7 @@
 // What the claude session of a review is started with: its command line, its settings and its
 // prompt. It runs a pull request's code, so it gets no tool that reaches past its working copy.
 
+import { placeOf } from '../schemas/out-doc.ts';
 import { ReviewAnswer, type ReviewDone } from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import type { Toolchain } from './attempt-settings.ts';
@@ -89,7 +90,7 @@ export interface FollowUp {
   problems: ReviewDone['problems'];
 }
 
-export type LeftProblem = ReviewDone['problems'][number] & { why: string };
+type LeftProblem = ReviewDone['problems'][number] & { why: string };
 
 const followUpInstructions = (since: string): string =>
   [
@@ -150,7 +151,7 @@ const input = (what: string, text: string): PromptInput => ({
 });
 
 const problemText = ({ number, path, line, what, evidence }: ReviewDone['problems'][number]) =>
-  `Problem ${number}, ${path}${line === undefined ? '' : `:${line}`}: ${what}\nEvidence: ${evidence}`;
+  `Problem ${number}, ${placeOf({ file: path, line })}: ${what}\nEvidence: ${evidence}`;
 
 export function reviewPrompt(
   {

@@ -18,7 +18,7 @@ export const LessonCite = z.strictObject({ batch: PathSafeId, lesson: z.int().po
 export type LessonCite = z.infer<typeof LessonCite>;
 
 /** What a proposal cites: an attempt, or a person's lesson. */
-export const Cited = z.union([ProposalSource, LessonCite]);
+const Cited = z.union([ProposalSource, LessonCite]);
 
 /** The most sources one proposal cites: a model writes them, the store keeps them and every later list compares them. */
 export const MOST_SOURCES = 50;

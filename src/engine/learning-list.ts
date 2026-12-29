@@ -20,7 +20,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { ranIn } from './ran-in.ts';
 import { counted, receiptParts } from './receipt.ts';
 import { recipeVersion } from './recipes.ts';
-import { finishedReviews } from './review-follow-up.ts';
+import { recordedProblems } from './review-follow-up.ts';
 import { sameRepo } from './task-tree.ts';
 import { decider } from './typed-by.ts';
 
@@ -96,9 +96,9 @@ export const lessonsOf = (batch: Batch) => {
     lesson: at + 1,
     said,
     // `point` records an outcome only for a problem a review recorded.
-    problem: finishedReviews(batch, said.pullRequest)
-      .flatMap(({ end }) => end.problems)
-      .find(({ number }) => number === said.number) as ReviewDone['problems'][number],
+    problem: recordedProblems(batch, said.pullRequest).find(
+      ({ number }) => number === said.number,
+    ) as ReviewDone['problems'][number],
   }));
 };
 

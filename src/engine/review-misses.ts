@@ -28,7 +28,7 @@ export interface MissReader {
 }
 
 /** A pull request with a finished review: where its misses are recorded, and since when. */
-export interface Reviewed {
+interface Reviewed {
   batchId: string;
   pullRequest: string;
   /** When its first review finished, in ms. */
@@ -52,7 +52,7 @@ export const reviewedPullRequests = (state: State): Map<string, Reviewed> => {
   return found;
 };
 
-export interface RecordMissesOptions {
+interface RecordMissesOptions {
   log: CommandLog;
   reader: MissReader;
   /** The Brewery and its repositories, whose issues may name a miss. */

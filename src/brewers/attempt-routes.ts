@@ -46,7 +46,7 @@ import {
   reviewName,
   type ScheduleRoute,
 } from '../schemas/events.ts';
-import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
+import { type KeptFinding, placeOf, tastingOf } from '../schemas/out-doc.ts';
 import { PilotPanelOutDoc } from '../schemas/pilot-panel.ts';
 import type { KeptFile, MergeResult } from '../schemas/store.ts';
 import { fixedFor } from './attempt-notes.ts';
@@ -876,7 +876,7 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
         `- ${who} sent it back with this note (${reviewName(id)}):`,
         ...indented(body),
         ...comments.flatMap(({ path, line, body: said }) => [
-          `- A problem a review recorded, to fix, at ${path}${line === undefined ? '' : `:${line}`}:`,
+          `- A problem a review recorded, to fix, at ${placeOf({ file: path, line })}:`,
           ...indented(said),
         ]),
       ];

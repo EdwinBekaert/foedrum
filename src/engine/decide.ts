@@ -171,7 +171,7 @@ import {
   skippedByWhen,
 } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
-import { finishedReviews } from './review-follow-up.ts';
+import { recordedProblems } from './review-follow-up.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { askedOf as askedOfBatch, type Repositories, recipesAsked, recipesFor } from './shelf.ts';
@@ -1156,7 +1156,7 @@ const pointComments = (
       `a note takes at most ${MOST_REVIEW_COMMENTS} points: send the rest with a second one`,
     );
   }
-  const recorded = finishedReviews(batch, pullRequest).flatMap(({ end }) => end.problems);
+  const recorded = recordedProblems(batch, pullRequest);
   return numbers.map((number) => {
     const problem = recorded.find((each) => each.number === number);
     if (problem === undefined) {

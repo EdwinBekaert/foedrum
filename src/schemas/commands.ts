@@ -487,16 +487,16 @@ export type LabelCommand = z.infer<typeof LabelCommand>;
 export const CloseCommand = z.strictObject({ command: z.literal('close'), issue: IssueTarget });
 export type CloseCommand = z.infer<typeof CloseCommand>;
 
-/**
- * `foedrum send-back <pull-request> <note>`: sends a pull request the Brewery opened, `<alias>#<n>`,
- * back to its brewers with the note.
- */
 /** A problem of a review, by the number `foedrum review --show` gives it. */
 const ProblemNumber = z
   .string()
   .regex(/^[1-9]\d{0,8}$/, 'Give each problem by its number')
   .transform(Number);
 
+/**
+ * `foedrum send-back <pull-request> <note>`: sends a pull request the Brewery opened, `<alias>#<n>`,
+ * back to its brewers with the note.
+ */
 export const SendBackCommand = z
   .strictObject({
     command: z.literal('send-back'),
