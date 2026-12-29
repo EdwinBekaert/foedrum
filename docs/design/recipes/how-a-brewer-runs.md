@@ -131,6 +131,7 @@ Doctor and serve's setup take the object of the block's `kind` (`programOf`, `sr
 - `read` gives the reader of one run's output, which turns it into Foedrum's facts, receipt and progress.
 - `refusedKey`, which an object may leave out, says whether what the program wrote on stderr is a refusal of its login key.
 - `openSession`, `takesSessionId`, `hasSession`, `insideSession` and `sessionVariables` are its sessions with the engineer ([interactive steps](interactive-steps.md)).
+- `tell`, which an object may leave out, wakes a session with a message ([waking a session](interactive-steps.md#waking-a-session-with-a-message)).
 - `sessionId`, which an object may leave out, says that its program picks its own session ids, and finds the id of a session opened in a folder since a time.
   The driver then chooses no id for a new session, and `step.started` records none.
   A headless run's reader gives the id as its session's: the runner records it in an `attempt.session` event as soon as it reads it, so a retry after a stopped driver, a deadline or a hung process continues that session.
@@ -138,7 +139,7 @@ Doctor and serve's setup take the object of the block's `kind` (`programOf`, `sr
   An attempt whose id never came is not sent back after a failed check before its end, and a retry that would have resumed it starts a fresh session, with the reason recorded ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
 - `canServe` says whether the program can serve a model, yes or no with a reason, from what Foedrum knows: what its version command and login check answered and what the agent's attempts recorded ([isolation](../platform/isolation.md), [ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)).
 - `cannot` lists what the program cannot do, which doctor shows; an entry can be marked as a right it cannot hold a brewer to.
-  `claude` cannot list the models a login may use, tell the tokens left before a limit, be woken by a message, see a 5-hour limit, or check the model of a session with the engineer or of a helper agent on another model than its step.
+  `claude` cannot list the models a login may use, tell the tokens left before a limit, see a 5-hour limit, or check the model of a session with the engineer or of a helper agent on another model than its step.
 - `modelNote`, which an object may leave out, is what a person should know before a step runs on a model: `claude`'s is that a Fable model may be billed to usage credits.
 - `ownFolders`, which an object may leave out, names the top-level folders that hold the people's own setup of the program, `claude`'s `.claude/`.
   A plan, a finding and a fix round leave a path under one of any agent Foedrum knows to a person (`inClaudeFolder`, `src/schemas/claude-folder.ts`, [ADR 1266](../../adr/1266-a-change-under-claude-is-a-person-s-never-a-brewer-s.md)).

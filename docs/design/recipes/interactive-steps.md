@@ -83,9 +83,9 @@ flowchart LR
 ## Waking a session with a message
 
 An agent's object may have `tell(sessionId, text)`, which wakes that session with the text in the agent's own way ([ADR 1600i](../../adr/1600i-an-agent-object-can-wake-a-session-with-a-message.md)).
-It answers `delivered` with what that means, or not delivered with the reason; it never throws, and waits at most 10 seconds for the session to take the message.
+It answers delivered with what that means, or not delivered with the reason.
 Doctor says of an agent without it that it cannot be woken by a message: its sessions read one only at their next turn.
-`tell` neither stores nor routes a message.
+`tell` neither stores nor routes a message, and nothing calls it yet: when #2229 comes, it will do both.
 
 For `claude`, it writes to the session's own inbox socket:
 
@@ -97,8 +97,10 @@ For `claude`, it writes to the session's own inbox socket:
 - The key is `peerToken` of `sessions/<pid>.<hex>.key`, whose start mark (`procStartFt` on Windows, `procStart` elsewhere) must equal the record's `procStart`, else the process id may have been reused.
   Windows needs a key; elsewhere it is sent when the session has a key file, and a key file that does not fit delivers nothing.
   The key is in no log, event or reason.
-- It writes the auth line with the key and then the user message, one JSON line each, and closes.
+- It writes the auth line, where there is a key, and then the user message, one JSON line each, and closes.
   A message line over 1,048,576 characters is refused.
+- A session that is gone, or whose connection fails or closes before the message is written, is not delivered to, and `tell` does not throw.
+  It waits at most 10 seconds on each connection.
 
 The object marks the text itself, whoever calls it: one line that says it is data from another session and not the engineer's words or consent, then the text between tags with a fresh nonce.
 A text that holds the nonce, or a `cross-session-message` tag, is refused.

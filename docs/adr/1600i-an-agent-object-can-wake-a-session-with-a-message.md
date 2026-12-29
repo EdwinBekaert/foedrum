@@ -1,6 +1,6 @@
 # 1600i. An agent's object can wake a session with a message
 
-Date: 2026-12-29 · Status: Accepted · Amends [1600g](1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md) (claude no longer lists that a message cannot wake it)
+Date: 2026-12-29 · Status: Accepted · Amends [1600g](1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md) (claude no longer lists that a message cannot wake it) · Amends [1600h](1600h-nothing-outside-an-agent-s-object-names-its-flags-tools-or-texts.md) (the object's members gain `tell`)
 
 ## Context
 A running session read a message only at its next turn. Claude Code gives each session an inbox that another program on the machine can write to ([cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging.md)): it needs Claude Code 2.1.224, on Windows 2.1.234. A session started with `--bare` or `--restricted` has none; one started with `--safe-mode` has.
@@ -10,7 +10,7 @@ What an inbox takes reaches a model, and the text may come from a stranger's iss
 ## Decision
 The agent object (`AgentProgram`, `src/brewers/agent.ts`) has the optional `tell(sessionId, text)`, which answers delivered, or not delivered with the reason. An agent without it is listed by doctor as one that cannot be woken by a message. [Interactive steps](../design/recipes/interactive-steps.md) has claude's rules.
 
-- claude's `tell` finds the session's record by its id, takes the address and the key from claude's config folder, writes an auth line and a user message line to the inbox and closes.
+- claude's `tell` finds the session's record by its id, takes the address and the key from claude's config folder, writes an auth line, where there is a key, and a user message line to the inbox and closes. Windows needs the key; elsewhere it is sent when the session has a key file.
 - The object marks the text as data from another session and not the engineer's words or consent, between tags with a fresh nonce, so no caller can leave the mark out. Claude Code's own frame says the same about consent but also asks the session to act on the message.
 - Delivered means that the inbox took the whole message, not that claude read it.
 
@@ -28,7 +28,8 @@ Anything missing or of another form delivers nothing and says why.
 - The documentation says a session without user settings can refuse messages from 2.1.349 on macOS and Linux, and names `crossSessionInbound: "accept"` as the remedy. Foedrum does not set it.
 - The mark does not stop claude from doing what the text asks: in both test sends it did the harmless thing asked inside the tags. What a woken session may do stays with its permissions and sandbox.
 - Sessions on Windows and in WSL 2 cannot reach each other.
-- Nothing calls `tell` yet: storing and routing messages is #2229's.
+- Nothing calls `tell` yet: when #2229 comes, it will store and route the messages.
+- An existing Brewery need do nothing: the only change it sees is that doctor no longer lists, for claude, that a message cannot wake it.
 
 ## Alternatives considered
 - **Leave claude under cannot**: a message would wait for the session's next turn, which an idle session may never have.
