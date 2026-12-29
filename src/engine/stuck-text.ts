@@ -8,6 +8,7 @@ import { allInClaudeFolder, ownFoldersNamed } from '../schemas/claude-folder.ts'
 import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { InfectionVerdict, Question } from '../schemas/step-outcome.ts';
+import { replaceable } from './broken-project.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
@@ -92,6 +93,8 @@ export const answerFormsOf = (reason: StuckReason): string[] => {
       return ['allow "..."', 'stop'];
     case 'guest_brief':
       return ['post', 'stop'];
+    case 'broken_project':
+      return replaceable(reason) ? ['again', 'replace', 'cancel'] : ['again', 'cancel'];
     case 'sanitize':
       return reason.cleaning === undefined ? answerForms.sanitize : answerForms.cleaned;
     case 'needs_input':
@@ -207,6 +210,8 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
   push_refused: 'whether what the scan found may be pushed, or the batch ends',
   guest_brief:
     'whether the brief of the guest tasting is posted on the pull request, or the batch ends',
+  broken_project:
+    "whether the repository's broken files are read again, other versions of them run, or the order ends",
 };
 
 /** What the person decides at a stop on text Foedrum cleaned, or could not edit. */
@@ -306,6 +311,19 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       return [
         answer('post', 'comment the brief on the pull request, once'),
         answer('stop', 'end the batch, and post nothing'),
+      ];
+    case 'broken_project':
+      return [
+        answer('again', 'read the files on the base again, as they are by then'),
+        ...(replaceable(reason)
+          ? [
+              answer(
+                'replace',
+                "run the Brewery's or the default version of each broken file, until the files change",
+              ),
+            ]
+          : []),
+        answer('cancel', 'end this order; the next one that waits asks, if they are still broken'),
       ];
     // Only a stop that lists open findings has a fix round to take a note.
     case 'blocked':
@@ -481,6 +499,8 @@ export const cannotTellText = (
         return 'the findings above';
       case 'guest_brief':
         return 'the pull request, and the brief Foedrum would post on it';
+      case 'broken_project':
+        return 'the broken files above';
       case 'attempts_exhausted':
       case 'deadline_passed':
       case 'waiting_for_session':

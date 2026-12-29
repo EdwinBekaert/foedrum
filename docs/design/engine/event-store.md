@@ -33,6 +33,11 @@ The fold keeps `projectFiles` on the batch beside the base, by which the batch a
 The `step.started` of an attempt in one repository's worktree that is given the recipe lists of other repositories holds `bases`, the base of each as the driver read it at the start, by which its lists are read, its plan checked and its plan lenses given theirs ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 As with `base`, each attempt keeps the `projectFiles` the batch had when the attempt was scheduled; by the two, `foedrum resume` of a finished attempt reads its files, and a [held step](../recipes/brewers.md#held-batches) asks whether a limit held an earlier attempt.
 
+A `batch.stuck` with `broken_project` is the one question about a repository's broken files ([ADR 2269g](../../adr/2269g-a-project-with-broken-files-gets-one-question-whose-answer-holds-until-they-change.md)): it holds the repository, the base commit read, a digest of its own files, each broken file with what is wrong with it and the version there is in its place, and when it asked.
+The `batch.resumed` that answers it holds a new routing deadline, `replaced` when the answer picked those other versions, and `reply`, the comment the answer was read from.
+The fold gives that deadline to each Ordered batch of the repository, which waited, and keeps a replacing answer per repository with its digest; a `batch.cancelled` of the asking batch holds a `routeBy` for the same release.
+A `batch.recipe_chosen` that runs on a kept answer holds `replaced`, the files and versions, and who answered from where.
+
 ## State outside the event store
 
 State changes only by appending events, and the current state is a pure fold of them.

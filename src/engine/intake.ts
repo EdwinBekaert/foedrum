@@ -40,6 +40,8 @@ import {
 } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
+import { replacementFor } from './broken-project.ts';
+import { type IssueReplies, recordReplies } from './broken-replies.ts';
 import {
   archivedFor,
   type BumpOrderReads,
@@ -108,7 +110,7 @@ import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 import { awaitsVerdict } from './review-verdict.ts';
-import { askedOf, type Repositories } from './shelf.ts';
+import { askedOf, type Repositories, withReplaced } from './shelf.ts';
 import { sameIssue } from './sub-issues.ts';
 
 /**
@@ -228,6 +230,11 @@ export interface IntakeOptions {
    * someone in `authors` that ask for changes change; none by default.
    */
   reviews?: PullRequestReviewReader;
+  /**
+   * What reads the comments of a Brewery issue, where each pass looks for a reply of someone in
+   * `authors` to the question about a repository's broken files; none by default.
+   */
+  replies?: IssueReplies;
   /**
    * What reads whether an open pull request is a draft, by which each pass records a person's hold
    * of one Foedrum marked ready; none by default.
@@ -584,6 +591,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     checks,
     checkTestStep,
     reviews,
+    replies,
     drafts,
     releases,
     limits = NO_LIMITS,
@@ -1133,8 +1141,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
         // As before the first read: neither a pass given up nor a wind-down routes anything.
         if (signal.aborted || log.state().windDown !== undefined) return;
       }
-      if (own && heldAt(askedOf(log.state(), batch.id, options.breweryRepositories, base))) {
-        continue;
+      if (own) {
+        // The limit is of the version the route would run, the engineer's answer included.
+        const at = askedOf(log.state(), batch.id, options.breweryRepositories, base);
+        const replaced = options.recipes && replacementFor(log.state(), options.recipes, at);
+        if (heldAt(withReplaced(at, replaced))) continue;
       }
       const command = {
         kind: 'route',
@@ -1145,8 +1156,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
         ...(base === undefined ? {} : { base }),
       } as const;
       const decision = log.issue(command, clock());
-      if (decision.kind === 'accepted') report({ kind: 'routed', batchId: batch.id, recipe });
-      else notRouted(batch.id, decision.reason);
+      if (decision.kind !== 'accepted') notRouted(batch.id, decision.reason);
+      // A route that asked about the broken files of its repository chose no recipe.
+      else if (decision.events.some(({ type }) => type === 'batch.recipe_chosen')) {
+        report({ kind: 'routed', batchId: batch.id, recipe });
+      }
     }
   };
 
@@ -1181,6 +1195,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (reviews !== undefined && !signal.aborted) {
       const who = { users: authors, self: claimant.login };
       await recordReviews({ log, reader: reviews, clock, failed, ...who }, signal);
+    }
+    // Before routing, so an order an answer sends back is routed in this pass.
+    if (brewery !== undefined && replies !== undefined && !signal.aborted) {
+      const pass = { log, replies, brewery, users: authors, clock, failed, refused: notRouted };
+      await recordReplies(pass, signal);
     }
     // After the checks and reviews, which say whether a brief is still current.
     if (drafts !== undefined && !signal.aborted) {

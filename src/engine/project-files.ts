@@ -1,11 +1,14 @@
 // A repository's own recipes, brewers and lenses over the Brewery's and Foedrum's defaults
 // (docs/design/recipes/recipes.md).
 
+import { createHash } from 'node:crypto';
 import type { TurnedOff } from '../schemas/brewery-config.ts';
+import { type BrokenFile, MAX_FILE_PROBLEM, MOST_BROKEN_FILES } from '../schemas/events.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import { SANITIZED } from '../schemas/sanitized.ts';
+import { withoutSecrets } from './out-doc-text.ts';
 import { LONGEST_RULE, namesOutside } from './outside-paths.ts';
 import {
   type BreweryFile,
@@ -13,6 +16,7 @@ import {
   type FilesByKind,
   filesInUse,
   isOwnCheck,
+  keyOf,
   type LoadedRecipes,
   loadRecipes,
   nameOf,
@@ -227,6 +231,95 @@ export function loadProject(
     ...refused,
   ];
   return problems.length > 0 ? { valid: false, problems } : holding(loaded, ownPaths, repo);
+}
+
+/** What is broken in a repository's own files, and what an answer to it holds for. */
+export interface BrokenProject {
+  /** Of every file of the repository's own, so a change of any of them asks again. */
+  digest: string;
+  /** Each broken file, with the version there is in its place. */
+  files: BrokenFile[];
+  /** What is wrong that names no file of the repository. */
+  rest?: string[];
+  /** How many more broken files or problems there are than these. */
+  more: number;
+}
+
+const digestOf = (own: ProjectFiles): string => {
+  const files = Object.values(own)
+    .flat()
+    .map((file) => [file.path, 'text' in file ? file.text : { unreadable: file.unreadable }])
+    .sort(([one], [other]) => (String(one) < String(other) ? -1 : 1));
+  return createHash('sha256').update(JSON.stringify(files)).digest('hex');
+};
+
+/** `own` without the files at `paths`, so the Brewery's or the default of each is taken. */
+export const withoutFiles = (own: ProjectFiles, paths: ReadonlySet<string>): ProjectFiles => {
+  const kept = (files: readonly BreweryFile[]) => files.filter(({ path }) => !paths.has(path));
+  return { recipes: kept(own.recipes), brewers: kept(own.brewers), lenses: kept(own.lenses) };
+};
+
+/** The version there is of the file a repository has at `path`: the Brewery's, else a default. */
+function otherVersion(brewery: BreweryFiles, path: string): BrokenFile['instead'] {
+  const [, kind] = path.split('/') as [string, keyof ProjectFiles];
+  const named = (files: readonly BreweryFile[] = []) =>
+    files.some((file) => keyOf(file.path) === keyOf(path));
+  if (named(brewery[kind])) return 'brewery';
+  return named(brewery.defaults?.[kind]) ? 'default' : undefined;
+}
+
+// A problem can quote the file, so none is kept that looks like a secret.
+const shownProblem = (text: string): string =>
+  withoutSecrets(text, '', () => false).slice(0, MAX_FILE_PROBLEM);
+
+/**
+ * What keeps the files of `repo` from loading for a new order; undefined when they load. A broken
+ * file can hide another behind it, so each one with another version is left out and the rest loaded
+ * again, until no further file is named.
+ */
+export function brokenProject(
+  brewery: BreweryFiles,
+  repo: string,
+  own: ProjectFiles,
+  settings: ProjectSettings,
+): BrokenProject | undefined {
+  const load = (files: ProjectFiles) => loadProject(brewery, repo, files, settings);
+  let loaded = load(own);
+  if (loaded.valid) return undefined;
+  const paths = Object.values(own).flatMap((files) => files.map(({ path }) => path));
+  const named = new Map<string, BrokenFile>();
+  const left = new Set<string>();
+  let rest: string[] = [];
+  let found = true;
+  while (!loaded.valid && found) {
+    const lines = new Map<string, string[]>();
+    rest = [];
+    for (const line of loaded.problems) {
+      const path = paths.find((each) => line.startsWith(`${each}: `));
+      if (path === undefined) rest.push(shownProblem(line));
+      else lines.set(path, [...(lines.get(path) ?? []), line.slice(path.length + 2)]);
+    }
+    found = false;
+    for (const [path, problems] of lines) {
+      if (named.has(path)) continue;
+      const instead = otherVersion(brewery, path);
+      const problem = shownProblem(problems.join('; '));
+      named.set(path, { path, problem, ...(instead === undefined ? {} : { instead }) });
+      if (instead === undefined) continue;
+      left.add(path);
+      found = true;
+    }
+    if (found) loaded = load(withoutFiles(own, left));
+  }
+  if (loaded.valid) rest = [];
+  const files = [...named.values()];
+  return {
+    digest: digestOf(own),
+    files: files.slice(0, MOST_BROKEN_FILES),
+    ...(rest.length === 0 ? {} : { rest: rest.slice(0, MOST_BROKEN_FILES) }),
+    more:
+      Math.max(0, files.length - MOST_BROKEN_FILES) + Math.max(0, rest.length - MOST_BROKEN_FILES),
+  };
 }
 
 /** The load that answers what is asked, from each repository's files by `owner/name`. */

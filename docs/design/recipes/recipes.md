@@ -151,7 +151,7 @@ An input that names a check, an action or a group of the recipe is a mistake in 
 A [`recipe:` label](../intake/routing.md) can name one version of a recipe file, `project/`, `brewery/` or `default/`, instead of the closest ([ADR 2269f](../../adr/2269f-each-repository-has-its-own-recipe-list-and-a-label-can-name-a-version.md)).
 They count by themselves, unless the repository's entry in `foedrum.jsonc` sets [`projectFiles`](configuration.md) to `false` ([ADR 2269e](../../adr/2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md)).
 They are read from git's objects at a commit, never from a worktree, and a link, a submodule or a file over 1 MiB there is refused.
-A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other: its new orders are not routed, and no file of the same name from the Brewery or the defaults stands in.
+A file that does not load makes that repository's load invalid, naming each file and what is wrong, and no other: its new orders are not routed, and no file of the same name from the Brewery or the defaults stands in, unless [an answer about the broken files](../humans/commands.md#broken-files-of-a-repository) puts it there ([ADR 2269g](../../adr/2269g-a-project-with-broken-files-gets-one-question-whose-answer-holds-until-they-change.md)).
 
 **Which commit.** The choice of a batch's recipe records `projectFiles`, whether the files counted, beside the base commit ([the event store](../engine/event-store.md)); the batch then reads the files at that commit for as long as it runs, whatever the switch says later and wherever the base moves.
 A batch whose choice recorded no base reads none of them, a stocktake apart.
@@ -192,7 +192,7 @@ A batch asks with its own repository, or with the Brewery's only one when it has
 A batch with none of its own in a Brewery of several repositories asks with no repository and no commit.
 The commit is a claimed pull request's head, a stocktake's commit, or else the base commit [the choice of the batch's recipe recorded](../engine/event-store.md); a batch whose `projectFiles` is false asks with none.
 A choice that is yet to be recorded is asked with the base it is to record.
-Asked with no commit, one nothing was read at, or one of a repository whose files do not count for the asker, the answer is from the Brewery's and Foedrum's files, though another batch had that commit read; where they do count, a commit whose read failed or whose files do not load gives no answer, so no other version is used.
+Asked with no commit, one nothing was read at, or one of a repository whose files do not count for the asker, the answer is from the Brewery's and Foedrum's files, though another batch had that commit read; where they do count, a commit whose read failed or whose files do not load gives no answer, so no other version is used; a batch whose choice recorded broken files as replaced is answered from the files without those.
 
 **Code, finding by name:** `projectShelf` in `src/engine/project-shelf.ts` over `shelfOf` in `src/engine/shelf.ts`, built by `serveSetup` (`src/cli/serve-config.ts`) over what `loadRecipes` (`src/engine/recipe-files.ts`) loads; which repository and commit are asked with, `askedOf`, `askedOfOrder` and `askedFor` in `src/engine/shelf.ts`; a command that reads the files for itself asks `projectRecipes` for recipes and `loadBrewery` for brewers and lenses (`src/engine/brewery-files.ts`)
 

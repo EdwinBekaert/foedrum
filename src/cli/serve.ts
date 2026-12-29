@@ -34,6 +34,7 @@ import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
+import { githubIssueComments } from '../github/order-activity.ts';
 import { githubOrderText } from '../github/order-text.ts';
 import { githubBumpOrderReads, githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubReleaseReader } from '../github/releases.ts';
@@ -791,6 +792,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
         followsHandPushes: settings.barkeeperDecidesReady,
         reviews: githubReviewReader(reads),
+        replies: githubIssueComments(reads),
         drafts,
         recipes,
         releases: githubReleaseReader(reads, client),

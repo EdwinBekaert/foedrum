@@ -8,6 +8,7 @@ import { KEPT, keptText, rightOf, workHeld } from '../engine/barkeeper.ts';
 import { pickCounts } from '../engine/barkeeper-picks.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
+import { BROKEN_QUESTION } from '../engine/broken-project.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import {
@@ -1353,6 +1354,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane.reason.kind === 'proof_changed') return [PROOF_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
   if (lane.reason.kind === 'guest_brief') return [GUEST_BRIEF_QUESTION];
+  if (lane.reason.kind === 'broken_project') return [BROKEN_QUESTION];
   if (lane.reason.kind === 'sanitize') {
     return [lane.reason.cleaning === undefined ? ORDER_SECRET_QUESTION : ORDER_CLEANED_QUESTION];
   }

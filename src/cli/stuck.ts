@@ -2,6 +2,7 @@
 // option it offers with its command and what it does, and the questions it asks, numbered in the
 // order `foedrum answer` takes their answers. The rules are docs/design/humans/states.md's.
 
+import { BROKEN_QUESTION } from '../engine/broken-project.ts';
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { GUEST_BRIEF_QUESTION } from '../engine/guest-brief.ts';
@@ -30,6 +31,7 @@ import {
 } from '../engine/status-comment.ts';
 import { remediesFor } from '../engine/stop-history.ts';
 import {
+  answerFormsOf,
   cannotTellText,
   decidesWhat,
   forAPersonHeading,
@@ -41,6 +43,7 @@ import {
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
+import { printable } from './printable.ts';
 import { describeState, failingParts, issueOf, stuckOn, unreadable } from './status.ts';
 import { stuckCounts, stuckKinds } from './stuck-counts.ts';
 
@@ -193,6 +196,16 @@ export const formatStuck = (state: State, history = false): string => {
             : []),
           // The one question of a brief that waits to be posted.
           ...(reason.kind === 'guest_brief' ? [`  1. ${GUEST_BRIEF_QUESTION} (post, stop)`] : []),
+          // What is wrong with each broken file, a repository's own text, and the one question.
+          ...(reason.kind === 'broken_project'
+            ? [
+                ...reason.files.map(
+                  ({ path, problem }) => `    ${oneLine(printable(`${path}: ${problem}`))}`,
+                ),
+                ...(reason.rest ?? []).map((line) => `    ${oneLine(printable(line))}`),
+                `  1. ${BROKEN_QUESTION} (${answerFormsOf(reason).join(', ')})`,
+              ]
+            : []),
           ...read(
             () => openLines(state, batch, reason, lane.options),
             () => [],

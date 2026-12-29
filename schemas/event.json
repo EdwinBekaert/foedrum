@@ -167,6 +167,52 @@
                 "default"
               ]
             },
+            "replaced": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "instead": {
+                        "type": "string",
+                        "enum": [
+                          "brewery",
+                          "default"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "instead"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "via": {
+                  "type": "string",
+                  "enum": [
+                    "plugin",
+                    "terminal",
+                    "comment",
+                    "dashboard",
+                    "barkeeper",
+                    "once"
+                  ]
+                }
+              },
+              "required": [
+                "files",
+                "via"
+              ],
+              "additionalProperties": false
+            },
             "source": {
               "type": "string",
               "enum": [
@@ -224,6 +270,52 @@
                 "brewery",
                 "default"
               ]
+            },
+            "replaced": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "instead": {
+                        "type": "string",
+                        "enum": [
+                          "brewery",
+                          "default"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "instead"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "via": {
+                  "type": "string",
+                  "enum": [
+                    "plugin",
+                    "terminal",
+                    "comment",
+                    "dashboard",
+                    "barkeeper",
+                    "once"
+                  ]
+                }
+              },
+              "required": [
+                "files",
+                "via"
+              ],
+              "additionalProperties": false
             },
             "source": {
               "type": "string",
@@ -2722,6 +2814,87 @@
               "properties": {
                 "kind": {
                   "type": "string",
+                  "const": "broken_project"
+                },
+                "repo": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*\\/(?!\\.\\.?$)[\\w.][\\w.-]*$"
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "files": {
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "problem": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "pattern": "\\S"
+                      },
+                      "instead": {
+                        "type": "string",
+                        "enum": [
+                          "brewery",
+                          "default"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "problem"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "rest": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "\\S"
+                  }
+                },
+                "more": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "askedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "kind",
+                "repo",
+                "commit",
+                "digest",
+                "files",
+                "more",
+                "askedAt"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
                   "const": "needs_input"
                 },
                 "stepId": {
@@ -4476,6 +4649,15 @@
           "format": "date-time",
           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         },
+        "replaced": {
+          "type": "boolean",
+          "const": true
+        },
+        "reply": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
         "at": {
           "type": "string",
           "format": "date-time",
@@ -5396,6 +5578,11 @@
           ]
         },
         "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "routeBy": {
           "type": "string",
           "format": "date-time",
           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"

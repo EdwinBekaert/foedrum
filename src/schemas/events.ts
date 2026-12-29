@@ -855,7 +855,41 @@ export const Cleaning = z.strictObject({
 });
 export type Cleaning = z.infer<typeof Cleaning>;
 
+/** The most broken files of a repository a stop names, and problems naming none of them. */
+export const MOST_BROKEN_FILES = 50;
+/** The longest a stop keeps of what is wrong with one file. */
+export const MAX_FILE_PROBLEM = 500;
+
+/** The version of a file there is beside a repository's own: the Brewery's or Foedrum's default. */
+const OtherVersion = z.enum(['brewery', 'default']);
+
+/** A broken file of a repository, what is wrong with it, and the version there is in its place. */
+export const BrokenFile = z.strictObject({
+  path: NonEmpty,
+  problem: NonEmpty.max(MAX_FILE_PROBLEM),
+  instead: OtherVersion.exactOptional(),
+});
+export type BrokenFile = z.infer<typeof BrokenFile>;
+
+/** A file of a repository a batch runs another version of, by the engineer's answer. */
+const ReplacedFile = z.strictObject({ path: NonEmpty, instead: OtherVersion });
+export type ReplacedFile = z.infer<typeof ReplacedFile>;
+
 export const StuckReason = z.discriminatedUnion('kind', [
+  // The files of `repo` at `commit` do not load, so the engineer says what its new orders do:
+  // `digest` is of all its own files there, which an answer holds for; `rest` is what is wrong that
+  // names none of them.
+  z.strictObject({
+    kind: z.literal('broken_project'),
+    repo: Repo,
+    commit: CommitSha,
+    digest: Digest,
+    files: z.array(BrokenFile).max(MOST_BROKEN_FILES),
+    rest: z.array(NonEmpty.max(MAX_FILE_PROBLEM)).min(1).max(MOST_BROKEN_FILES).exactOptional(),
+    more: Count,
+    // When it was first asked, which its reminders keep: a reply before it answers nothing.
+    askedAt: Timestamp,
+  }),
   z.strictObject({
     kind: z.literal('needs_input'),
     stepId: StepId,
@@ -1155,6 +1189,9 @@ const chosen = {
   projectFiles: z.boolean().optional(),
   // Whose file the recipe was when it was chosen.
   origin: Origin.optional(),
+  // The broken files of the repository the batch runs other versions of, and from where the
+  // engineer's answer came.
+  replaced: z.strictObject({ files: z.array(ReplacedFile).min(1), via: Surface }).exactOptional(),
 };
 const recipeChosen = z.discriminatedUnion('source', [
   z.strictObject({ ...chosen, source: z.enum(['label', 'router']) }),
@@ -1337,8 +1374,13 @@ export const Event = z.discriminatedUnion('type', [
       by: NonEmpty,
       via: Surface,
       action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
-      // A retry of a batch Stuck on routing sends it back to Ordered with this deadline.
+      // A retry of a batch Stuck on routing, and a resume of one that asked about broken files,
+      // sends it back to Ordered with this deadline.
       routeBy: Timestamp.optional(),
+      // The answer picked another version of each broken file the stop named.
+      replaced: z.literal(true).exactOptional(),
+      // The comment on the Brewery issue whose reply this was: that reply answers nothing again.
+      reply: z.int().positive().exactOptional(),
       // When the Barkeeper resumed it, so the engineer can set it beside the rights; only on its
       // commands.
       at: Timestamp.exactOptional(),
@@ -1466,6 +1508,9 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     // When decide recorded the cancel, by its clock: an attempt it stopped ends there.
     at: Timestamp,
+    // Only of a batch that asked about broken files: the new routing deadline of the orders that
+    // waited for it.
+    routeBy: Timestamp.exactOptional(),
   }),
   // A person's "continue" approved the batch's claimed issue as it was up to `upTo`: a change
   // after it asks again.

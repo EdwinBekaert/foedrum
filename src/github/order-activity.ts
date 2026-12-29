@@ -2,6 +2,7 @@
 // when each label was added and by whom, and each change of its title, from its events (REST,
 // conditional); each edit of its body, which only GraphQL tells; and when each comment was made and last changed.
 
+import type { IssueReplies } from '../engine/broken-replies.ts';
 import type { Batch } from '../engine/fold.ts';
 import type { NipIssue } from '../engine/nipper.ts';
 import {
@@ -101,6 +102,19 @@ export const githubOrderApproval =
     if (repo === undefined) return undefined;
     const { labelled } = await githubOrderEvents(reads)(repo, issue, signal);
     return approvedAt(batch, { labelled }, filterOf(repo), users);
+  };
+
+/** Reads the comments of `repo#issue`, every page, for a reply among them. */
+export const githubIssueComments =
+  (reads: GitHubReads): IssueReplies =>
+  async (repo, issue, signal) => {
+    const said = `the comments of ${repo}#${issue}`;
+    const path = `${issuePath(repo, issue)}/comments?per_page=${pageSize}`;
+    return (await reads.pages(path, said, signal)).map((item) => {
+      const comment = checked(GitHubActivityComment, item, said);
+      const { id, user, created_at: created, updated_at: updated, body } = comment;
+      return { id, by: user?.login, created, updated, body };
+    });
   };
 
 /** The activity of `repo#issue`, and the GraphQL id of each comment GitHub names one for. */

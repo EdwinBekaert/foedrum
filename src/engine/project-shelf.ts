@@ -6,7 +6,14 @@
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import type { Origin } from '../schemas/events.ts';
 import { mapEntryKey } from './fold.ts';
-import { loadProject, type ProjectFiles, versionNeedsOff } from './project-files.ts';
+import {
+  type BrokenProject,
+  brokenProject,
+  loadProject,
+  type ProjectFiles,
+  versionNeedsOff,
+  withoutFiles,
+} from './project-files.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -95,13 +102,15 @@ export const ownFilesAsked = (
  * What a batch asks with no commit, or a commit nothing was read at, is the Brewery's, as is what it
  * asks when the repository's own files do not count for it (`ownFilesAsked`). A commit that was read
  * gives the repository's files over the Brewery's; a commit whose read failed, or whose files are
- * broken, gives nothing, so no other version is ever used in its place.
+ * broken, gives nothing, so no other version is used in its place but for the files the asker names
+ * as replaced by an answer.
  */
 export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf {
   const { brewery, turnedOff, unsandboxed, counts, reads, sanitizer } = options;
   const own = shelfOf(house, turnedOff);
   // One load for each commit and for each way of asking: a new order's, or a running batch's.
   const loads = new Map<string, { load: LoadedRecipes; shelf?: Shelf }>();
+  const broken = new Map<string, BrokenProject | undefined>();
   const kept = (key: string, read: () => LoadedRecipes) => {
     let made = loads.get(key);
     if (made === undefined) {
@@ -111,11 +120,21 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
     }
     return made;
   };
+  /** The files of `repo` at `commit`, but those the engineer's answer replaced for `asked`. */
+  const ownFiles = (repo: string, commit: string, { replaced = [] }: Asked) => {
+    const files = reads.get(repo, commit);
+    return files === undefined || replaced.length === 0
+      ? files
+      : withoutFiles(files, new Set(replaced));
+  };
+  /** The key of a load of `repo` at `commit` for `asked`, which its replaced files are part of. */
+  const keyFor = (repo: string, commit: string, { replaced = [] }: Asked) =>
+    JSON.stringify([mapEntryKey(repo, commit), replaced]);
   const loadOf = (asked: Asked, running: boolean) => {
     const at = ownFilesAsked(asked, counts);
     if (at === undefined) return undefined;
     const { repo, commit } = at;
-    const files = reads.get(repo, commit);
+    const files = ownFiles(repo, commit, asked);
     if (files === undefined) {
       const why = reads.failed(repo, commit);
       return why === undefined
@@ -127,15 +146,18 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
             } satisfies LoadedRecipes,
           };
     }
-    return kept(`${mapEntryKey(repo, commit)} ${running}`, () =>
+    return kept(`${keyFor(repo, commit, asked)} ${running}`, () =>
       loadProject(brewery, repo, files, { turnedOff, unsandboxed, running, sanitizer }),
     );
   };
   /** The files of its repository that count for what `asked` asks, when they were read. */
   const filesAsked = (asked: Asked | undefined) => {
-    const at = asked === undefined ? undefined : ownFilesAsked(asked, counts);
-    const files = at === undefined ? undefined : reads.get(at.repo, at.commit);
-    return at === undefined || files === undefined ? undefined : { ...at, files };
+    if (asked === undefined) return undefined;
+    const at = ownFilesAsked(asked, counts);
+    const files = at === undefined ? undefined : ownFiles(at.repo, at.commit, asked);
+    return at === undefined || files === undefined
+      ? undefined
+      : { ...at, files, key: keyFor(at.repo, at.commit, asked) };
   };
   /** The versions of the recipe file `name` there are for `asked`, the closest first. */
   const versionsOf = (name: string, asked: Asked | undefined): Origin[] => {
@@ -153,8 +175,8 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
     if (own === undefined) {
       return kept(`${origin}/${name}`, () => loadRecipes(house, turnedOff));
     }
-    const { repo, commit, files } = own;
-    return kept(`${mapEntryKey(repo, commit)} ${origin}/${name}`, () =>
+    const { repo, files, key } = own;
+    return kept(`${key} ${origin}/${name}`, () =>
       loadProject(house, repo, origin === 'project' ? files : without(files, name), {
         turnedOff,
         unsandboxed,
@@ -210,6 +232,17 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
       return shelfAt(asked, recipe)?.recipes.turnedOff?.(name, asked);
     },
     projectFiles: counts,
+    broken: (asked) => {
+      const own = filesAsked(asked);
+      if (own === undefined) return undefined;
+      const { repo, files, key } = own;
+      // Kept, since every pass that holds an order asks it again.
+      if (!broken.has(key)) {
+        const settings = { turnedOff, unsandboxed, sanitizer };
+        broken.set(key, brokenProject(brewery, repo, files, settings));
+      }
+      return broken.get(key);
+    },
     origin: (recipe, asked) => {
       if (recipes.find(recipe, asked) === undefined) return undefined;
       const { name, origin } = recipeVersion(recipe);

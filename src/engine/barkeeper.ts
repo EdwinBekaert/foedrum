@@ -269,12 +269,18 @@ export const KEPT = {
   proposals: 'what the Brewery learns and files is chosen from them',
   'changed-issue': 'going on with a changed issue approves text the engineer has not read',
   'outside-facts': 'approving a plan with outside facts vouches for what was read on the web',
+  'other-version': "running other versions of a repository's broken files sets its own rules aside",
 } as const;
 
 type Kept = keyof typeof KEPT;
 
 /** What the Barkeeper may still do on the engineer's word, through `foedrum once`. */
-export const ONCE_MAY: ReadonlySet<Kept> = new Set(['proposals', 'changed-issue', 'outside-facts']);
+export const ONCE_MAY: ReadonlySet<Kept> = new Set([
+  'proposals',
+  'changed-issue',
+  'outside-facts',
+  'other-version',
+]);
 
 const engineers = (why: string): string => `${why}; that stays the engineer's`;
 
@@ -377,6 +383,14 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
       return facts ? { kind, kept: 'outside-facts' } : { kind };
     }
     case 'answer': {
+      const lane = foldedBatch(state, command.batchId).lane;
+      // A stop about broken files comes before any recipe. `again` routes the order once more, and
+      // `replace` picks other files than the repository's own.
+      if (lane.kind === 'stuck' && lane.reason.kind === 'broken_project') {
+        const word = command.answers[0]?.answer;
+        if (word === 'replace') return { kept: 'other-version' };
+        return { kind: word === 'cancel' ? 'cancel' : 'retry' };
+      }
       const { reason, recipe } = stoppedAt(state, recipes, command.batchId);
       if (reason.kind === 'blocked') return { kind: 'findings' };
       if (reason.kind === 'needs_input') {
@@ -518,6 +532,7 @@ const columnsOf = (
         return [closes ? 'end' : 'same answer'];
       }
       if (stop?.kind === 'proof_changed') return word === 'skip' ? ['proof skip'] : [];
+      if (stop?.kind === 'broken_project') return word === 'cancel' ? ['end'] : ['retry'];
       return word === 'stop' ? ['end'] : [];
     }
   }
