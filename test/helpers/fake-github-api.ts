@@ -76,6 +76,8 @@ export interface FakeApiPull {
   mergeable?: boolean | null;
   /** Its merge, once `merge` made it: the merge commit and when it merged. */
   merged?: FakeApiMerge;
+  /** Closed without a merge, as a test sets it. */
+  closed?: boolean;
   /** Its reviews, as a person submitted them on GitHub, oldest first. */
   reviews?: FakeApiReview[];
   /** Its head commit; by default `headOf` its number. A test moves the head by setting it. */
@@ -593,11 +595,13 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   };
 
   const pulls: FakeApiPull[] = [];
+  const stateOf = (pull: FakeApiPull): 'open' | 'closed' =>
+    pull.merged === undefined && pull.closed !== true ? 'open' : 'closed';
   // A pull request as GitHub's issue reads and issue list give it: an issue with `pull_request` set.
   const asPullIssue = (pull: FakeApiPull) => ({
     id: idOf(pull.number),
     number: pull.number,
-    state: pull.merged === undefined ? 'open' : 'closed',
+    state: stateOf(pull),
     user: { login: pull.author },
     labels: (pull.labels ?? []).map((name) => ({ name })),
     title: pull.title,
@@ -631,7 +635,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   const asPull = (pull: FakeApiPull) => ({
     number: pull.number,
     html_url: `https://github.com/${pull.repo}/pull/${pull.number}`,
-    state: pull.merged === undefined ? 'open' : 'closed',
+    state: stateOf(pull),
     user: { login: pull.author },
     title: pull.title,
     body: pull.body,
@@ -662,7 +666,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       const { merged } = found;
       return json(200, {
         ...asPull(found),
-        state: merged === undefined ? 'open' : 'closed',
+        state: stateOf(found),
         merged: merged !== undefined,
         merged_at: merged?.at ?? null,
         merge_commit_sha: merged?.sha ?? null,
@@ -686,7 +690,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       });
     }
     // Only the open ones, as GitHub lists them unless asked for every state; a merged one is closed.
-    const open = ofRepo.filter((pull) => pull.merged === undefined);
+    const open = ofRepo.filter((pull) => stateOf(pull) === 'open');
     if (method === 'GET') {
       const head = url.searchParams.get('head')?.split(':').slice(1).join(':');
       const listed = url.searchParams.get('state') === 'all' ? ofRepo : open;

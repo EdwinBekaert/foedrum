@@ -127,7 +127,29 @@ const notedOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of a wait for another pull request, spread in the same way.
+const waitOverride = {
+  batchId: 'b-over',
+  pullRequest,
+  other: 'https://github.com/acme/api/pull/13',
+};
+const mergeAfterOverrides = {
+  'pull_request.merge_after_set': {
+    ...waitOverride,
+    by: 'grace',
+    via: 'dashboard' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'pull_request.merge_after_cleared': {
+    ...waitOverride,
+    by: 'grace',
+    via: 'dashboard' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'pull_request.awaited_read': { ...waitOverride, state: 'closed' },
+};
 const overrides: OverrideTable = {
+  ...mergeAfterOverrides,
   ...notedOverrides,
   ...attemptReadOverrides,
   ...attemptSessionOverrides,

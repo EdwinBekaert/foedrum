@@ -6,6 +6,7 @@ import type { ReviewDone } from '../schemas/review.ts';
 import { type Batch, baseChecksOn, type HeadReview, type State } from './fold.ts';
 import { pairsWith } from './pull-request-pairs.ts';
 import { presentHead } from './review-verdict.ts';
+import { shortSha } from './status-comment.ts';
 
 const line = (text: string): string => text.replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
 
@@ -31,6 +32,12 @@ const recordLines = (end: ReviewDone): string[] => {
     `${line(each.rule)}, on the branch: ${marked(each.branch, each.branchNotShown)}`,
   ]);
   return [
+    ...section('Earlier problems', [
+      ...(end.answers ?? []).map(
+        ({ number, answer, evidence }) => `Problem ${number}: ${answer} (${line(evidence)})`,
+      ),
+      ...(end.unanswered ?? []).map((number) => `Problem ${number}: not answered`),
+    ]),
     ...section(
       'Items',
       end.items.map(({ item, found }) => `${line(item)}: ${line(found)}`),
@@ -56,11 +63,18 @@ const recordLines = (end: ReviewDone): string[] => {
   ];
 };
 
-const reviewLines = ({ files, started, end }: HeadReview): string[] => {
-  const of =
-    files === undefined
-      ? 'Review of every changed file'
-      : `Review of named files only: ${files.map(line).join(', ')}`;
+const reviewedOf = ({ files, since, head }: HeadReview): string => {
+  if (since !== undefined) {
+    return `Follow-up review, from ${shortSha(since)} to ${shortSha(head)}: the rest of the change was not read again`;
+  }
+  return files === undefined
+    ? 'Review of every changed file'
+    : `Review of named files only: ${files.map(line).join(', ')}`;
+};
+
+const reviewLines = (review: HeadReview): string[] => {
+  const { started, end } = review;
+  const of = reviewedOf(review);
   if (end === undefined) {
     return ['', of, started ? 'It runs.' : 'It waits for `foedrum serve` to start it.'];
   }

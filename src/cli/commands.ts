@@ -55,7 +55,13 @@ import {
   type QueuedIssue,
   withLabelsAdded,
 } from '../engine/intake.ts';
-import { type ClaimHost, claimIssue, same, unapprovedLabels } from '../engine/issue-claims.ts';
+import {
+  type ClaimHost,
+  claimIssue,
+  type PullRequestState,
+  same,
+  unapprovedLabels,
+} from '../engine/issue-claims.ts';
 import {
   closeIssue,
   fileIssue,
@@ -76,6 +82,7 @@ import {
   slotWaitText,
   waitingOrders,
 } from '../engine/limits.ts';
+import { waitRefusal } from '../engine/merge-after.ts';
 import { NIP, type NipIssue, nipRefusal, ONLY_NEW } from '../engine/nipper.ts';
 import { openingBatchOf } from '../engine/open-pull-requests-input.ts';
 import { ORDER_CHANGED_QUESTION, PROOF_CHANGED_QUESTION } from '../engine/order-changes.ts';
@@ -89,6 +96,7 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
+import { finishedReviews } from '../engine/review-follow-up.ts';
 import { reviewShown } from '../engine/review-show.ts';
 import { awaitsVerdict, presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
@@ -136,6 +144,7 @@ import {
   LauterCommand,
   LensesCommand,
   MashCommand,
+  MergeAfterCommand,
   MergedCommand,
   NoteCommand,
   NotifyCommand,
@@ -773,6 +782,10 @@ const onIssues = async (
 const VERDICT_SURFACES =
   'From a session a person reviews the pull request on GitHub; this is for the Barkeeper, an assistant and a terminal';
 
+/** Why `merge-after` is not the plugin's. */
+const WAIT_SURFACES =
+  'No plugin session holds a pull request back; this is for the Barkeeper, an assistant and a terminal';
+
 /** Why the issue commands are the terminal's. */
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
@@ -902,21 +915,34 @@ const latestOpener = (
     })
     .at(-1);
 
-/** The pull request `given` names, `<alias>#<n>` or its URL, among those the Brewery opened. */
+/** The repository and number of the pull request `given` names, `<alias>#<n>` or its URL. */
+const namedAt = (
+  given: string,
+  config: BreweryConfig,
+): { repo: string; number: number } | { refused: string } => {
+  const target = splitIssue(given);
+  if (target === undefined) return pullRequestOf(given);
+  const place = placeOf(target.alias, config);
+  return 'refused' in place ? place : { repo: place.host, number: target.issue };
+};
+
+/** The pull request `given` names (`namedAt`), among those the Brewery opened. */
 const openedAs = (
   state: State,
   given: string,
   config: BreweryConfig,
 ): { batch: Batch; url: string; head: string } | { refused: string } => {
-  const target = splitIssue(given);
-  let at: { repo: string; number: number };
-  if (target === undefined) at = pullRequestOf(given);
-  else {
-    const place = placeOf(target.alias, config);
-    if ('refused' in place) return place;
-    at = { repo: place.host, number: target.issue };
-  }
+  const at = namedAt(given, config);
+  if ('refused' in at) return at;
   return latestOpener(state, at.repo, at.number) ?? notOpened(given);
+};
+
+/** Why `url` is refused when it is not on `host`, the only one gh reads. */
+const hostRefusal = (url: string, host: string): string | undefined => {
+  const typed = new URL(url).hostname;
+  return typed.toLowerCase() === host.toLowerCase()
+    ? undefined
+    : `${url} is on ${typed}, not on ${host}, which gh reads`;
 };
 
 /** As `openedAs`, for a command that only an open pull request takes. */
@@ -979,9 +1005,100 @@ const giveVerdict = async (input: ReadyCommand, context: CliContext): Promise<Cl
   });
 };
 
+/** The commit a follow-up of `url`, at `head`, starts from, or why there is none to follow up. */
+const followUpFrom = (
+  batch: Batch,
+  url: string,
+  head: string,
+  given: string,
+): { since: string } | { refused: string } => {
+  const full = `ask for a full one with foedrum review ${given}`;
+  const last = finishedReviews(batch, url).at(-1);
+  if (last === undefined) {
+    return { refused: `no finished review of ${given} is recorded to follow up: ${full}` };
+  }
+  if (last.head === head) {
+    return { refused: `no new commit since the review of ${shortSha(head)}: ${full}` };
+  }
+  return { since: last.head };
+};
+
+/**
+ * The pull request `given` names, `<alias>#<n>` or its URL, as `merge-after` records it; `repo`
+ * only when it is a repository of this Brewery.
+ */
+const awaitedAt = (
+  given: string,
+  config: BreweryConfig,
+): { url: string; repo: string | undefined; named: string } | { refused: string } => {
+  const host = githubHostname(config);
+  const elsewhere = splitIssue(given) === undefined ? hostRefusal(given, host) : undefined;
+  if (elsewhere !== undefined) return { refused: elsewhere };
+  const at = namedAt(given, config);
+  if ('refused' in at) return at;
+  const repo = [...Object.keys(config.repositories), config.brewery].find(
+    (each) => each !== undefined && sameRepo(each, at.repo),
+  );
+  const url = `https://${host}/${repo ?? at.repo}/pull/${at.number}`;
+  return { url, repo, named: at.repo };
+};
+
+/** `foedrum merge-after`: sets or takes back a pull request's wait for another one. */
+const mergeAfter = async (input: MergeAfterCommand, context: CliContext): Promise<CliResult> => {
+  const { 'pull-request': given, other: awaited, clear = false } = input;
+  const refused = (why: string) => failed('merge-after', why);
+  const config = context.config();
+  if (typedByBarkeeper(context.surface) && config.barkeeperDecidesReady === false) {
+    return refused(
+      'foedrum.jsonc sets barkeeperDecidesReady to false: the Barkeeper neither sets nor takes back a wait',
+    );
+  }
+  const other = awaitedAt(awaited, config);
+  if ('refused' in other) return refused(other.refused);
+  if (!clear && other.repo === undefined) {
+    return refused(`${other.named} is no repository of this Brewery`);
+  }
+  return writeBrewery('merge-after', context, async (log) => {
+    const found = openAs(log.state(), given, config);
+    if ('refused' in found) return refused(found.refused);
+    const { batch, url } = found;
+    const wait = { pullRequest: url, other: other.url };
+    const why = waitRefusal(log.state(), batch, wait, clear);
+    if (why !== undefined) return refused(why);
+    if (!clear) {
+      let state: PullRequestState;
+      try {
+        state = await context.queue(config).tracker.pullRequest(other.url);
+      } catch (error) {
+        return refused(`cannot read ${other.url}: ${messageOf(error)}`);
+      }
+      if (state !== 'open') {
+        return refused(`${awaited} is ${state === 'merged' ? 'merged already' : 'closed'}`);
+      }
+    }
+    const event = {
+      type: clear
+        ? ('pull_request.merge_after_cleared' as const)
+        : ('pull_request.merge_after_set' as const),
+      batchId: batch.id,
+      ...wait,
+      by: context.user(),
+      via: context.surface,
+      at: context.now().toISOString(),
+    };
+    const decision = log.issue({ kind: 'record', event }, context.now());
+    if (decision.kind === 'refused') return refused(decision.reason);
+    return done(
+      clear
+        ? `${given} no longer waits for ${awaited}\n`
+        : `${given} waits for ${awaited}: it is not ready until that one is merged\n`,
+    );
+  });
+};
+
 /** `foedrum review`: asks for a review of the present head, or shows the reviews of it. */
 const askReview = async (input: ReviewCommand, context: CliContext): Promise<CliResult> => {
-  const { 'pull-request': given, files = [], paths, show } = input;
+  const { 'pull-request': given, files = [], paths, show, 'follow-up': followUp } = input;
   const named = [...files, ...paths];
   const config = context.config();
   if (show) {
@@ -1003,12 +1120,15 @@ const askReview = async (input: ReviewCommand, context: CliContext): Promise<Cli
     const found = openAs(log.state(), given, config);
     if ('refused' in found) return failed('review', found.refused);
     const { batch, url, head } = found;
+    const from = followUp ? followUpFrom(batch, url, head, given) : undefined;
+    if (from !== undefined && 'refused' in from) return failed('review', from.refused);
     const event = {
       type: 'pull_request.review_asked' as const,
       batchId: batch.id,
       pullRequest: url,
       head,
       ...(named.length === 0 ? {} : { files: named }),
+      ...from,
       by: context.user(),
       via: context.surface,
       at: context.now().toISOString(),
@@ -2395,11 +2515,8 @@ export const commands: readonly RegisteredCommand[] = [
       // Read as serve reads a pull request's end, before anything is recorded, on gh's
       // host only: the tracker reads the repository's pull request there, whatever host was typed.
       const config = context.config();
-      const host = githubHostname(config);
-      const typed = new URL(pullRequest).hostname;
-      if (typed.toLowerCase() !== host.toLowerCase()) {
-        return failed('merged', `${pullRequest} is on ${typed}, not on ${host}, which gh reads`);
-      }
+      const elsewhere = hostRefusal(pullRequest, githubHostname(config));
+      if (elsewhere !== undefined) return failed('merged', elsewhere);
       const { tracker } = context.queue(config);
       let state: Awaited<ReturnType<typeof tracker.pullRequest>>;
       try {
@@ -2988,8 +3105,8 @@ export const commands: readonly RegisteredCommand[] = [
     restOptional: true,
     options: { files: 'paths' },
     repeated: ['files'],
-    flags: ['show'],
-    synopsis: '[--files <paths>...] [--show]',
+    flags: ['follow-up', 'show'],
+    synopsis: '[--follow-up] [--show]',
     terminalOnly: VERDICT_SURFACES,
     schema: ReviewCommand,
     handler: async (input, context) => askReview(input, context),
@@ -3002,6 +3119,16 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: "A checkout in the Barkeeper's session, which only that session reads",
     schema: CheckoutCommand,
     handler: async ({ 'pull-request': given }, context) => checkOutHead(given, context),
+  }),
+  define({
+    name: 'merge-after',
+    summary: 'Keep a pull request from ready until another one is merged',
+    changesState: true,
+    positionals: ['pull-request', 'other'],
+    flags: ['clear'],
+    terminalOnly: WAIT_SURFACES,
+    schema: MergeAfterCommand,
+    handler: async (input, context) => mergeAfter(input, context),
   }),
   define({
     name: 'barkeeper',

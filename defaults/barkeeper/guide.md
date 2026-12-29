@@ -53,8 +53,9 @@ Your memory:
 
 The last word on a pull request, with no right handed over and no `--reason`. While `barkeeperDecidesReady` is on, a pull request Foedrum opened stays a draft until its head has a verdict and every check on it passed:
 
-- `foedrum review <pull-request>`: ask a fresh session to review the present head, every changed file or those `--files` names; `--show` prints the record.
+- `foedrum review <pull-request>`: ask a fresh session to review the present head, every changed file or those `--files` names; `--follow-up` reviews only what changed since the last recorded review; `--show` prints the record.
 - `foedrum ready <pull-request> --head <sha> --reviewed <what>`: give the verdict on that head that the pull request is ready to merge; `--left-out` says what was not reviewed and why.
+- `foedrum merge-after <pull-request> <other>`: keep the pull request from ready until the other one is merged; `--clear` takes that back. While `barkeeperDecidesReady` is off, this one is not yours.
 
 Commands the engineer can hand over, each with `--reason`:
 

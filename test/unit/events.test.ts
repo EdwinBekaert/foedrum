@@ -20,11 +20,14 @@ import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import {
   attemptReadEvent,
   attemptSessionEvent,
+  awaitedReadEvent,
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
   barkeeperNotedEvent,
   barkeeperPickedEvent,
   eventBuilders,
+  mergeAfterClearedEvent,
+  mergeAfterSetEvent,
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
@@ -132,6 +135,17 @@ const pickValid = {
 // A note of the Barkeeper, spread in the same way.
 const notedValid = {
   'barkeeper.noted': barkeeperNotedEvent({ text: 'ask about the v1 endpoint' }),
+};
+
+// The events of a wait for another pull request, spread in the same way.
+const waitEvents: {
+  'pull_request.merge_after_set': Event;
+  'pull_request.merge_after_cleared': Event;
+  'pull_request.awaited_read': Event;
+} = {
+  'pull_request.merge_after_set': mergeAfterSetEvent({ batchId: 'app-7', via: 'barkeeper' }),
+  'pull_request.merge_after_cleared': mergeAfterClearedEvent({ batchId: 'app-7' }),
+  'pull_request.awaited_read': awaitedReadEvent({ batchId: 'app-7', state: 'closed' }),
 };
 
 // Typed as a record so that adding or removing an event type fails the typecheck until this list follows;
@@ -422,6 +436,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   'right.granted': eventBuilders['right.granted']({ kind: 'plan' }),
   'right.revoked': eventBuilders['right.revoked']({ kind: 'plan' }),
   'command.refused': eventBuilders['command.refused']({ batchId: 'b1' }),
+  ...waitEvents,
 };
 
 const accepts = (

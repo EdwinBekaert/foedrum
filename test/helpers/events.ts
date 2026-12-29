@@ -261,6 +261,53 @@ export const barkeeperNotedEvent = (
 
 const notedBuilder = { 'barkeeper.noted': barkeeperNotedEvent };
 
+/** A pull_request.merge_after_set event: `pullRequest` is to wait until `other` is merged. */
+export const mergeAfterSetEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'pull_request.merge_after_set'> =>
+  ({
+    type: 'pull_request.merge_after_set',
+    batchId: 'b1',
+    pullRequest,
+    other: 'https://github.com/acme/web/pull/2',
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'pull_request.merge_after_set'>;
+
+/** A pull_request.merge_after_cleared event: that wait was taken back. */
+export const mergeAfterClearedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'pull_request.merge_after_cleared'> =>
+  ({
+    type: 'pull_request.merge_after_cleared',
+    batchId: 'b1',
+    pullRequest,
+    other: 'https://github.com/acme/web/pull/2',
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'pull_request.merge_after_cleared'>;
+
+/** A pull_request.awaited_read event: how the pull request another waits for was last read. */
+export const awaitedReadEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'pull_request.awaited_read'> =>
+  ({
+    type: 'pull_request.awaited_read',
+    batchId: 'b1',
+    pullRequest,
+    other: 'https://github.com/acme/web/pull/2',
+    state: 'merged',
+    ...overrides,
+  }) as unknown as EventNamed<'pull_request.awaited_read'>;
+
+const mergeAfterBuilders = {
+  'pull_request.merge_after_set': mergeAfterSetEvent,
+  'pull_request.merge_after_cleared': mergeAfterClearedEvent,
+  'pull_request.awaited_read': awaitedReadEvent,
+};
+
 // Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
 export const eventBuilders: EventBuilders = {
   ...attemptReadBuilder,
@@ -271,6 +318,7 @@ export const eventBuilders: EventBuilders = {
   ...decidedBuilder,
   ...pickBuilders,
   ...notedBuilder,
+  ...mergeAfterBuilders,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',
     batchId: 'b1',

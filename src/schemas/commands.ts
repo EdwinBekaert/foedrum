@@ -555,7 +555,10 @@ const ReviewedPath = z
     'A file is named by its path in the repository, never one outside it',
   );
 
-/** `foedrum review <pull-request> [--files <paths>...] [--show]`: a review of its present head. */
+/**
+ * `foedrum review <pull-request> [--files <paths>...] [--follow-up] [--show]`: a review of its
+ * present head, or with `--follow-up` of what changed since the last recorded one.
+ */
 export const ReviewCommand = z
   .strictObject({
     command: z.literal('review'),
@@ -563,11 +566,16 @@ export const ReviewCommand = z
     // `--files` takes the path after it; the words after that are the rest of its list.
     files: z.array(ReviewedPath).optional(),
     paths: z.array(ReviewedPath),
+    'follow-up': z.literal(true).optional(),
     show: z.literal(true).optional(),
   })
   .refine(
     ({ paths, files }) => files !== undefined || paths.length === 0,
     'Name files with --files <paths>..., and leave --files out for every changed file',
+  )
+  .refine(
+    (command) => command.files === undefined || command['follow-up'] === undefined,
+    '--follow-up and --files do not go together: a follow-up reviews what changed',
   );
 export type ReviewCommand = z.infer<typeof ReviewCommand>;
 
@@ -577,6 +585,18 @@ export const CheckoutCommand = z.strictObject({
   'pull-request': NamedPullRequest,
 });
 export type CheckoutCommand = z.infer<typeof CheckoutCommand>;
+
+/**
+ * `foedrum merge-after <pull-request> <other> [--clear]`: the first is not ready until the other is
+ * merged.
+ */
+export const MergeAfterCommand = z.strictObject({
+  command: z.literal('merge-after'),
+  'pull-request': NamedPullRequest,
+  other: NamedPullRequest,
+  clear: z.literal(true).optional(),
+});
+export type MergeAfterCommand = z.infer<typeof MergeAfterCommand>;
 
 /** `foedrum barkeeper`: the Barkeeper's session; with `--json` the Brewery's overview. */
 export const BarkeeperCommand = z.strictObject({

@@ -423,6 +423,16 @@ const commandLine = (
       );
     case 'pull_request.review_asked':
       return ofBatch(event.batchId, `review of the pull request asked for by ${plain(event.by)}`);
+    case 'pull_request.merge_after_set':
+      return ofBatch(
+        event.batchId,
+        `the pull request waits for ${event.other} to merge, set by ${plain(event.by)}`,
+      );
+    case 'pull_request.merge_after_cleared':
+      return ofBatch(
+        event.batchId,
+        `the pull request's wait for ${event.other} taken back by ${plain(event.by)}`,
+      );
     case 'effect.applied': {
       // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
       const { by, via, key, result } = event;
@@ -473,6 +483,7 @@ const commandLine = (
     case 'pull_request.checks_rerun':
     case 'pull_request.review_started':
     case 'pull_request.review_ended':
+    case 'pull_request.awaited_read':
       return undefined;
     default: {
       const unhandled: never = event;

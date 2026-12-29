@@ -155,8 +155,9 @@ export const laneLabelEffects = (options: LaneLabelEffectsOptions): DriverEffect
       // On tap with no pull request ready to merge, no merge waits on the person.
       const bound = recipes && recipesFor(recipes, state, batchId, repositories);
       const unready = unreadyOnTap(batch, mergeWaits(state, batch, bound));
+      const notReady = unready === 'closed' ? 'foedrum:awaiting-answer' : null;
       const label =
-        unready === undefined ? (laneLabel(batch, batchRows(state, batch)) ?? null) : null;
+        unready === undefined ? (laneLabel(batch, batchRows(state, batch)) ?? null) : notReady;
       // Nothing to show, or shown already; a batch cancelled before its first label has none.
       if (previous === undefined ? label === null : previous.label === label) return [];
       // An older Foedrum's on-tap label stays until the lane changes: no upgrade rewrites every

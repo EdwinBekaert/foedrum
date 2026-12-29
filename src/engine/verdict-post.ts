@@ -16,9 +16,11 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type Fix, pushedFixes } from './fixes.ts';
 import type { Batch, Verdict } from './fold.ts';
+import { standingWaits } from './merge-after.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
 import type { Recipes } from './recipes.ts';
+import { finishedReviews } from './review-follow-up.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
 import { mayName } from './sibling-pull-requests.ts';
@@ -52,12 +54,10 @@ const reviewsDone = (
   batch: Batch,
   url: string,
   head: string,
-): (ReviewDone & { named: boolean })[] =>
-  (batch.headReviews ?? []).flatMap((review) =>
-    review.pullRequest === url && review.head === head && review.end?.kind === 'done'
-      ? [{ ...review.end, named: review.files !== undefined }]
-      : [],
-  );
+): (ReviewDone & { named: boolean; since: string | undefined })[] =>
+  finishedReviews(batch, url)
+    .filter((review) => review.head === head)
+    .map((review) => ({ ...review.end, named: review.files !== undefined, since: review.since }));
 
 /** The commands `reviews` ran by their events, once each. */
 const commandsRun = (reviews: readonly ReviewDone[]): string[] => [
@@ -97,8 +97,16 @@ const shownLines = (reviews: ReturnType<typeof reviewsDone>, may: May): string[]
   });
   const ran = commandsRun(reviews);
   const commands = ran.filter(may).map(span);
+  const { since } = latest;
+  // A follow-up's changed files are those changed since the commit it starts from.
+  const files = since === undefined ? 'changed files' : 'files changed since then';
   return [
-    `- ${count} of ${total} changed files read.${reviews.every((review) => review.named) ? ' The reviews were of named files only.' : ''}`,
+    ...(since === undefined
+      ? []
+      : [
+          `- The last review was a follow-up from ${code(shortSha(since))}: the rest of the change was not read again.`,
+        ]),
+    `- ${count} of ${total} ${files} read.${reviews.every((review) => review.named) ? ' The reviews were of named files only.' : ''}`,
     ran.length === 0 ? '- Nothing was run.' : `- Ran: ${listed(commands, MOST_RUN, ran.length)}`,
     ...(total === count ? [] : [`- Not read: ${listed(unreadShown, MOST_UNREAD, total - count)}`]),
   ];
@@ -198,6 +206,8 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
         const waits =
           !state.effects.has(encoded) &&
           batch.pullRequestEnds?.[pullRequest] === undefined &&
+          // It says ready to merge, which a pull request that waits for another is not.
+          standingWaits(batch, pullRequest).length === 0 &&
           verdictOn(batch, pullRequest, head) === verdict &&
           checkedHead(state, batch, pullRequest, bound) === head;
         if (!waits) return [];

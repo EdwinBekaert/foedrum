@@ -30,6 +30,7 @@ import {
   type Stop,
   stuckOnFailing,
 } from '../engine/fold.ts';
+import { awaitingOf } from '../engine/merge-after.ts';
 import { mergeWaits, unreadyOnTap, unreadyWords } from '../engine/merge-wait.ts';
 import { changesText } from '../engine/order-changes.ts';
 import { batchRows } from '../engine/order-end.ts';
@@ -491,12 +492,21 @@ export const describeState = (
         const unready = mergeWaits(state, batch, loadedRecipes(bound));
         const on = unreadyOnTap(batch, unready);
         const asks = on === undefined ? what : unreadyWords[on];
+        // Each one that waits for another says for which.
+        const after = awaitingOf(batch, String);
+        const awaiting = now.for.pullRequests.flatMap((url) => {
+          const waiting = after.get(url);
+          return waiting === undefined ? [] : [`${url} ${waiting}`];
+        });
+        const rest = now.for.pullRequests.filter((url) => !after.has(url));
         // Beside one to merge, one that is not ready is named apart.
-        const held = on === undefined ? now.for.pullRequests.filter((url) => unready.has(url)) : [];
-        const open = now.for.pullRequests.filter((url) => !held.includes(url)).join(' ');
+        const held = on === undefined ? rest.filter((url) => unready.has(url)) : [];
+        const open = rest.filter((url) => !held.includes(url)).join(' ');
         const notYet = held.length === 0 ? '' : `not ready to merge yet: ${held.join(' ')}`;
         const waits = [...fixWait(state, batch, bound), ...mergedTreeWait(state, batch, slots)];
-        const message = [open, notYet, ended, ...waits].filter((part) => part !== '').join('; ');
+        const message = [open, ...awaiting, notYet, ended, ...waits]
+          .filter((part) => part !== '')
+          .join('; ');
         return {
           state: words,
           detail: `${asks}: ${message}`,
