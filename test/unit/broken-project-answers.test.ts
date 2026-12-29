@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { statusRow } from '../../src/cli/status.ts';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { BROKEN_QUESTION, replacementFor } from '../../src/engine/broken-project.ts';
 import { type IssueReply, recordReplies } from '../../src/engine/broken-replies.ts';
@@ -399,6 +400,21 @@ describe('a stop about broken files', () => {
     ]) {
       assert.ok(text.split('\n').includes(line), `${line}\n---\n${text}`);
     }
+  });
+
+  it('names every file on the foedrum status row, however long, and points to foedrum stuck', () => {
+    const paths = ['porter', 'saison', 'dubbel'].map(
+      (name) => `.foedrum/recipes/a-long-recipe-name-${name}.jsonc`,
+    );
+    const long = reason({ files: paths.map((path) => ({ ...STOUT, path })) });
+    const state = fold(askingAll(long));
+    const batch = state.batches.get('b1');
+    assert.ok(batch !== undefined);
+
+    const [, , , detail = ''] = statusRow(state, batch, new Map(), new Date(AFTER));
+
+    for (const path of paths) assert.ok(detail.includes(path), detail);
+    assert.ok(detail.endsWith(' (foedrum stuck)'), detail);
   });
 
   it('says in the status comment what is wrong beyond the files, and how many are not named', () => {

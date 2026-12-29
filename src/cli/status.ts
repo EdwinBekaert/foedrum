@@ -485,7 +485,10 @@ export const describeState = (
         // What happened in one line that points to the rest, with no reminder. Broken files are
         // never cut away: each is named.
         const sentence = stuckOn(lane.reason, calledAs(state, batch), batch, at);
-        const message = lane.reason.kind === 'broken_project' ? sentence : stuckOneLine(sentence);
+        const message =
+          lane.reason.kind === 'broken_project'
+            ? `${sentence} (foedrum stuck)`
+            : stuckOneLine(sentence);
         return {
           state: words,
           detail: `${what}: ${message}`,
