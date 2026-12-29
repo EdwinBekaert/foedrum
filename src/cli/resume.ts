@@ -32,7 +32,7 @@ import {
   type State,
 } from '../engine/fold.ts';
 import { resumeOf } from '../engine/session-resume.ts';
-import { askedOf } from '../engine/shelf.ts';
+import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
@@ -41,15 +41,21 @@ import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
+import { type Git, runGit } from '../workspace/git.ts';
+import { projectLoader } from './project-loader.ts';
 import type { CliResult } from './run.ts';
 import { type ServeRepository, type ServeSetup, storePath } from './serve-config.ts';
 import { readFolded, type WaitMark } from './wait-mark.ts';
 
-/** What resume needs of serve's setup: where the attempts ran and how their brewers are set up. */
+/**
+ * What resume needs of serve's setup: where the attempts ran and how their brewers are set up, and,
+ * where repositories have files of their own, what reads them into the brewers.
+ */
 export type ResumeSetup = Pick<
   ServeSetup,
   'workRoot' | 'repositories' | 'models' | 'brewers' | 'claude' | 'sandbox' | 'brewerEnv'
->;
+> &
+  Partial<Pick<ServeSetup, 'recipes' | 'projects'>>;
 
 /** What resume needs from the machine. */
 export interface ResumeShell {
@@ -59,6 +65,8 @@ export interface ResumeShell {
   mark?: WaitMark | undefined;
   /** Opens the event store for writing its leases, or `undefined` when there is none. */
   openStore: (path: string) => EventStore | undefined;
+  /** The git a repository's own files are read with; the machine's when not given. */
+  git?: Git;
   /** Serve's setup of the Brewery, or serve's problems. */
   setup: () => Promise<
     { kind: 'ready'; setup: ResumeSetup } | { kind: 'refused'; problems: string[] }
@@ -399,7 +407,13 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // the brewer of the attempt it proves.
     const of = brewerRefOf(state, ref);
     const recipe = attemptRecipeOf(state, of) ?? '';
-    const asked = askedOf(state, of.batchId, setup.repositories);
+    const ran = state.batches.get(of.batchId)?.steps.get(of.stepId)?.attempts.get(of.attempt);
+    const asked = askedWhen(state, of.batchId, setup.repositories, ran);
+    // Nothing else here reads the repository's files: unread, the shelf answers with the Brewery's.
+    const unread = await projectLoader(shell.git ?? runGit, () => setup).readAsked(asked);
+    if (unread !== undefined) {
+      return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${unread}`);
+    }
     const found = setup.brewers.find(recipe, of.stepId, asked);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
 

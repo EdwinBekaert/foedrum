@@ -55,6 +55,7 @@ import {
   runningAttempts,
 } from './live-line.ts';
 import { oneLine, printable } from './printable.ts';
+import { waitSayer } from './project-loader.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
 import { defaultRefusal, offered, type ServeSetup } from './serve-config.ts';
 import { describeLane } from './status.ts';
@@ -279,7 +280,7 @@ export const runBrew = async (
   const { lively } = drawing;
   try {
     drawing.start();
-    const { store, driver, reads, claims, baseOf } = await lively('starting', () =>
+    const { store, driver, reads, claims, baseOf, projects } = await lively('starting', () =>
       wireDriver(setup, shell, opened, {
         takes: (id) => id === batchId,
         // None of the batches this owner left earlier: they lapse within a lease.
@@ -472,7 +473,17 @@ export const runBrew = async (
     let recipe: string | undefined;
     // Whether the batch is routed to the Brewery's default recipe, for want of a label.
     let byDefault = false;
-    const asked = askedOfOrder(log.state(), latest, order.repo, repositories);
+    const orderAsked = askedOfOrder(log.state(), latest, order.repo, repositories);
+    // An order not chosen yet is asked at the commit its choice will record, whose files count when
+    // its repository's do. A base that cannot be read is said by the choice, which reads it again.
+    const { repo: askedRepo } = orderAsked;
+    const commit =
+      askedRepo === undefined ||
+      orderAsked.commit !== undefined ||
+      recipes.projectFiles?.(askedRepo) !== true
+        ? undefined
+        : await lively('routing', () => baseOf(askedRepo, signal)).catch(() => undefined);
+    const asked: Asked = commit === undefined ? orderAsked : { ...orderAsked, commit };
     if (request.mash === true) {
       const refused = mashRefusal(setup, live, override, named, called(log.state()), asked);
       if (refused !== undefined) return refuse(refused);
@@ -721,7 +732,10 @@ export const runBrew = async (
     // The Stuck lane brew last ticked once more after: a person may move the batch on in that tick,
     // and it may stick again before brew reads another lane.
     let settled: string | undefined;
+    const sayWaits = waitSayer(say);
     for (;;) {
+      // A batch whose files cannot be read waits: they are read again before each tick.
+      await projects.readOf(driver.state(), batchId, signal);
       await ticked();
       const other = holder ?? heldElsewhere(batchId);
       if (other !== undefined) {
@@ -732,6 +746,7 @@ export const runBrew = async (
       const now = foldedBatch(driver.state(), batchId);
       const { lane, detail } = describeLane(now, calledAs(driver.state(), now));
       const said = saidAs(driver.state(), now);
+      sayWaits(batchId, said, projects.unread(driver.state(), batchId));
       // An attempt that started and ended since the last pass is named, though the lane no longer
       // says it ran: a group's Tasters all started, on a terminal or not.
       const running = runningAttempts(now);

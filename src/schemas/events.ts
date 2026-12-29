@@ -1134,6 +1134,10 @@ export function hasCycle<K>(
   }
 }
 
+/** Whose file a recipe is: the repository's own, the Brewery's, or Foedrum's. */
+const Origin = z.enum(['project', 'brewery', 'default']);
+export type Origin = z.infer<typeof Origin>;
+
 // A human's choice records who issued it and from where; a label's or the router's has neither.
 const chosen = {
   type: z.literal('batch.recipe_chosen'),
@@ -1146,6 +1150,11 @@ const chosen = {
   // The commit of the base of the batch's repository that its change starts at (docs/design/engine/
   // invariants.md); absent on an order with no single repository.
   base: CommitSha.optional(),
+  // Whether the repository's own files counted for the batch, which then reads them at `base` for
+  // as long as it runs; absent on an order with no single repository.
+  projectFiles: z.boolean().optional(),
+  // Whose file the recipe was when it was chosen.
+  origin: Origin.optional(),
 };
 const recipeChosen = z.discriminatedUnion('source', [
   z.strictObject({ ...chosen, source: z.enum(['label', 'router']) }),

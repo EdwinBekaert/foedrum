@@ -48,7 +48,7 @@ Branch foedrum/proof: <batch>/<step>/<file>, one folder per batch, the Lab tech'
 ```
 .foedrum/house-yeast/                repository-layer rules (one Markdown file per rule), committed in bottles ([house yeast](house-yeast.md))
 .foedrum/test-map.jsonc             where each module's code, tests and reports are, confirmed in the pull request that carries it ([the test map](checks/test-map.md))
-.foedrum/recipes/, brewers/, lenses/ the repository's own recipes, brewers and lenses (lenses in diff/ and plan/), for its orders only; no command or batch asks for them yet ([recipes](recipes/recipes.md), ADR 2269c)
+.foedrum/recipes/, brewers/, lenses/ the repository's own recipes, brewers and lenses (lenses in diff/ and plan/), for its orders only, unless its entry in foedrum.jsonc sets projectFiles to false ([recipes](recipes/recipes.md), ADR 2269c, ADR 2269e)
 refs/foedrum/claims/issues/<n>       the claim on an issue a Brewery took from it ([target-repository issues](intake/target-issues.md), ADR 0043)
 foedrum/<owner>.<name>/<rest>        branches, prefixed with the Brewery that pushed them ([the state branch](engine/state-branch.md))
 ```

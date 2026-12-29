@@ -159,7 +159,7 @@ import {
 import { ownRepoOf } from './repository-of.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
-import { type Repositories, recipesFor } from './shelf.ts';
+import { askedOf as askedOfBatch, type Repositories, recipesAsked, recipesFor } from './shelf.ts';
 import { remediesFor } from './stop-history.ts';
 import {
   answerForms,
@@ -1247,7 +1247,7 @@ function run(draft: Draft, command: Command): Event[] {
     case 'route': {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
-      const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
+      const { recipeType, firstStep, recorded } = choosing(draft, batchId, command.base, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
         batchId,
@@ -1255,7 +1255,7 @@ function run(draft: Draft, command: Command): Event[] {
         recipeType,
         reason,
         source,
-        ...baseRecorded(draft.batch(batchId), command.base),
+        ...recorded,
       });
       enter(draft, batchId, firstStep);
       break;
@@ -1268,7 +1268,7 @@ function run(draft: Draft, command: Command): Event[] {
       const batch = draft.batch(batchId);
       requireLane(batch, 'recipe', ['ordered', 'conditioning', 'stuck']);
       requireOffer(batch, 'recipe');
-      const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
+      const { recipeType, firstStep, recorded } = choosing(draft, batchId, command.base, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
         batchId,
@@ -1278,7 +1278,7 @@ function run(draft: Draft, command: Command): Event[] {
         source: 'human',
         by,
         via,
-        ...baseRecorded(batch, command.base),
+        ...recorded,
       });
       if (batch.lane.kind === 'stuck') {
         draft.push({ type: 'batch.resumed', batchId, by, via, action: 'recipe' });
@@ -2328,16 +2328,56 @@ function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefin
 }
 
 /**
- * The base a choice of a recipe for `batch` records, read by its caller as `base`: once an attempt
- * committed, the batch's change is built on the one it recorded, which stays.
+ * The base a choice of a recipe for `batch` records, read by its caller as `base`, and whether the
+ * repository's own files count (`counts`) for it: once an attempt committed, the batch's change is
+ * built on the base it recorded and on the files it read there, which stay.
  */
-const baseRecorded = (batch: Batch, base: string | undefined): { base?: string } => {
-  const built = [...batch.steps.values()].some((step) =>
+const baseRecorded = (
+  batch: Batch,
+  base: string | undefined,
+  counts: boolean | undefined,
+): { base?: string; projectFiles?: boolean } => {
+  const built = hasCommitted(batch);
+  const kept = built ? batch.base : base;
+  const files = built ? batch.projectFiles : counts;
+  return {
+    ...(kept === undefined ? {} : { base: kept }),
+    ...(kept === undefined || files === undefined ? {} : { projectFiles: files }),
+  };
+};
+
+/**
+ * The recipe `name` that a choice for `batchId` starts, the recipes it reads it in, and what it
+ * records: the base, whether the repository's own files count and whose file the recipe is. The
+ * recipes are those at the base it records, which the batch has not recorded yet. Refuses a recipe
+ * the Brewery turned off, or one of a repository whose files are broken; a batch already on it goes
+ * on.
+ */
+function choosing(draft: Draft, batchId: string, base: string | undefined, name: string) {
+  const { recipes: shelf, repositories } = draft.context;
+  const batch = draft.batch(batchId);
+  const { repo } = askedOfBatch(draft.state, batchId, repositories);
+  // What a pull request's guest tasting brews is never read from the repository.
+  const counts =
+    repo === undefined || shelf.projectFiles === undefined
+      ? undefined
+      : batch.claimedPullRequest === undefined && shelf.projectFiles(repo);
+  const kept = baseRecorded(batch, base, counts);
+  const asked = askedOfBatch(draft.state, batchId, repositories, kept.base, kept.projectFiles);
+  const recipes = recipesAsked(shelf, asked);
+  const off = recipes.turnedOff?.(name);
+  if (off !== undefined) throw new Refusal(off);
+  const { type: recipeType, firstStep } = recipeIn(recipes, name);
+  const origin = recipes.origin?.(name);
+  const recorded = { ...kept, ...(origin === undefined ? {} : { origin }) };
+  return { recipes, recipeType, firstStep, recorded };
+}
+
+/** Whether an attempt of `batch` ended with a commit of its own, as a choice of a recipe reads it. */
+export const hasCommitted = (batch: Batch): boolean =>
+  [...batch.steps.values()].some((step) =>
     [...step.attempts.values()].some((attempt) => committed(step, attempt)),
   );
-  const kept = built ? batch.base : base;
-  return kept === undefined ? {} : { base: kept };
-};
 
 /** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
 const committed = (step: Step, attempt: Attempt): boolean =>
@@ -3487,13 +3527,9 @@ function chooseRecipe(
     );
   }
   // The question may have been asked before the recipe was turned off.
-  const { type: recipeType, firstStep } = findToStart(draft, batchId, recipe);
+  const { recipes, recipeType, firstStep, recorded } = choosing(draft, batchId, base, recipe);
   // As the router holds a route at the recipe's limit: an answer is no way past it.
-  const held = routeHold(
-    draft.state,
-    recipe,
-    limitsOf(Number.POSITIVE_INFINITY, draft.recipes(batchId)),
-  );
+  const held = routeHold(draft.state, recipe, limitsOf(Number.POSITIVE_INFINITY, recipes));
   if (held !== undefined) {
     throw new Refusal(
       `step ${stepId} cannot start the recipe ${recipe} yet: ${holdText(held)}; answer again once one ends`,
@@ -3512,7 +3548,7 @@ function chooseRecipe(
     via,
     askedBy: stepId,
     suggested: recommended,
-    ...baseRecorded(draft.batch(batchId), base),
+    ...recorded,
   });
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
   enter(draft, batchId, firstStep);
@@ -4204,17 +4240,10 @@ function stuckLane(batch: Batch, option: StuckOption): Extract<Lane, { kind: 'st
   return lane;
 }
 
-function find(draft: Draft, batchId: string, name: string): Recipe {
-  const recipe = draft.recipes(batchId).find(name);
+function recipeIn(recipes: Recipes, name: string): Recipe {
+  const recipe = recipes.find(name);
   if (recipe === undefined) throw new Refusal(`the Brewery has no recipe ${name}`);
   return recipe;
-}
-
-/** `find` to start a batch: refuses a recipe the Brewery turned off; a batch already on it goes on. */
-function findToStart(draft: Draft, batchId: string, name: string): Recipe {
-  const off = draft.recipes(batchId).turnedOff?.(name);
-  if (off !== undefined) throw new Refusal(off);
-  return find(draft, batchId, name);
 }
 
 /** Refuses a step the batch's recipe does not have: its file changed under the batch. */
@@ -4226,7 +4255,7 @@ function requireStep(draft: Draft, batch: Batch, stepId: string): void {
 
 function recipeOf(draft: Draft, batch: Batch): Recipe {
   if (batch.recipe === undefined) throw new Refusal(`batch ${batch.id} has no recipe`);
-  return find(draft, batch.id, batch.recipe.name);
+  return recipeIn(draft.recipes(batch.id), batch.recipe.name);
 }
 
 /**

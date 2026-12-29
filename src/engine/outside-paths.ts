@@ -54,12 +54,17 @@ const canBeParent = (segment: string): boolean => {
 };
 
 // `\.` escapes a dot in a glob and separates a Windows path before a dot name: either may lead out.
+// A space around a segment is read away: it may not be part of the name.
 const leadsOut = (path: string): boolean =>
   [path, path.replaceAll('\\.', '.')].some((reading) => {
     const spelled = spellings(reading);
     return (
       spelled === undefined ||
-      spelled.some((each) => ANCHORED.test(each) || each.split(/[/\\]/).some(canBeParent))
+      spelled.some(
+        (each) =>
+          ANCHORED.test(each.trimStart()) ||
+          each.split(/[/\\]/).some((segment) => canBeParent(segment.trim())),
+      )
     );
   });
 
@@ -69,11 +74,38 @@ const leadsOut = (path: string): boolean =>
  */
 const OPTION_HEADS = [/^(?:-[A-Za-z])?@?/, /^-[A-Za-z]+?(?=[/\\~.])/, /^-[A-Za-z-]+:/];
 
+/**
+ * `word` cut at its commas that no brace holds: a brace counts, nested ones too, only when its
+ * partner is in the word.
+ */
+const cutAtCommas = (word: string): string[] => {
+  const open: number[] = [];
+  const paired = new Set<number>();
+  for (let at = 0; at < word.length; at++) {
+    if (word[at] === '{') open.push(at);
+    const from = word[at] === '}' ? open.pop() : undefined;
+    if (from !== undefined) paired.add(from).add(at);
+  }
+  const parts: string[] = [];
+  let part = '';
+  let depth = 0;
+  for (let at = 0; at < word.length; at++) {
+    const char = word.charAt(at);
+    if (paired.has(at)) depth += char === '{' ? 1 : -1;
+    if (char === ',' && depth === 0) {
+      parts.push(part);
+      part = '';
+    } else part += char;
+  }
+  return [...parts, part];
+};
+
 /** What the words of a command may name as a path, without their quotes. */
 const wordsOf = (command: string): string[] =>
   command
     .replace(/["']/g, '')
-    .split(/[\s=;&|<>()`]+|,(?![^{}]*\})/)
+    .split(/[\s=;&|<>()`]+/)
+    .flatMap(cutAtCommas)
     .flatMap((word) => OPTION_HEADS.map((head) => word.replace(head, '')));
 
 /** Whether `rule`, a path rule or a shell rule, names a path outside the worktree. */
@@ -81,5 +113,8 @@ export const namesOutside = (rule: string): boolean => {
   const { tool, specifier } = parseRule(rule);
   if (specifier === undefined) return false;
   if (PATH_WORDS.has(tool)) return leadsOut(specifier);
-  return SHELL_WORDS.has(tool) && (VARIABLE.test(specifier) || wordsOf(specifier).some(leadsOut));
+  if (!SHELL_WORDS.has(tool)) return false;
+  // A trailing `:*` is the prefix form of ` *`.
+  const command = specifier.endsWith(':*') ? `${specifier.slice(0, -2)} *` : specifier;
+  return VARIABLE.test(command) || wordsOf(command).some(leadsOut);
 };

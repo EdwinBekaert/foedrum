@@ -1,10 +1,11 @@
 // A repository's own recipes, brewers and lenses over the Brewery's and Foedrum's defaults
-// (docs/design/recipes/recipes.md). Nothing calls it yet.
+// (docs/design/recipes/recipes.md).
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { Recipe, type Step, stepId, walk } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
+import { SANITIZED } from '../schemas/sanitized.ts';
 import { LONGEST_RULE, namesOutside } from './outside-paths.ts';
 import {
   type BreweryFile,
@@ -24,9 +25,16 @@ export type ProjectFiles = Required<FilesByKind>;
 
 export interface ProjectSettings {
   /** What the Brewery's foedrum.jsonc turns off. */
-  turnedOff?: TurnedOff;
+  turnedOff?: TurnedOff | undefined;
   /** Whether check steps run with no OS sandbox here. */
   unsandboxed: boolean;
+  /**
+   * The load is of a batch that runs already: what the Brewery turned off, or named as its
+   * sanitizer, since it began does not break the project's files for it, as it does for a new order.
+   */
+  running?: boolean;
+  /** The name of the brewer that cleans claimed issues: a project's file of it must give a cleaned text. */
+  sanitizer?: string | undefined;
 }
 
 /** The Brewery's files with each file of a repository's own in place of the one of its name. */
@@ -127,6 +135,20 @@ const outsideRules = ({ catalog }: Loaded, ownPaths: ReadonlySet<string>): strin
       : [],
   );
 
+/** One line when the project's file of the sanitizer's name does not give a cleaned text. */
+const unfitSanitizer = (
+  { catalog }: Loaded,
+  ownPaths: ReadonlySet<string>,
+  sanitizer: string | undefined,
+): string[] =>
+  catalog.brewers.flatMap(({ path, name, brewer }) =>
+    ownPaths.has(path) && name === sanitizer && brewer.output.schema !== SANITIZED
+      ? [
+          `${path}: the sanitizer's output.schema must be ${SANITIZED}, as the engine reads its text`,
+        ]
+      : [],
+  );
+
 /** The recipes whose batches are held: a project's own, and those naming a brewer or lens of one. */
 const heldRecipes = (loaded: Loaded, ownPaths: ReadonlySet<string>): ReadonlySet<string> => {
   const owned = (files: readonly { name: string; path: string }[]) =>
@@ -159,18 +181,23 @@ const holding = (loaded: Loaded, ownPaths: ReadonlySet<string>, repo: string): L
 };
 
 /** The load for the orders of `repo`: invalid when its own files make it so. */
-function loadProject(
+export function loadProject(
   brewery: BreweryFiles,
   repo: string,
   own: ProjectFiles,
-  { turnedOff = {}, unsandboxed }: ProjectSettings,
+  { turnedOff = {}, unsandboxed, running, sanitizer }: ProjectSettings,
 ): LoadedRecipes {
   const loaded = loadRecipes(over(own, brewery), turnedOff);
   const refused = refusedSteps(own.recipes, unsandboxed);
   if (!loaded.valid) return { valid: false, problems: [...loaded.problems, ...refused] };
   const ownPaths = new Set(Object.values(own).flatMap((files) => files.map(({ path }) => path)));
   const problems = [
-    ...turnedOffNeeds(loaded, own, turnedOff),
+    ...(running
+      ? []
+      : [
+          ...turnedOffNeeds(loaded, own, turnedOff),
+          ...unfitSanitizer(loaded, ownPaths, sanitizer),
+        ]),
     ...outsideRules(loaded, ownPaths),
     ...refused,
   ];

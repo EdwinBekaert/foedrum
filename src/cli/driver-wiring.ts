@@ -80,7 +80,7 @@ import { rackActions, withLearning, withPilot, withRack, withStocktake } from '.
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { writingBrewerOf } from '../engine/recipe-writer.ts';
-import type { Recipes } from '../engine/recipes.ts';
+import type { Asked, Recipes } from '../engine/recipes.ts';
 import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { askedOf, recipesFor } from '../engine/shelf.ts';
@@ -128,9 +128,10 @@ import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
 import { generations } from './generations.ts';
+import { type ProjectLoader, projectLoader } from './project-loader.ts';
 import { proofBranchUrl, proofWiring } from './proof-wiring.ts';
 import type { BaseFilesRead, ServeShell } from './serve.ts';
-import { branchOf, repositoryIn, type ServeSetup } from './serve-config.ts';
+import { branchOf, repositoryIn, type SanitizerBrewer, type ServeSetup } from './serve-config.ts';
 
 /**
  * One tick of the driver, as every command that runs one ticks it: a tick that fails is reported
@@ -293,29 +294,46 @@ export const learningPlan = (
 };
 
 /**
- * The sanitizer that runs the Brewery's sanitizer brewer on the shell's brewer runner; a
- * Brewery whose files hold no such brewer fails the check of each claimed issue, naming it.
+ * The sanitizer that runs a sanitizer brewer on the shell's brewer runner: the one `askedBy` says
+ * for the batch of the claimed issue, which is its repository's own file at the commit it records
+ * when it has one. A Brewery whose files hold no such brewer fails the check of each claimed issue,
+ * naming it.
  */
 export const sanitizerOf = (
   setup: ServeSetup,
   shell: Pick<ServeShell, 'runner' | 'clock'>,
+  askedBy?: (batchId: string) => Asked,
 ): OrderSanitizer => {
-  const { sanitizer } = setup;
-  if (sanitizer === undefined) {
-    return async () => {
+  // One run for each brewer file, so a failure's cooldown holds for the files that failed.
+  const runs = new Map<object, OrderSanitizer>();
+  const runOf = (sanitizer: SanitizerBrewer): OrderSanitizer => {
+    const kept = runs.get(sanitizer);
+    if (kept !== undefined) return kept;
+    const made = brewerSanitizer({
+      brewer: sanitizer,
+      ...(sanitizer.path?.startsWith('.foedrum/') === true ? { held: true as const } : {}),
+      models: setup.models,
+      sandbox: setup.sandbox,
+      env: setup.brewerEnv,
+      workRoot: setup.workRoot,
+      claude: setup.claude,
+      runner: shell.runner,
+      clock: shell.clock,
+    });
+    runs.set(sanitizer, made);
+    return made;
+  };
+  return async (parts, signal, batch) => {
+    const own =
+      askedBy === undefined || batch === undefined
+        ? undefined
+        : setup.sanitizerAt?.(askedBy(batch.id));
+    const found = own ?? setup.sanitizer;
+    if (found === undefined) {
       throw new Error('the Brewery has no sanitizer brewer: its files and the defaults hold none');
-    };
-  }
-  return brewerSanitizer({
-    brewer: sanitizer,
-    models: setup.models,
-    sandbox: setup.sandbox,
-    env: setup.brewerEnv,
-    workRoot: setup.workRoot,
-    claude: setup.claude,
-    runner: shell.runner,
-    clock: shell.clock,
-  });
+    }
+    return runOf(found)(parts, signal);
+  };
 };
 
 /** What the wiring has opened so far, for the caller to close however far it got. */
@@ -338,8 +356,13 @@ export interface Wired {
   /** The claim refs on GitHub. */
   claims: ClaimHost;
   claimant: Claimant;
-  /** The commit the remote's base of a repository is at, which a choice of a recipe records. */
+  /**
+   * The commit the remote's base of a repository is at, which a choice of a recipe records, with the
+   * repository's own files at it read.
+   */
   baseOf: (repo: string, signal?: AbortSignal) => Promise<string>;
+  /** What reads the files each batch works with, from git. */
+  projects: ProjectLoader;
   /** Each repository's base and pushes, as the openPullRequest action has them. */
   pushes: readonly PullRequestRepository[];
   /** The checks of a tree as the check runner reads a check step's. */
@@ -471,7 +494,19 @@ export const wireDriver = async (
   const recipes: Recipes = {
     find: (name, asked) => live().recipes.find(name, asked),
     turnedOff: (name, asked) => live().recipes.turnedOff?.(name, asked),
+    // Only a shelf that reads repositories' files says whether they count.
+    ...(setup.recipes.projectFiles === undefined
+      ? {}
+      : { projectFiles: (repo: string) => live().recipes.projectFiles?.(repo) === true }),
+    origin: (name, asked) => live().recipes.origin?.(name, asked),
   };
+  // The files each batch works with are read before the driver decides anything for one.
+  const projects = projectLoader(shell.git, live);
+  setup.projects?.clear();
+  await projects.readFor(
+    createCommandLog({ store, recipes, repositories: setup.repositories }).state(),
+    signal,
+  );
   const orderText = githubOrderText(reads, setup.brewery);
   // The stocktake's read of the last findings file and its report's commit share the audits
   // branch's worktree, which every open builds again: one for every setup.
@@ -1114,7 +1149,7 @@ export const wireDriver = async (
         parts: githubOrderParts(reads, client, { login, ...approvers }),
         commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
         // Then the sanitizer brewer over what the scan passed, and Foedrum's edit of what it changed.
-        sanitize: shell.sanitize ?? sanitizerOf(setup, shell),
+        sanitize: shell.sanitize ?? sanitizerOf(setup, shell, askedBy),
         edit: githubOrderEdit(client),
       }),
     };
@@ -1149,7 +1184,13 @@ export const wireDriver = async (
     sessionId: () => newSessionId(agent),
     takes,
     ...(drivesOn === undefined ? {} : { drivesOn }),
-    ...(holds === undefined ? {} : { holds }),
+    // A batch whose files cannot be read waits, and no other version of them is used.
+    holds: (batchId: string) =>
+      // Asked while the driver opens, before there is one to read the state from: the files of the
+      // batches are read by then.
+      (driver === undefined || projects.unread(driver.state(), batchId) === undefined) &&
+      (holds?.(batchId) ?? true),
+    reading: (batchId) => projects.readOf(state(), batchId, signal),
     ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
     takesCheckSlot: (ref) => built.of(ref).attempts.mutates(ref),
@@ -1257,7 +1298,8 @@ export const wireDriver = async (
     client,
     claims,
     claimant,
-    baseOf: remoteBases(branches),
+    baseOf: projects.pinning(remoteBases(branches)),
+    projects,
     pushes: first.pushes,
     checkTree,
     recipes,
