@@ -13,6 +13,8 @@ Nothing removes or changes a lens by itself: a person decides.
   A finding raised again on another model counts once, under the model that raised it first, with its latest severity, so the models add up to the lens's own totals.
   A round or finding whose findings no event recorded is counted under its model as `not recorded`, as the report counts it.
   A lens that ran in a step of lenses together has its rounds and findings split too, and its tokens stay on the shared row ([ADR 0220](../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)), which is split by model and listed after the lenses, with its rounds and tokens.
+  After those it prints [what the reviews missed](humans/commands.md#what-a-review-missed): how many pull requests were reviewed, how many of them have a miss and each miss with its pull request and issue.
+  A miss is of a `foedrum review`, not of a lens, so it takes no part in the rule below.
 - **On seeded work:** the seeded comparison ([evaluation](evaluation.md)) plants one defect per default diff lens.
   Under its table it prints a line per planted defect and setup: in how many scored runs the defect was found by its own lens (`own`), by other lenses only (`other`), or not found (`none`).
   Nothing new runs for it: each run's record already holds every finding with the lens it names.

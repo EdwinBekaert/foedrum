@@ -3070,13 +3070,14 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'point',
-    summary: 'Give problems a review of a pull request recorded an outcome: to fix, or left',
+    summary:
+      'Record what was decided about problems a review recorded: fix them, or leave them with why',
     changesState: true,
     positionals: ['pull-request'],
     rest: 'numbers',
     options: { leave: 'why' },
     flags: ['fix', 'always'],
-    synopsis: '<number>... (--fix | --leave <why>) [--always]',
+    synopsis: '<number>... [--fix] [--always]',
     terminalOnly: VERDICT_SURFACES,
     schema: PointCommand,
     handler: async (input, context) => point(input, context),

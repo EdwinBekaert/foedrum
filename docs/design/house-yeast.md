@@ -69,6 +69,15 @@ Each candidate says why its rule exists (`because`), and the proposed rule takes
 A repository-layer rule ships in the same bottle as the fix that taught it.
 A human always approves a rule.
 
+**A person's lesson:** a person gives the [outcome of a problem](humans/commands.md#the-outcome-of-a-problem) a review recorded and says with `--always` that it holds from then on; the outcome holds at once, and the lesson keeps the problem, its place, the outcome, the reason and who gave it.
+Each batch numbers its lessons in the order each problem first got one, and a later `--always` on the same problem changes what its lesson says.
+The next `repitch` gets the lessons recorded since the list answered last in its `learnings` input, each marked as said by a person, and its cropper proposes a rule for one that says to always fix, and for one that says to always leave a `do not apply when` on the rule it belongs to, or a rule that says so when there is none.
+A proposal cites such a lesson by its batch and number and is offered after one, with no count of batches; one a person left out of a list is not offered again from the same lesson.
+Accepting and writing it stay as for every proposal, so no rule reaches a prompt before a person accepted it, and the list names a lesson that cannot become a rule, with why.
+
+**A review's rules:** a session of [`foedrum review`](humans/commands.md#the-verdict-and-the-review) gets the kept rules whose scope matches a file the pull request changes, of every lens, read at the branch it merges into, so a rule the pull request adds holds nothing for it.
+It follows them and reports nothing a rule settles.
+
 **A brewer's handover** ([ADR 0340](../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)): an out doc's `handover` is what a brewer learned, kept on its `step.finished` as a proposal, in no later prompt but that of a brewer that asks for the `learnings` input ([ADR 0908d](../adr/0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md)).
 It is not a candidate: a person sorts the lines through the `repitch` recipe, whose read-only cropper reads them in its `learnings` input, as data under the prompt's nonce, and proposes rules and guidance changes that a person accepts by number, so a proposal reaches a later prompt only by that answer, and before it a prove attempt's prompt alone ([ADR 0908g](../adr/0908g-repitch-waits-for-a-person-then-a-read-only-cropper-proposes-what-the-brewery-keeps.md)).
 A prove attempt, which runs a rule of that list again before it is asked ([ADR 1192e](../adr/1192e-a-prove-step-proves-each-kept-rule-before-the-list-is-asked.md)), has no line in the `learnings` input and is no source a proposal may cite, so what it hands over reaches no cropper.
@@ -96,7 +105,7 @@ A retirement is for a rule that no attempt was given in the lines the cropper ha
 A curation has no proof run, since a merge keeps the text and a retirement shows its zero use, so it cites no batch and is offered at once; a curation a person left out, matched by its id, is held to the batches the store gained after that answer, as any rejected proposal is ([ADR 0908e](../adr/0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md)).
 A person accepts it by its number, like any proposal.
 An `exception` ([ADR 2061](../adr/2061-the-cropper-proposes-a-do-not-apply-when-for-a-rule-argued-as-not-applying-in-more-than-one-batch.md)) is no curation: it cites batches, as a rule does, and has no proof run.
-It names a layer in `repo`, one rule in `rule`, the sentence in `text`, the case it came from in `case`, and the attempts behind it in `sources`, and the list keeps it only when at least two distinct batches cite it, never for one dismissal.
+It names a layer in `repo`, one rule in `rule`, the sentence in `text`, the case it came from in `case`, and the attempts behind it in `sources`, and the list keeps it only when at least two distinct batches cite it, never for one dismissal; one that cites a person's lesson needs no second batch.
 Its numbered option also quotes, with the evidence of each attempt it shows, that attempt's dismissals that name the rule, three at most and then how many more ([ADR 2089](../adr/2089-a-commit-that-credits-claude-fails-the-attempt-and-the-readings-its-reviews-found-loose-are-tightened.md)).
 The list refuses one for a rule its layer does not list and for a rule that already has a `doNotApplyWhen`; accepting it writes `doNotApplyWhen` into that rule's file, in the folder of its layer, keeping every other field.
 A proposed rule and a `combine` each say why their rule exists, in one line (`because`): the list refuses one without it, its option shows it to the person, and the rule file written holds it ([ADR 1725](../adr/1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md)).

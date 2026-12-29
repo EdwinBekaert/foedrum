@@ -54,6 +54,7 @@ The last word on a pull request, with no right handed over and no `--reason`. Wh
 
 - `foedrum review <pull-request>`: ask a fresh session to review the present head, every changed file or those `--files` names; `--follow-up` reviews only what changed since the last recorded review; `--show` prints the record.
 - `foedrum ready <pull-request> --head <sha> --reviewed <what>`: give the verdict on that head that the pull request is ready to merge; `--left-out` says what was not reviewed and why.
+- `foedrum point <pull-request> <number>...`: record what was decided about problems a review recorded, `--fix` or `--leave <why>`; `--always` makes it a lesson and is the engineer's decision, so give it only through `foedrum once`. While `barkeeperDecidesReady` is off, this one is not yours, nor is `send-back --points`.
 - `foedrum merge-after <pull-request> <other>`: keep the pull request from ready until the other one is merged; `--clear` takes that back. While `barkeeperDecidesReady` is off, this one is not yours.
 
 Commands the engineer can hand over, each with `--reason`:
@@ -72,7 +73,7 @@ Commands the engineer can hand over, each with `--reason`:
 - `foedrum file`: open an issue.
 - `foedrum label`: add labels to an issue.
 - `foedrum close`: close an issue.
-- `foedrum send-back`: send a pull request back to its brewers with a note.
+- `foedrum send-back`: send a pull request back to its brewers with a note; `--points` names problems of its reviews that go with it.
 
 Two you may run with no right handed over, each with `--reason`:
 
