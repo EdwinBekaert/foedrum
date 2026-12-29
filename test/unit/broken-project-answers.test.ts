@@ -15,9 +15,14 @@ import { type BrokenProject, brokenProject } from '../../src/engine/project-file
 import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { githubIssueComments } from '../../src/github/order-activity.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
 import { type Event, MOST_BROKEN_FILES, type StuckReason } from '../../src/schemas/events.ts';
 import { brewerFile, writerFile } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeFetch } from '../helpers/fake-fetch.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { ownFiles } from '../helpers/project-files.ts';
 import { lensFile, tastedRecipe, tasterFile } from '../helpers/shelf.ts';
@@ -307,6 +312,84 @@ describe('an answer about broken files that is refused', () => {
   });
 });
 
+describe('the orders that waited for a question about broken files', () => {
+  const OLD = '2026-10-15T13:00:00.000Z';
+  const late: Context = { ...context, now: new Date('2026-10-16T12:00:00.000Z') };
+  const NEW = '2026-10-16T13:00:00.000Z';
+  const waiting = (batchId: string, order: { issue: number; repo?: string }): Event =>
+    eventBuilders['batch.ordered']({ batchId, order, routeBy: OLD });
+
+  /** The routing deadline of each waiting order once `command` answered the question late. */
+  const deadlines = (command: Command): Record<string, string | undefined> => {
+    const events = [
+      ...askingAll(reason()),
+      waiting('b2', { issue: 13 }),
+      waiting('web-3', { repo: 'acme/web', issue: 3 }),
+      waiting('app-5', { repo: 'acme/app', issue: 5 }),
+    ];
+    const decision = decide(fold(events), command, late);
+    assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
+    const { batches } = fold([...events, ...decision.events]);
+    return Object.fromEntries(
+      ['b2', 'web-3', 'app-5'].map((batchId) => {
+        const lane = batches.get(batchId)?.lane;
+        return [batchId, lane?.kind === 'ordered' ? lane.routeBy : lane?.kind];
+      }),
+    );
+  };
+
+  it('get a new routing deadline at a late answer, and no order of another repository does', () => {
+    const after = deadlines({
+      kind: 'answer',
+      batchId: 'b1',
+      by: 'ada',
+      via: 'terminal',
+      answers: [{ q: BROKEN_QUESTION, answer: 'again' }],
+    });
+
+    assert.deepEqual(after, { b2: NEW, 'web-3': NEW, 'app-5': OLD });
+  });
+
+  it('get a new routing deadline at a late cancel, and no order of another repository does', () => {
+    const after = deadlines({ kind: 'cancel', batchId: 'b1', by: 'ada', via: 'terminal' });
+
+    assert.deepEqual(after, { b2: NEW, 'web-3': NEW, 'app-5': OLD });
+  });
+});
+
+describe('the comments read for a reply', () => {
+  it('say when a comment was last changed, apart from when it was made', async () => {
+    const { fetch } = fakeFetch([
+      {
+        status: 200,
+        body: [
+          {
+            id: 501,
+            user: { login: 'ann' },
+            author_association: 'OWNER',
+            created_at: '2026-10-15T12:00:01Z',
+            updated_at: '2026-10-15T12:00:02Z',
+            body: '/foedrum answer again',
+          },
+        ],
+      },
+    ]);
+    const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fetch).exec }));
+
+    const comments = await githubIssueComments(reads)('acme/brewery', 12);
+
+    assert.deepEqual(comments, [
+      {
+        id: 501,
+        by: 'ann',
+        created: '2026-10-15T12:00:01Z',
+        updated: '2026-10-15T12:00:02Z',
+        body: '/foedrum answer again',
+      },
+    ]);
+  });
+});
+
 const house: BreweryFiles = {
   recipes: [tastedRecipe('pale', 'brewmaster', 'diff/malt')],
   brewers: [writerFile('brewmaster'), tasterFile, brewerFile('maltster')],
@@ -332,6 +415,22 @@ describe("what a repository's broken files are named as", () => {
 
     assert.equal(broken.files.length, MOST_BROKEN_FILES);
     assert.equal(broken.more, 2);
+  });
+
+  it('names a broken file that shows only once another is left out', () => {
+    // A rule that leads outside is read only when every file of the load parses.
+    const broken = loaded({
+      recipes: [{ path: 'recipes/pale.jsonc', text: '{\n' }],
+      brewers: [brewerFile('maltster', { tools: { allow: ['read(/etc/**)'] } })],
+    });
+
+    assert.deepEqual(
+      broken.files.map(({ path, instead }) => [path, instead]),
+      [
+        ['.foedrum/recipes/pale.jsonc', 'brewery'],
+        ['.foedrum/brewers/maltster.md', 'brewery'],
+      ],
+    );
   });
 
   it('keeps what is wrong outside its own files apart from them', () => {

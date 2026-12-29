@@ -462,6 +462,25 @@ describe('a broken file of a repository', () => {
     assert.equal(laneOf(cellar, '12-1'), 'stuck broken_project');
   });
 
+  it('keeps the waiting orders ordered once their routing deadline passed', async () => {
+    const cellar = await asking(brokenStout);
+    const later = new Date(cellar.now().getTime() + defaultReminderMs + DAY);
+
+    await cellar.serve({ ticks: 20, overrides: { clock: () => later } });
+
+    assert.equal(laneOf(cellar, '13-1'), 'ordered', cellar.story());
+    assert.equal(laneOf(cellar, '14-1'), 'ordered', cellar.story());
+  });
+
+  it('says in the status comment of a waiting order which batch asks', async () => {
+    await asking(brokenStout);
+
+    assert.match(
+      statusOf(13),
+      /waiting for batch 12-1, which asks what to do about the broken files of its repository/,
+    );
+  });
+
   it('reminds of the open question at the same times as of every other stop', async () => {
     const cellar = await asking(brokenStout);
     const [stop] = stops(cellar);
