@@ -21,6 +21,7 @@ import type { ShowReads } from '../github/show.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
+  AS_NAME,
   type BrewCommand,
   type InitCommand,
   type LauterCommand,
@@ -299,13 +300,6 @@ const usageError = (line: string): CliResult => ({ exitCode: 2, stdout: '', stde
 const VIA: readonly Surface[] = ['plugin', 'terminal'];
 
 /**
- * The name `--as` may give, of who typed the command for the user: one word, so the `by`
- * it extends stays one line. brew, mash, lauter and takeover declare an `as` of their own, the
- * driver's, which this leaves as it is.
- */
-const TYPIST = /^[A-Za-z0-9._-]{1,40}$/;
-
-/**
  * `foedrum serve`, the Cellar: a program that runs until Ctrl+C, not a command of the
  * command layer that a comment or the plugin could issue, so it is not in the registry.
  */
@@ -325,7 +319,9 @@ const usage = (): CliResult => {
         name,
         ...positionals.map((positional) => `<${positional}>`),
         ...optional.map((positional) => `[<${positional}>]`),
-        ...(rest === undefined ? [] : [restOptional ? `[<${rest}>...]` : `<${rest}>...`]),
+        ...(rest === undefined || synopsis !== undefined
+          ? []
+          : [restOptional ? `[<${rest}>...]` : `<${rest}>...`]),
         ...after.map((positional) => `<${positional}>`),
         ...(synopsis === undefined
           ? [...optionsOf(command), ...flags.map((flag) => `[--${flag}]`)]
@@ -389,26 +385,28 @@ export const runCli = async (argv: readonly string[], context: CliContext): Prom
   return { exitCode, stdout: printable(stdout), stderr: printable(stderr) };
 };
 
-// The words of a rewind that are its commits: after its issue and step, and no option's value.
-const rewindCommitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
-  if (name !== 'rewind') return new Set();
-  const { positionals } = parseArgs({
+// The words that name a commit: a rewind's, after its issue and step and no option's value, and
+// the head a verdict is given on.
+const commitWords = ([name, ...rest]: readonly string[]): ReadonlySet<string> => {
+  if (name !== 'rewind' && name !== 'ready') return new Set();
+  const { positionals, values } = parseArgs({
     args: rest,
-    options: { note: { type: 'string' }, reason: { type: 'string' } },
+    options: { note: { type: 'string' }, reason: { type: 'string' }, head: { type: 'string' } },
     allowPositionals: true,
     strict: false,
   });
+  if (name === 'ready') return new Set([`${values.head}`, `--head=${values.head}`]);
   return new Set(positionals.slice(2).filter((word) => RepoCommit.safeParse(word).success));
 };
 
 /**
  * Whether a word of the Barkeeper's command looks like a secret, which would reach the log. The
- * hash in a commit of a rewind is none.
+ * hash of a commit the command names is none.
  */
 const holdsSecret = (argv: readonly string[]): boolean => {
-  const commits = rewindCommitWords(argv);
+  const commits = commitWords(argv);
   return argv.some(
-    (word) => findSecrets(word, (sha) => commits.has(word) && word.endsWith(`=${sha}`)).length > 0,
+    (word) => findSecrets(word, (sha) => commits.has(word) && word.endsWith(sha)).length > 0,
   );
 };
 
@@ -507,10 +505,12 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       barkeeperReason = option.value;
       continue;
     }
+    // Who typed the command for the user. brew, mash, lauter, takeover and ready declare an `as`
+    // of their own, which this leaves as it is.
     if (typesFor && option.name === 'as') {
       const name = option.value;
       if (name === undefined) return usageError(`${prefix}: --as needs a value`);
-      if (!TYPIST.test(name)) {
+      if (!AS_NAME.test(name)) {
         return usageError(
           `${prefix}: --as takes one word of letters, digits, -, _ and ., at most 40 characters, not ${JSON.stringify(name)}`,
         );

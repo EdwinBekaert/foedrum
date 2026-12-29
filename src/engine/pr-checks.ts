@@ -19,7 +19,7 @@ import { batchesOf } from './bump-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { RecordedEvent } from './decide.ts';
 import { type Batch, type State, sameHeadChecks } from './fold.ts';
-import { openOf } from './pull-request.ts';
+import { openedPullRequest, openOf, pushedByBatch } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
 
 /**
@@ -68,6 +68,22 @@ export interface CheckReadOptions {
    * job whose first failed step comes before it never ran the tests. None by default.
    */
   testStep?: (repo: string) => string | undefined;
+  /**
+   * Keep reading the checks of the pull request the ledger opened once someone else pushed to it,
+   * for a verdict on their head. None of its log text is read. Off by default.
+   */
+  followsHandPushes?: boolean;
+  /**
+   * Whether the pull request `url` still waits for a verdict: its checks are followed past
+   * someone else's push also then, so that turning `followsHandPushes` off never leaves it waiting
+   * on checks read before.
+   */
+  waitsForVerdict?: (state: State, batch: Batch, url: string) => boolean;
+  /**
+   * Merges a head someone else pushed, whose checks are followed, with its base
+   * (`checkHandHead`): before any record of its checks, so none reads ready ahead of a conflict.
+   */
+  mergeHandHead?: (of: { batch: Batch; pullRequest: string; head: string }) => Promise<void>;
 }
 
 /** Whether a check that finished with `conclusion` passed. */
@@ -211,6 +227,24 @@ const claimedOpenOf = (state: State, batch: Batch): string | undefined => {
   return latest === batch && batch.pullRequestEnds?.[url] === undefined ? url : undefined;
 };
 
+/**
+ * The open pull request the ledger of `batch`, on tap, opened, whoever pushed to it last, while its
+ * checks are followed past someone else's push.
+ */
+const followedOpenOf = (
+  state: State,
+  batch: Batch,
+  { followsHandPushes, waitsForVerdict }: CheckReadOptions,
+): string | undefined => {
+  const url = openedPullRequest(state, batch.id);
+  if (batch.lane.kind !== 'on_tap' || url === undefined || batch.pullRequestEnds?.[url]) {
+    return undefined;
+  }
+  return followsHandPushes === true || waitsForVerdict?.(state, batch, url) === true
+    ? url
+    : undefined;
+};
+
 /** One pass: reads the checks on the head of every open pull request, and records what changed. */
 export const recordChecks = async (
   options: CheckReadOptions,
@@ -235,7 +269,8 @@ export const recordChecks = async (
     const state = log.state();
     const batch = state.batches.get(batchId);
     const opened = batch && openOf(state, batch)?.url;
-    const url = opened ?? (batch && claimedOpenOf(state, batch));
+    const url =
+      opened ?? (batch && (followedOpenOf(state, batch, options) ?? claimedOpenOf(state, batch)));
     if (batch === undefined || url === undefined) continue;
     const latest = batch.pullRequestChecks?.[url];
     let head: string;
@@ -250,6 +285,11 @@ export const recordChecks = async (
     }
     // A pass given up at its deadline records nothing more.
     if (signal.aborted) return;
+    const followed = followedOpenOf(state, batch, options) === url;
+    if (followed && !pushedByBatch(state, batch.id, head)) {
+      await options.mergeHandHead?.({ batch, pullRequest: url, head });
+      if (signal.aborted) return;
+    }
     // The latest record, when it is of this head: a record of another never counts for it.
     const before = latest?.head === head ? latest : undefined;
     const finished: FinishedCheck[] = [];
@@ -262,7 +302,8 @@ export const recordChecks = async (
       const checks = kept(finished);
       if (before?.kind === 'finished' && sameHeadChecks(before, checks)) continue;
       // Only a record about to be written reads a log, so an unchanged one never reads it again.
-      // A claimed pull request's author wrote its workflow, so none of its log text is read.
+      // A claimed pull request's author wrote its workflow, and someone else pushed one the batch
+      // no longer follows, so none of their log text is read.
       const logged =
         opened === undefined
           ? checks.checks.map(({ job, ...check }) => check)

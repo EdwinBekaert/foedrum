@@ -337,6 +337,20 @@ const rows: Row[] = [
     includes: ['#12', 'recipe porter', 'the runner was down'],
   },
   {
+    covers: 'pull_request.verdict_given',
+    name: 'a verdict that a pull request is ready to merge, with who gave it',
+    events: [eventBuilders['pull_request.verdict_given']({ batchId: '12-1' })],
+    line: /^#12 {2}stout {2}.*\b(ready|verdict)\b/i,
+    includes: ['ada'],
+  },
+  {
+    covers: 'pull_request.review_asked',
+    name: 'a review a person asked for, with who asked',
+    events: [eventBuilders['pull_request.review_asked']({ batchId: '12-1' })],
+    line: /^#12 {2}stout {2}.*\breview\b/i,
+    includes: ['ada'],
+  },
+  {
     covers: 'effect.applied',
     name: 'a group of issues a person made, ending with who typed it',
     events: [onIssue('group', { ticket: { issue: 9 }, originals: [3, 5] })],

@@ -42,6 +42,7 @@ import { inWorktree } from '../workspace/worktree-git.ts';
 import { fetchPackageBehind, packageCommit } from './package-behind.ts';
 import type { ServeShell } from './serve.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
+import { reviewSessionOf } from './serve-review.ts';
 import { setupFilesIn, watchSetupFiles } from './setup-files.ts';
 
 export interface ServeShellOptions {
@@ -90,6 +91,11 @@ export interface ServeShellOptions {
    * command, so no sandbox; default `execProcess`.
    */
   notify?: ExecProcess;
+  /**
+   * The process runner the claude of a pull request's review runs through, which reaches the API
+   * and so is no sandbox: claude's own holds its commands; default `execProcess`.
+   */
+  review?: ExecProcess;
 }
 
 /** Where a process listens for signals: `process` itself. */
@@ -299,6 +305,13 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     runner: (claude, plan) => headless(claude, setupExec, checksExec)(plan),
     exec: checksExec,
     setup: setupExec,
+    reviewSession: reviewSessionOf({
+      setup,
+      git,
+      exec: options.review ?? execProcess,
+      setupExec,
+      platform: checks?.platform ?? process.platform,
+    }),
     gh,
     git,
     notify,

@@ -27,6 +27,8 @@ export const MergeBrief = z.strictObject({
   pullRequest: PullRequestUrl,
   head: CommitSha,
   digest: Digest,
+  /** Posted while the Barkeeper decides what is ready: its pull request waits for a verdict. */
+  awaitsVerdict: z.literal(true).optional(),
 });
 export type MergeBrief = z.infer<typeof MergeBrief>;
 

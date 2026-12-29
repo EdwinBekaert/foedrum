@@ -613,7 +613,9 @@ describe('runServe', () => {
       }),
     );
     const ready = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
-    f.setup = { ...ready, intake: { ...ready.intake, pollEveryMs: 0 } };
+    // Foedrum marks the pull request ready by itself only with the setting off.
+    const intake = { ...ready.intake, pollEveryMs: 0 };
+    f.setup = { ...ready, intake, barkeeperDecidesReady: false };
     const inner = openSqliteEventStore(':memory:');
     f.store = { ...inner, close: () => {} };
     const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });

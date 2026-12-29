@@ -21,18 +21,23 @@ import { createIntake, type IntakeNotice } from '../engine/intake.ts';
 import type { BaseFiles } from '../engine/learning-changes.ts';
 import type { LearningDestination } from '../engine/learning-pull-requests.ts';
 import { limitsOf } from '../engine/limits.ts';
+import { latestBrief } from '../engine/merge-brief.ts';
 import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engine/merged-checks.ts';
 import type { OrderSanitizer } from '../engine/order-secrets.ts';
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
+import { createReviewRuns } from '../engine/review-runs.ts';
+import type { ReviewSession } from '../engine/review-session.ts';
 import { createSchedules, learningAsked } from '../engine/schedules.ts';
 import { askedFor, askedOf } from '../engine/shelf.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
+import { githubOrderText } from '../github/order-text.ts';
 import { githubBumpOrderReads, githubPullRequestDrafts } from '../github/pull-requests.ts';
 import { githubReleaseReader } from '../github/releases.ts';
+import { githubReviewInputs } from '../github/review-inputs.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
@@ -201,6 +206,8 @@ export interface ServeShell {
    * absent, the sanitizer brewer runs on `runner`.
    */
   sanitize?: OrderSanitizer;
+  /** One review of a pull request's head, asked for by a person; absent, no review runs. */
+  reviewSession?: ReviewSession;
   /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
   /** The process runner a repository's setup runs through: the check sandbox, network kept. */
@@ -240,6 +247,9 @@ export const INTERVAL_MS = 5000;
 
 /** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
+
+/** How many reviews run at once when `reviewConcurrency` sets no other number. */
+const DEFAULT_REVIEWS = 2;
 
 /** How often serve reads the commands a person typed, beside its loop: a few seconds at most. */
 const COMMAND_LINES_MS = 2000;
@@ -517,6 +527,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   let stopRuns: AbortController | undefined;
   let merged: MergedChecks | undefined;
+  let reviewing: ReturnType<typeof createReviewRuns> | undefined;
   let beating: Promise<void> | undefined;
   let typing: Promise<void> | undefined;
   // How long the driver spent in each part of the tick underway, added up over the times it ran.
@@ -700,6 +711,24 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             },
             starts: driver.starts,
           });
+    const orderText = githubOrderText(reads, setup.brewery);
+    const reviewInputs = githubReviewInputs(reads);
+    reviewing =
+      shell.reviewSession === undefined
+        ? undefined
+        : createReviewRuns({
+            state: () => log.state(),
+            record: (event) => whenFree(() => void log.issue({ kind: 'record', event }, clock())),
+            clock,
+            session: shell.reviewSession,
+            inputs: async (batch, url, stopped) => {
+              const brief = latestBrief(log.state(), batch.id).latest?.comment;
+              return reviewInputs(url, await orderText(batch, stopped), brief, stopped);
+            },
+            limit: () => live.setup().reviewConcurrency ?? DEFAULT_REVIEWS,
+            signal: runs,
+            failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
+          });
     const drafts = githubPullRequestDrafts({ client, reads });
     const bases = baseChecks(checked, shell, pushes, merged, drafts.isDraft, () => log.state());
     // GitHub's rate limit holds requests until then: no pass starts before it.
@@ -760,6 +789,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         baseOf,
         checks: githubCheckReader(reads, client),
         checkTestStep: (repo) => repositories.find((each) => each.repo === repo)?.ciTestStep,
+        followsHandPushes: settings.barkeeperDecidesReady,
         reviews: githubReviewReader(reads),
         drafts,
         recipes,
@@ -933,6 +963,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         scheduling?.poll();
       });
       polled('merged checks poll', parts, () => merged?.poll(runs));
+      // Starts them and no more, so it takes the loop no time worth naming.
+      reviewing?.poll();
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
@@ -1021,6 +1053,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await polling;
     await scheduling?.settled();
     await merged?.settled();
+    await reviewing?.settled();
     await beating;
     await typing;
     // Also where serve ends on an error: no cleanup runs past the lock.

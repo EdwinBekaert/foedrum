@@ -71,6 +71,7 @@ import {
   changeText,
   digestOf,
   findingText,
+  headNotPushed,
   knownCommits,
   latestBody,
   latestPush,
@@ -565,8 +566,14 @@ export const refusedLines = ({
  * check was clean or none ran. Only the checks of the head of `open`, the pull request `openOf`
  * reads, when it is `url`: an older head's failure is not this one's.
  */
-const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): string | undefined => {
-  const checks = baseChecksOn(batch, url, open?.head);
+const baseCheckLine = (
+  batch: Batch,
+  url: string,
+  open?: OpenPullRequest,
+  theirs?: string,
+): string | undefined => {
+  // A head someone else pushed is read by its own checks against the base, once it has one.
+  const checks = baseChecksOn(batch, url, theirs ?? open?.head);
   const latest = checks.at(-1);
   // An ended pull request is checked no more: its last check says nothing now.
   if (latest === undefined || batch.pullRequestEnds?.[url] !== undefined) return undefined;
@@ -577,7 +584,7 @@ const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): strin
     return `- ${link(url)} is not checked against ${branch} since someone else pushed to its branch`;
   }
   // A pull request `openOf` passes over is checked no more: its last check says nothing now.
-  if (url !== open?.url) return undefined;
+  if (theirs === undefined && url !== open?.url) return undefined;
   const tip = code(shortSha(latest.tip));
   if (latest.conflicts !== undefined) {
     const files = latest.conflicts.map(plain).join(', ');
@@ -689,10 +696,24 @@ type OpenPullRequest = { url: string; head: string };
 /** The lines of the pull requests of a batch on tap that its base checks have something to say of. */
 export const baseCheckLines = (state: State, batch: Batch): string[] => {
   const open = openOf(state, batch);
+  const theirs = handChecked(state, batch);
   return batch.lane.kind === 'on_tap'
-    ? batch.lane.pullRequests.flatMap((url) => baseCheckLine(batch, url, open) ?? [])
+    ? batch.lane.pullRequests.flatMap(
+        (url) => baseCheckLine(batch, url, open, theirs.get(url)) ?? [],
+      )
     : [];
 };
+
+/** The heads someone else pushed that have a check of their own against the base, by pull request. */
+const handChecked = (state: State, batch: Batch): ReadonlyMap<string, string> =>
+  new Map(
+    Object.entries(batch.pullRequestChecks ?? {}).flatMap(([url, { head }]) =>
+      headNotPushed(state, batch, url) &&
+      batch.baseChecks?.some((check) => check.pullRequest === url && check.head === head) === true
+        ? [[url, head] as const]
+        : [],
+    ),
+  );
 
 /**
  * The line of the open pull request of a batch on tap whose checks on its head were recorded:
@@ -1066,10 +1087,16 @@ const nextLines = (
   ];
 };
 
+/** What the status comment says of a pull request whose merge brief is current. */
+const briefedAs = (wait: Unready | undefined): string => {
+  if (wait === 'draft') return 'is a draft a person holds, with a merge brief';
+  return wait === 'verdict' ? "waits for the Barkeeper's review" : 'is ready to merge';
+};
+
 /**
  * What the person does with each open pull request: mark ready one that waits only for that; review
- * and merge those whose merge brief is current, which are ready for review; wait for the brief of
- * the one Foedrum follows
+ * and merge those whose merge brief is current, which are ready for review; wait for the verdict of
+ * one that waits for it, and for the brief of the one Foedrum follows
  * (`openOf`); and, of one it follows no more (someone else pushed to it, or its own latest push
  * pushed nothing), what it waits for, else merge it without a brief, and mark it ready unless the
  * ledger `opened` it: of that one `waits` would say it is a draft.
@@ -1082,12 +1109,14 @@ const pullRequestsNext = (
   opened: string | undefined,
 ): string => {
   const drafted = (url: string): boolean => waits.get(url) === 'draft';
+  const unsaid = (url: string): boolean => waits.get(url) === 'verdict';
   const briefed = urls.filter(
-    (url) => !drafted(url) && brief?.pullRequest === url && 'comment' in brief,
+    (url) => !drafted(url) && !unsaid(url) && brief?.pullRequest === url && 'comment' in brief,
   );
   const others = urls.flatMap((url) => {
     if (briefed.includes(url)) return [];
     if (drafted(url)) return [`mark ${link(url)} ready yourself, then merge it: it is a draft`];
+    if (unsaid(url)) return [`wait for the Barkeeper's review of ${link(url)}`];
     if (open?.url === url) {
       return [
         `wait for ${link(url)}'s merge brief: it comes once ${code('foedrum serve')} reads its checks passed on ${code(shortSha(open.head))}`,
@@ -1787,6 +1816,8 @@ interface StatusOptions {
    * checks the comment shows: no other is read any more.
    */
   open?: OpenPullRequest | undefined;
+  /** By pull request, a head someone else pushed that has a check of its own against the base. */
+  theirs?: ReadonlyMap<string, string> | undefined;
   /** The other open pull requests its open pull request conflicts with. */
   pairs?: readonly PairConflict[] | undefined;
   /** The state branch on the code host, whose out docs the steps and Assumptions link. */
@@ -1837,6 +1868,7 @@ export const renderStatus = (
     brief,
     left,
     open,
+    theirs,
     pairs = [],
     stateBranchUrl,
     planComment,
@@ -1966,14 +1998,16 @@ export const renderStatus = (
         : [
             '**Pull requests**',
             ...onePerPullRequest(pullRequests, [
-              ...pullRequests.flatMap((url) => baseCheckLine(batch, url, open) ?? []),
+              ...pullRequests.flatMap(
+                (url) => baseCheckLine(batch, url, open, theirs?.get(url)) ?? [],
+              ),
               ...pairs.map(pairLine),
               ...openCheckLines(batch, open),
               // The merge brief of the record that makes it ready now.
               ...(brief === undefined || !('comment' in brief)
                 ? []
                 : [
-                    `- ${link(brief.pullRequest)} ${waits.get(brief.pullRequest) === 'draft' ? 'is a draft a person holds, with a merge brief' : 'is ready to merge'} on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
+                    `- ${link(brief.pullRequest)} ${briefedAs(waits.get(brief.pullRequest))} on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
                   ]),
               // An open pull request with no current brief, or one that no longer holds.
               ...(brief === undefined || 'comment' in brief
@@ -2043,6 +2077,7 @@ const statusDue = (
     brief: briefLine(state, batch, recipes),
     left: leftBody(state, batch),
     open: openOf(state, batch),
+    theirs: handChecked(state, batch),
     pairs: pairsOf(state, batch).conflicts,
     stateBranchUrl,
     planComment,

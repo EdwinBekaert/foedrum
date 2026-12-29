@@ -32,7 +32,12 @@
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Event, OrderRef, PullRequestOrigin } from '../schemas/events.ts';
 import { followedPullRequests } from './approved-plan.ts';
-import { type BaseCheckRepository, checkBases } from './base-check.ts';
+import {
+  type BaseCheckRepository,
+  checkBases,
+  checkHandHead,
+  readingTipsOnce,
+} from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
 import {
@@ -102,6 +107,7 @@ import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
+import { awaitsVerdict } from './review-verdict.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import { sameIssue } from './sub-issues.ts';
 
@@ -215,6 +221,8 @@ export interface IntakeOptions {
    * checks it records read as `testStep` of `recordChecks`; none by default.
    */
   checkTestStep?: (repo: string) => string | undefined;
+  /** As `followsHandPushes` of `recordChecks`. */
+  followsHandPushes?: boolean | undefined;
   /**
    * What reads the reviews of each open pull request, which each pass records when those of
    * someone in `authors` that ask for changes change; none by default.
@@ -1153,6 +1161,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
   const work = async (signal: AbortSignal): Promise<void> => {
     await recordEnds(signal);
     const failed = (what: string, error: unknown): void => report({ kind: 'failed', what, error });
+    const passBases = readingTipsOnce(bases);
     if (checks !== undefined && !signal.aborted) {
       await recordChecks(
         {
@@ -1161,6 +1170,10 @@ export const createIntake = (options: IntakeOptions): Intake => {
           clock,
           failed,
           ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
+          followsHandPushes: options.followsHandPushes === true,
+          waitsForVerdict: awaitsVerdict,
+          mergeHandHead: (of) =>
+            checkHandHead({ log, repositories: passBases, clock, failed }, of, signal),
         },
         signal,
       );
@@ -1175,7 +1188,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       await recordDraftHolds({ log, drafts, recipes, repositories, clock, failed }, signal);
     }
     if (bases.length > 0 && !signal.aborted) {
-      await checkBases({ log, repositories: bases, clock, failed }, signal);
+      await checkBases({ log, repositories: passBases, clock, failed }, signal);
       // Each pair of open heads of one repository once, after their base checks.
       if (!signal.aborted) await checkPairs({ log, repositories: bases, clock, failed }, signal);
     }

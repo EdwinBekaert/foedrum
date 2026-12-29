@@ -60,6 +60,8 @@ describe('the plugin and the terminal (ADR 0125)', () => {
         'label',
         'close',
         'send-back',
+        'ready',
+        'review',
         'note',
       ],
     );

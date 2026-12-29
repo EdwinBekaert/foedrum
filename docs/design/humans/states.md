@@ -22,13 +22,16 @@ A pause changes no state: the surface shows the state underneath and who paused 
 
 No surface says to merge a pull request that is not ready: `foedrum status`, the status comment, the lane label and the notify message share one rule for what each open pull request on tap waits for, read from the log alone ([ADR 2263](../../adr/2263-no-surface-says-to-merge-a-pull-request-that-is-not-ready.md)).
 A person is to merge the pull request the batch's ledger opened once its merge brief is current ([GitHub](github.md)), unless they hold it as a draft.
+While `barkeeperDecidesReady` is on ([the last word](github.md#the-last-word)), they are to merge it once its present head has a verdict and every check on it passed, whoever pushed the head, unless they hold it as a draft, which shows as `mark a draft pull request ready`.
+With the checks passed and no verdict it waits under `no merge yet, a pull request waits for the Barkeeper's review`, once a merge brief posted while the setting was on, or an earlier verdict, says it waits for one; the rest of this section says what holds it back before that.
+A head someone else pushed that a recorded review holds back does not wait there: once a base check or a round found their push, a verdict given after the review makes it one to merge all the same ([the last word](github.md#the-last-word)).
 They are to merge it with no brief when no base check or round found someone else's push, the checks read last, if any, passed, the log leaves it no draft, and either someone else pushed its head and Foedrum still follows it, or no one else did and its latest push pushed nothing, so Foedrum follows it no more.
 Any other pull request than the one the batch's `openPullRequest` action opened, a learning batch's included, is one to merge whatever its draft state and checks.
 Any other waits for the first of these that holds, and these words take the place of `merge a pull request`:
 
 | It waits while | The words |
 |---|---|
-| someone else pushed to it, as a base check or a round found, or someone else pushed its head and its latest push pushed nothing | `look at a pull request someone else pushed to` |
+| someone else pushed to it, as a base check or a round found, or someone else pushed its head and either its latest push pushed nothing, or its merge with the base conflicts or a recorded review has to start a fix round, with its checks passed | `look at a pull request someone else pushed to` |
 | no brief can come for it (someone else pushed its head, or its latest push pushed nothing) and the checks read last have not passed | `no merge yet, a pull request waits for green checks` |
 | no brief can come for it and the log leaves it a draft | `mark a draft pull request ready` |
 | a recorded review of it has to start a fix round | `no merge yet, a pull request waits for the fix round of its review` |

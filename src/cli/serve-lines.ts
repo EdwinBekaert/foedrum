@@ -416,6 +416,13 @@ const commandLine = (
         event.batchId,
         `the Barkeeper's pick ${plain([event.command, ...event.answer].join(' '))}${after(plain(event.reason))}`,
       );
+    case 'pull_request.verdict_given':
+      return ofBatch(
+        event.batchId,
+        `verdict that the pull request is ready to merge, as ${plain(event.name)}, given by ${plain(event.by)}`,
+      );
+    case 'pull_request.review_asked':
+      return ofBatch(event.batchId, `review of the pull request asked for by ${plain(event.by)}`);
     case 'effect.applied': {
       // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
       const { by, via, key, result } = event;
@@ -462,6 +469,8 @@ const commandLine = (
     case 'pull_request.checks_finished':
     case 'pull_request.reviews_read':
     case 'pull_request.checks_rerun':
+    case 'pull_request.review_started':
+    case 'pull_request.review_ended':
       return undefined;
     default: {
       const unhandled: never = event;

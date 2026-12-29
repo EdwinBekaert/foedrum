@@ -20,6 +20,8 @@ export interface AttemptPermissions {
   agentSettings?: Readonly<Record<string, unknown>>;
   /** An interactive step's: the one folder that holds its prompt, which its session may read. */
   additionalDirectories?: readonly string[];
+  /** Further folders sandboxed commands may read. */
+  reads?: readonly string[];
   /** A held batch's: its file tools read nothing outside the worktree, sandbox or not. */
   held?: true;
 }

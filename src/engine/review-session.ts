@@ -1,0 +1,31 @@
+// The seam a review of a pull request runs behind: serve asks it for one review of a head, and it
+// answers with what the session recorded and the stream of what the session did.
+
+import type { ReviewPromptInput } from '../brewers/review-session.ts';
+import type { ReviewAnswer } from '../schemas/review.ts';
+
+export interface ReviewRequest {
+  /** The texts serve read of the order and its pull request, which reach the session as data. */
+  inputs: ReviewPromptInput;
+  batchId: string;
+  pullRequest: string;
+  head: string;
+  /** The files to review; every changed file without it. */
+  files?: readonly string[];
+}
+
+/** What the session says it did; only what its events show is taken as shown. */
+export type ReviewRecord = ReviewAnswer;
+
+export type ReviewResult =
+  | {
+      kind: 'done';
+      /** The files the pull request changes, as Foedrum read them. */
+      changed: readonly string[];
+      record: ReviewRecord;
+      /** The session's `stream-json` output, its working copy named by its `init` line. */
+      stream: string;
+    }
+  | { kind: 'failed'; reason: string };
+
+export type ReviewSession = (request: ReviewRequest, signal: AbortSignal) => Promise<ReviewResult>;

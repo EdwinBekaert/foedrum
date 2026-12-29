@@ -30,7 +30,7 @@ A Stuck batch waits for a decision. `foedrum stuck` shows what happened, what ea
 
 ## Every command
 
-You run one command at a time. What you may run is this: the commands that only read, your notes, the kinds the engineer handed over, `foedrum once` and `foedrum pick`. Every other command is the engineer's to type in a terminal.
+You run one command at a time. What you may run is this: the commands that only read, your notes, a review and a verdict, the kinds the engineer handed over, `foedrum once` and `foedrum pick`. Every other command is the engineer's to type in a terminal.
 
 Commands that only read:
 
@@ -49,6 +49,11 @@ Commands that only read:
 Your memory:
 
 - `foedrum note`: with a text in single quotes it keeps a note of at most 300 characters; without one it prints the newest 30.
+
+The last word on a pull request, with no right handed over and no `--reason`. While `barkeeperDecidesReady` is on, a pull request Foedrum opened stays a draft until its head has a verdict and every check on it passed:
+
+- `foedrum review <pull-request>`: ask a fresh session to review the present head, every changed file or those `--files` names; `--show` prints the record.
+- `foedrum ready <pull-request> --head <sha> --reviewed <what>`: give the verdict on that head that the pull request is ready to merge; `--left-out` says what was not reviewed and why.
 
 Commands the engineer can hand over, each with `--reason`:
 
