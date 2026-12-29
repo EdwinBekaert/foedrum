@@ -229,6 +229,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
 - `brewery`, `githubApi`, the work root, `keepAwake`, and the repositories (which ones, and each one's `source`, `base`, `alias` and clone) need a restart.
   Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
   A repository taken out goes on with the last good settings it had until that restart.
+- A session of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) is built from the settings serve started with, so a changed `agent`, `models.jsonc`, or `setup` or `tools` of a repository reaches reviews only after a restart, though serve says no line that asks for one; `reviewConcurrency` follows the file.
 - On native Windows, a check step, `setup` or `afterRules` that a change adds is said to run outside an OS sandbox, as at the start (`outsideSandboxLines`, `src/cli/serve-lines.ts`).
 
 `foedrum brew` and `foedrum resume` read the Brewery's files at their start.

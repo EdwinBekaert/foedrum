@@ -313,9 +313,9 @@ A new note, or a new review on GitHub that asks for changes, ends the verdicts g
 
 `foedrum review <pull-request> [--files <paths>...]` asks for a review of the present head, of the files named or of every changed file, also while the checks run and after a verdict; a review of every file ends the verdicts on that head.
 Foedrum starts none by itself.
-It is refused where no OS sandbox is available, since a review runs the pull request's code.
+It is refused for a pull request the Brewery did not open or that ended, and where no OS sandbox is available, since a review runs the pull request's code; `--show` still prints the reviews of one that ended.
 `foedrum serve` runs each in a fresh claude session, at most `reviewConcurrency` at once and none while the Brewery winds down; `foedrum review <pull-request> --show` prints the reviews of the head last asked about.
-The session runs on the first of the model levels `strong`, `standard` and `light` that the `claude` agent of `models.jsonc` names, at effort `moderate` or else `small`, and is stopped after 30 minutes or 300 turns.
+The session runs on the first of the model levels `strong`, `standard` and `light` that the Brewery's agent (`agent` of foedrum.jsonc) names in `models.jsonc`, at effort `moderate` or else `small`, and is stopped after 30 minutes or 300 turns; serve takes the agent, its models and the repository's `setup` and `tools` [as it started with them](../recipes/configuration.md#while-serve-runs).
 
 The session works in a working copy of its own at the head, the base's files beside it in `.foedrum-base/`, after the repository's `setup`; [the security model](../security.md#a-review-session) says what it can reach.
 Its record holds the commit, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.
