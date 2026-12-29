@@ -11,6 +11,7 @@ import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, latestAttempt, type State } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { plainWithin } from './plain-within.ts';
+import { recipeVersion } from './recipes.ts';
 import {
   type EarlierRecorded,
   FiledFinding,
@@ -539,10 +540,12 @@ const outDocOf = <T>(batch: Batch, stepId: string, schema: z.ZodType<T>, who: st
 export const stocktakePlan = (state: State, ref: AttemptRef): StocktakePlan => {
   const batch = state.batches.get(ref.batchId);
   const recorded = recordedStocktake(state, ref.batchId);
-  const recipe = batch?.recipe?.name;
-  if (batch === undefined || recipe === undefined || recorded === undefined) {
+  const chosen = batch?.recipe?.name;
+  if (batch === undefined || chosen === undefined || recorded === undefined) {
     throw new Error(`the batch ${ref.batchId} recorded no stocktake`);
   }
+  // Without its version, so the next stocktake of the recipe finds these however it was labelled.
+  const { name: recipe } = recipeVersion(chosen);
   const stocktakers = recorded.steps.map(({ step, lens }) => ({
     step,
     lens,

@@ -63,6 +63,8 @@ const which = {
   recommended: 'deep-mash',
   whyBlocking: 'The recipe decides what runs next',
 };
+/** `which` as a person reads and answers it, with where each option is from. */
+const asked = `${which.q} (default/deep-mash, default/mash, default/infection-check)`;
 const asks = (outside?: unknown): Behaviour =>
   behave.writes(
     outDoc({
@@ -245,7 +247,7 @@ describe('the outside questions of an order, brewed with the default recipes', (
         batchId: '12-1',
         by: 'ann',
         via: 'terminal',
-        answers: [{ q: which.q, answer: recipe }],
+        answers: [{ q: asked, answer: recipe }],
       },
       new Date('2026-12-23T12:00:00.000Z'),
     );
@@ -456,7 +458,7 @@ describe('the outside questions of an order, brewed with the default recipes', (
           batchId: '12-1',
           by: 'ann',
           via: 'terminal',
-          answers: [{ q: which.q, answer: 'deep-mash' }],
+          answers: [{ q: asked, answer: 'deep-mash' }],
         },
         new Date('2026-12-23T12:00:00.000Z'),
       );
@@ -486,7 +488,7 @@ describe('the outside questions of an order, brewed with the default recipes', (
           batchId: '12-1',
           by: 'ann',
           via: 'terminal',
-          answers: [{ q: which.q, answer: 'deep-mash' }],
+          answers: [{ q: asked, answer: 'deep-mash' }],
         },
         new Date('2026-12-23T12:00:00.000Z'),
       );

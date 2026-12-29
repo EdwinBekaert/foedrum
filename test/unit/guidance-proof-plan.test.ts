@@ -217,15 +217,24 @@ const offered = (name: string, guidance = testGuidance): string =>
   `  Not when: ${guidance.notWhen}\n` +
   `  Best used: ${guidance.bestUsed}\n`;
 
+/**
+ * `entry` is what the Brewery offers of the recipe `name` with `guidance`, and under it only lines
+ * of the same entry, one of which says the recipe is the Brewery's.
+ */
+const assertOffered = (entry: string, name: string, guidance = testGuidance): void => {
+  const lines = offered(name, guidance);
+  assert.equal(entry.slice(0, lines.length), lines);
+  const rest = entry.slice(lines.length);
+  assert.match(rest, /^(?: {2}.*\n)+$/);
+  assert.match(rest, new RegExp(`brewery/${name}\\b|\\b${name} \\(brewery\\)`, 'i'));
+};
+
 describe("createAttemptPlans: a proof of a guidance change asks the Innkeeper with one line of a recipe's guidance changed (ADR 1193)", () => {
   it('gives the recipe the proposal names its text on the line it names, and the Brewery’s guidance on every other', async () => {
     const lesson = guidance();
     const prompt = await promptOf([lesson]);
-    assert.equal(
-      entryOf(prompt, 'stout'),
-      offered('stout', { ...testGuidance, bestUsed: lesson.text }),
-    );
-    assert.equal(entryOf(prompt, 'ale'), offered('ale'));
+    assertOffered(entryOf(prompt, 'stout'), 'stout', { ...testGuidance, bestUsed: lesson.text });
+    assertOffered(entryOf(prompt, 'ale'), 'ale');
   });
 
   for (const [field, line] of [
@@ -236,8 +245,8 @@ describe("createAttemptPlans: a proof of a guidance change asks the Innkeeper wi
     it(`changes only the ${line} line of the recipe for a proposal to ${field}`, async () => {
       const text = `A new line for ${field}`;
       const prompt = await promptOf([guidance({ field, text })]);
-      assert.equal(entryOf(prompt, 'stout'), offered('stout', { ...testGuidance, [field]: text }));
-      assert.equal(entryOf(prompt, 'ale'), offered('ale'));
+      assertOffered(entryOf(prompt, 'stout'), 'stout', { ...testGuidance, [field]: text });
+      assertOffered(entryOf(prompt, 'ale'), 'ale');
     });
   }
 

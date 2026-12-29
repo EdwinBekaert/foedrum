@@ -210,6 +210,15 @@ export interface Asked {
   readonly counted?: true;
 }
 
+/** A recipe name that takes one version of a recipe file, `<origin>/<name>`, as a label gives it. */
+const EXACT = /^(project|brewery|default)\/(.+)$/;
+
+/** The name of the recipe file `recipe` names, and the version of it, when it names one. */
+export const recipeVersion = (recipe: string): { name: string; origin?: Origin } => {
+  const [, origin, name] = EXACT.exec(recipe) ?? [];
+  return name === undefined ? { name: recipe } : { name, origin: origin as Origin };
+};
+
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
   find(name: string, asked?: Asked): Recipe | undefined;
