@@ -110,7 +110,7 @@ export function askedWhen(
     : { repo: stock.repo, commit: stock.commit };
 }
 
-/** What an order in `repo` asks with:as `latest`, its latest batch, does, or with none yet. */
+/** What an order in `repo` asks with: as `latest`, its latest batch, does, or with none yet. */
 export const askedOfOrder = (
   state: State,
   latest: { readonly id: string } | undefined,
