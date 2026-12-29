@@ -150,6 +150,8 @@ describe('a review session of a pull request', () => {
           line: 8,
           what: 'an order of exactly 100 euro pays full price',
           evidence: 'return sum > 100 ? sum * 0.9 : sum;',
+          confidence: 0.9,
+          checked: 'read',
         },
       ],
     });

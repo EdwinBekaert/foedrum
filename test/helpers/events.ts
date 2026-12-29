@@ -261,6 +261,41 @@ export const barkeeperNotedEvent = (
 
 const notedBuilder = { 'barkeeper.noted': barkeeperNotedEvent };
 
+/** A pull_request.problem_decided event: the outcome someone gave a problem of a review. */
+export const problemDecidedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'pull_request.problem_decided'> =>
+  ({
+    type: 'pull_request.problem_decided',
+    batchId: 'b1',
+    pullRequest,
+    number: 1,
+    outcome: 'leave',
+    why: 'the order allows it',
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'pull_request.problem_decided'>;
+
+/** A pull_request.missed event: an issue that names a problem the review of `pullRequest` missed. */
+export const reviewMissedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'pull_request.missed'> =>
+  ({
+    type: 'pull_request.missed',
+    batchId: 'b1',
+    pullRequest,
+    repo: 'acme/brewery',
+    issue: 40,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'pull_request.missed'>;
+
+const reviewPointBuilders = {
+  'pull_request.problem_decided': problemDecidedEvent,
+  'pull_request.missed': reviewMissedEvent,
+};
+
 /** A pull_request.merge_after_set event: `pullRequest` is to wait until `other` is merged. */
 export const mergeAfterSetEvent = (
   overrides: Record<string, unknown> = {},
@@ -318,6 +353,7 @@ export const eventBuilders: EventBuilders = {
   ...decidedBuilder,
   ...pickBuilders,
   ...notedBuilder,
+  ...reviewPointBuilders,
   ...mergeAfterBuilders,
   'batch.ordered': (overrides) => ({
     type: 'batch.ordered',

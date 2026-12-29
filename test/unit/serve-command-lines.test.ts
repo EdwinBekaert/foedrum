@@ -18,6 +18,7 @@ import {
   barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
+  problemDecidedEvent,
   proofApprovedEvent,
   recipeChosenBy,
   rightGrantedEvent,
@@ -349,6 +350,15 @@ const rows: Row[] = [
     events: [eventBuilders['pull_request.review_asked']({ batchId: '12-1' })],
     line: /^#12 {2}stout {2}.*\breview\b/i,
     includes: ['ada'],
+  },
+  {
+    covers: 'pull_request.problem_decided' as string as Event['type'],
+    name: 'an outcome of a problem of a review, with who gave it and why',
+    events: [
+      problemDecidedEvent({ batchId: '12-1', number: 4, why: 'the order\nallows\u2028that' }),
+    ],
+    line: /^#12 {2}stout {2}(?=.*\bproblem 4\b)[^\n\r\u2028\u2029]*$/i,
+    includes: ['ada', 'allows'],
   },
   {
     covers: 'pull_request.merge_after_set',

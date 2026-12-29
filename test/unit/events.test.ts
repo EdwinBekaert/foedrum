@@ -28,9 +28,11 @@ import {
   eventBuilders,
   mergeAfterClearedEvent,
   mergeAfterSetEvent,
+  problemDecidedEvent,
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
+  reviewMissedEvent,
   type Unbuilt,
 } from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
@@ -137,6 +139,20 @@ const notedValid = {
   'barkeeper.noted': barkeeperNotedEvent({ text: 'ask about the v1 endpoint' }),
 };
 
+// A problem's outcome and a missed review, spread in the same way.
+const reviewPointValid: {
+  'pull_request.problem_decided': Event;
+  'pull_request.missed': Event;
+} = {
+  'pull_request.problem_decided': problemDecidedEvent({
+    batchId: 'app-7',
+    number: 2,
+    outcome: 'fix',
+    always: true,
+  }),
+  'pull_request.missed': reviewMissedEvent({ batchId: 'app-7' }),
+};
+
 // The events of a wait for another pull request, spread in the same way.
 const waitEvents: {
   'pull_request.merge_after_set': Event;
@@ -159,6 +175,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...decidedValid,
   ...pickValid,
   ...notedValid,
+  ...reviewPointValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },

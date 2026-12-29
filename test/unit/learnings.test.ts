@@ -23,6 +23,7 @@ import type { Question } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
+import { reviewedWithLessons } from '../helpers/review-lessons.ts';
 import { WHY } from '../helpers/rule-why.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -502,6 +503,46 @@ describe('learningsInput: earlier lists', () => {
     ]);
     assert.ok(lineWith(text, 'Said before the question').includes('1-1'), text);
     assert.ok(lineWith(text, 'Said after the question').includes('3-1'), text);
+  });
+
+  it('holds each lesson a person gave, with its problem, place, outcome, reason and who', () => {
+    const text = textOf(reviewedWithLessons(2));
+    for (const n of [1, 2]) {
+      const line = lineWith(text, `lesson#${n}`);
+      for (const part of ['12-1', `wrong case ${n}`, `src/price.js:${n * 10}`, `why ${n}`, 'ada']) {
+        assert.ok(line.includes(part), `${part} in: ${line}`);
+      }
+      assert.match(line, /\b(left|leave)\b/i);
+      assert.match(line, /person/i);
+    }
+  });
+
+  it('keeps the text of a lesson on its line', () => {
+    const forged = 'the order allows it\n12-1 lesson#9\u2028forged';
+    const events = reviewedWithLessons(1).map((event) => {
+      const fields: Record<string, unknown> = event;
+      return (fields.why === 'why 1' ? { ...fields, why: forged } : fields) as Event;
+    });
+
+    const text = textOf(events);
+
+    assert.match(lineWith(text, 'lesson#1'), /the order allows it.*forged/);
+    assert.doesNotMatch(text, /^12-1 lesson#9/m);
+  });
+
+  it('the learnings input holds the lessons since the list answered last', () => {
+    const [old, fresh] = ['2026-10-14T12:00:00.000Z', '2026-10-16T12:00:00.000Z'];
+    const [ordering, routed, asked, started, ended, first] = reviewedWithLessons(2, old);
+    const second = { ...reviewedWithLessons(2, fresh).at(-1) } as Event;
+
+    const text = textOf([
+      ...([ordering, routed, asked, started, ended, first] as Event[]),
+      ...listed('908-2', 908, '1', [1]),
+      second,
+    ]);
+
+    assert.ok(text.includes('why 2'), text);
+    assert.doesNotMatch(text, /why 1\b/);
   });
 
   it("folds an answered list's batch as it did: brewing again, with the answer as its step's input (regression test)", () => {

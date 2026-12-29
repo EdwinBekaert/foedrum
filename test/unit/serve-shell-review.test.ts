@@ -33,6 +33,8 @@ const RECORD: ReviewRecord = {
       line: 8,
       what: 'an order of exactly 100 euro pays full price',
       evidence: 'sum > 100',
+      confidence: 0.8,
+      checked: 'read',
     },
   ],
   notDone: [{ what: 'the tests', why: 'there are none' }],

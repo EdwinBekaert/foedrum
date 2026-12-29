@@ -35,9 +35,11 @@ import {
   eventBuilders,
   mergeAfterClearedEvent,
   mergeAfterSetEvent,
+  problemDecidedEvent,
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
+  reviewMissedEvent,
   rightGrantedEvent,
   rightRevokedEvent,
   type Unbuilt,
@@ -145,6 +147,17 @@ describe('logPathOf', () => {
   const notedPlaced: { 'barkeeper.noted': [Event, string] } = {
     'barkeeper.noted': [barkeeperNotedEvent(), 'events.jsonl'],
   };
+  // A problem's outcome and a missed review go with the batch of the pull request.
+  const reviewPointPlaced: {
+    'pull_request.problem_decided': [Event, string];
+    'pull_request.missed': [Event, string];
+  } = {
+    'pull_request.problem_decided': [
+      problemDecidedEvent({ batchId: 'b1' }),
+      'batches/b1/events.jsonl',
+    ],
+    'pull_request.missed': [reviewMissedEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   // A wait for another pull request goes with the batch of the one that waits.
   const waitPlaced: {
     'pull_request.merge_after_set': [Event, string];
@@ -164,6 +177,7 @@ describe('logPathOf', () => {
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...waitPlaced,
     ...notedPlaced,
+    ...reviewPointPlaced,
     ...picksPlaced,
     ...attemptReadPlaced,
     ...attemptSessionPlaced,
