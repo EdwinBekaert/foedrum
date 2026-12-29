@@ -11,7 +11,7 @@ import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
 import type { Batch, State, Verdict } from '../../src/engine/fold.ts';
 import { reviewEnd } from '../../src/engine/review-record.ts';
-import { createReviewRuns, type ReviewRunEvent } from '../../src/engine/review-runs.ts';
+import type { ReviewRunEvent } from '../../src/engine/review-runs.ts';
 import type { ReviewRequest, ReviewResult } from '../../src/engine/review-session.ts';
 import { reviewShown } from '../../src/engine/review-show.ts';
 import { verdictText } from '../../src/engine/verdict-post.ts';
@@ -20,6 +20,7 @@ import { githubReviewInputs } from '../../src/github/review-inputs.ts';
 import type { ExecResult } from '../../src/platform/processes.ts';
 import type { ReviewDone } from '../../src/schemas/review.ts';
 import { failed, fakeGit, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { reviewRunsOver } from '../helpers/review-runs.ts';
 import {
   handHead,
   readFiles,
@@ -237,17 +238,14 @@ describe('the reviews serve runs', () => {
       effects: new Map(),
       ...(windDown ? { windDown: {} } : {}),
     } as unknown as State;
-    const runs = createReviewRuns({
-      state: () => state,
+    const runs = reviewRunsOver(state, {
       record: async (event) => events.push(event),
-      clock: () => new Date(0),
       session: async () => {
         sessions += 1;
         return reviewDone();
       },
       inputs,
       limit: () => limit,
-      signal: new AbortController().signal,
     });
     return { runs, events, sessions: () => sessions };
   };
