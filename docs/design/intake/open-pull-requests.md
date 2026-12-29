@@ -30,6 +30,8 @@ What the intake does with a batch's pull request after it opens: it records its 
   A tip or a merge-tree that fails records nothing and is reported; the next pass tries again.
 - **A pushed [small fix](../humans/commands.md#a-small-fix) is the batch's own push** ([ADR 2373](../../adr/2373-a-small-fix-of-a-pull-request-is-pushed-after-its-commit-is-approved.md)): the latest push stands at its commit (`branchPushes`, `src/engine/pull-request.ts`), so what this page says of the head the batch pushed holds for it, and a later round pushes on top of it.
   An approved commit counts as the batch's before its push is recorded (`pushedByBatch`), so a base check that finds it at the bottle branch's tip records nothing of someone else.
+  A `branchMoved` recorded beside a head from before the latest pushed fix counts no more, since the fix sits on whatever that check found (`foundMoved`).
+  What the merge brief names of the change to look at, its sensitive paths and its size are then those recorded with the fix's commit, of the whole change up to it.
 - **A head someone else pushed is merged with its base too** while its checks are followed (`checkHandHead`, `src/engine/base-check.ts`, [ADR 1211c](../../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)): before the pass records those checks, and again once the base's tip moved, the head is fetched from the pull request's `refs/pull/<n>/head`, since the clone may not have it, and merged, and `pull_request.base_checked` records it with that head.
   A head the bottle branch does not hold is not merged: nothing shows that someone pushed it.
   A conflict holds the pull request back whatever its verdict.
