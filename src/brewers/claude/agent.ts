@@ -17,6 +17,7 @@ import {
 } from './sessions.ts';
 import { claudeSettings } from './settings.ts';
 import { readClaudeStream } from './stream.ts';
+import { claudeTell } from './tell.ts';
 import { CLAUDE_WORDS } from './words.ts';
 
 /** A login key the provider refused, as claude says it on stderr. */
@@ -59,6 +60,7 @@ const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): 
 export const claudeAgent: AgentProgram & {
   words(): AgentWords;
   readonly install: ClaudeInstall;
+  tell: NonNullable<AgentProgram['tell']>;
 } = {
   name: 'claude',
   words: () => CLAUDE_WORDS,
@@ -74,6 +76,7 @@ export const claudeAgent: AgentProgram & {
     runOf(plan, { kind: 'resume', id: plan.call.session.id }, message),
   read: readClaudeStream,
   openSession: (opening) => openClaudeSession(opening, claudeAgent.permissions),
+  tell: claudeTell,
   takesSessionId: isSessionId,
   hasSession: hasClaudeSession,
   insideSession: insideClaudeSession,
