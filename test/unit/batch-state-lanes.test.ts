@@ -293,6 +293,18 @@ describe('batchState: a Stuck batch, by its reason (ADR 0385)', () => {
       { kind: 'answer' },
     ],
     guest_brief: [{ kind: 'guest_brief', stepId: 'taste' }, { kind: 'answer' }],
+    broken_project: [
+      {
+        kind: 'broken_project',
+        repo: 'acme/web',
+        commit: sha,
+        digest: 'd'.repeat(64),
+        files: [{ path: '.foedrum/lenses/security.md', problem: 'no heading' }],
+        more: 0,
+        askedAt: at,
+      },
+      { kind: 'answer' },
+    ],
     waiting_for_session: [{ kind: 'waiting_for_session', stepId: 'plan' }, { kind: 'session' }],
     stopped: [
       { kind: 'stopped', stepId: 'plan', by: 'ann', via: 'terminal' },
