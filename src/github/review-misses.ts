@@ -13,12 +13,16 @@ export const githubMissReader = (reads: GitHubReads): MissReader => ({
   updated: async (repo, since, signal) => {
     const what = `the issues of ${repo} updated since ${since}`;
     const found: UpdatedIssue[] = [];
-    for (let page = 1; page <= MOST_PAGES; page++) {
+    // A next page is asked from the last update read, not by its number: an issue edited between
+    // two pages moves to the end, which shifts an unread one onto a page already read.
+    let from = since;
+    let page = 1;
+    for (let read = 0; read < MOST_PAGES; read++) {
       const query = new URLSearchParams({
         state: 'all',
         sort: 'updated',
         direction: 'asc',
-        since,
+        since: from,
         per_page: String(pageSize),
         page: String(page),
       });
@@ -37,6 +41,12 @@ export const githubMissReader = (reads: GitHubReads): MissReader => ({
         });
       }
       if (items.length < pageSize) break;
+      // From a second before, since GitHub does not say it takes an update at that very time. A
+      // whole page within that second moves nothing on, so only the page number gets past it.
+      const last = found.at(-1) as UpdatedIssue;
+      const next = new Date(Date.parse(last.updated) - 1000).toISOString();
+      page = next === from ? page + 1 : 1;
+      from = next;
     }
     return found;
   },

@@ -102,7 +102,10 @@ export const lessonsOf = (batch: Batch) => {
   }));
 };
 
-/** What a person said in the lesson a proposal cites; none when the store holds no such lesson. */
+/**
+ * What a person said in the lesson a proposal cites; none when the store holds no such lesson. The
+ * line reaches GitHub and the log holds the computer's user name only, so it names no one.
+ */
 const lessonEvidence = (state: State, { batch, lesson }: LessonCite): string[] => {
   const found = state.batches.get(batch);
   const cited = found === undefined ? undefined : lessonsOf(found)[lesson - 1];
@@ -110,7 +113,7 @@ const lessonEvidence = (state: State, { batch, lesson }: LessonCite): string[] =
   const { said, problem } = cited;
   const why = said.why === undefined ? '' : `: ${quotedWithoutSecrets(said.why)}`;
   return [
-    `evidence ${batch} lesson#${lesson}: ${quotedWithoutSecrets(problem.what)} (always ${said.outcome}${why}), said by ${decider(said.by, said.via)}`,
+    `evidence ${batch} lesson#${lesson}: ${quotedWithoutSecrets(problem.what)} (always ${said.outcome}${why}), said by ${decider('a person', said.via)}`,
   ];
 };
 

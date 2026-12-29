@@ -5,7 +5,7 @@
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
-import { BREWERY } from '../schemas/lesson.ts';
+import { BREWERY, type LessonSource } from '../schemas/lesson.ts';
 import { dispositionsOf, placeOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
 import { type LessonFacts, lessonsOf, namedIn } from './learning-list.ts';
@@ -196,28 +196,45 @@ export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list'
 
 /**
  * What `state` records for the check of a list's proposals: its batches in the store's
- * order, those with a sign on them, and each proposal an answered list offered and left out.
+ * order, those with a sign on them, and each proposal an answered list offered and left out,
+ * without the lessons it cites that a person said anew since that list's Cropper started: the
+ * list never read what they say now.
  */
 export const lessonFactsOf = (state: State): LessonFacts => {
   const batches = [...state.batches.values()];
+  const words = batches.flatMap((batch) =>
+    lessonsOf(batch).map(({ lesson, said }) => ({
+      batch: batch.id,
+      lesson,
+      at: Date.parse(said.at),
+    })),
+  );
+  const saidSince = (source: LessonSource, read: number): boolean =>
+    'lesson' in source &&
+    words.some(
+      ({ batch, lesson, at }) => batch === source.batch && lesson === source.lesson && at > read,
+    );
   return {
     batches: batches.map(({ id, taught }) => ({
       id,
       signed: (taught ?? []).some(isSign),
     })),
-    rejected: batches.flatMap(({ id: batch, taught }) =>
-      (taught ?? []).flatMap((each) =>
-        isSign(each)
-          ? []
-          : each.lessons
-              .filter((_, at) => !each.accepted.includes(at + 1))
-              .map((lesson) => ({
-                id: lesson.id,
-                batch,
-                answeredAt: each.answeredAt,
-                sources: 'sources' in lesson ? lesson.sources : [],
-              })),
-      ),
+    rejected: batches.flatMap((batch) =>
+      (batch.taught ?? []).flatMap((each) => {
+        if (isSign(each)) return [];
+        const asked = askingAttempt(batch, each.stepId);
+        const read = asked === undefined ? Number.POSITIVE_INFINITY : Date.parse(asked.startedAt);
+        return each.lessons
+          .filter((_, at) => !each.accepted.includes(at + 1))
+          .map((lesson) => ({
+            id: lesson.id,
+            batch: batch.id,
+            answeredAt: each.answeredAt,
+            sources: ('sources' in lesson ? lesson.sources : []).filter(
+              (source) => !saidSince(source, read),
+            ),
+          }));
+      }),
     ),
   };
 };
