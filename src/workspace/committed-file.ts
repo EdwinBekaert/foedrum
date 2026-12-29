@@ -1,6 +1,8 @@
 // What the commit a checkout is at holds of one file, and whether GitHub has that commit: read for
 // the record of the files a step starts with. git comes in, so its use is tested with a fake.
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { CommittedFile } from '../engine/step-files.ts';
 import { Repo } from '../schemas/ids.ts';
 import { inClone } from './clone-git.ts';
@@ -28,6 +30,8 @@ export const committedIn = async (
   host: string,
   path: string,
 ): Promise<CommittedFile | undefined> => {
+  // A folder with no .git of its own is no checkout: git would answer for a repository above it.
+  if (existsSync(checkout) && !existsSync(join(checkout, '.git'))) return undefined;
   const read = async (...args: string[]): Promise<string> => {
     const result = await inClone(git)(checkout, args);
     return result.code === 0 ? result.stdout.trim() : '';
