@@ -131,12 +131,14 @@ describe('the session of a small fix that does not end done', () => {
   it('reads the change it shows as committed, past a replace ref of the clone', async () => {
     const commit = '34'.repeat(20);
     const asked: [string | undefined, string | undefined][] = [];
+    const read: string[] = [];
     const result = await fixSessionOf({
       setup,
       git: async (_cwd, args, options) => {
         const command = args.find((arg) => !arg.startsWith('-'));
         asked.push([command, options?.env?.GIT_NO_REPLACE_OBJECTS]);
-        return ok(command === 'diff' ? '+The flag.\n' : `${commit}\n`);
+        if (command === 'log') read.push(...args);
+        return ok(command === 'log' ? '+The flag.\n' : `${commit}\n`);
       },
       platform: 'linux',
       worktrees: async () =>
@@ -155,8 +157,13 @@ describe('the session of a small fix that does not end done', () => {
     assert.deepEqual(result, { kind: 'done', commit, patch: '+The flag.\n' });
     assert.deepEqual(asked, [
       ['rev-parse', '1'],
-      ['diff', '1'],
+      ['log', '1'],
     ]);
+    // Every commit the push would take, each with its author, its message and its own change.
+    for (const flag of ['--pretty=fuller', '--patch', '--reverse', '--diff-merges=first-parent']) {
+      assert.ok(read.includes(flag), `${flag} is not in git ${read.join(' ')}`);
+    }
+    assert.deepEqual(read.slice(-3), [commit, `^${HEAD}`, '--']);
   });
 
   it('refuses a brewer the Brewery has no file of', async () => {

@@ -116,7 +116,14 @@ export const fixSessionOf =
     const tip = `refs/heads/${worktree.branch}^{commit}`;
     const commit = (await read(['rev-parse', '--verify', '--end-of-options', tip])).trim();
     if (commit === head) return { kind: 'unchanged' };
-    // No external diff or text conversion the branch's attributes could name runs here.
-    const diff = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', head, commit, '--'];
-    return { kind: 'done', commit, patch: await read(diff) };
+    // Each commit the push would take, with its author, message and own change, since all of it is
+    // pushed. No external diff or text conversion the branch's attributes could name runs here.
+    const log = [
+      ...['log', '--reverse', '--pretty=fuller', '--patch', '--diff-merges=first-parent'],
+      ...['--no-decorate', '--no-notes', '--no-show-signature', '--no-mailmap'],
+      ...['--no-abbrev-commit', '--encoding=UTF-8', '--no-color', '--no-ext-diff'],
+      ...['--no-textconv', '--ignore-submodules=none'],
+      ...['--end-of-options', commit, `^${head}`, '--'],
+    ];
+    return { kind: 'done', commit, patch: await read(log) };
   };

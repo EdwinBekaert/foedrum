@@ -22,10 +22,12 @@ import {
   fixRound,
   openedOnTap,
   orderedWith,
+  scheduled,
   secondHead,
 } from '../helpers/open-pull-request.ts';
 
 const COMMIT = '1f'.repeat(20);
+const START = '3c'.repeat(20);
 const PATCH = 'diff --git a/README.md b/README.md\n@@ -1 +1 @@\n-Teh.\n+The.\n';
 const TEST_MAP = JSON.stringify({
   modules: [
@@ -191,6 +193,78 @@ describe('the fix runs of serve', () => {
 
     assert.equal(fix().change, undefined);
     assert.match(why(), /no test map/);
+  });
+
+  /** `openedOnTap`, whose first attempt started at `START`, and the gauger's fix ordered. */
+  const startedAndOrdered = (): Event[] => [
+    ...openedOnTap().map((event) =>
+      event.type === 'step.started' && event.stepId === 'plan'
+        ? { ...event, worktree: { repo: 'acme/api', path: 'w', branch: 'b', commit: START } }
+        : event,
+    ),
+    ordered('gauger'),
+  ];
+
+  it('reads the test map where the batch started, not at the head of the pull request', async () => {
+    events = startedAndOrdered();
+    // The map at the head calls the code a test, as a pull request could write it.
+    const loose = TEST_MAP.replace('test/**', 'src/**');
+    const at = repository({
+      changedLines: async () => [{ path: 'src/a.js', lines: 2 }],
+      fileAt: async (commit) => ({ text: commit === START ? TEST_MAP : loose }),
+    });
+    await polled({ at });
+
+    assert.equal(fix().change, undefined);
+    assert.match(why(), /the gauger changes tests only, and this changes src\/a\.js/);
+  });
+
+  it('keeps no change of the gauger where the start of the batch holds no test map', async () => {
+    events = startedAndOrdered();
+    const at = repository({
+      fileAt: async (commit) => (commit === START ? undefined : { text: TEST_MAP }),
+    });
+    await polled({ at });
+
+    assert.match(why(), /no test map/);
+  });
+
+  it('records no change of commits that leave the head as it was', async () => {
+    await polled({ at: repository({ changedLines: async () => [] }) });
+
+    assert.equal(fix().change, undefined);
+    assert.equal(why(), 'the brewer changed nothing');
+  });
+
+  it('records no change with an empty patch, which no later read could take', async () => {
+    await polled({ session: async () => ({ kind: 'done', commit: COMMIT, patch: '' }) });
+
+    assert.equal(fix().change, undefined);
+    assert.equal(why(), 'the brewer changed nothing');
+  });
+
+  it('ends a fix whose change the log could not read back, and records none of it', async () => {
+    await polled({ session: async () => ({ kind: 'done', commit: 'abc', patch: PATCH }) });
+
+    assert.equal(fix().change, undefined);
+    assert.match(why(), /^it failed: /);
+  });
+
+  /** The batch sent back: a fix round is scheduled and has pushed nothing yet. */
+  const sentBack = scheduled('b1', 'plan', 2);
+
+  it('starts no brewer once the batch is no longer on tap', async () => {
+    events.push(eventBuilders['batch.cancelled']({}));
+    await polled({ session: async () => assert.fail('a session ran') });
+
+    assert.match(why(), /batch b1 is cancelled now/);
+  });
+
+  it('ends a change that waits once its batch was sent back, since no one can answer it', async () => {
+    events.push(...approved.slice(0, 2), sentBack);
+    await polled();
+
+    assert.match(why(), /batch b1 is brewing now/);
   });
 
   it('pushes nothing on a branch that is gone', async () => {

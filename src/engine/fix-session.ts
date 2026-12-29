@@ -22,7 +22,7 @@ export interface FixRequest {
 }
 
 export type FixResult =
-  /** `commit` sits on the request's head; `patch` is the change it makes there. */
+  /** `commit` sits on the request's head; `patch` is each commit it adds there, message and change. */
   | { kind: 'done'; commit: string; patch: string }
   | { kind: 'unchanged' }
   /** The gauger's test shows that the code is wrong. */

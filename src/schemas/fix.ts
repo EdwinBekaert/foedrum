@@ -14,8 +14,9 @@ export const FixOrder = z.strictObject({
 });
 
 /**
- * The commit a try made and its diff, which wait for an answer; `found` is what a merge brief names
- * of the whole change up to it, absent where the batch records no start.
+ * The commit a try made, and as `patch` each commit up to it with its message and diff, which wait
+ * for an answer; `found` is what a merge brief names of the whole change up to it, absent where the
+ * batch records no start.
  */
 export const FixChange = z.strictObject({
   commit: CommitSha,

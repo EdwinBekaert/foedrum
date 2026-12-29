@@ -5,7 +5,7 @@ import { readNote } from '../brewers/attempt-notes.ts';
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
 import { messageOf } from '../platform/errors.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import type { FixChange, FixEnd } from '../schemas/fix.ts';
+import { FixChange, type FixEnd } from '../schemas/fix.ts';
 import { type BatchEffectKey, PushResult } from '../schemas/store.ts';
 import type { z } from '../schemas/zod.ts';
 import { fixChangeRefusal, testsOnlyRefusal } from './fix-change.ts';
@@ -51,6 +51,15 @@ const movedTo = (head: string | undefined): string =>
     ? 'the branch of the pull request is gone'
     : `the pull request has another head now, ${shortSha(head)}: order the fix again`;
 
+// A fix is answered and pushed on tap only, so off tap nothing could take its change.
+const offTap = ({ id, lane: { kind } }: Batch): string | undefined =>
+  kind === 'on_tap'
+    ? undefined
+    : `batch ${id} is ${kind} now, and a small fix is pushed on tap only`;
+
+const startOf = (batch: Batch, fix: Fix): string | undefined =>
+  batch.starts?.[pullRequestOf(fix.pullRequest).repo.toLowerCase()]?.commit;
+
 export const createFixRuns = ({
   state,
   record,
@@ -81,9 +90,14 @@ export const createFixRuns = ({
     return `its change holds what looks like a secret, or what the scan cannot read: ${places}`;
   };
 
-  const mapText = async (at: FixRepository, head: string): Promise<string | undefined> => {
+  // Read where the batch started: at its head, a pull request could call any file a test.
+  const mapText = async (
+    at: FixRepository,
+    start: string | undefined,
+  ): Promise<string | undefined> => {
     if (at.testMap !== undefined) return at.testMap.text;
-    const read = await at.push.fileAt(head, TEST_MAP_PATH, signal);
+    if (start === undefined) return undefined;
+    const read = await at.push.fileAt(start, TEST_MAP_PATH, signal);
     return read !== undefined && 'text' in read ? read.text : undefined;
   };
 
@@ -94,8 +108,7 @@ export const createFixRuns = ({
     fix: Fix,
     commit: string,
   ): Promise<Pick<Change, 'found'>> => {
-    const { repo } = pullRequestOf(fix.pullRequest);
-    const start = batch.starts?.[repo.toLowerCase()]?.commit;
+    const start = startOf(batch, fix);
     if (start === undefined) return {};
     const merged = mergedOn(state(), batch.id, at.push);
     const { sensitivePaths: paths = [], unmeasured } = at;
@@ -121,8 +134,12 @@ export const createFixRuns = ({
     }
     const { commit, patch } = result;
     const changed = await at.push.changedLines(fix.head, commit, signal);
+    // An empty commit, or a change and its revert, leaves nothing to approve.
+    if (patch === '' || changed.length === 0) return 'the brewer changed nothing';
     const beyond =
-      fix.brewer === 'gauger' ? testsOnlyRefusal(changed, await mapText(at, fix.head)) : undefined;
+      fix.brewer === 'gauger'
+        ? testsOnlyRefusal(changed, await mapText(at, startOf(batch, fix)))
+        : undefined;
     const refusal =
       beyond ?? fixChangeRefusal(changed, lines()) ?? (await secretsFound(at, fix.head, commit));
     if (refusal !== undefined) return refusal;
@@ -147,7 +164,9 @@ export const createFixRuns = ({
       };
       const result = await session(request, signal);
       signal.throwIfAborted();
-      outcome = await judged(batch, at, fix, result);
+      const left = await judged(batch, at, fix, result);
+      // Parsed before it is recorded: a record its schema refuses fails every later read of the log.
+      outcome = typeof left === 'string' ? left : FixChange.parse(left);
     } catch (error) {
       outcome = signal.aborted ? STOPPED : `it failed: ${readNote(messageOf(error)).text}`;
     }
@@ -168,10 +187,8 @@ export const createFixRuns = ({
     // A serve that ended after its push finds the commit there already.
     if (tip !== commit) {
       if (tip !== fix.head) return movedTo(tip);
-      const { kind } = batch.lane;
-      if (kind !== 'on_tap') {
-        return `batch ${batch.id} is ${kind} now, and a small fix is pushed on tap only`;
-      }
+      const off = offTap(batch);
+      if (off !== undefined) return off;
       const secrets = await secretsFound(at, fix.head, commit);
       if (secrets !== undefined) return secrets;
       const answer = await at.push.push(commit, branch, signal);
@@ -216,6 +233,8 @@ export const createFixRuns = ({
     if (approved && change !== undefined) return () => published(batch, at, fix, change.commit);
     const present = presentHead(state(), batch, pullRequest);
     if (present !== head) return stops(movedTo(present));
+    const off = offTap(batch);
+    if (off !== undefined) return stops(off);
     if (change !== undefined) return undefined;
     if (started) return stops(STOPPED);
     if (windDown || sessions >= limit()) return undefined;
