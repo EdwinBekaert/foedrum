@@ -777,6 +777,21 @@ const VERDICT_SURFACES =
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
 
+/**
+ * What a brewer is given of `written`: without the lines that look like a secret, which the log
+ * would keep, as a review's text is. `named` is what a refusal calls it.
+ */
+const brewerText = (
+  written: string,
+  named: 'note' | 'text',
+): { text: string } | { refused: string } => {
+  const { text, hasWords } = readNote(written);
+  if (!hasWords) return { refused: `the ${named} says nothing a brewer may read` };
+  return text.length > MAX_REVIEW_TEXT_LENGTH
+    ? { refused: `the ${named} is longer than ${MAX_REVIEW_TEXT_LENGTH} characters` }
+    : { text };
+};
+
 /** Sends the pull request `<alias>#<n>` of `foedrum send-back` back with the note. */
 const sendBack = async (
   target: OrderTarget,
@@ -785,12 +800,8 @@ const sendBack = async (
 ): Promise<CliResult> => {
   const place = placeOf(target.alias, context.config());
   if ('refused' in place) return failed('send-back', place.refused);
-  // As a review's text is: without the lines that look like a secret, which the log would keep.
-  const { text, hasWords } = readNote(note);
-  if (!hasWords) return failed('send-back', 'the note says nothing a brewer may read');
-  if (text.length > MAX_REVIEW_TEXT_LENGTH) {
-    return failed('send-back', `the note is longer than ${MAX_REVIEW_TEXT_LENGTH} characters`);
-  }
+  const said = brewerText(note, 'note');
+  if ('refused' in said) return failed('send-back', said.refused);
   let unread: string | undefined;
   const sent = await changeBrewery(
     'send-back',
@@ -801,7 +812,7 @@ const sendBack = async (
       const { batch, url } = latest;
       // The batch decides with the files it recorded, as every command on a batch does.
       unread = await context.pinFiles?.(state(), batch.id);
-      return { kind: 'send-back', ...issued(batch.id), pullRequest: url, note: text };
+      return { kind: 'send-back', ...issued(batch.id), pullRequest: url, note: said.text };
     },
     true,
   );
@@ -820,15 +831,11 @@ const fixCommand = async (input: FixCommand, context: CliContext): Promise<CliRe
         : done(fixShown(state, found.batch.id, found.url, given));
     });
   }
-  // As a send-back's note is read: without the lines that look like a secret.
+  // The order or the reason of a refusal; an approval has neither.
   const written = what ?? refuse;
-  const { text, hasWords } = readNote(written ?? '');
-  if (written !== undefined && !hasWords) {
-    return failed('fix', 'the text says nothing a brewer may read');
-  }
-  if (text.length > MAX_REVIEW_TEXT_LENGTH) {
-    return failed('fix', `the text is longer than ${MAX_REVIEW_TEXT_LENGTH} characters`);
-  }
+  const said = written === undefined ? { text: '' } : brewerText(written, 'text');
+  if ('refused' in said) return failed('fix', said.refused);
+  const { text } = said;
   if (brewer !== undefined) {
     const refused = fixBrewerRefusal(brewer, config.fixBrewers, context.brewers().shelved);
     if (refused !== undefined) return failed('fix', refused);

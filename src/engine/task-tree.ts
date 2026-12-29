@@ -21,23 +21,17 @@ export const taskTreeStart = (
   const { taskTree } = batch;
   if (taskTree === undefined) return repository.base;
   switch (taskTree.kind) {
-    case 'attempt': {
-      if (!sameRepo(taskTree.repo, repository.repo)) {
-        throw new Error(
-          `the task tree of batch ${batch.id} is in ${taskTree.repo}, not ${repository.repo}`,
-        );
-      }
-      // Built from the attempt, never the recorded branch.
-      const { stepId, attempt } = taskTree;
-      return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt })}`;
-    }
+    case 'attempt':
     case 'fixed': {
       if (!sameRepo(taskTree.repo, repository.repo)) {
         throw new Error(
           `the task tree of batch ${batch.id} is in ${taskTree.repo}, not ${repository.repo}`,
         );
       }
-      return taskTree.commit;
+      if (taskTree.kind === 'fixed') return taskTree.commit;
+      // Built from the attempt, never the recorded branch.
+      const { stepId, attempt } = taskTree;
+      return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt })}`;
     }
     case 'rewound': {
       const found = Object.entries(taskTree.shas).find(([repo]) => sameRepo(repo, repository.repo));

@@ -233,7 +233,7 @@ export const cliFromCheckout = async (
     if (!isSessionFolder(root, folder)) return undefined;
     return (url, head) => {
       const { repo, number } = pullRequestOf(url);
-      const source = { repo, clone: repoClone(repo), base: '' };
+      const source = { repo, clone: repoClone(repo) };
       return addHeadCheckout(runGitWith(options?.exec), folder, source, number, head);
     };
   };

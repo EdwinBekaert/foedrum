@@ -55,6 +55,23 @@ export const SESSION_FOLDER = 'FOEDRUM_BARKEEPER_SESSION';
 export const isSessionFolder = (workRoot: string, folder: string): boolean =>
   dirname(resolve(folder)) === resolve(workRoot, 'barkeeper') && existsSync(headsOf(folder));
 
+const cloneOf = ({ clone }: Pick<CheckoutSource, 'clone'>): string => {
+  if (clone === undefined) throw new Error('.foedrum/local.jsonc names no clone of it');
+  return clone;
+};
+
+/** Adds to `clone` a detached worktree of `revision` at `path`, its links checked out as files. */
+const addDetached = async (
+  git: Git,
+  clone: string,
+  path: string,
+  revision: string,
+  options: Parameters<typeof gitOutput>[3],
+): Promise<void> => {
+  const args = ['worktree', 'add', '--force', '--detach', '--', path, revision];
+  await gitOutput(inClone(git), clone, args, { ...options, config: CHECKOUT_CONFIG });
+};
+
 /**
  * The checkout of `head`, the head of pull request `number` of `source`, in the session's `folder`:
  * made once, detached, with no link or hook of the repository's own.
@@ -62,19 +79,19 @@ export const isSessionFolder = (workRoot: string, folder: string): boolean =>
 export const addHeadCheckout = async (
   git: Git,
   folder: string,
-  { repo, clone }: CheckoutSource,
+  source: Pick<CheckoutSource, 'repo' | 'clone'>,
   number: number,
   head: string,
 ): Promise<string> => {
-  if (clone === undefined) throw new Error('.foedrum/local.jsonc names no clone of it');
+  const { repo } = source;
+  const clone = cloneOf(source);
   const checkout = join(headsOf(folder), repoFolder(repo), `${number}-${head.slice(0, 12)}`);
   if (existsSync(checkout)) return checkout;
   const options = { timeoutMs: FETCH_TIMEOUT_MS };
   // The head by its pull request: someone else's push may be on no branch fetched by default.
   const fetch = [...CLONE_FETCH_ARGS, REMOTE, `refs/pull/${number}/head`];
   await gitOutput(inClone(git), clone, fetch, options);
-  const args = ['worktree', 'add', '--force', '--detach', '--', checkout, fullSha(head)];
-  await gitOutput(inClone(git), clone, args, { ...options, config: CHECKOUT_CONFIG });
+  await addDetached(git, clone, checkout, fullSha(head), options);
   return checkout;
 };
 
@@ -147,13 +164,12 @@ export const openSessionFolder = async (
   mkdirSync(headsOf(path), { recursive: true });
 
   const add = async (source: CheckoutSource, signal: AbortSignal): Promise<Checkout> => {
-    const { repo, clone, base } = source;
-    if (clone === undefined) throw new Error('.foedrum/local.jsonc names no clone of it');
+    const { repo, base } = source;
+    const clone = cloneOf(source);
     const checkout = join(path, repoFolder(repo));
     const options = { ...aborts(signal), timeoutMs: FETCH_TIMEOUT_MS };
     await gitOutput(inClone(git), clone, [...CLONE_FETCH_ARGS, REMOTE], options);
-    const args = ['worktree', 'add', '--force', '--detach', '--', checkout, base];
-    await gitOutput(inClone(git), clone, args, { ...options, config: CHECKOUT_CONFIG });
+    await addDetached(git, clone, checkout, base, options);
     return { repo, path: checkout };
   };
 
