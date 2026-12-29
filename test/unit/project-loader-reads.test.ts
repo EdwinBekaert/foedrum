@@ -2,12 +2,16 @@
 // records: not read yet, read, or why they cannot be.
 
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { projectLoader } from '../../src/cli/project-loader.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { projectGit } from '../helpers/project-git.ts';
 import { FIRST, projectSetup, projectStout, WEB_CLONE } from '../helpers/project-serve.ts';
+
+// Windows refuses a work root without its drive.
+const WORK_ROOT = resolve('made-up', 'work');
 
 /** Batch `12-1` of the Brewery's one repository, which recorded that its files count at `FIRST`. */
 const state = () =>
@@ -30,7 +34,7 @@ const state = () =>
 describe('the loader of one batch', () => {
   it('says the files of a batch that was not read yet wait for a read, until its read', async () => {
     const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
-    const setup = projectSetup('/made-up/work');
+    const setup = projectSetup(WORK_ROOT);
     const loader = projectLoader(project.git, () => setup);
 
     assert.match(loader.unread(state(), '12-1') ?? '', /not read yet/);
@@ -42,7 +46,7 @@ describe('the loader of one batch', () => {
   it('notes why a read of the batch failed, and forgets it once the commit can be read', async () => {
     const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
     project.lost.add(FIRST);
-    const setup = projectSetup('/made-up/work');
+    const setup = projectSetup(WORK_ROOT);
     const loader = projectLoader(project.git, () => setup);
 
     await loader.readOf(state(), '12-1');

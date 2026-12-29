@@ -2,6 +2,7 @@
 // any other brewer of the project is not.
 
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { loadProjects } from '../../src/engine/project-files.ts';
 import type { LoadedRecipes } from '../../src/engine/recipe-files.ts';
@@ -72,7 +73,8 @@ describe("loadProjects: a running batch and the sanitizer's file", () => {
 
 describe("serve's setup: the sanitizer the Brewery names", () => {
   it('holds the new orders of a repository whose own file of that sanitizer gives no cleaned text', () => {
-    const setup = projectSetup('/made-up/work');
+    // Windows refuses a work root without its drive.
+    const setup = projectSetup(resolve('made-up', 'work'));
     setup.projects?.set(
       WEB,
       FIRST,
