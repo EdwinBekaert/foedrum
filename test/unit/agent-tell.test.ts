@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createConnection, createServer } from 'node:net';
+import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { Duplex } from 'node:stream';
@@ -225,7 +225,7 @@ describe("claude's tell: a message to a live session", () => {
       ...thisMachine,
       env: w.machine.env,
       home: w.machine.home,
-      connect: (to) => createConnection(near(to)),
+      connect: (to) => thisMachine.connect(near(to)),
     });
     assertDelivered(answer);
     await whole;
@@ -259,7 +259,25 @@ describe("claude's tell: a message to a live session", () => {
     assertDelivered(answer);
     const said = answer.delivered ? answer.said : '';
     assert.match(said, /inbox/i);
-    assert.match(said, /\b(not|may|can)\b.*\b(read|hold|refuse)/i);
+    assert.match(said, /\b(may|can|might) (still )?(hold|refuse)\b|\bnot\b[^.]*\bread\b/i);
+  });
+
+  it('is sent with this machine where the caller gives none', async (t) => {
+    const w = world(t);
+    const before = process.env.CLAUDE_CONFIG_DIR;
+    t.after(() => {
+      if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = before;
+    });
+    process.env.CLAUDE_CONFIG_DIR = w.dir;
+    // An address that is no socket and no pipe, so nothing is connected to.
+    const address = join(w.dir, 'plain');
+    writeFileSync(address, '');
+    w.file('41.json', { pid: 41, sessionId: ID, messagingSocketPath: address, procStart: '1' });
+    w.keyFile(41, keyOf('plain'), { procStart: '1', procStartFt: '1' });
+    const answer = await claudeAgent.tell(ID, 'hello');
+    assertNot(answer, /address|socket|pipe/i);
+    assert.deepEqual(answer, await claudeAgent.tell(ID, 'hello', claudeTellMachine()));
   });
 
   it('reads the records in .claude of the home folder where CLAUDE_CONFIG_DIR is not set', async (t) => {
@@ -354,6 +372,8 @@ describe("claude's tell: the mark on the text", () => {
       'a <cross-session-message> b',
       'a </cross-session-message> b',
       '<CROSS-SESSION-MESSAGE from="x">',
+      '<cross-session-message\nfrom="x">',
+      '<cross-session-message/>',
     ]) {
       assertNot(await tell(w, text), /cross-session-message/i);
     }
@@ -513,17 +533,34 @@ describe("claude's tell: the key", () => {
       const answer = await tell(w, 'hello', { platform });
       assertNot(answer, /start|process|reused/i);
       assert.equal(w.wires.length, 0, `${platform} ${JSON.stringify(fields)}`);
-      assert.doesNotMatch(JSON.stringify(answer), new RegExp(keyOf('old')));
+      assert.doesNotMatch(JSON.stringify(answer), /inbox-key/);
+    }
+  });
+
+  it('does not deliver where neither the record nor the key file has a start mark', async (t) => {
+    for (const platform of ['linux', 'win32'] as const) {
+      const w = world(t);
+      const address = platform === 'win32' ? PIPE : socketOf(41);
+      w.session(41, ID, { messagingSocketPath: address, procStart: undefined });
+      w.keyFile(41, keyOf('unmarked'), {});
+      assertNot(await tell(w, 'hello', { platform }), /start|process|record|key/i);
+      assert.equal(w.wires.length, 0, platform);
     }
   });
 
   it('sends the key of this process start where an older key file of the id is left', async (t) => {
-    const w = world(t);
-    w.session(41);
-    w.keyFile(41, keyOf('stale'), { procStart: '999' }, '0a');
-    w.keyFile(41, keyOf('fresh'), { procStart: '11141' }, 'f0');
-    assertDelivered(await tell(w));
-    assert.deepEqual(linesOf(w.wires[0]?.wire.received ?? '')[0], authLine(keyOf('fresh')));
+    // The older file sorts before the fresh one, then after it.
+    for (const [older, fresh] of [
+      ['0a', 'f0'],
+      ['f0', '0a'],
+    ] as const) {
+      const w = world(t);
+      w.session(41);
+      w.keyFile(41, keyOf('stale'), { procStart: '999' }, older);
+      w.keyFile(41, keyOf('fresh'), { procStart: '11141' }, fresh);
+      assertDelivered(await tell(w));
+      assert.deepEqual(linesOf(w.wires[0]?.wire.received ?? '')[0], authLine(keyOf('fresh')));
+    }
   });
 
   it('does not deliver with a key file of another form, and quotes none of it', async (t) => {
@@ -636,9 +673,11 @@ describe("claude's tell: a session that is gone or does not answer", () => {
     ['breaks', 'writing the message fails'],
   ] as const) {
     it(`does not deliver, and does not throw, where ${what}`, async (t) => {
-      const answer = await tell(live(t, behaviour));
+      const w = live(t, behaviour);
+      const answer = await tell(w);
       assertNot(answer, /./);
       assert.doesNotMatch(JSON.stringify(answer), /inbox-key/);
+      assert.throws(() => w.timers.fire(), /no timer to fire/);
     });
   }
 
@@ -646,7 +685,9 @@ describe("claude's tell: a session that is gone or does not answer", () => {
     const connect = (): Duplex => {
       throw new Error('connect EINVAL');
     };
-    assertNot(await tell(live(t), 'hello', { connect }), /./);
+    const w = live(t);
+    assertNot(await tell(w, 'hello', { connect }), /./);
+    assert.throws(() => w.timers.fire(), /no timer to fire/);
   });
 
   it('gives a session 10 seconds to take the message', async (t) => {
@@ -713,5 +754,14 @@ describe('an agent with no tell', () => {
     const lines = agentChecks('mine', block, [], linux())?.lines ?? [];
     assert.ok(lines.includes('The agent mine cannot:'), lines.join('\n'));
     assert.match(lines.join('\n'), /^ {2}- .*\bmessage\b.*\bnext turn\b/m);
+  });
+});
+
+describe('an agent with a tell', () => {
+  it('has no line in doctor that its sessions read a message only at their next turn', () => {
+    const block = { kind: 'claude' as const, models: {}, efforts: {}, tasted: [] };
+    const lines = agentChecks('mine', block, [], linux())?.lines ?? [];
+    assert.ok(lines.includes('The agent mine cannot:'), lines.join('\n'));
+    assert.doesNotMatch(lines.join('\n'), /\bnext turn\b/);
   });
 });
