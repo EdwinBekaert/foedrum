@@ -174,7 +174,8 @@ Commands:
   close <issue>                                           Close an issue
   send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
   ready <pull-request> --head <sha> --reviewed <what>     Record the verdict that a pull request is ready to merge, and what was reviewed
-  review <pull-request> [--files <paths>...] [--show]     Ask for a review of a pull request's head, or with --show read its record
+  review <pull-request> [--follow-up] [--show]            Ask for a review of a pull request's head, or with --show read its record
+  merge-after <pull-request> <other> [--clear]            Keep a pull request from ready until another one is merged
   barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
   note [<text>]                                           Keep a note of the Barkeeper's, or without a text print the newest 30
 

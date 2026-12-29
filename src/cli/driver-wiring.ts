@@ -65,6 +65,7 @@ import {
   learningPullRequestActions,
   shown,
 } from '../engine/learning-pull-requests.ts';
+import { mergeAfterEffects } from '../engine/merge-after.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../engine/mutants-cap.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
@@ -484,11 +485,12 @@ export const wireDriver = async (
   // Where both comments link a Lab tech's proof, on the Brewery's proof branch.
   const proofUrl = proofBranchUrl(setup.github.hostname, setup.brewery);
   // Who can read each repository, read now and, while it could not be, after each tick: a pull
-  // request names no sibling in a repository fewer people can read.
-  const visibilities = repositoryVisibilities(
-    client,
-    setup.repositories.map(({ repo }) => repo),
-  );
+  // request names no sibling in a repository fewer people can read. The Brewery's too, whose
+  // issues name the pull requests others wait for.
+  const visibilities = repositoryVisibilities(client, [
+    ...setup.repositories.map(({ repo }) => repo),
+    setup.brewery,
+  ]);
   await visibilities.read(signal);
   // What the state machine decides by: the recipes of the setup of the moment.
   const recipes: Recipes = {
@@ -574,6 +576,7 @@ export const wireDriver = async (
       stateBranchUrl,
       proofUrl,
       login,
+      visibility: visibilities.of,
       // The plan comment, on the batch's Brewery issue, which the status comment links.
       planComment: (state, batchId) => {
         const batch = state.batches.get(batchId);
@@ -637,6 +640,11 @@ export const wireDriver = async (
             },
           }
         : {}),
+    });
+    // What each pull request that waits for another one says of it.
+    const awaits = mergeAfterEffects({
+      host: { find: comments.find, create: comments.create },
+      visibility: visibilities,
     });
     const named = [...repositories.map(({ repo }) => repo), setup.brewery];
     // The message of each verdict, which names a repository only where its readers may know it.
@@ -730,6 +738,7 @@ export const wireDriver = async (
       drafts,
       verdicts,
       briefs,
+      awaits,
       guestBriefs,
       replies,
       reruns,

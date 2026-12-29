@@ -74,7 +74,31 @@ export interface ReviewPromptInput {
   brief: string;
   /** The files to review; every changed file without it. */
   files?: readonly string[];
+  followUp?: FollowUp;
 }
+
+/** What a follow-up review starts from. */
+export interface FollowUp {
+  /** The commit the last finished review read. */
+  since: string;
+  /** What earlier reviews recorded and none answered as solved. */
+  problems: ReviewAnswer['problems'];
+}
+
+const followUpInstructions = (since: string): string =>
+  [
+    '',
+    '',
+    '## A follow-up',
+    '',
+    `An earlier review read this pull request up to commit ${since}. Review only what changed since:`,
+    `\`git diff ${since} HEAD\`, merges of the base included. Where this says every changed file, it`,
+    'means those of that diff. Read any other file only when you need it, and say why in files.',
+    '',
+    'Each input "a problem of an earlier review" is one that was not solved then. Answer each in',
+    'answers, by its number: "solved" or "still there", with the evidence. Put only new problems in',
+    'problems.',
+  ].join('\n');
 
 const INSTRUCTIONS = [
   '# Review of a pull request',
@@ -108,17 +132,23 @@ const input = (what: string, text: string): PromptInput => ({
 });
 
 export function reviewPrompt(
-  { issue, pullRequest, comments, brief, files }: ReviewPromptInput,
+  { issue, pullRequest, comments, brief, files, followUp }: ReviewPromptInput,
   random?: RandomBytes,
 ): string {
   const assembled = assembleBrewerPrompt(
-    INSTRUCTIONS,
+    followUp === undefined ? INSTRUCTIONS : INSTRUCTIONS + followUpInstructions(followUp.since),
     [
       input('the issue', issue),
       input("the pull request's title and body", pullRequest),
       ...comments.map((comment) => input('a comment on the pull request', comment)),
       input('the merge brief', brief),
       ...(files === undefined ? [] : [input('the files to review', files.join('\n'))]),
+      ...(followUp?.problems ?? []).map(({ number, path, line, what, evidence }) =>
+        input(
+          'a problem of an earlier review',
+          `Problem ${number}, ${path}${line === undefined ? '' : `:${line}`}: ${what}\nEvidence: ${evidence}`,
+        ),
+      ),
     ],
     random,
   );

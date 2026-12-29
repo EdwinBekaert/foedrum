@@ -56,6 +56,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - `concurrency` and `checkConcurrency`, at the top level, follow the file while `foedrum serve` runs, as every setting it [takes over](#while-serve-runs) does, so `foedrum concurrency <n> [--checks <n>]` and a hand edit take effect without a restart ([limits](../intake/limits.md), [ADR 1758](../../adr/1758-limits-hold-answers-and-continued-stuck-orders-held-pushes-retry-ci-step-named-counts-live.md)).
 - `barkeeperDecidesReady`, at the top level, is true unless the file says false: a pull request Foedrum opened then stays a draft until `foedrum ready` gave its head a verdict and every check on that head passed ([the last word](../humans/github.md#the-last-word), [ADR 1211c](../../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)).
   After an upgrade, a pull request already marked ready whose merge brief still holds gets a new brief and waits for a verdict as a draft too; `"barkeeperDecidesReady": false` marks a pull request ready once its checks pass, as before, and `foedrum ready` is then refused, [but for a head pushed by hand that still waits](../humans/commands.md#the-verdict-and-the-review).
+  `false` also refuses the Barkeeper [`foedrum merge-after`](../humans/commands.md#merge-after), which a person may still give, and a wait holds under either value.
   Both `barkeeperDecidesReady` and `reviewConcurrency` follow the file while `foedrum serve` runs, as every setting it [takes over](#while-serve-runs) does.
   The Barkeeper has no command that changes it.
 - `reviewConcurrency`, at the top level, is a whole number from 1 to 20, default 2: how many sessions of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) run at once, which take no brewing slot.
@@ -288,7 +289,7 @@ Model ids reach the `claude` command line, so they are limited to lower-case let
 A file without `because`, or whose `because` is blank, has a line break or is longer than that, is read as invalid ([ADR 1725](../../adr/1725-a-house-yeast-rule-says-why-it-exists-and-when-it-does-not-apply.md), [ADR 2194f](../../adr/2194f-why-a-rule-exists-is-one-line-of-at-most-300-characters.md), [house yeast](../house-yeast.md)).
 
 **`.foedrum/local.jsonc`** (`src/schemas/local-config.ts`) holds what one machine says about a Brewery and is never committed.
-Its `notify` names the command `foedrum serve` runs when something waits on you: a question, a plan to approve, a stop, or a pull request ready to merge ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md)).
+Its `notify` names the command `foedrum serve` runs when something waits on you: a question, a plan to approve, a stop, a pull request ready to merge, or one that [waits for another that was closed without a merge](../humans/github.md#merge-after) ([ADR 1062](../../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md), [ADR 1211d](../../adr/1211d-a-follow-up-review-reads-what-changed-and-a-pull-request-waits-until-another-is-merged.md)).
 It is written as a check's command is, one line or `{ "run", "windows", "macos", "linux" }`, runs through the platform shell in the Brewery's folder, and gets the message on its standard input:
 
 ```

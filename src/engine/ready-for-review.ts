@@ -9,7 +9,9 @@
 // request into one is a person's: recorded as held, and no later brief marks it ready until the
 // code host says it is ready again. After a push that pushed nothing no brief comes, so a draft is
 // recorded ready once the code host says so. No mark is due for any of these changes, so the
-// intake's pass looks for them (`recordDraftHolds`).
+// intake's pass looks for them (`recordDraftHolds`). A pull request that waits for another is a
+// draft until the wait ends, whatever else holds; where no brief follows, the end of the wait marks
+// it ready again (`owedBack`).
 
 import { MergeBriefDraft, type MergeBriefReady } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -17,7 +19,8 @@ import type { CommandLog } from './command-log.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { briefNow, latestBrief } from './merge-brief.ts';
+import { standingWaits } from './merge-after.ts';
+import { briefNow, everyCheckPassed, heldBesideChecks, latestBrief } from './merge-brief.ts';
 import {
   headNotPushed,
   latestPush,
@@ -28,7 +31,7 @@ import {
   someoneElsePushed,
 } from './pull-request.ts';
 import type { Recipes } from './recipes.ts';
-import { awaitsVerdict, checkedHead, verdictOn } from './review-verdict.ts';
+import { awaitsVerdict, checkedHead, presentHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
 
 /** The draft state of a pull request on the code host, by its URL. */
@@ -78,14 +81,23 @@ const lastMark = (state: State, batchId: string, n: number) => {
   return undefined;
 };
 
+/** Whether the last mark of `batchId` up to brief `n` is a draft mark that recorded `what`. */
+const lastDraftRecorded = (
+  state: State,
+  batchId: string,
+  n: number,
+  what: 'held' | 'waited',
+): boolean => {
+  const last = lastMark(state, batchId, n);
+  return last !== 'ready' && last?.success === true && what in last.data;
+};
+
 /**
  * Whether the last mark of `batchId` up to brief `n` found the pull request a draft already: a
  * ready mark after it lifted the hold.
  */
-const heldByPerson = (state: State, batchId: string, n: number): boolean => {
-  const last = lastMark(state, batchId, n);
-  return last !== 'ready' && last?.success === true && 'held' in last.data;
-};
+const heldByPerson = (state: State, batchId: string, n: number): boolean =>
+  lastDraftRecorded(state, batchId, n, 'held');
 
 /** Whether the ledger recorded that a person holds the pull request of `batchId` as a draft. */
 export const draftHeld = (state: State, batchId: string): boolean =>
@@ -137,11 +149,18 @@ interface AwaitedMark {
 const markedPullRequest = (state: State, batchId: string): string | undefined =>
   latestBrief(state, batchId).latest?.pullRequest ?? openedPullRequest(state, batchId);
 
+/** Whether the pull request the marks of `batch` are of waits for another to merge. */
+const waits = (state: State, batch: Batch): boolean => {
+  const url = markedPullRequest(state, batch.id);
+  return url !== undefined && standingWaits(batch, url).length > 0;
+};
+
 /**
  * The pull request of `batch` while the driver holds it ready: its brief is current, or, where it
- * waits for verdicts, its checked head has one.
+ * waits for verdicts, its checked head has one; never while it waits for another to merge.
  */
 const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | undefined => {
+  if (waits(state, batch)) return undefined;
   const url = markedPullRequest(state, batch.id);
   if (url === undefined || !awaitsVerdict(state, batch, url)) {
     return briefNow(state, batch, recipes)?.pullRequest;
@@ -150,12 +169,59 @@ const madeReady = (state: State, batch: Batch, recipes?: Recipes): string | unde
   return head !== undefined && verdictOn(batch, url, head) !== undefined ? url : undefined;
 };
 
+/** Whether the last mark up to brief `n` turned the pull request into a draft for a wait. */
+const waitDrafted = (state: State, batchId: string, n: number): boolean =>
+  lastDraftRecorded(state, batchId, n, 'waited');
+
+/**
+ * Whether a draft a wait made of the pull request of `batchId` is still to be undone. The intake
+ * follows its checks so long, since `owedBack` decides on the head they name.
+ */
+export const waitDraftOwed = (state: State, batchId: string): boolean =>
+  waitDrafted(state, batchId, latestBrief(state, batchId).next - 1);
+
+/**
+ * Whether the end of a wait is all that can give `url` back as ready. No brief follows a push that
+ * pushed nothing or someone else's push, and Foedrum turns no such pull request into a draft but
+ * for a wait, so there it undoes that draft once the head passed, and has its verdict where one is
+ * waited for.
+ */
+const owedBack = (
+  state: State,
+  batch: Batch,
+  url: string,
+  n: number,
+  recipes?: Recipes,
+): boolean => {
+  const record = batch.pullRequestChecks?.[url];
+  if (batch.lane.kind !== 'on_tap' || batch.pullRequestEnds?.[url] !== undefined) return false;
+  if (!waitDrafted(state, batch.id, n) || record?.kind !== 'finished') return false;
+  const emptied =
+    pushedNothing(latestPush(state, batch.id)) &&
+    !someoneElsePushed(state, batch, url) &&
+    record.head === presentHead(state, batch, url);
+  if (!emptied && !headNotPushed(state, batch, url)) return false;
+  return (
+    everyCheckPassed(record.checks) &&
+    !heldBesideChecks(batch, url, record.head, recipes) &&
+    (!awaitsVerdict(state, batch, url) || verdictOn(batch, url, record.head) !== undefined)
+  );
+};
+
+/** Whether a wait left a draft on someone else's head, which no brief follows either. */
+const waitLeftTheirs = (state: State, batch: Batch, n: number): boolean => {
+  const url = markedPullRequest(state, batch.id);
+  return url !== undefined && waitDrafted(state, batch.id, n) && headNotPushed(state, batch, url);
+};
+
 /**
  * The mark the draft state of the pull request of `batchId` can bring: a ready one while it is open
- * and either a person holds it or it is still a draft after a push that pushed nothing, which no
- * brief follows to mark it ready; else a person's hold of one Foedrum marked ready. The latter only
- * while Foedrum holds it ready (`madeReady`: its brief is current, or its checked head has a
- * verdict): else the driver turns it into a draft itself, under that key.
+ * and either a person holds it, or it is still a draft that no brief follows to mark ready (after a
+ * push that pushed nothing, or left by a wait on someone else's head), or it is still a draft while
+ * it waits for another, so one a person marks ready is turned back; else a person's hold of one
+ * Foedrum marked ready. The latter only while Foedrum holds it ready (`madeReady`: its brief is
+ * current, or its checked head has a verdict): else the driver turns it into a draft itself, under
+ * that key.
  */
 const awaitedMark = (
   state: State,
@@ -165,8 +231,11 @@ const awaitedMark = (
   const batch = state.batches.get(batchId);
   const n = latestBrief(state, batchId).next - 1;
   const next = (to: 'ready' | 'draft') => markKey(batchId, n, to, marks(state, batchId, n, to) + 1);
-  const unbriefed = pushedNothing(latestPush(state, batchId)) && stillDraft(state, batchId);
-  if (draftHeld(state, batchId) || unbriefed) {
+  const unmarked =
+    stillDraft(state, batchId) &&
+    (pushedNothing(latestPush(state, batchId)) ||
+      (batch !== undefined && (waits(state, batch) || waitLeftTheirs(state, batch, n))));
+  if (draftHeld(state, batchId) || unmarked) {
     // Not `openOf`: a push that pushed nothing leaves the pull request there to be marked ready.
     const url = batch && ownPullRequestOf(state, batch);
     return url === undefined ? undefined : { url, key: next('ready'), draft: false };
@@ -213,11 +282,18 @@ export const recordDraftHolds = async (
   }
 };
 
-/** What a due key does to which pull request. */
+/** What a due key does to which pull request; `waited` is a draft mark of a wait. */
 interface DueDraftState {
   pullRequest: string;
   to: 'ready' | 'draft';
+  waited?: true | undefined;
 }
+
+/** What a draft mark of `due` records. */
+const draftOf = ({ waited }: DueDraftState): MergeBriefDraft => ({
+  draft: true,
+  ...(waited === undefined ? {} : { waited }),
+});
 
 /**
  * The draft state of each batch's pull request, for the driver: ready for review while its latest
@@ -239,8 +315,13 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
     if (due === undefined) throw new Error(`No draft state ${key} is due`);
     return due;
   };
-  const due = (key: BatchEffectKey, pullRequest: string, to: DueDraftState['to']) => {
-    dues.set(effectKey.encode(key), { pullRequest, to });
+  const due = (
+    key: BatchEffectKey,
+    pullRequest: string,
+    to: DueDraftState['to'],
+    waited?: true,
+  ) => {
+    dues.set(effectKey.encode(key), { pullRequest, to, waited });
     return [key];
   };
   return {
@@ -255,6 +336,15 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
       const bound = recipes && recipesFor(recipes, state, batchId, options.repositories);
       const url = markedPullRequest(state, batchId);
       if (url === undefined) return [];
+      // Whatever its checks, its verdict and its head say: a draft until the wait ends.
+      if (waits(state, batch)) {
+        return batch.pullRequestEnds?.[url] === undefined && lastMark(state, batchId, n) === 'ready'
+          ? due(markKey(batchId, n, 'draft', drafted + 1), url, 'draft', true)
+          : [];
+      }
+      if (owedBack(state, batch, url, n, bound)) {
+        return due(markKey(batchId, n, 'ready', ready + 1), url, 'ready');
+      }
       if (awaitsVerdict(state, batch, url)) {
         if (batch.pullRequestEnds?.[url] !== undefined) return [];
         if (madeReady(state, batch, bound) !== undefined) {
@@ -290,21 +380,21 @@ export const readyForReviewEffects = (options: ReadyForReviewEffectsOptions): Dr
     },
     target: {
       find: async (key, signal) => {
-        const { pullRequest, to } = dueFor(key);
-        const draft = await host.isDraft(pullRequest, signal);
-        if (to === 'ready') return draft ? undefined : { result: { ready: true } };
+        const mark = dueFor(key);
+        const draft = await host.isDraft(mark.pullRequest, signal);
+        if (mark.to === 'ready') return draft ? undefined : { result: { ready: true } };
         if (!draft) return undefined;
-        return { result: started.has(key) ? { draft: true } : { held: true } };
+        return { result: started.has(key) ? draftOf(mark) : { held: true } };
       },
       apply: async (key, signal): Promise<MergeBriefReady | MergeBriefDraft> => {
-        const { pullRequest, to } = dueFor(key);
-        if (to === 'ready') {
-          await host.markReady(pullRequest, signal);
+        const mark = dueFor(key);
+        if (mark.to === 'ready') {
+          await host.markReady(mark.pullRequest, signal);
           return { ready: true };
         }
         started.add(key);
-        return (await host.markDraft(pullRequest, signal)) === 'draft'
-          ? { draft: true }
+        return (await host.markDraft(mark.pullRequest, signal)) === 'draft'
+          ? draftOf(mark)
           : { draftless: true };
       },
     },

@@ -9,6 +9,7 @@ import { claimedName } from '../engine/claim-orders.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { State } from '../engine/fold.ts';
 import { kindOfStop } from '../engine/lane-labels.ts';
+import { holdsOf, standingWaits } from '../engine/merge-after.ts';
 import { mergeWaits } from '../engine/merge-wait.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { type Repositories, recipesFor } from '../engine/shelf.ts';
@@ -20,7 +21,7 @@ import { done, failed } from './commands.ts';
 import type { CliResult } from './run.ts';
 
 /** What a thing that waits asks of the engineer, as a hand-over names it. */
-type NotifyKind = ReturnType<typeof kindOfStop> | 'merge';
+type NotifyKind = ReturnType<typeof kindOfStop> | 'merge' | 'closed';
 
 /** One thing that waits on the engineer. */
 export interface Waiting {
@@ -75,6 +76,7 @@ const ASKS: Record<NotifyKind, string> = {
   plan: 'approve a plan',
   stop: 'look at a stop',
   merge: 'merge a pull request',
+  closed: 'a pull request waits for a decision, since one it waits for was closed without a merge',
 };
 
 const messageFor = (waiting: readonly Omit<Waiting, 'key'>[]): string =>
@@ -194,9 +196,22 @@ export const waitingIn = (
     const attempts = [...batch.steps.values()].reduce((sum, step) => sum + step.attempts.size, 0);
     const bound = recipes && recipesFor(recipes, state, batchId, repositories);
     const waits = mergeWaits(state, batch, bound);
-    return openFollowedPullRequests(batch)
-      .filter((url) => !waits.has(url))
-      .map((url) => ({ key: key(`notify.merge.${attempts}.${url}`), kind: 'merge', name, url }));
+    return openFollowedPullRequests(batch).flatMap((url): Waiting[] => {
+      const holds = holdsOf(batch, url);
+      // A pull request nothing ever held keeps the key its message was recorded under.
+      const held = holds === 0 ? url : `${url}.${holds}`;
+      if (!waits.has(url)) {
+        return [{ key: key(`notify.merge.${attempts}.${held}`), kind: 'merge', name, url }];
+      }
+      return standingWaits(batch, url)
+        .filter(({ closed }) => closed)
+        .map(({ other }) => ({
+          key: key(`notify.closed.${held}.${other}`),
+          kind: 'closed',
+          name,
+          url,
+        }));
+    });
   });
 
 /**

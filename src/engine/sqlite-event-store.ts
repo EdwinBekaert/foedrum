@@ -429,6 +429,9 @@ export const openSqliteEventStore = (
       case 'pull_request.review_asked':
       case 'pull_request.review_started':
       case 'pull_request.review_ended':
+      case 'pull_request.merge_after_set':
+      case 'pull_request.merge_after_cleared':
+      case 'pull_request.awaited_read':
         return;
       case 'proof.chosen':
         markProof.run(event.batchId, event.stepId, event.attempt);

@@ -222,6 +222,7 @@ describe('the comments an order holds', () => {
       ['close.comment', 'Closed: its pull requests merged.'],
       ['brief.1', '### Merge? A title\n\n<!-- foedrum:brief https://x/pull/1 abc def -->', '\n'],
       ['verdict.1', 'Barkeeper: ready to merge\n\nReviewed: all of it'],
+      ['wait.1', 'This pull request waits for web#90. It is not ready while it waits.'],
       [
         'guest-brief',
         '### Guest tasting: A title @ `abc1234`\n\n**Findings**\nNo finding was recorded.',
@@ -293,6 +294,7 @@ describe('the comments an order holds', () => {
         'engine/comment-revisions.ts',
         'engine/guest-brief.ts',
         'engine/issue-commands.ts',
+        'engine/merge-after.ts',
         'engine/merge-brief-post.ts',
         'engine/mutants-cap.ts',
         'engine/pilot-actions.ts',

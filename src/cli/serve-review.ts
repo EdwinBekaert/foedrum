@@ -22,7 +22,7 @@ import { ownRemote } from '../workspace/attempt-worktrees.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import type { Git } from '../workspace/git.ts';
-import { openPullRequestTree } from '../workspace/merge-tree-git.ts';
+import { CommitGone, openPullRequestTree } from '../workspace/merge-tree-git.ts';
 import { branchOf, repositoryIn, type ServeSetup } from './serve-config.ts';
 
 /** How long one review may take. */
@@ -70,7 +70,7 @@ export const reviewSessionOf = ({
   platform,
 }: ReviewSessionDeps): ReviewSession => {
   const { workRoot, models, brewerEnv } = setup;
-  return async ({ inputs, pullRequest, head, files }, signal) => {
+  return async ({ inputs, pullRequest, head, files, followUp }, signal) => {
     try {
       // The setup runs the pull request's code, and a request may be in the log without the
       // command's own check of this machine.
@@ -92,7 +92,7 @@ export const reviewSessionOf = ({
         signal,
       );
       const tree = openPullRequestTree({ git, clone, own });
-      const at = { number, head, tip, baseFolder: BASE_FOLDER };
+      const at = { number, head, tip, baseFolder: BASE_FOLDER, from: followUp?.since };
       return await tree(
         at,
         async (cwd, { changed, reads }) => {
@@ -128,7 +128,11 @@ export const reviewSessionOf = ({
             const result = await exec(setup.claude, args, {
               cwd,
               env: buildBrewerEnv({ ...brewerEnv, brewer: {}, platform }),
-              stdin: reviewPrompt({ ...inputs, ...(files === undefined ? {} : { files }) }),
+              stdin: reviewPrompt({
+                ...inputs,
+                ...(files === undefined ? {} : { files }),
+                ...(followUp === undefined ? {} : { followUp }),
+              }),
               signal,
               timeoutMs: REVIEW_TIMEOUT_MS,
               maxOutputBytes: MOST_STREAM_BYTES,
@@ -144,7 +148,11 @@ export const reviewSessionOf = ({
         signal,
       );
     } catch (error) {
-      return { kind: 'failed', reason: messageOf(error) };
+      const full =
+        error instanceof CommitGone
+          ? `: ask for a full review with foedrum review ${pullRequest}`
+          : '';
+      return { kind: 'failed', reason: `${messageOf(error)}${full}` };
     }
   };
 };

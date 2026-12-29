@@ -14,6 +14,7 @@ import {
   type State,
   sameHeadChecks,
 } from './fold.ts';
+import { waitRefusal } from './merge-after.ts';
 import { sameReviews } from './pr-reviews.ts';
 import { digestOf, openedPullRequest } from './pull-request.ts';
 import { claimedPullRequestsOf } from './pull-request-claims.ts';
@@ -234,10 +235,19 @@ function rule(state: State, event: Event): string | undefined {
     // while one runs.
     case 'pull_request.review_started':
     case 'pull_request.review_ended':
+    // How an awaited pull request stands says nothing of the batch's lane either.
+    case 'pull_request.awaited_read':
       return undefined;
     case 'pull_request.verdict_given':
     case 'pull_request.review_asked':
       return openPullRequestOf(state, event);
+    // Checked as the event is appended, so two commands at once close no circle.
+    case 'pull_request.merge_after_set':
+    case 'pull_request.merge_after_cleared': {
+      const batch = state.batches.get(event.batchId);
+      const clear = event.type === 'pull_request.merge_after_cleared';
+      return openPullRequestOf(state, event) ?? (batch && waitRefusal(state, batch, event, clear));
+    }
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
     // A continue answers the question of a batch whose issue changed.
@@ -470,10 +480,19 @@ function endable(
     : `batch ${event.batchId} neither opened nor waits for ${event.pullRequest}`;
 }
 
-/** A verdict and a review are of a pull request the batch opened, which has not ended. */
+/** A verdict, a review and a wait are of a pull request the batch opened, which has not ended. */
 function openPullRequestOf(
   state: State,
-  event: Extract<Event, { type: 'pull_request.verdict_given' | 'pull_request.review_asked' }>,
+  event: Extract<
+    Event,
+    {
+      type:
+        | 'pull_request.verdict_given'
+        | 'pull_request.review_asked'
+        | 'pull_request.merge_after_set'
+        | 'pull_request.merge_after_cleared';
+    }
+  >,
 ): string | undefined {
   const batch = state.batches.get(event.batchId);
   if (batch === undefined) return undefined;

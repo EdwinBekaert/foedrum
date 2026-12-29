@@ -62,6 +62,7 @@ describe('the plugin and the terminal (ADR 0125)', () => {
         'send-back',
         'ready',
         'review',
+        'merge-after',
         'note',
       ],
     );
