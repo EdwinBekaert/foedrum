@@ -154,6 +154,8 @@ export interface TastingFact {
   slowLoop?: SlowLoop;
   /** What each named agent's attempts recorded that still holds, by agent name. */
   remembered?: ReadonlyMap<string, readonly Remembered[]>;
+  /** Each repository whose broken files a batch asks about now, as the same log holds it. */
+  broken?: readonly { batchId: string; repo: string; files: readonly string[] }[];
 }
 
 /** The denylist's state as doctor reports it: its path, never its words or their count. */
@@ -397,6 +399,14 @@ const envLoginProblems = (
         },
       ];
 };
+
+// The paths are a repository's own, so each line stays one line and printable.
+const brokenProblems = ({ tasting }: DoctorFacts): Problem[] =>
+  (tasting?.broken ?? []).map(({ batchId, repo, files }) => ({
+    required: false,
+    what: `broken files of ${repo}: ${oneLine(printable(files.join(', ')))}`,
+    fix: `its new orders wait: fix them on its base, then answer the question of batch ${batchId} (foedrum stuck)`,
+  }));
 
 /** A setup does not start on Linux without a stack; a Brewery without one needs neither. */
 const stackProblems = ({ platform, tools }: DoctorFacts): Problem[] =>
@@ -897,6 +907,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...recipes.problems,
     ...houseYeast.problems,
     ...systemRunProblems(facts),
+    ...brokenProblems(facts),
     ...sandboxProblems,
     ...stackProblems(facts),
   ];

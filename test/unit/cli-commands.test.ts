@@ -338,6 +338,7 @@ describe('foedrum: commands that change state', () => {
       'send-back': ['send-back', 'api#12', 'Name the flag.'],
       // A review of 93-1's pull request recorded problem 1.
       point: ['point', 'api#12', '1', '--fix'],
+      fix: ['fix', 'api#13', 'scrivener-docs', 'Correct one sentence.'],
       // 94-1 is on tap with its pull request acme/api#13.
       ready: ['ready', 'api#13', '--head', firstHead, '--reviewed', 'all of it'],
       review: ['review', 'api#13'],
@@ -437,6 +438,7 @@ describe('foedrum: commands that change state', () => {
       close: onIssues,
       'send-back': sentBack,
       point: { config: () => issuesConfig },
+      fix: { config: () => issuesConfig },
       ready: { config: () => issuesConfig },
       review: { config: () => issuesConfig },
       // merge-after reads the pull request it is to wait for, which is open.

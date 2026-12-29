@@ -21,12 +21,14 @@ export const taskTreeStart = (
   const { taskTree } = batch;
   if (taskTree === undefined) return repository.base;
   switch (taskTree.kind) {
-    case 'attempt': {
+    case 'attempt':
+    case 'fixed': {
       if (!sameRepo(taskTree.repo, repository.repo)) {
         throw new Error(
           `the task tree of batch ${batch.id} is in ${taskTree.repo}, not ${repository.repo}`,
         );
       }
+      if (taskTree.kind === 'fixed') return taskTree.commit;
       // Built from the attempt, never the recorded branch.
       const { stepId, attempt } = taskTree;
       return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt })}`;
@@ -74,12 +76,15 @@ const blockedAfterTaskTree = (
 ): { stepId: string; attempt: number } | undefined => {
   const path = batch.path ?? [];
   const { taskTree } = batch;
+  // A pushed fix holds the code of every attempt before it.
   const treeAt =
     taskTree?.kind === 'attempt'
       ? path.findIndex(
           ({ stepId, attempt }) => stepId === taskTree.stepId && attempt === taskTree.attempt,
         )
-      : -1;
+      : taskTree?.kind === 'fixed'
+        ? taskTree.after - 1
+        : -1;
   for (const each of path.slice(Math.max(batch.runFrom ?? 0, treeAt + 1)).reverse()) {
     const step = batch.steps.get(each.stepId);
     const attempt = step?.attempts.get(each.attempt);

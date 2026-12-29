@@ -3,7 +3,7 @@
 
 import type { TurnedOff } from '../schemas/brewery-config.ts';
 import { PathSafeId } from '../schemas/ids.ts';
-import type { Attempt, State } from './fold.ts';
+import type { Attempt, Replaced, State } from './fold.ts';
 import type { LoadedRecipes, ShelvedBrewer, StepBrewers, StepChecks } from './recipe-files.ts';
 import type { Asked, Recipes } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
@@ -66,6 +66,10 @@ export function askedFor(repositories: Repositories, repo?: string): Asked {
   return own === undefined ? {} : { repo: own };
 }
 
+/** `asked` with the files of `replaced` left out of the repository's. */
+export const withReplaced = (asked: Asked, replaced: Replaced | undefined): Asked =>
+  replaced === undefined ? asked : { ...asked, replaced: replaced.files.map(({ path }) => path) };
+
 /**
  * What the batch `batchId` asks the shelf with, in a Brewery of `repositories`; nothing for a
  * reader with no state to read it from. `base` and `projectFiles` are the batch's latest; a choice
@@ -88,7 +92,10 @@ export function askedOf(
   const commit =
     batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? base;
   if (asked.repo === undefined || commit === undefined || projectFiles === false) return asked;
-  return projectFiles === true ? { ...asked, commit, counted: true } : { ...asked, commit };
+  return withReplaced(
+    projectFiles === true ? { ...asked, commit, counted: true } : { ...asked, commit },
+    batch?.replaced,
+  );
 }
 
 /**
@@ -111,7 +118,7 @@ export function askedWhen(
   const asked = askedFor(repositories, ownRepoOf(state, batchId));
   const commit = stock?.commit ?? ran?.base;
   return ran?.projectFiles === true && commit !== undefined
-    ? { ...asked, commit, counted: true }
+    ? withReplaced({ ...asked, commit, counted: true }, ran.replaced)
     : asked;
 }
 

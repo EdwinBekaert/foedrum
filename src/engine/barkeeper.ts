@@ -38,13 +38,13 @@ const classed = (of: BarkeeperClass, names: string) =>
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ...classed(
     'reading',
-    'doctor status show stuck brewers lenses handover decisions picks replay barkeeper',
+    'doctor status show stuck brewers lenses handover decisions picks replay barkeeper checkout',
   ),
   ...classed('memory', 'note'),
   // The setting that makes it the one to decide what is ready gives these, so no right does.
   ...classed('memory', 'ready review merge-after point'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
-  ...classed('kind', 'group file label close send-back'),
+  ...classed('kind', 'group file label close send-back fix'),
   ...classed(
     'refused',
     'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke',
@@ -68,11 +68,11 @@ interface StandingTable {
 
 /** Each column of the table, and the commands of the Barkeeper it covers. */
 const COLUMNS = {
-  end: ['cancel', 'answer stop', 'answer close'],
+  end: ['cancel', 'answer stop', 'answer close', 'answer cancel'],
   recipe: ['recipe'],
   past: ['skip', 'answer ignore', 'rewind'],
   back: ['rewind'],
-  retry: ['retry'],
+  retry: ['retry', 'answer again'],
   approve: ['approve'],
   'same answer': ['answer'],
   fix: ['answer fix'],
@@ -90,6 +90,8 @@ const COLUMNS = {
   label: ['label'],
   close: ['close'],
   'send-back': ['send-back'],
+  // A small fix of a pull request: its order and each answer to its change.
+  'small fix': ['fix'],
 } as const;
 
 type Column = keyof typeof COLUMNS;
@@ -179,7 +181,7 @@ const ROWS = [
   row(
     'stopped',
     ['batch.stuck'],
-    ['end', 'recipe', 'past', 'ignore', 'back', 'retry', 'send-back'],
+    ['end', 'recipe', 'past', 'ignore', 'back', 'retry', 'send-back', 'small fix'],
     'stopped the batch',
   ),
   row('paused', ['order.paused'], ['end', 'pause', 'continue', 'nip'], 'paused it'),
@@ -187,7 +189,7 @@ const ROWS = [
   row('continued with --all', ['order.continued'], ['end', 'pause'], 'continued every order'),
   row('ranked', ['order.ranked'], ['end', 'pause', 'nip'], 'ranked the order'),
   row('ordered by hand', ['batch.ordered'], ['end'], 'ordered it by hand'),
-  row('taken over', ['batch.taken_over'], ['end', 'send-back'], 'took it over'),
+  row('taken over', ['batch.taken_over'], ['end', 'send-back', 'small fix'], 'took it over'),
   row(
     'sub-order merged or dropped',
     ['sub_order.merged', 'sub_order.dropped'],
@@ -275,12 +277,18 @@ export const KEPT = {
   proposals: 'what the Brewery learns and files is chosen from them',
   'changed-issue': 'going on with a changed issue approves text the engineer has not read',
   'outside-facts': 'approving a plan with outside facts vouches for what was read on the web',
+  'other-version': "running other versions of a repository's broken files sets its own rules aside",
 } as const;
 
 type Kept = keyof typeof KEPT;
 
 /** What the Barkeeper may still do on the engineer's word, through `foedrum once`. */
-export const ONCE_MAY: ReadonlySet<Kept> = new Set(['proposals', 'changed-issue', 'outside-facts']);
+export const ONCE_MAY: ReadonlySet<Kept> = new Set([
+  'proposals',
+  'changed-issue',
+  'outside-facts',
+  'other-version',
+]);
 
 const engineers = (why: string): string => `${why}; that stays the engineer's`;
 
@@ -312,6 +320,8 @@ export type KindCommand =
       batchId: string;
       answers: readonly { answer: string }[];
       findings?: { fix: readonly number[] | 'all'; ignore: readonly number[] | 'all' } | undefined;
+      /** As a cancel's: a `cancel` at broken files ends an order not yet routed. */
+      labelled?: true | undefined;
     }
   | { kind: 'approve' | 'skip' | 'retry'; batchId: string }
   | { kind: 'rewind'; batchId: string; toStepId: string }
@@ -330,7 +340,7 @@ export type KindCommand =
   | { kind: 'file' }
   | { kind: 'label' }
   | { kind: 'close'; order: OrderRef }
-  | { kind: 'send-back'; batchId: string }
+  | { kind: 'send-back' | 'fix'; batchId: string }
   // Apart, so a check of both kinds narrows the rest to commands of a batch.
   | { kind: 'pause'; order?: OrderRef | undefined }
   | { kind: 'continue'; order?: OrderRef | undefined };
@@ -363,6 +373,7 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
     case 'label':
     case 'close':
     case 'send-back':
+    case 'fix':
       return { kind: command.kind };
     case 'continue':
       return { kind: 'pause' };
@@ -383,6 +394,14 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
       return facts ? { kind, kept: 'outside-facts' } : { kind };
     }
     case 'answer': {
+      const lane = foldedBatch(state, command.batchId).lane;
+      // A stop about broken files comes before any recipe. `again` routes the order once more, and
+      // `replace` picks other files than the repository's own.
+      if (lane.kind === 'stuck' && lane.reason.kind === 'broken_project') {
+        const word = command.answers[0]?.answer;
+        if (word === 'replace') return { kept: 'other-version' };
+        return { kind: word === 'cancel' ? 'cancel' : 'retry' };
+      }
       const { reason, recipe } = stoppedAt(state, recipes, command.batchId);
       if (reason.kind === 'blocked') return { kind: 'findings' };
       if (reason.kind === 'needs_input') {
@@ -511,6 +530,8 @@ const columnsOf = (
     case 'approve':
     case 'send-back':
       return [command.kind];
+    case 'fix':
+      return ['small fix'];
     case 'answer': {
       const { findings, answers } = command;
       if (findings !== undefined) {
@@ -524,6 +545,7 @@ const columnsOf = (
         return [closes ? 'end' : 'same answer'];
       }
       if (stop?.kind === 'proof_changed') return word === 'skip' ? ['proof skip'] : [];
+      if (stop?.kind === 'broken_project') return word === 'cancel' ? ['end'] : ['retry'];
       return word === 'stop' ? ['end'] : [];
     }
   }

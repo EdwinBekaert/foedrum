@@ -13,7 +13,7 @@ import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Batch, baseChecksOn, headChecksText, type State } from './fold.ts';
 import { checkPassed } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
-import { openOf, recordedPushes } from './pull-request.ts';
+import { branchPushes, foundMoved, openOf } from './pull-request.ts';
 import { pullRequestProblem, recipeHasWayBack } from './pull-request-fix.ts';
 import type { Recipes } from './recipes.ts';
 import type { BriefLine } from './status-comment.ts';
@@ -169,7 +169,7 @@ export const briefLine = (state: State, batch: Batch, recipes?: Recipes): BriefL
  * remote `rejected`) left it where the one before did.
  */
 export const latestMove = (state: State, batchId: string): PushResult | undefined =>
-  recordedPushes(state, batchId)
+  branchPushes(state, batchId)
     .flatMap((recorded) => {
       const parsed = PushResult.safeParse(recorded);
       return parsed.success ? [parsed.data] : [];
@@ -197,10 +197,8 @@ export const outdatedBriefs = (state: State, batch: Batch): { n: number; brief: 
     const n = i + 1;
     if (isHidden(state, batch.id, n)) return [];
     if (batch.pullRequestEnds?.[brief.pullRequest] !== undefined) return [];
-    const branchMoved = batch.baseChecks?.some(
-      (check) => check.pullRequest === brief.pullRequest && check.branchMoved !== undefined,
-    );
-    const outdated = n < briefs.length || branchMoved === true || movedFrom(pushed, brief.head);
+    const branchMoved = foundMoved(state, batch, brief.pullRequest);
+    const outdated = n < briefs.length || branchMoved || movedFrom(pushed, brief.head);
     return outdated ? [{ n, brief }] : [];
   });
 };

@@ -11,6 +11,7 @@ import {
   subOrdersDoneWords,
   waitingWords,
 } from '../engine/batch-state.ts';
+import { brokenNames, waitsForAsker } from '../engine/broken-project.ts';
 import {
   type CheckSlots,
   mergedTreeRef,
@@ -64,6 +65,7 @@ import {
 import { addUsage, number } from './brewer-report.ts';
 import { columns } from './columns.ts';
 import { numberedFindings } from './finding-lines.ts';
+import { printable } from './printable.ts';
 import { withAge } from './relative-time.ts';
 
 const waitingFor = (on: WaitCondition): string => {
@@ -169,6 +171,9 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `the push of ${shortSha(reason.commit)} at ${reason.stepId} was refused: ${refusedLines(reason).join('; ')}`;
     case 'guest_brief':
       return `the guest tasting ended at ${reason.stepId}: its brief waits for your say whether it is posted on ${repo ?? ''}#${issue}`;
+    // Every broken file, named: a repository's own paths, so kept on the one line and printable.
+    case 'broken_project':
+      return `broken files of ${reason.repo}: ${oneLine(printable(brokenNames(reason).join(', ')))}`;
     default: {
       const unhandled: never = reason;
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
@@ -453,6 +458,11 @@ export const describeState = (
     case 'queued': {
       // A split order runs while its sub-orders brew.
       const numbers = now.kind === 'running' ? (now.subOrders ?? []) : [];
+      const asker = waitsForAsker(state, batch.id, repositories);
+      if (asker !== undefined) {
+        const held = `waits for batch ${asker.id}, which asks about the broken files of its repository`;
+        return only(words, held);
+      }
       if (lane.kind !== 'on_tap') {
         const checks = slots === undefined ? undefined : { state, slots };
         return only(words, describeLane(batch, calledAs(state, batch), at, checks).detail);
@@ -471,8 +481,13 @@ export const describeState = (
     case 'waiting': {
       const what = waitingWords(now.for, (login) => typedAs(login) ?? login);
       if (lane.kind === 'stuck') {
-        // What happened in one line that points to the rest, with no reminder.
-        const message = stuckOneLine(stuckOn(lane.reason, calledAs(state, batch), batch, at));
+        // What happened in one line that points to the rest, with no reminder. Broken files are
+        // never cut away: each is named.
+        const sentence = stuckOn(lane.reason, calledAs(state, batch), batch, at);
+        const message =
+          lane.reason.kind === 'broken_project'
+            ? `${sentence} (foedrum stuck)`
+            : stuckOneLine(sentence);
         return {
           state: words,
           detail: `${what}: ${message}`,

@@ -728,18 +728,19 @@ describe("serve over a repository's own files", () => {
       const off = changedConfig(setup, (parsed) => {
         parsed.turnedOff = turnedOff;
       });
-      const refused = new RegExp(`batch 13-1 is not routed: .*needs the ${need}`);
+      const refused = new RegExp(`needs the ${need}`);
+      const asked = () =>
+        (f.api.comments.get(`${BREWERY}#13`) ?? []).some(({ body }) =>
+          refused.test(body.replace(/[`*\\]/g, '')),
+        );
 
       await cellar.serve({
         overrides: { settings: watched.settings },
         ...changedWhileRunning(cellar, 'polish', () => watched.write({ config: off }), false),
-        until: () => f.lines.some((line) => refused.test(line)),
+        until: asked,
       });
 
-      assert.ok(
-        f.lines.some((line) => refused.test(line)),
-        cellar.story(),
-      );
+      assert.ok(asked(), cellar.story());
       await cellar.serve({
         setup: projectSetup(f.dir.path, { files, fields: { concurrency: 2, turnedOff } }),
         until: tasted(cellar, '12-1'),
@@ -934,9 +935,12 @@ describe("serve over a repository's own files", () => {
       [],
     );
     assert.deepStrictEqual(stepsOf(cellar, 'api-21'), []);
+    const comments = [...f.api.comments.values()]
+      .flat()
+      .map(({ body }) => body.replace(/[`*\\]/g, ''));
     assert.ok(
-      f.lines.some((line) => line.includes('.foedrum/brewers/sanitizer.md: ')),
-      f.lines.join('\n'),
+      comments.some((body) => body.includes('.foedrum/brewers/sanitizer.md: ')),
+      cellar.story(),
     );
   });
 
@@ -1070,11 +1074,12 @@ describe("serve over a repository's own files", () => {
     await cellar.serve({ ticks: 30 });
 
     assert.deepStrictEqual(stepsOf(cellar, 'web-22'), [], cellar.story());
-    assert.match(f.lines.join('\n'), /batch web-22 is not routed: /);
+    const lane = fold(cellar.events()).batches.get('web-22')?.lane;
+    assert.equal(lane?.kind === 'stuck' ? lane.reason.kind : lane?.kind, 'broken_project');
     assert.deepStrictEqual(stepsOf(cellar, 'api-21'), ['draft', 'polish', 'taste']);
   });
 
-  it('says once for each held order that it is not routed, with the file and the problem', async () => {
+  it('says once for a waiting order that it is not routed, naming the order that asks', async () => {
     const cellar = ofBoth(bothAt(broken, {}));
     cellar.order('web-22', { issue: 22, repo: WEB });
     cellar.order('web-23', { issue: 23, repo: WEB });
@@ -1082,11 +1087,9 @@ describe("serve over a repository's own files", () => {
     // Several polls.
     await cellar.serve({ ticks: 30 });
 
-    for (const batchId of ['web-22', 'web-23']) {
-      const said = f.lines.filter((line) => line.includes(`batch ${batchId} is not routed: `));
-      assert.equal(said.length, 1, f.lines.join('\n'));
-      assert.match(said[0] ?? '', /\.foedrum\/recipes\/mild\.jsonc: \S/);
-    }
+    const said = f.lines.filter((line) => line.includes('batch web-23 is not routed: '));
+    assert.equal(said.length, 1, f.lines.join('\n'));
+    assert.match((said[0] ?? '').split('is not routed: ')[1] ?? '', /web-22|#22\b/);
   });
 
   it('folds the recorded events to the same recipe and steps with no git read', async () => {

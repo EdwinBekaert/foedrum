@@ -45,6 +45,7 @@ import {
   bodyKey,
   bodyOwner,
   bottleBranch,
+  branchPushes,
   knownCommits,
   latestPush,
   openedPullRequest,
@@ -244,6 +245,15 @@ interface BodyFrom {
 /** The base the latest merge on the line to `commit` brought in. */
 type Merged = (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
 
+/** `Merged` on the line of the batch `batchId`, its ancestry as `push` tells it. */
+export const mergedOn =
+  (state: State, batchId: string, push: BranchPush): Merged =>
+  (commit, signal) =>
+    mergedBaseOnLine(state, batchId, {
+      head: commit,
+      isAncestor: (ancestor, of) => push.isAncestor(ancestor, of, signal),
+    });
+
 /** The files changed up to `commit`, since the base merged on its line or else since `start`. */
 const changedUpTo = async (
   push: BranchPush,
@@ -254,6 +264,49 @@ const changedUpTo = async (
 ) => {
   const since = (await merged(commit, signal)) ?? start;
   return { since, files: await push.touchedFiles(since, commit, signal) };
+};
+
+/** Where a batch's change starts, and what its files are matched against. */
+export interface ChangeFrom {
+  /** Where the batch started: the change starts here when no merge of the base is on the line. */
+  start: string;
+  merged: Merged;
+  paths: readonly string[];
+  unmeasured?: PullRequestRepository['unmeasured'] | undefined;
+}
+
+/**
+ * What the change up to `commit` holds that a merge brief names: the files that match a sensitive
+ * path, what to look at before merging, and how large it is.
+ */
+export const foundIn = async (
+  push: BranchPush,
+  { start, merged, paths, unmeasured }: ChangeFrom,
+  commit: string,
+  signal?: AbortSignal,
+): Promise<Pick<PushResult, 'sensitive' | 'look' | 'size'>> => {
+  const { since, files: changed } = await changedUpTo(push, commit, start, merged, signal);
+  const size = sizeOf(await push.changedLines(since, commit, signal));
+  const look = await lookOf(changed, since, commit, (at, path) => push.fileAt(at, path, signal));
+  const files = changed.filter((file) => paths.some((glob) => matchesWithDots(file, glob)));
+  // A change to the test map names the modules it adds that no coverage tool measures.
+  const added =
+    unmeasured !== undefined && files.includes(TEST_MAP_PATH)
+      ? (await unmeasured(since, commit, signal)).slice(0, MAX_SENSITIVE)
+      : [];
+  return {
+    ...(files.length === 0
+      ? {}
+      : {
+          sensitive: {
+            count: files.length,
+            files: files.slice(0, MAX_SENSITIVE),
+            ...(added.length === 0 ? {} : { unmeasured: added }),
+          },
+        }),
+    ...(look === undefined ? {} : { look }),
+    ...(size === undefined ? {} : { size }),
+  };
 };
 
 /** What one of the action's effects does, as `due` worked it out. */
@@ -267,17 +320,7 @@ type ActionEffect =
       branch: string;
       /** The commits other batches of the Brewery pushed to `branch`. */
       pushedBefore: readonly string[];
-      /**
-       * Where the batch's change starts, and the globs its files are matched against; its files
-       * are also checked for what to look at before merging, and sized for the merge brief.
-       */
-      change?: {
-        /** Where the batch started: the change starts here when no merge of the base is on the line. */
-        start: string;
-        merged: Merged;
-        paths: readonly string[];
-        unmeasured?: PullRequestRepository['unmeasured'];
-      };
+      change?: ChangeFrom;
       /** A later round's: the commit the round before pushed, where it expects the branch. */
       previous?: string;
       /** The commit a person allowed: pushed without a scan, and only that commit. */
@@ -482,7 +525,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       };
       if (round === 1) return run;
       // A later round pushes on top of the round before, to the same pull request.
-      const before = PushResult.safeParse(recordedPushes(state, batchId)[round - 2]);
+      const before = PushResult.safeParse(branchPushes(state, batchId)[round - 2]);
       if (!before.success) {
         return {
           kind: 'fail',
@@ -577,42 +620,9 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       case 'push': {
         const { repo, push, revision, base, branch, pushedBefore, change, previous, allowed } =
           effect;
-        // The files of the change that match a sensitive path, what to look at before merging and
-        // how large the change is, read once for commits that go.
-        const touched = async (commit: string, signal?: AbortSignal) => {
-          if (change === undefined) return {};
-          const { paths, unmeasured } = change;
-          const { since, files: changed } = await changedUpTo(
-            push,
-            commit,
-            change.start,
-            change.merged,
-            signal,
-          );
-          const size = sizeOf(await push.changedLines(since, commit, signal));
-          const look = await lookOf(changed, since, commit, (at, path) =>
-            push.fileAt(at, path, signal),
-          );
-          const files = changed.filter((file) => paths.some((glob) => matchesWithDots(file, glob)));
-          // A change to the test map names the modules it adds that no coverage tool measures.
-          const added =
-            unmeasured !== undefined && files.includes(TEST_MAP_PATH)
-              ? (await unmeasured(since, commit, signal)).slice(0, MAX_SENSITIVE)
-              : [];
-          return {
-            ...(files.length === 0
-              ? {}
-              : {
-                  sensitive: {
-                    count: files.length,
-                    files: files.slice(0, MAX_SENSITIVE),
-                    ...(added.length === 0 ? {} : { unmeasured: added }),
-                  },
-                }),
-            ...(look === undefined ? {} : { look }),
-            ...(size === undefined ? {} : { size }),
-          };
-        };
+        // Read once, for commits that go.
+        const touched = async (commit: string, signal?: AbortSignal) =>
+          change === undefined ? {} : foundIn(push, change, commit, signal);
         // The commit to push, and whether the base holds all of it: a pull request with no commits,
         // which the code host refuses, is recorded as nothing to push instead. The base as the
         // remote has it now, not the clone's origin/<base>, which may not have been fetched since
@@ -790,11 +800,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const { batch, repository, revision, round, key: pushed, previous, ended, allowed } = planned;
       const { repo } = repository;
       // The base merged on the line to a commit, which is only known then.
-      const merged = (commit: string, signal?: AbortSignal) =>
-        mergedBaseOnLine(state, batchId, {
-          head: commit,
-          isAncestor: (ancestor, of) => repository.push.isAncestor(ancestor, of, signal),
-        });
+      const merged = mergedOn(state, batchId, repository.push);
       const stage = stageOf(state, stepId, planned);
       if (stage.kind !== 'go') {
         const staged = (key: BatchEffectKey, effect: ActionEffect): EffectKey[] => {

@@ -132,12 +132,15 @@ function rule(state: State, event: Event): string | undefined {
     case 'batch.stuck': {
       // Stuck on routing only before a recipe, and on a step only after one.
       const routing = event.reason.kind === 'routing';
-      // Stuck from on tap only on the checks of its pull request.
+      // A question about broken files comes in place of the choice of a recipe, so a batch may
+      // wait for another when it asks. Stuck from on tap only on the checks of its pull request.
       const allowed: Lane['kind'][] = routing
         ? ['ordered', 'stuck']
-        : event.reason.kind === 'pull_request_failed'
-          ? ['on_tap', 'stuck']
-          : ['brewing', 'stuck'];
+        : event.reason.kind === 'broken_project'
+          ? ['ordered', 'conditioning', 'stuck']
+          : event.reason.kind === 'pull_request_failed'
+            ? ['on_tap', 'stuck']
+            : ['brewing', 'stuck'];
       return lanes(state, event, allowed) ?? stuckOn(state, event.batchId, routing);
     }
     case 'batch.resumed':
@@ -353,8 +356,8 @@ function approvable(
 }
 
 /**
- * A retry of a batch Stuck on routing sends it back to Ordered, so it needs a new routing deadline;
- * every other resume goes on brewing and has none.
+ * A retry of a batch Stuck on routing, and an answer about broken files, send it back to Ordered, so
+ * each needs a new routing deadline; every other resume goes on brewing and has none.
  */
 function reordered(
   state: State,
@@ -362,10 +365,12 @@ function reordered(
 ): string | undefined {
   const lane = state.batches.get(event.batchId)?.lane;
   const needs =
-    lane?.kind === 'stuck' && lane.reason.kind === 'routing' && event.action === 'retry';
+    lane?.kind === 'stuck' &&
+    ((lane.reason.kind === 'routing' && event.action === 'retry') ||
+      lane.reason.kind === 'broken_project');
   if (needs === (event.routeBy !== undefined)) return undefined;
   return needs
-    ? `batch ${event.batchId} goes back to ordered; its retry needs a routing deadline`
+    ? `batch ${event.batchId} goes back to ordered; its ${event.action} needs a routing deadline`
     : `batch ${event.batchId} goes on brewing; its ${event.action} takes no routing deadline`;
 }
 

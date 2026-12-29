@@ -32,6 +32,12 @@ import {
   subOrdersDoneWords,
   waitingWords,
 } from './batch-state.ts';
+import {
+  BROKEN_QUESTION,
+  type BrokenReason,
+  replaceable,
+  waitsForAsker,
+} from './broken-project.ts';
 import type { MarkedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { calledAs } from './claim-orders.ts';
@@ -448,6 +454,8 @@ const stuckText = (
       return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read`;
     case 'guest_brief':
       return `${code(reason.stepId)}: the guest tasting ended, and its brief waits for your say whether it is posted on ${link(claimedPullRequestUrl(repo ?? '', issue))}`;
+    case 'broken_project':
+      return `the files of ${code(reason.repo)} at ${code(shortSha(reason.commit))} do not load. ${BROKEN_QUESTION}`;
     default:
       return reason satisfies never;
   }
@@ -817,13 +825,19 @@ const laneText = (
   unready?: Unready,
   /** The issues its approved plan still waits for. */
   awaited: readonly PlanBlocker[] = [],
+  /** The batch whose question about broken files an Ordered one waits for. */
+  asker?: string,
 ): string[] => {
   const { lane } = batch;
   const state = batchState(batch, rows);
   const head = stateHead(state);
   switch (lane.kind) {
     case 'ordered':
-      return [`📥 ${head}: waiting for a recipe`];
+      return asker === undefined
+        ? [`📥 ${head}: waiting for a recipe`]
+        : [
+            `📥 ${head}: waiting for batch ${code(asker)}, which asks what to do about the broken files of its repository`,
+          ];
     case 'brewing':
       return [state.kind === 'ready' ? `🍺 ${head}: ${readyWords(batch)}` : `🍺 ${head}`];
     case 'conditioning':
@@ -843,6 +857,7 @@ const laneText = (
         ...(reason.kind === 'push_refused'
           ? refusedLines(reason).map((line) => `- ${told(line, reason.stepId)}`)
           : []),
+        ...(reason.kind === 'broken_project' ? brokenLines(reason, told) : []),
       ];
     }
     case 'on_tap': {
@@ -888,6 +903,31 @@ const laneText = (
       return lane satisfies never;
   }
 };
+
+/** Each broken file a stop names and what is wrong with it: a repository's text, shown as plain. */
+const brokenLines = ({ files, rest = [], more }: BrokenReason, told: Told): string[] => [
+  ...files.map(({ path, problem, instead }) => {
+    const other =
+      instead === undefined ? 'no other version' : `there is a ${VERSION_NAMES[instead]} version`;
+    return `- ${told(path, '')}: ${told(problem, '')} (${other})`;
+  }),
+  ...rest.map((line) => `- ${told(line, '')}`),
+  ...(more > 0 ? [`- and ${more} more`] : []),
+];
+
+const VERSION_NAMES = { brewery: 'Brewery', default: 'default' } as const;
+
+/** The broken files of its repository the batch runs other versions of, a line each. */
+const replacedLines = ({ replaced }: Batch, login: string | undefined): string[] =>
+  replaced === undefined
+    ? []
+    : [
+        `**Broken files** of the repository, by the answer of ${deciderVia(person(login), replaced.via)}:`,
+        ...replaced.files.map(
+          ({ path, instead }) =>
+            `- ${plain(path)}: the ${VERSION_NAMES[instead]} version is used instead`,
+        ),
+      ];
 
 /** The questions a batch Stuck for input asked, each with its options, within the comment's bounds. */
 const questionLines = (
@@ -1045,6 +1085,17 @@ const nextLines = (
         const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
         return [
           `Next: answer with ${answer('continue')} to run the proof on the issue as it is now, or ${answer('skip')} to leave the proof out.`,
+        ];
+      }
+      case 'broken_project': {
+        const [again, replace, cancel] = ['again', 'replace', 'cancel'].map((word) =>
+          code(`foedrum answer ${called} ${word}`),
+        );
+        const other = replaceable(reason)
+          ? ` ${replace} to run the other version of each broken file,`
+          : '';
+        return [
+          `Next: answer with ${again} once the files are fixed on the base,${other} or ${cancel} to end the batch. A comment on this issue of ${code('/foedrum answer <word>')} alone answers too.`,
         ];
       }
       case 'routing':
@@ -1859,6 +1910,8 @@ interface StatusOptions {
   waits?: ReadonlyMap<string, Unready> | undefined;
   /** The pull request the ledger opened, whose draft state its marks tell. */
   opened?: string | undefined;
+  /** The batch whose question about broken files an Ordered batch waits for. */
+  asker?: string | undefined;
   /** What each pull request that waits for another says of it, by its URL (`awaitedText`). */
   awaiting?: ReadonlyMap<string, string> | undefined;
 }
@@ -1897,6 +1950,7 @@ export const renderStatus = (
     leftovers = [],
     waits = new Map(),
     opened,
+    asker,
     awaiting = new Map(),
   }: StatusOptions = {},
 ): string => {
@@ -1932,6 +1986,7 @@ export const renderStatus = (
         subOrderPulls,
         unreadyOnTap(batch, waits),
         awaited,
+        asker,
       ),
       ...(points.length === 0 ? [] : [...points, '']),
       ...failingLines(batch, told),
@@ -1964,6 +2019,8 @@ export const renderStatus = (
       ]),
     ],
   ];
+  const replaced = replacedLines(batch, login);
+  if (replaced.length > 0) sections.push(replaced);
   // After the steps and before the sections that grow with the out docs, so a cut keeps it.
   const decisions = decisionLines(batch);
   if (decisions.length > 0) sections.push(decisions);
@@ -2087,6 +2144,7 @@ const statusDue = (
   planComment?: string,
   login?: string,
   proofUrl?: string,
+  repositories?: Repositories,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -2120,6 +2178,7 @@ const statusDue = (
     leftovers: filedLeftovers(state, batch, recipes),
     waits: mergeWaits(state, batch, recipes),
     opened: openedPullRequest(state, batch.id),
+    asker: waitsForAsker(state, batchId, repositories)?.id,
     awaiting: awaitingOf(batch, named),
   });
   const digest = digestOf(text);
@@ -2199,6 +2258,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             planComment?.(state, batchId),
             login,
             proofUrl,
+            options.repositories,
           );
     byBatch.set(batchId, due);
     return due;

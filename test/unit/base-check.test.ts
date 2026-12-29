@@ -16,6 +16,7 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fixKey } from '../../src/engine/fixes.ts';
 import type { Batch } from '../../src/engine/fold.ts';
 import type { MergedCheckDue } from '../../src/engine/merged-checks.ts';
 import { openOf, pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
@@ -298,6 +299,39 @@ describe('checkBases', () => {
       now,
     );
     assert.equal(refused.kind, 'refused');
+  });
+
+  /** An approved small fix of `commit` on the pull request of web-7, its end not recorded yet. */
+  const approvedSmallFix = (commit: string): void => {
+    const record = (what: string | undefined, result: unknown): void =>
+      ledger(fixKey('web-7', 1, what), result);
+    record(undefined, { pullRequest, head, brewer: 'nipper', order: 'one sentence' });
+    record('try.1', {});
+    record('change.1', { commit, patch: 'diff --git a/a b/a\n' });
+    record('answer.1', { commit });
+  };
+
+  it('takes an approved small fix at the tip of the bottle branch for no push of someone else', async () => {
+    onTap();
+    const fixed = '1f'.repeat(20);
+    approvedSmallFix(fixed);
+    const { repository, state, branchCalls } = fakeRepository({});
+    state.branch = fixed;
+    await pass(repository);
+    assert.deepStrictEqual(branchCalls, ['foedrum/x/acme.web']);
+    assert.equal(batch().baseChecks, undefined);
+    assert.deepStrictEqual(failures, []);
+  });
+
+  it('records another commit at the tip of the bottle branch while a small fix is approved', async () => {
+    onTap();
+    approvedSmallFix('1f'.repeat(20));
+    const { repository, state } = fakeRepository({});
+    state.branch = 'f'.repeat(40);
+    await pass(repository);
+    assert.deepStrictEqual(batch().baseChecks, [
+      { pullRequest, branch: 'main', tip: tip1, head, branchMoved: 'f'.repeat(40) },
+    ]);
   });
 
   it('checks no more once someone else pushed to the bottle branch: no merge-tree, no comment, and the status comment says so', async () => {

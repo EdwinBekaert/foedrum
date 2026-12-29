@@ -8,13 +8,15 @@ import type { StuckReason } from '../schemas/events.ts';
  * branch, two stops that share the mark and so count as the same stop (a held stop recorded
  * without the mark fingerprints as an unmarked one); a failed pull request is
  * `pull_request_failed:<step>:<cause kind or no-cause>`; a missed routing deadline is `routing`;
- * every other stop is `<kind>:<step>`. The fold works it out from the stored reason; no event
- * stores it.
+ * broken files are `broken_project:<repo>`; every other stop is `<kind>:<step>`. The fold works it
+ * out from the stored reason; no event stores it.
  */
 export function stopFingerprint(reason: StuckReason): string {
   switch (reason.kind) {
     case 'routing':
       return reason.kind;
+    case 'broken_project':
+      return `${reason.kind}:${reason.repo}`;
     case 'blocked':
       return [
         reason.kind,

@@ -14,6 +14,7 @@ import { code } from './comment-text.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
+import { type Fix, pushedFixes } from './fixes.ts';
 import type { Batch, Verdict } from './fold.ts';
 import { standingWaits } from './merge-after.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
@@ -134,8 +135,16 @@ const problemLines = (
   return named.length === 0 ? [] : ['', `**${title}**`, ...named];
 };
 
-/** The message of `verdict`, on the pull request of `batch` it was given on. */
-export const verdictText = (batch: Batch, verdict: Verdict, may: May): string => {
+/**
+ * The message of `verdict`, on the pull request of `batch` it was given on; `fixed` are the small
+ * fixes pushed on it.
+ */
+export const verdictText = (
+  batch: Batch,
+  verdict: Verdict,
+  may: May,
+  fixed: readonly Pick<Fix, 'order' | 'brewer'>[] = [],
+): string => {
   const said = (text: string): string =>
     may(text) ? plainWithin(withoutClosingKeywords(text), LONGEST_SAID) : NOT_NAMEABLE;
   const { pullRequest, head, name, reviewed, leftOut } = verdict;
@@ -145,6 +154,7 @@ export const verdictText = (batch: Batch, verdict: Verdict, may: May): string =>
       '',
       `Reviewed: ${said(reviewed)}`,
       ...(leftOut === undefined ? [] : [`Not reviewed: ${said(leftOut)}`]),
+      ...fixed.map(({ order, brewer }) => `Fixed: ${said(order)}, by ${said(brewer)}`),
       '',
       `**What the recorded reviews of ${code(shortSha(head))} show**`,
       ...shownLines(reviewsDone(batch, pullRequest, head), may),
@@ -169,6 +179,7 @@ export interface VerdictEffectsOptions {
 interface DueVerdict {
   batch: Batch;
   verdict: Verdict;
+  fixed: Fix[];
   repo: string;
   number: number;
 }
@@ -193,7 +204,7 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
       return found === undefined ? undefined : { result: { comment: commentId(found.id) } };
     },
     apply: async (key, signal) => {
-      const { batch, verdict, repo, number } = dueFor(key);
+      const { batch, verdict, fixed, repo, number } = dueFor(key);
       await visibility.read(signal);
       const own = repo.toLowerCase();
       const may: May = (text) =>
@@ -203,7 +214,7 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
             !text.toLowerCase().includes(other.toLowerCase()) ||
             mayName(visibility.of, repo, other),
         );
-      const body = markedComment(verdictText(batch, verdict, may), key);
+      const body = markedComment(verdictText(batch, verdict, may, fixed), key);
       return { comment: commentId(await host.create(repo, number, body, signal)) };
     },
   };
@@ -224,7 +235,8 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
           verdictOn(batch, pullRequest, head) === verdict &&
           checkedHead(state, batch, pullRequest, bound) === head;
         if (!waits) return [];
-        dues.set(encoded, { batch, verdict, ...pullRequestOf(pullRequest) });
+        const fixed = pushedFixes(state, batchId).filter((fix) => fix.pullRequest === pullRequest);
+        dues.set(encoded, { batch, verdict, fixed, ...pullRequestOf(pullRequest) });
         return [key];
       });
     },

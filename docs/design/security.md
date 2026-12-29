@@ -65,6 +65,11 @@ In a Brewery of several repositories, a step that plans for them is given each r
 
 With no OS sandbox, the shell of a project's brewer has the engineer's rights, as any brewer's: what it may run can read and write what the engineer can, another repository's checkout included.
 That holds for a project's sanitizer too, whose prompt holds issue text that nothing has cleaned yet.
+
+A file of theirs that does not load is [asked about](humans/commands.md#broken-files-of-a-repository) ([ADR 2269g](../adr/2269g-a-project-with-broken-files-gets-one-question-whose-answer-holds-until-they-change.md)).
+The question quotes what is wrong with it, which can hold text of the file: it is escaped on GitHub, control characters are removed on a terminal, a line that looks like a secret is left out, and it is cut.
+No answer is read from the file, and a reply on the Brewery issue is read only as the whole command, unedited, of a login in `users`.
+Running another version in its place sets the repository's rules aside, so that answer stays the engineer's: no right of the Barkeeper covers it, and `foedrum once` gives it on the engineer's word.
 This rests on the row "A brewer reaching outside its worktree" of the [trust boundaries](../trust-boundaries.md).
 
 ## The Barkeeper
@@ -92,7 +97,7 @@ So a command that files issues for the Barkeeper must mark each issue it files: 
 The ledger has it once the command ran to its end; the marker is there from the start, so `nipper` refuses the issue of a command that stopped before that as well.
 Brewers read no marked comment of gh's own login or of a login in `users`, so none a colleague's Foedrum posted once the colleague is listed there; one of a colleague who is not listed still reads as their own words ([ADR 2306](../adr/2306-a-comment-a-colleague-s-foedrum-posted-stays-out-of-what-brewers-read.md)).
 
-[`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
+[`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, may pick another version of a repository's broken files on the engineer's word, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
 What it records as `the engineer asked` rests on a permission rule of the Barkeeper's session that asks the engineer before each `foedrum once`.
 [The session `foedrum barkeeper` opens](humans/barkeeper.md) has that rule; Foedrum cannot check another session, so one started another way without it lets steered text type the command.
 The rule matches the words typed, so the session also has to refuse other ways to start `foedrum`, such as through `npx` or `node`.
@@ -111,13 +116,23 @@ Foedrum puts all of these in tags named with a nonce made after the texts are re
 A tag does not stop a model from following what it holds: what then limits it are the rights and the hook.
 `foedrum note` prints the notes untagged, as every reading command prints what it reads ([ADR 1211b](../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).
 
+The right `fix` lets it order [a small fix](humans/commands.md#a-small-fix) of a pull request Foedrum opened, so its text reaches a brewer as that brewer's order, and approve the commit that comes back ([ADR 2373](../adr/2373-a-small-fix-of-a-pull-request-is-pushed-after-its-commit-is-approved.md)).
+The brewer runs with its own tools and limits, and the repository's `tools` as a step's brewer does, in a worktree of its own at the head.
+Unlike [a review](#a-review-session), a fix is not refused on native Windows, which has no OS sandbox: there its brewer and the repository's `setup` run with none over that head, commits someone else pushed to it included.
+Nothing is pushed until a command names that commit, and the push scans it for secrets as every push does.
+The limit of changed lines, the list of brewers, the `gauger`'s tests-only rule and the refusal of a text a model reads are checked on the commit itself, not on what the brewer says it did.
+Whoever orders a fix can approve it, so no second reader is forced: the pull request's checks, its next review and the merge are what stands behind it.
+
+`foedrum checkout` puts a pull request's head where the Barkeeper's session reads, code and text no scan has read.
+It loads as no instruction, setting or hook, and what limits a steered session is the same rights.
+
 The variable only says whose command it is.
 A session of the Barkeeper in which `FOEDRUM_SURFACE` is unset is the terminal and has every right, and nothing in Foedrum detects it: whoever starts that session sets the variable, and a session that can change its own environment can clear it.
 Claude Code's permission rules are not a security boundary against that.
 
 In [the session `foedrum barkeeper` opens](humans/barkeeper.md), which sets the variable, a hook holds the Barkeeper's shell to one plain `foedrum` command, so steered text cannot run another program, join one on, set a variable or put a variable of the session into a reason.
 The hook refuses when it fails, which takes Claude Code 2.1.295, so the session [opens on no older one](humans/barkeeper.md#limits), and the settings' rules still decide on the command it lets pass, in the session's auto mode too ([ADR 2380](../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)).
-A read outside the Brewery, the checkouts and the shipped docs is refused, not asked about, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied wherever they lie.
+A read outside the Brewery, the checkouts, the head checkouts it asked for and the shipped docs is refused, not asked about, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied wherever they lie.
 The shipped docs are the `docs/` folder of the Foedrum that runs, which holds Foedrum's own pages and nothing of an issue or a brewer.
 The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
 The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` and [a few other variables](humans/barkeeper.md#its-environment), and gh's own login is in reach of every command it runs.

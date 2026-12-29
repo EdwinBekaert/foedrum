@@ -6,6 +6,7 @@ import type { Origin, ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Batch, State } from './fold.ts';
+import type { BrokenProject } from './project-files.ts';
 import type { StockStep } from './stocktake-record.ts';
 
 /** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
@@ -208,6 +209,8 @@ export interface Asked {
    * whatever the repository's switch says now.
    */
   readonly counted?: true;
+  /** The repository's files that the engineer's answer replaced by another version of each. */
+  readonly replaced?: readonly string[];
 }
 
 /** A recipe name that takes one version of a recipe file, `<origin>/<name>`, as a label gives it. */
@@ -233,6 +236,11 @@ export interface Recipes {
    * recipes are read from no repository.
    */
   projectFiles?(repo: string): boolean;
+  /**
+   * What keeps the files `asked` names from loading for a new order; undefined when they load, or
+   * were not read.
+   */
+  broken?(asked: Asked): BrokenProject | undefined;
   /** Whose file the recipe `name` is, as asked. */
   origin?(name: string, asked?: Asked): Origin | undefined;
 }

@@ -27,6 +27,7 @@ A Stuck batch waits for a decision. `foedrum stuck` shows what happened, what ea
 | `guest_brief` | the brief of a guest tasting waits to be posted | `foedrum answer` with post or stop |
 | `head_moved` | the claimed pull request has a new head | `foedrum cancel`, then order it again |
 | `stopped` | a person stopped the order | `foedrum retry` |
+| `broken_project` | a repository's own files do not load, and its new orders wait | `foedrum answer` with again or cancel; replace, which runs other versions of the broken files, is the engineer's |
 
 ## Every command
 
@@ -45,6 +46,7 @@ Commands that only read:
 - `foedrum replay`: one batch's events and state.
 - `foedrum doctor`: whether the tools Foedrum needs are there.
 - `foedrum barkeeper`: with `--json` the overview; without it, the engineer opens your session.
+- `foedrum checkout <pull-request>`: a read-only checkout, for your session alone, of the present head of a pull request Foedrum opened; it prints the folder and the commit.
 
 Your memory:
 
@@ -74,6 +76,7 @@ Commands the engineer can hand over, each with `--reason`:
 - `foedrum label`: add labels to an issue.
 - `foedrum close`: close an issue.
 - `foedrum send-back`: send a pull request back to its brewers with a note; `--points` names problems of its reviews that go with it.
+- `foedrum fix <pull-request> <brewer> <what>`: order one small fix on a pull request; `--show` prints its change, `--approve <commit>` or `--refuse <why>` answers it, and `foedrum serve` pushes what was approved.
 
 Two you may run with no right handed over, each with `--reason`:
 

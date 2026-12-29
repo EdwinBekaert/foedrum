@@ -8,7 +8,7 @@ import type { OpenPullRequest } from '../engine/open-pull-requests-input.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
-import type { Asked } from '../engine/recipes.ts';
+import type { Asked, Recipes } from '../engine/recipes.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event } from '../schemas/events.ts';
@@ -25,6 +25,8 @@ export interface AttemptPlansOptions {
   state: () => State;
   /** The brewers of the recipes' steps (`loadRecipes`). */
   brewers: StepBrewers;
+  /** Says which files of a repository are broken, so its list is read on a kept answer. */
+  recipes?: Pick<Recipes, 'broken'>;
   /**
    * Reads the files of a repository that `asked` names, where they count, before its recipes are
    * listed; a list whose files are not read is shown as broken.

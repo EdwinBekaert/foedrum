@@ -5,6 +5,8 @@
 import { type AttemptRef, attemptBranch, type Claims } from '../workspace/attempt-worktrees.ts';
 import { attemptKey } from './attempt-key.ts';
 import type { Lease } from './event-store.ts';
+import { FIX_STEP, fixAttempt } from './fix-session.ts';
+import { fixesOf } from './fixes.ts';
 import type { Batch, Lane, State, TaskTree } from './fold.ts';
 import { latestPush, openOf } from './pull-request.ts';
 import { sameRepo, taskTreeStart } from './task-tree.ts';
@@ -96,6 +98,9 @@ const taskTreeBranchesOf = (
       }
       return undefined;
     }
+    // A fix's commit is on the remote, which holds it: no branch of the clone has to.
+    case 'fixed':
+      return undefined;
     default: {
       const unknown: never = taskTree;
       throw new Error(`Unknown task tree ${JSON.stringify(unknown)}`);
@@ -184,6 +189,21 @@ const openOfState = (state: State): Set<string> => {
   return open;
 };
 
+// The worktree of each try of a fix that has not ended: its session runs there, and its commit
+// waits there for an answer, though no lease holds it.
+const openFixTries = (state: State): AttemptRef[] =>
+  [...state.batches.keys()].flatMap((batchId) =>
+    fixesOf(state, batchId).flatMap(({ n, end }) =>
+      end === undefined
+        ? ([1, 2] as const).map((time) => ({
+            batchId,
+            stepId: FIX_STEP,
+            attempt: fixAttempt(n, time),
+          }))
+        : [],
+    ),
+  );
+
 /** The claims of the folded state and the leases alive now (`EventStore.currentLeases`). */
 export const worktreeClaims = (
   state: State,
@@ -192,10 +212,13 @@ export const worktreeClaims = (
 ): Claims => ({
   batches: new Map([...state.batches].map(([id, batch]) => [id, laneStatus(batch.lane)])),
   // A lease under any other key holds no attempt the engine knows.
-  leased: leases.flatMap((lease): AttemptRef[] => {
-    const ref = attemptKey.decode(lease.attemptKey);
-    return ref === undefined ? [] : continuedBy(state, ref);
-  }),
+  leased: [
+    ...leases.flatMap((lease): AttemptRef[] => {
+      const ref = attemptKey.decode(lease.attemptKey);
+      return ref === undefined ? [] : continuedBy(state, ref);
+    }),
+    ...openFixTries(state),
+  ],
   ...(outDoc === undefined ? {} : { outDocs: outDocsOf(state, outDoc) }),
   unpushed: unpushedOf(state),
   open: openOfState(state),

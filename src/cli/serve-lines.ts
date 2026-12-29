@@ -443,6 +443,8 @@ const commandLine = (
       // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
       const { by, via, key, result } = event;
       if (by === undefined || typedByBarkeeper(via)) return undefined;
+      // A small fix's record is said by the command that made it.
+      if (effectKey.decode(key).effect.startsWith('fix.')) return undefined;
       const opened = OpenedTicket.safeParse(result);
       if (opened.success) {
         const { ticket, originals } = opened.data;
