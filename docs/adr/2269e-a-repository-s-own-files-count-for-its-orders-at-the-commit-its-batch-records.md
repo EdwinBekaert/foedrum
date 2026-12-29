@@ -1,6 +1,6 @@
 # 2269e. A repository's own files count for its orders at the commit its batch records
 
-Date: 2026-12-27 · Status: Accepted · Amends [0044](0044-batch-leases-held-by-the-driver-and-one-command-log.md) (a driver's supervisor does not act on a batch the driver lets be), [2269b](2269b-one-object-answers-for-recipes-brewers-and-lenses.md) (the answer now depends on what it is asked with, and the sanitizer is asked with its claimed issue's batch), [2269c](2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md) (the files of a repository's `.foedrum/` folder are now read, and count for its new orders unless the repository turns them off) and [2269d](2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md) (`batch.recipe_chosen` also records `projectFiles` and `origin`; a batch now asks for its repository's files)
+Date: 2026-12-27 · Status: Accepted · Amends [0044](0044-batch-leases-held-by-the-driver-and-one-command-log.md) (a driver's supervisor does not act on a batch the driver lets be), [0265](0265-foedrum-resume-finds-a-finished-attempt-s-brewer-in-the-recipe-it-was-scheduled-under.md) (that recipe and its brewer are also read from the repository's files the attempt was scheduled under), [1729](1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md) (a repository's own file of the sanitizer's name cleans its claimed issues), [2269b](2269b-one-object-answers-for-recipes-brewers-and-lenses.md) (the answer now depends on what it is asked with, and the sanitizer is asked with its claimed issue's batch), [2269c](2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md) (the files of a repository's `.foedrum/` folder are now read, and count for its new orders unless the repository turns them off) and [2269d](2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md) (`batch.recipe_chosen` also records `projectFiles` and `origin`; a batch now asks for its repository's files)
 
 ## Context
 
@@ -22,7 +22,8 @@ A repository's files are written by whoever merges into it, so the same switch h
   The files at the base a choice will record are read before the choice.
   `foedrum retry`, `skip`, `answer`, `approve`, `rewind`, `cancel` and `send-back`, and `recipe` for a batch that committed and goes on, read the files their batch recorded before they decide.
   `foedrum resume` of a finished attempt reads the files that attempt was scheduled under, its base and `projectFiles`, whatever the batch chose since, and opens nothing when they cannot be read.
-  They come from git objects in the repository's clone, never from its worktree.
+  A held step asks the same way whether a limit held an earlier attempt: one that recorded no `projectFiles` is asked with no file of the repository, a stocktake's apart, which follows the switch.
+  All of these files come from git objects in the repository's clone, never from its worktree.
   The shelf answers from what was read.
   A restart reads them again, so a fold of the recorded events reads no git.
 - **A batch whose files cannot be read waits.** Its driver lets it be: nothing starts, expires or is lost for it, serve says why in one line and reads again at its next tick.
