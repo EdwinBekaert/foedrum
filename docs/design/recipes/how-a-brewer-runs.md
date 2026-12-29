@@ -177,6 +177,18 @@ It holds no `ANTHROPIC_*` variable either, so a brewer's login is its agent's an
 
 An interactive step's attempt runs as a person's `claude` session in `foedrum brew`'s terminal instead, and ends by the out doc it wrote through the same `settleAttempt`: [interactive steps](interactive-steps.md).
 
+### A small fix's run
+
+A try of a [small fix](../humans/commands.md#a-small-fix) is no step's attempt, but serve runs it through the same `BrewerRunner`, with a plan of its own (`fixSessionOf`, `src/cli/serve-fix.ts`, [ADR 2373](../../adr/2373-a-small-fix-of-a-pull-request-is-pushed-after-its-commit-is-approved.md)).
+
+- The brewer is the Brewery's or Foedrum's default file of that name, never a repository's, on the level and effort of the first step in the recipes that names it, else `standard` and `moderate`.
+- Its worktree is at the pull request's head, under the step id `small-fix`, and its session is a new one that no `step.started` records, so nothing resumes it.
+- Its instructions are the brewer's own, then the section of `fixTask` (`src/brewers/fix-prompt.ts`) with the order and, on the second try, why the first change was refused, then the repository's `testChanged` line when it has one.
+  It gets no inputs, so no house-yeast rules, and neither the order nor the reason is in nonce tags.
+- The repository's `setup` runs first, and the runner counts the commits and scans them as for a step; a try may end with no commit.
+- No quick checks run before its end, also for a brewer that sets `checksBeforeEnd`, and no lockfile is refreshed.
+- Its deadline and `maxTurns` are the brewer's; no supervisor watches it for a stall, and nothing retries a try that failed.
+
 **Code, the agent object:** `AgentProgram`, `AgentRun` and `AttemptPlan` in `src/brewers/agent.ts`; `claudeAgent` in `src/brewers/claude/agent.ts`, its login in `src/brewers/claude/login.ts`, its rules and the check of its settings file in `src/brewers/claude/permissions.ts`, its sessions in `src/brewers/claude/sessions.ts`, its `canServe`, `cannot` and `modelNote` in `src/brewers/claude/serving.ts`, what models.jsonc takes of it in `src/brewers/claude/kind.ts`, the object of a kind in `src/brewers/agents.ts`, that file's content in `claudeSettings` (`src/brewers/claude/settings.ts`), which `attemptSettings` (`src/brewers/attempt-settings.ts`) also gives without an agent run or session, for tests alone today, over `claudeArgs` (`src/brewers/claude/command.ts`), `readClaudeStream` (`src/brewers/claude/stream.ts`), with its init check in `src/brewers/claude/init.ts`, and `isAskedModel` (`src/brewers/claude/model.ts`), its `words` in `src/brewers/claude/words.ts`, its `install` in `src/brewers/claude/install.ts`, its `isolation` in `src/brewers/claude/isolation.ts`, and, outside the object, `src/brewers/claude/doctor.ts`, `barkeeper.ts`, `review.ts`, `attribution.ts` and `tools.ts`
 
 **Code, the runner's run:** `attemptRun` in `src/brewers/runner.ts` holds the order of its steps, which share one `AttemptRun` that the stall clock reads too ([ADR 2244c](../../adr/2244c-the-mapped-red-proof-and-the-claude-runner-run-as-named-steps-and-one-function-reads-a-file-at-a-commit.md))

@@ -313,7 +313,7 @@ It takes `<alias>#<n>` or the pull request's URL, runs from a terminal, an assis
 - `foedrum fix <pull-request> --refuse <why>` has the brewer try once more, on the same head, with the reason. A second refusal ends the fix.
 
 One fix of a pull request runs at a time.
-`foedrum serve` starts the named brewer in a session and a worktree of its own at the head, with that brewer's tools, turns, deadline, level and effort: those of its file in the Brewery or the default, never a repository's own, at the level and effort of its first step in the recipes.
+`foedrum serve` starts the named brewer in a session and a worktree of its own at the head, with that brewer's tools, turns, deadline, level and effort: those of its file in the Brewery or the default, never a repository's own, at the level and effort of its first step in the recipes, else `standard` and `moderate`.
 The repository's `setup` runs first, and the brewer is given the order and the repository's `testChanged` line when it has one, but no input of a recipe.
 Fixes and review sessions share the limit `reviewConcurrency`, take no brewing slot, and none starts while the Brewery winds down.
 The commit stays on the machine until it is approved.

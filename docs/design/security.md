@@ -112,7 +112,8 @@ A tag does not stop a model from following what it holds: what then limits it ar
 `foedrum note` prints the notes untagged, as every reading command prints what it reads ([ADR 1211b](../adr/1211b-the-barkeeper-keeps-notes-and-a-fresh-session-starts-from-the-store.md)).
 
 The right `fix` lets it order [a small fix](humans/commands.md#a-small-fix) of a pull request Foedrum opened, so its text reaches a brewer as that brewer's order, and approve the commit that comes back ([ADR 2373](../adr/2373-a-small-fix-of-a-pull-request-is-pushed-after-its-commit-is-approved.md)).
-The brewer runs with its own tools and limits and no others, in a worktree of its own at the head.
+The brewer runs with its own tools and limits, and the repository's `tools` as a step's brewer does, in a worktree of its own at the head.
+Unlike [a review](#a-review-session), a fix is not refused on native Windows, which has no OS sandbox: there its brewer and the repository's `setup` run with none over that head, commits someone else pushed to it included.
 Nothing is pushed until a command names that commit, and the push scans it for secrets as every push does.
 The limit of changed lines, the list of brewers, the `gauger`'s tests-only rule and the refusal of a text a model reads are checked on the commit itself, not on what the brewer says it did.
 Whoever orders a fix can approve it, so no second reader is forced: the pull request's checks, its next review and the merge are what stands behind it.
