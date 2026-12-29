@@ -489,6 +489,8 @@ describe('a pull request that is to merge after another one', () => {
 
   /** web, and a repository `vault` beside it, which is private, with a pull request. */
   const withVault = async (): Promise<FakeApiPull> => {
+    // Brewed while web is the only repository: a Brewery order of a Brewery of two only plans.
+    await w.serve();
     const repository = (alias: string) =>
       repositoryConfig({
         alias,

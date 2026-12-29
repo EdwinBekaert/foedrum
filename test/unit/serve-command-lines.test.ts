@@ -351,6 +351,20 @@ const rows: Row[] = [
     includes: ['ada'],
   },
   {
+    covers: 'pull_request.merge_after_set',
+    name: 'a wait for another pull request, with who set it',
+    events: [eventBuilders['pull_request.merge_after_set']({ batchId: '12-1' })],
+    line: /^#12 {2}stout {2}.*\bwaits for\b/i,
+    includes: ['https://github.com/acme/web/pull/2', 'ada'],
+  },
+  {
+    covers: 'pull_request.merge_after_cleared',
+    name: 'a wait taken back, with who took it back',
+    events: [eventBuilders['pull_request.merge_after_cleared']({ batchId: '12-1' })],
+    line: /^#12 {2}stout {2}.*\btaken back\b/i,
+    includes: ['https://github.com/acme/web/pull/2', 'ada'],
+  },
+  {
     covers: 'effect.applied',
     name: 'a group of issues a person made, ending with who typed it',
     events: [onIssue('group', { ticket: { issue: 9 }, originals: [3, 5] })],
