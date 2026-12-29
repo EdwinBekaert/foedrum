@@ -464,6 +464,30 @@ describe('the comments read for a reply', () => {
       },
     ]);
   });
+
+  it('name no author for a comment of a deleted account', async () => {
+    const at = '2026-10-15T12:00:01Z';
+    const { fetch } = fakeFetch([
+      {
+        status: 200,
+        body: [
+          {
+            id: 502,
+            user: null,
+            author_association: 'NONE',
+            created_at: at,
+            updated_at: at,
+            body: '/foedrum answer again',
+          },
+        ],
+      },
+    ]);
+    const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fetch).exec }));
+
+    const [comment] = await githubIssueComments(reads)('acme/brewery', 12);
+
+    assert.equal(comment?.by, undefined);
+  });
 });
 
 const house: BreweryFiles = {

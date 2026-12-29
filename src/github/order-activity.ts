@@ -118,19 +118,20 @@ const commentsOf = async (
   );
 };
 
+/** What a comment says, who wrote it, and when it was made and last changed. */
+const saidIn = ({
+  id,
+  user,
+  created_at: created,
+  updated_at: updated,
+  body,
+}: z.infer<typeof GitHubActivityComment>) => ({ id, by: user?.login, created, updated, body });
+
 /** Reads the comments of `repo#issue` for a reply among them. */
 export const githubIssueComments =
   (reads: GitHubReads): IssueReplies =>
   async (repo, issue, signal) =>
-    (await commentsOf(reads, repo, issue, signal)).map(
-      ({ id, user, created_at: created, updated_at: updated, body }) => ({
-        id,
-        by: user?.login,
-        created,
-        updated,
-        body,
-      }),
-    );
+    (await commentsOf(reads, repo, issue, signal)).map(saidIn);
 
 /** The activity of `repo#issue`, and the GraphQL id of each comment GitHub names one for. */
 const readActivity =
@@ -152,14 +153,7 @@ const readActivity =
     const nodes = new Map<number, string>();
     const comments = (await commentsOf(reads, repo, issue, signal)).map((comment) => {
       if (comment.node_id !== undefined) nodes.set(comment.id, comment.node_id);
-      return {
-        id: comment.id,
-        by: comment.user?.login,
-        association: comment.author_association,
-        created: comment.created_at,
-        updated: comment.updated_at,
-        body: comment.body,
-      };
+      return { ...saidIn(comment), association: comment.author_association };
     });
     const more = found.userContentEdits.pageInfo.hasNextPage ? { moreEdits: true as const } : {};
     return { activity: { labelled, renamed, edited, ...more, comments }, nodes };

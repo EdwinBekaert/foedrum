@@ -144,10 +144,6 @@ export interface ProofApproval {
   via: Surface;
 }
 
-/**
- * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
- * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
- */
 /** The broken files a batch runs other versions of, and from where that answer came. */
 export interface Replaced {
   readonly files: readonly ReplacedFile[];
@@ -161,6 +157,10 @@ export interface Replacement {
   readonly via: Surface;
 }
 
+/**
+ * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
+ * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
+ */
 export type Attempt =
   | {
       phase: 'scheduled';
