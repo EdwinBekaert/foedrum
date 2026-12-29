@@ -11,7 +11,8 @@ import { commentId } from '../../src/engine/claim-effects.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { mergeAfterEffects, recordAwaited } from '../../src/engine/merge-after.ts';
+import { mergeAfterEffects, recordAwaited, waitPath } from '../../src/engine/merge-after.ts';
+import { statusEffects } from '../../src/engine/status-comment.ts';
 import { githubClaimHost } from '../../src/github/claims.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubPullRequestReads } from '../../src/github/pull-requests.ts';
@@ -23,6 +24,8 @@ import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts
 import { eventBuilders, mergeAfterClearedEvent, mergeAfterSetEvent } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import type { FakeApiPull } from '../helpers/fake-github-api.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
 import { verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
 
@@ -369,6 +372,83 @@ describe('the parts of a wait', () => {
     const cancelled = [...waiting, eventBuilders['batch.cancelled']({ batchId: '12-1' })];
 
     assert.deepEqual(await read(false, cancelled), { failures: [], issued: 0 });
+  });
+
+  it('a wait of a pull request that ended closes no circle and gets no comment', () => {
+    const ended = eventBuilders['pull_request.ended']({
+      batchId: '12-1',
+      pullRequest,
+      state: 'closed',
+    });
+    const state = fold([...waiting, ended]);
+    const { due } = mergeAfterEffects({
+      host: {
+        find: async () => assert.fail('nothing is read'),
+        create: async () => assert.fail('nothing is created'),
+      },
+      visibility: { of: () => 'private', read: async () => {} },
+    });
+
+    assert.deepEqual(waitPath(fold(waiting), pullRequest, OTHER_URL), [pullRequest, OTHER_URL]);
+    assert.equal(waitPath(state, pullRequest, OTHER_URL), undefined);
+    assert.deepEqual(due(state, '12-1'), []);
+  });
+
+  it('two waits that lead to the same pull request are no circle', () => {
+    const url = (number: number): string => `https://github.com/acme/web/pull/${number}`;
+    const edges = [
+      [1, 2],
+      [1, 3],
+      [2, 4],
+      [3, 4],
+    ] as const;
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '12-1' }),
+      ...edges.map(([from, to]) =>
+        mergeAfterSetEvent({ batchId: '12-1', pullRequest: url(from), other: url(to) }),
+      ),
+    ]);
+
+    assert.equal(waitPath(state, url(1), url(5)), undefined);
+    assert.deepEqual(waitPath(state, url(1), url(4)), [url(1), url(2), url(4)]);
+  });
+
+  it('a log that takes back a wait it never set folds to no wait', () => {
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '12-1' }),
+      mergeAfterClearedEvent({ batchId: '12-1', pullRequest, other: OTHER_URL }),
+    ]);
+
+    assert.deepEqual(state.batches.get('12-1')?.mergeAfter, []);
+  });
+
+  it('a status comment with no read of who can read a repository names none but its own', async () => {
+    let body = '';
+    const effects = statusEffects({
+      brewery: 'acme/brewery',
+      comments: {
+        find: async () => undefined,
+        read: async () => undefined,
+        create: async (_repo, _issue, text) => {
+          body = text;
+          return 1;
+        },
+        edit: async () => 'edited',
+      },
+      recipes: fakeRecipes({ ale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) }),
+      clock: () => t0,
+    });
+    const other = 'https://github.com/acme/vault/pull/5';
+    const [key] = effects.due(
+      fold([...openedOnTap(), mergeAfterSetEvent({ pullRequest: fixPullRequest, other })]),
+      'b1',
+    );
+    assert.ok(key);
+
+    await effects.target.apply(effectKey.encode(key));
+
+    assert.ok(body.includes(`waits for ${UNNAMED} to merge`), body);
+    assert.doesNotMatch(body, VAULT);
   });
 
   it('serve says who set a wait and who took it back', () => {

@@ -2367,12 +2367,11 @@ function apply(state: State, event: Event): State {
         return { ...review, started: true };
       });
     case 'pull_request.review_ended':
-      return updateReview(state, event.batchId, event.review, (review) => {
+      return updateReview(state, event.batchId, event.review, (review, all) => {
         if (!review.started || review.end !== undefined) {
           throw reject(`review ${event.review} of ${event.batchId} does not run`);
         }
-        const earlier = state.batches.get(event.batchId)?.headReviews ?? [];
-        return { ...review, end: numbered(event.end, earlier, review.pullRequest) };
+        return { ...review, end: numbered(event.end, all, review.pullRequest) };
       });
     case 'pull_request.merge_after_set': {
       const { batchId, pullRequest, other } = event;
@@ -2998,13 +2997,13 @@ function updateReview(
   state: State,
   batchId: string,
   n: number,
-  update: (review: HeadReview) => HeadReview,
+  update: (review: HeadReview, all: readonly HeadReview[]) => HeadReview,
 ): State {
   return updateBatch(state, batchId, (batch) => {
     const reviews = batch.headReviews ?? [];
     const found = reviews[n - 1];
     if (found === undefined) throw reject(`batch ${batchId} has no review ${n}`);
-    return { ...batch, headReviews: reviews.with(n - 1, update(found)) };
+    return { ...batch, headReviews: reviews.with(n - 1, update(found, reviews)) };
   });
 }
 
