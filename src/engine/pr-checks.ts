@@ -21,7 +21,6 @@ import type { RecordedEvent } from './decide.ts';
 import { type Batch, type State, sameHeadChecks } from './fold.ts';
 import { openedPullRequest, openOf, pushedByBatch } from './pull-request.ts';
 import { claimedPullRequestUrl } from './pull-request-claims.ts';
-import { waitDraftOwed } from './ready-for-review.ts';
 
 /**
  * A check on a pull request's head as the code host has it now; no `conclusion` while it runs;
@@ -80,6 +79,12 @@ export interface CheckReadOptions {
    * on checks read before.
    */
   waitsForVerdict?: (state: State, batch: Batch, url: string) => boolean;
+  /**
+   * Whether a draft a wait made of the batch's pull request is still to be undone: its checks are
+   * followed past someone else's push also then. Passed in, since the module that knows it loads
+   * this one.
+   */
+  waitDraftOwed?: (state: State, batchId: string) => boolean;
   /**
    * Merges a head someone else pushed, whose checks are followed, with its base
    * (`checkHandHead`): before any record of its checks, so none reads ready ahead of a conflict.
@@ -235,7 +240,7 @@ const claimedOpenOf = (state: State, batch: Batch): string | undefined => {
 const followedOpenOf = (
   state: State,
   batch: Batch,
-  { followsHandPushes, waitsForVerdict }: CheckReadOptions,
+  { followsHandPushes, waitsForVerdict, waitDraftOwed }: CheckReadOptions,
 ): string | undefined => {
   const url = openedPullRequest(state, batch.id);
   if (batch.lane.kind !== 'on_tap' || url === undefined || batch.pullRequestEnds?.[url]) {
@@ -244,7 +249,7 @@ const followedOpenOf = (
   const followed =
     followsHandPushes === true ||
     waitsForVerdict?.(state, batch, url) === true ||
-    waitDraftOwed(state, batch.id);
+    waitDraftOwed?.(state, batch.id) === true;
   return followed ? url : undefined;
 };
 

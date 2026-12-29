@@ -103,7 +103,7 @@ import {
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
-import { type PullRequestDrafts, recordDraftHolds } from './ready-for-review.ts';
+import { type PullRequestDrafts, recordDraftHolds, waitDraftOwed } from './ready-for-review.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
@@ -1174,6 +1174,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
           ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
           followsHandPushes: options.followsHandPushes === true,
           waitsForVerdict: awaitsVerdict,
+          waitDraftOwed,
           mergeHandHead: (of) =>
             checkHandHead({ log, repositories: passBases, clock, failed }, of, signal),
         },

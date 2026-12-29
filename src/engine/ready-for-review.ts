@@ -174,8 +174,8 @@ const waitDrafted = (state: State, batchId: string, n: number): boolean =>
   lastDraftRecorded(state, batchId, n, 'waited');
 
 /**
- * Whether a draft a wait made of the pull request of `batchId` is still to be undone. Its checks are
- * followed past someone else's push so long, since `owedBack` decides on the head they name.
+ * Whether a draft a wait made of the pull request of `batchId` is still to be undone. The intake
+ * follows its checks so long, since `owedBack` decides on the head they name.
  */
 export const waitDraftOwed = (state: State, batchId: string): boolean =>
   waitDrafted(state, batchId, latestBrief(state, batchId).next - 1);
