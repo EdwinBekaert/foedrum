@@ -226,7 +226,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
   A repository taken out goes on with the last good settings it had until that restart.
 - On native Windows, a check step, `setup` or `afterRules` that a change adds is said to run outside an OS sandbox, as at the start (`outsideSandboxLines`, `src/cli/serve-lines.ts`).
 
-`foedrum brew` and `foedrum resume` read the files at their start.
+`foedrum brew` and `foedrum resume` read the Brewery's files at their start.
 
 **Code, while serve runs:** `liveSettings` (`src/cli/live-settings.ts`), the files and their watch in `src/cli/setup-files.ts`, each change's line in `settingsChanges` (`src/cli/settings-changes.ts`) and what each attempt began with in `generations` (`src/cli/generations.ts`)
 
