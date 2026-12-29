@@ -107,6 +107,21 @@ const conflictsOf = (merged: MergeTreeResult): { conflicts?: string[] } => {
   return files.length === 0 ? {} : { conflicts: files };
 };
 
+/** `repositories` for one pass, each of which reads its base's tip once for all who ask. */
+export const readingTipsOnce = (
+  repositories: readonly BaseCheckRepository[],
+): BaseCheckRepository[] =>
+  repositories.map((repository) => {
+    let tip: Promise<string> | undefined;
+    return {
+      ...repository,
+      tip: (base, signal) => {
+        tip ??= repository.tip(base, signal);
+        return tip;
+      },
+    };
+  });
+
 /**
  * Merges `head`, which someone else pushed to the pull request `pullRequest` of `batch`, with its
  * base's tip, once for each tip, and records what it found, so a conflict holds it back whatever

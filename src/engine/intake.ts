@@ -32,7 +32,12 @@
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { Event, OrderRef, PullRequestOrigin } from '../schemas/events.ts';
 import { followedPullRequests } from './approved-plan.ts';
-import { type BaseCheckRepository, checkBases, checkHandHead } from './base-check.ts';
+import {
+  type BaseCheckRepository,
+  checkBases,
+  checkHandHead,
+  readingTipsOnce,
+} from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
 import {
@@ -1137,6 +1142,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
   const work = async (signal: AbortSignal): Promise<void> => {
     await recordEnds(signal);
     const failed = (what: string, error: unknown): void => report({ kind: 'failed', what, error });
+    const passBases = readingTipsOnce(bases);
     if (checks !== undefined && !signal.aborted) {
       await recordChecks(
         {
@@ -1148,7 +1154,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
           followsHandPushes: options.followsHandPushes === true,
           waitsForVerdict: awaitsVerdict,
           mergeHandHead: (of) =>
-            checkHandHead({ log, repositories: bases, clock, failed }, of, signal),
+            checkHandHead({ log, repositories: passBases, clock, failed }, of, signal),
         },
         signal,
       );
@@ -1163,7 +1169,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       await recordDraftHolds({ log, drafts, recipes, repositories, clock, failed }, signal);
     }
     if (bases.length > 0 && !signal.aborted) {
-      await checkBases({ log, repositories: bases, clock, failed }, signal);
+      await checkBases({ log, repositories: passBases, clock, failed }, signal);
       // Each pair of open heads of one repository once, after their base checks.
       if (!signal.aborted) await checkPairs({ log, repositories: bases, clock, failed }, signal);
     }

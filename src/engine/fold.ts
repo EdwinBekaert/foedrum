@@ -1046,7 +1046,7 @@ export interface Verdict {
   name: string;
   reviewed: string;
   leftOut?: string;
-  /** A review of every file of its head, asked for after it, ended it. */
+  /** A whole review of its head, or a new request for changes, asked for after it ended it. */
   ended?: true;
 }
 
@@ -2320,13 +2320,7 @@ function apply(state: State, event: Event): State {
         // A review of every file asks for a new verdict on the head.
         ...(files !== undefined || batch.verdicts === undefined
           ? {}
-          : {
-              verdicts: batch.verdicts.map((verdict) =>
-                verdict.pullRequest === pullRequest && verdict.head === head
-                  ? { ...verdict, ended: true as const }
-                  : verdict,
-              ),
-            }),
+          : { verdicts: endedVerdicts(batch.verdicts, pullRequest, head) }),
       }));
     }
     case 'pull_request.review_started':
@@ -2547,6 +2541,12 @@ function apply(state: State, event: Event): State {
       const { batchId, pullRequest, reviews, more } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
+        // A new request for changes ends the verdicts given before it: its round may leave the
+        // head as it was, where one of them would make the pull request ready again.
+        ...(batch.verdicts !== undefined &&
+        reviews.some(({ id }) => !batch.reviewsKept?.[pullRequest]?.some((kept) => kept.id === id))
+          ? { verdicts: endedVerdicts(batch.verdicts, pullRequest) }
+          : {}),
         pullRequestReviews: {
           ...batch.pullRequestReviews,
           [pullRequest]: { reviews, ...(more === undefined ? {} : { more }) },
@@ -2889,6 +2889,18 @@ function skipping(batch: Batch, stepId: string, skipped: boolean, note?: string)
     ...(notes.size === 0 ? {} : { skipNotes: notes }),
   };
 }
+
+/** `verdicts` with those of `pullRequest` ended: those on `head`, or all with none named. */
+const endedVerdicts = (
+  verdicts: readonly Verdict[],
+  pullRequest: string,
+  head?: string,
+): Verdict[] =>
+  verdicts.map((verdict) =>
+    verdict.pullRequest === pullRequest && (head === undefined || verdict.head === head)
+      ? { ...verdict, ended: true }
+      : verdict,
+  );
 
 /** `update` applied to the `n`th review asked of the batch, counted from 1. */
 function updateReview(

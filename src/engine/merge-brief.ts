@@ -12,6 +12,7 @@ import { type BatchEffectKey, PushResult } from '../schemas/store.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Batch, baseChecksOn, headChecksText, type State } from './fold.ts';
 import { checkPassed } from './pr-checks.ts';
+import { askedOf } from './pr-reviews.ts';
 import { openOf, recordedPushes } from './pull-request.ts';
 import { pullRequestProblem, recipeHasWayBack } from './pull-request-fix.ts';
 import type { Recipes } from './recipes.ts';
@@ -40,10 +41,12 @@ export const everyCheckPassed = (checks: readonly HeadCheck[]): boolean =>
  * as every default recipe does.
  */
 export const reviewToFix = (state: State, batch: Batch, recipes?: Recipes): boolean =>
-  pullRequestProblem(state, batch)?.kind === 'review' &&
-  (recipes === undefined ||
-    batch.recipe === undefined ||
-    recipeHasWayBack(recipes, batch.recipe.name));
+  pullRequestProblem(state, batch)?.kind === 'review' && fixesReviews(batch, recipes);
+
+const fixesReviews = (batch: Batch, recipes?: Recipes): boolean =>
+  recipes === undefined ||
+  batch.recipe === undefined ||
+  recipeHasWayBack(recipes, batch.recipe.name);
 
 /**
  * Whether something beside its checks holds `head` of `url` back: a conflict or a failing check on
@@ -59,7 +62,12 @@ export const heldBesideChecks = (
 ): boolean => {
   const base = baseChecksOn(batch, url, head).at(-1);
   if (base?.conflicts !== undefined || base?.failed !== undefined) return true;
-  return reviewToFix(state, batch, recipes);
+  // A person's skip left this head as it is.
+  const left = batch.pullRequestLeft;
+  if (left?.pullRequest === url && left.head === head) return false;
+  // Read from the record, not `reviewToFix`: that follows only a head the batch pushed, and a
+  // recorded review holds the pull request whoever pushed to it since.
+  return askedOf(batch, url).reviews.length > 0 && fixesReviews(batch, recipes);
 };
 
 /**

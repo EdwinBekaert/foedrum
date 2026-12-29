@@ -24,7 +24,7 @@ export const presentHead = (state: State, batch: Batch, url: string): string | u
   return moved?.moved ?? moved?.commit;
 };
 
-/** The verdict that stands on `head` of `url`: the latest given that no whole review ended. */
+/** The verdict that stands on `head` of `url`: the latest given that nothing ended. */
 export const verdictOn = (batch: Batch, url: string, head: string): Verdict | undefined =>
   batch.verdicts?.findLast(
     (each) => each.pullRequest === url && each.head === head && each.ended !== true,
