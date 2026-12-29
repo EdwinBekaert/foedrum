@@ -81,10 +81,14 @@ const saysCannot = (...words: RegExp[]): void => {
 };
 
 describe("claude's cannot", () => {
-  it("says it cannot list a login's models, tell the tokens left, or be woken by a message", () => {
+  it("says it cannot list a login's models or tell the tokens left, and not that a message cannot wake it", () => {
     saysCannot(/\blist\b/, /\bmodels\b/, /\blogin\b/);
     saysCannot(/\btokens\b/, /\bleft\b/);
-    saysCannot(/\b(woken|wake)\b/, /\bmessage\b/);
+    const entries = claudeAgent.cannot().map(({ what }) => what);
+    assert.deepEqual(
+      entries.filter((entry) => /\b(woken|wake)\b|next turn/.test(entry)),
+      [],
+    );
   });
 
   it("says a 5-hour limit is not seen, so doctor and serve's start may say it can serve while that limit holds", () => {
