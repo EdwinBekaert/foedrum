@@ -441,6 +441,21 @@ describe('the outcome of a problem a review recorded', () => {
       assert.deepEqual(missing, []);
     });
 
+    it('the same note with other points is a note of its own', async () => {
+      await reviewedWithWayBack([ROUNDING, CURRENCY]);
+      const first = await numberOf(ROUNDING.evidence);
+      const second = await numberOf(CURRENCY.evidence);
+      const send = (number: string) =>
+        w.cli(['send-back', w.target(), 'Mend these.', '--points', number]);
+      const sent = await send(first);
+      assert.equal(sent.exitCode, 0, sent.stderr);
+
+      const other = await send(second);
+
+      assert.equal(other.exitCode, 0, other.stderr);
+      assert.match((await of(CURRENCY.evidence)).text, /\bfix\b/i);
+    });
+
     it('a number no review recorded is refused and nothing goes back', async () => {
       await reviewedWithWayBack([ROUNDING]);
       const first = await numberOf(ROUNDING.evidence);

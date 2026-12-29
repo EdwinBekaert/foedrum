@@ -201,6 +201,37 @@ describe('the edges of the problems a review records', () => {
     );
   });
 
+  it('the next read of a repository goes on from the latest update the last one found', async () => {
+    await w.reviewedWith(reviewDone());
+    const asked: string[] = [];
+    const found = (number: number, updated: string) => ({
+      number,
+      author: 'ann',
+      created: AFTER,
+      updated,
+      body: '',
+    });
+    const options = {
+      log: createCommandLog({ store: w.f.store, recipes: w.f.setup.recipes }),
+      reader: {
+        updated: async (_repo: string, since: string) => {
+          asked.push(since);
+          return [found(90, '2026-10-19T00:00:00.000Z'), found(91, '2026-10-20T00:00:00.000Z')];
+        },
+      },
+      repos: ['acme/web'],
+      users: ['ann'],
+      cursors: new Map<string, string>(),
+      clock: () => new Date(AFTER),
+      failed: (what: string) => assert.fail(what),
+    };
+
+    await recordMisses(options, new AbortController().signal);
+    await recordMisses(options, new AbortController().signal);
+
+    assert.equal(asked[1], '2026-10-20T00:00:00.000Z', asked.join('\n'));
+  });
+
   it('a read that finds nothing goes on from the same time, and a stopped serve reads none', async () => {
     await w.reviewedWith(reviewDone());
     const asked: string[] = [];

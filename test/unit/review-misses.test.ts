@@ -84,6 +84,25 @@ describe('what reviews missed', () => {
     assert.deepEqual(missesOf(printed, 'acme/web', 90), [], printed);
   });
 
+  it('an issue opened after the first review and before a later one counts as a miss', async () => {
+    await w.reviewedWith(reviewDone(), reviewDone());
+    const [first, later, ...others] = w.f.store
+      .eventsAfter(0)
+      .flatMap(({ event }) =>
+        event.type === 'pull_request.review_ended' ? [Date.parse(event.at)] : [],
+      );
+    assert.ok(first !== undefined && later !== undefined && others.length === 0);
+    assert.ok(later - first > 1, 'no time between the two reviews');
+    const between = new Date(Math.floor((first + later) / 2)).toISOString();
+    opened(90, `Missed in acme/web#${w.number()}`, { created: between });
+    await w.serve();
+
+    const printed = await lenses();
+
+    counts(printed, 1, 1);
+    assert.equal(missesOf(printed, 'acme/web', 90).length, 1, printed);
+  });
+
   it('two issues on one pull request are two misses of one, and one read twice counts once', async () => {
     w.order(13);
     await w.serve();

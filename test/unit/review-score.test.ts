@@ -146,7 +146,11 @@ describe('what a review is told', () => {
   const head = '1a2b3c4d'.repeat(5);
   const base = 'b'.repeat(40);
 
-  const rule = (id: string, body: string, scope: { globs?: string[] } = {}): string =>
+  const rule = (
+    id: string,
+    body: string,
+    scope: { globs?: string[]; lens?: string } = {},
+  ): string =>
     formatRule(
       {
         id,
@@ -164,6 +168,8 @@ describe('what a review is told', () => {
     const kept: Record<string, string> = {
       'money-in-cents': rule('money-in-cents', 'MARK-CENTS', { globs: ['src/**'] }),
       'pages-say-why': rule('pages-say-why', 'MARK-PAGES', { globs: ['docs/**'] }),
+      // A review reads for every lens, so a rule one lens of a brew would get is its too.
+      'tests-can-fail': rule('tests-can-fail', 'MARK-LENS', { lens: 'test-design' }),
     };
     // The pull request's own head adds a rule, which is not kept yet.
     const added: Record<string, string> = {
@@ -232,6 +238,7 @@ describe('what a review is told', () => {
     const data = dataOf(prompt);
     assert.ok(data.includes('MARK-CENTS'), prompt);
     assert.ok(data.includes('MARK-BREWERY'), prompt);
+    assert.ok(data.includes('MARK-LENS'), prompt);
     assert.ok(!prompt.includes('MARK-PAGES'), prompt);
     assert.ok(!prompt.includes('MARK-ADDED'), prompt);
   });

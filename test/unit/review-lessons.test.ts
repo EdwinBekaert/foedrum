@@ -46,7 +46,8 @@ const ids = (kept: readonly Proposed[]): string[] => kept.map(({ id }) => id);
 describe('a proposal from a person’s lesson', () => {
   it("a proposal from a person's lesson is offered after one", () => {
     const state = recorded();
-    const cited = recordedSources(state, [rule('cents', 1), rule('invented', 9)]);
+    // Lesson 2 is the batch's newest, and 3 the first it does not hold.
+    const cited = recordedSources(state, [rule('cents', 2), rule('invented', 3)]);
 
     const checked = checkProposals(cited, lessonFactsOf(state), 3);
 
