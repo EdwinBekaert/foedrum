@@ -9,7 +9,8 @@ The Barkeeper had no smaller way, and read each target at its base only, so it c
 ## Decision
 - **`foedrum checkout <pull-request>`** gives the Barkeeper's session a read-only checkout of an open pull request Foedrum opened, at its present head. It is data: nothing in it loads.
 - **`foedrum fix <pull-request> <brewer> <what>`** has one brewer make one change in a session and a worktree of its own, with its own tools, limits and model. The brewers are a setting, `fixBrewers`.
-- **The commit waits for an approval that names it.** `--approve <commit>` is refused for any other commit; `--refuse <why>` gives one more try, and a second refusal ends the fix.
+- **The commit waits for an approval that names it.** `--approve <commit>` is refused for any other commit; `--refuse <why>` gives one more try, and a second refusal ends the fix. `--show` prints each commit the push would take, with its author, message and own diff, since all of it is pushed; a change too long to keep there ends the fix.
+- **A fix is ordered, answered and pushed only while its batch is on tap**, since a fix round pushes over it.
 - **The commit is checked, not the brewer's account of it:** at most `fixLines` changed lines, no binary file, no text a model reads, and for the `gauger` only files the test map names as tests.
 - **The push is the batch's own:** the secret scan of every push, never by force, only on the head the fix was ordered on.
 - **What follows the push reads the fix's commit as the head the batch pushed.** The merge brief and the verdict's message name each pushed fix, and a `branchMoved` recorded beside a head from before it counts no more.

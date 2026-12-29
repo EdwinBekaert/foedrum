@@ -308,10 +308,11 @@ It takes `<alias>#<n>` or the pull request's URL, runs from a terminal, an assis
 - `foedrum fix <pull-request> <brewer> <what>` orders a fix on the present head.
   `<brewer>` is one of [`fixBrewers`](../recipes/configuration.md) that writes and commits, by default `scrivener-docs`, `nipper`, `gauger` and `finer-fine`; another is refused with the list.
   `<what>` is the brewer's order, at most 4,000 characters, without the lines that look like a secret.
-- `foedrum fix <pull-request> --show` prints the latest fix: where it stands, the order, and the commit and its diff while there is one.
+- `foedrum fix <pull-request> --show` prints the latest fix: where it stands, the order, why the first change was refused when one was, and, while there is one, the commit with each commit the push would take: its author, message and own diff.
 - `foedrum fix <pull-request> --approve <commit>` approves that commit, the full sha that `--show` prints; any other is refused.
 - `foedrum fix <pull-request> --refuse <why>` has the brewer try once more, on the same head, with the reason. A second refusal ends the fix.
 
+Ordering, approving and refusing are taken only while the pull request is open and its batch is on tap.
 One fix of a pull request runs at a time.
 `foedrum serve` starts the named brewer in a session and a worktree of its own at the head, with that brewer's tools, turns, deadline, level and effort: those of its file in the Brewery or the default, never a repository's own, at the level and effort of its first step in the recipes, else `standard` and `moderate`.
 The repository's `setup` runs first, and the brewer is given the order and the repository's `testChanged` line when it has one, but no input of a recipe.
@@ -322,11 +323,11 @@ A fix ends unpushed, and `--show` says why, when:
 
 - the brewer changed nothing, failed, or serve stopped while it ran, after which it is not started again;
 - the change holds more than `fixLines` changed lines, 50 by default, tests included, or a binary file;
-- the change touches a text a model reads: a brewer file, a lens, a recipe, a house-yeast rule or a prompt of Foedrum's, which is measured before it merges, so it goes back with `send-back`;
-- the `gauger`'s change touches a file that the repository's test map names no test of, or no test map can be read;
+- the change touches a text a model reads: a brewer file, a lens, a recipe, a house-yeast rule, a skill or rule under `.claude/`, `defaults/models.jsonc` or the Barkeeper's guide, which goes back with `send-back`, since such a text is measured before it merges;
+- the `gauger`'s change touches a file that the test map does not name as a test, or no test map can be read; the map is the one the Brewery keeps of the repository, else the repository's own where the batch started;
 - the `gauger`'s test shows a real mistake in the code, which the fix names: have the `nipper` fix it, or use `send-back`;
-- the secret scan refuses the change, or it is longer than 60,000 characters;
-- the pull request has another head, merged or closed, the batch is no longer on tap, or the remote refuses the push.
+- the secret scan refuses the change, or what `--show` would print of its commits is longer than 60,000 characters;
+- the pull request has another head, merged or closed, the batch is no longer on tap, `foedrum.jsonc` no longer names the repository, or the push fails or the remote refuses it.
 
 After the approval serve scans the commit again and pushes it, never by force, as the batch's own: Foedrum goes on following the pull request, its checks run again, and a verdict given before counts for no head after it.
 The verdict's message names each fix that was pushed, as in `Fixed: one sentence in the help text, by scrivener-docs`.
