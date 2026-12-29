@@ -55,6 +55,7 @@ const WAITS: Readonly<Record<StuckCase['name'], string>> = {
   push_refused: 'answer a question',
   guest_brief: 'answer a question',
   sanitize: 'answer a question',
+  broken_project: 'answer a question',
 };
 
 /**

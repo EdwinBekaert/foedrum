@@ -8,6 +8,7 @@ import { KEPT, keptText, rightOf, workHeld } from '../engine/barkeeper.ts';
 import { pickCounts } from '../engine/barkeeper-picks.ts';
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
+import { askedWithAnswer, BROKEN_QUESTION } from '../engine/broken-project.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
 import { breweryIssueOf } from '../engine/claim-order-of.ts';
 import {
@@ -1555,6 +1556,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   if (lane.reason.kind === 'proof_changed') return [PROOF_CHANGED_QUESTION];
   if (lane.reason.kind === 'push_refused') return [PUSH_REFUSED_QUESTION];
   if (lane.reason.kind === 'guest_brief') return [GUEST_BRIEF_QUESTION];
+  if (lane.reason.kind === 'broken_project') return [BROKEN_QUESTION];
   if (lane.reason.kind === 'sanitize') {
     return [lane.reason.cleaning === undefined ? ORDER_SECRET_QUESTION : ORDER_CLEANED_QUESTION];
   }
@@ -2217,6 +2219,11 @@ export const commands: readonly RegisteredCommand[] = [
         async (batch, issued, state) => {
           const asked = questionsOf(state(), batch);
           const noted = note === undefined ? {} : { note };
+          // A cancel by answer is held to what `foedrum cancel` is.
+          const labelled =
+            asked[0] === BROKEN_QUESTION && answers[0] === 'cancel'
+              ? await labelledUnrouted(context, foldedBatch(state(), batch))
+              : {};
           // The words after allow are its reason, which the engine checks.
           const [first, ...reason] = answers;
           const open = answerableFindings(state(), batch);
@@ -2279,6 +2286,7 @@ export const commands: readonly RegisteredCommand[] = [
             ),
             ...noted,
             ...base,
+            ...labelled,
           };
         },
         true,
@@ -2364,8 +2372,9 @@ export const commands: readonly RegisteredCommand[] = [
             recipes.projectFiles?.(orderAsked.repo) === true;
           const early = counted ? await baseNow(context, orderAsked.repo) : undefined;
           if (early !== undefined && 'refused' in early) return failed('recipe', early.refused);
-          const asked: Asked =
+          const at: Asked =
             early?.base === undefined ? orderAsked : { ...orderAsked, commit: early.base };
+          const asked = keeps ? at : askedWithAnswer(log.state(), recipes, at);
           const off = recipes.turnedOff?.(recipe, asked);
           if (off !== undefined) return failed('recipe', off);
           if (recipes.find(recipe, asked) === undefined) {

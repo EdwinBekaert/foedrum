@@ -3,6 +3,7 @@
 // decide does, so the supervisor cannot do what the state machine refuses.
 
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
+import { waitsForAsker } from './broken-project.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
@@ -148,7 +149,16 @@ export const planTick = (input: TickInput): TickPlan => {
     const batch = state.batches.get(batchId);
     if (batch !== undefined) {
       reading(batchId, () =>
-        dueCommand(state, batch, now, recipesOf(batch), openOrders, waitsForCheck, lostAtStart),
+        dueCommand(
+          state,
+          batch,
+          now,
+          recipesOf(batch),
+          openOrders,
+          waitsForCheck,
+          lostAtStart,
+          input.repositories,
+        ),
       );
     }
   }
@@ -230,6 +240,7 @@ function dueCommand(
   openOrders: number,
   waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean,
   lostAtStart: ReadonlySet<string>,
+  repositories: Repositories | undefined,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
@@ -267,7 +278,10 @@ function dueCommand(
     case 'ordered':
       // A wind-down holds routing, so an Ordered batch's routing deadline waits for serve's stop.
       if (state.windDown !== undefined) return undefined;
-      return isDue(lane.routeBy) ? { kind: 'unrouted', batchId: batch.id } : undefined;
+      // Nor does one that waits for the question about its repository's broken files expire.
+      return isDue(lane.routeBy) && !waitsForAsker(state, batch.id, repositories)
+        ? { kind: 'unrouted', batchId: batch.id }
+        : undefined;
     case 'conditioning':
     case 'stuck':
       return isDue(lane.remindAt) ? { kind: 'remind', batchId: batch.id } : undefined;

@@ -1644,6 +1644,15 @@ describe('StuckReason', () => {
       more: 2,
     },
     guest_brief: { kind: 'guest_brief', stepId: 'taste' },
+    broken_project: {
+      kind: 'broken_project',
+      repo: 'acme/web',
+      commit: 'c'.repeat(40),
+      digest: 'd'.repeat(64),
+      files: [{ path: '.foedrum/lenses/security.md', problem: 'no heading', instead: 'default' }],
+      more: 0,
+      askedAt: '2026-10-15T12:00:00Z',
+    },
   };
   for (const [kind, reason] of Object.entries(reasons)) {
     it(`accepts ${kind}`, () => accepts(StuckReason, reason));

@@ -38,11 +38,11 @@ import { config } from '../helpers/serve-brewery.ts';
 
 /** What each column covers: a command of the Barkeeper, or `answer` with one of its words. */
 const COLUMNS = {
-  end: ['cancel', 'answer stop', 'answer close'],
+  end: ['cancel', 'answer stop', 'answer close', 'answer cancel'],
   recipe: ['recipe'],
   past: ['skip', 'answer ignore', 'rewind'],
   back: ['rewind'],
-  retry: ['retry'],
+  retry: ['retry', 'answer again'],
   approve: ['approve'],
   'same answer': ['answer'],
   fix: ['answer fix'],
@@ -412,16 +412,22 @@ describe('the table of what stands', () => {
     const forms = [
       ...Object.values(answerForms).flatMap((form) => (typeof form === 'function' ? [] : form)),
       ...StuckReason.options.flatMap((option) =>
-        answerFormsOf({ kind: option.shape.kind.value, questions: [] } as unknown as StuckReason),
+        answerFormsOf({
+          kind: option.shape.kind.value,
+          questions: [],
+          // A broken file with another version, so the stop of broken files offers every word.
+          files: [{ path: '.foedrum/lenses/a.md', problem: 'no heading', instead: 'default' }],
+          more: 0,
+        } as unknown as StuckReason),
       ),
     ];
     const words = new Set(
       forms.flatMap((form) => form.split(' ')).filter((word) => /^[a-z]+$/.test(word)),
     );
-    // The words no column covers. The engineer alone types continue, keep, allow and none (which
-    // answers a list of proposals); brew and post are in no column; all stands for numbers.
-    const without = ['continue', 'keep', 'allow', 'none', 'brew', 'post', 'all'];
-    for (const word of ['stop', 'close', 'skip', 'fix', 'ignore']) {
+    // The words no column covers. The engineer alone types continue, keep, allow, replace and none
+    // (which answers a list of proposals); brew and post are in no column; all stands for numbers.
+    const without = ['continue', 'keep', 'allow', 'replace', 'none', 'brew', 'post', 'all'];
+    for (const word of ['stop', 'close', 'skip', 'fix', 'ignore', 'again', 'replace']) {
       assert.ok(words.has(word), `the forms of answer lack ${word}`);
     }
     for (const word of [...words].filter((each) => !without.includes(each))) {

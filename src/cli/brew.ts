@@ -7,6 +7,7 @@ import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs as leaseMs, releaseBatch, takeOver } from '../engine/batch-leases.ts';
 import { brewedMs } from '../engine/brewed-time.ts';
 import { closeStillDue } from '../engine/brewery-closes.ts';
+import { askedWithAnswer } from '../engine/broken-project.ts';
 import { breweryIssueOf, claimOrderOf } from '../engine/claim-order-of.ts';
 import {
   calledAs,
@@ -17,7 +18,7 @@ import {
   saidAs,
 } from '../engine/claim-orders.ts';
 import { createCommandLog } from '../engine/command-log.ts';
-import { orderRefusal } from '../engine/decide.ts';
+import { hasCommitted, orderRefusal } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { DriverRunningError } from '../engine/driver-lock.ts';
 import type { BatchLease } from '../engine/event-store.ts';
@@ -483,7 +484,10 @@ export const runBrew = async (
       recipes.projectFiles?.(askedRepo) !== true
         ? undefined
         : await lively('routing', () => baseOf(askedRepo, signal)).catch(() => undefined);
-    const asked: Asked = commit === undefined ? orderAsked : { ...orderAsked, commit };
+    const at: Asked = commit === undefined ? orderAsked : { ...orderAsked, commit };
+    // A batch with commits keeps the versions it built them on.
+    const asked =
+      live !== undefined && hasCommitted(live) ? at : askedWithAnswer(log.state(), recipes, at);
     if (request.mash === true) {
       const refused = mashRefusal(setup, live, override, named, called(log.state()), asked);
       if (refused !== undefined) return refuse(refused);
@@ -658,7 +662,10 @@ export const runBrew = async (
           } as const);
       const decision = log.issue({ ...route, ...(await baseNow(batchId)) }, clock());
       if (decision.kind === 'refused') return refuse(decision.reason);
-      say(`routed ${saidAs(log.state(), batch)} to the recipe ${recipe}`);
+      // A route that asked about the broken files of its repository chose no recipe.
+      if (decision.events.some(({ type }) => type === 'batch.recipe_chosen')) {
+        say(`routed ${saidAs(log.state(), batch)} to the recipe ${recipe}`);
+      }
     }
     // What opens the session a batch waits for, as this brew can or cannot.
     const sessionLine = (why: BrewRequest['noSessions'], state: State): string => {

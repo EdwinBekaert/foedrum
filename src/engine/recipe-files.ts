@@ -356,7 +356,7 @@ export const nameOf = (path: string): string => fileName(path).replace(/\.[^.]*$
  * What a file replaces a default by: its path in its kind's folder, without the extension, so
  * `pint` for `recipes/pint.jsonc` and `diff/security` for `lenses/diff/security.md`.
  */
-const keyOf = (path: string): string =>
+export const keyOf = (path: string): string =>
   path
     .replace(/^(?:defaults|\.foedrum)\//, '')
     .split('/')

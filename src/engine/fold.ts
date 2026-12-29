@@ -29,6 +29,7 @@ import type {
   RankPlace,
   Receipt,
   RecordedFindings,
+  ReplacedFile,
   ScheduleRoute,
   StaleMap,
   StartedSession,
@@ -146,6 +147,21 @@ export interface ProofApproval {
   via: Surface;
 }
 
+/** The broken files a batch runs other versions of, and from where that answer came. */
+export interface Replaced {
+  readonly files: readonly ReplacedFile[];
+  readonly via: Surface;
+}
+
+/** The answer that picked other versions of a repository's broken files, for the files it was given for. */
+export interface Replacement {
+  readonly digest: string;
+  readonly paths: ReadonlySet<string>;
+  readonly via: Surface;
+  /** The batch that gave the answer: its events hold it, so rack keeps that batch. */
+  readonly batchId?: string;
+}
+
 /**
  * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
  * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
@@ -170,6 +186,8 @@ export type Attempt =
       base?: string;
       /** Whether its repository's own files counted then, as the batch had recorded. */
       projectFiles?: boolean;
+      /** The files of the repository it ran other versions of, as the batch had recorded. */
+      replaced?: Replaced;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       /** A prove attempt's: what it proves, recorded before it starts. */
@@ -203,6 +221,8 @@ export type Attempt =
       base?: string;
       /** Whether its repository's own files counted then, as the batch had recorded. */
       projectFiles?: boolean;
+      /** The files of the repository it ran other versions of, as the batch had recorded. */
+      replaced?: Replaced;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -214,6 +234,11 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** The commits the other repositories' recipes are listed at. */
       bases?: readonly { repo: string; commit: string }[];
+      /**
+       * The kept answers as it recorded those commits or its checkouts: its lists are read with
+       * these, so a later answer changes nothing its out doc is held to.
+       */
+      replacements?: State['replacements'];
       /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
       /** Since when it waits for an evaluation issue; its deadline does not run out meanwhile. */
@@ -250,6 +275,8 @@ export type Attempt =
       base?: string;
       /** Whether its repository's own files counted then, as the batch had recorded. */
       projectFiles?: boolean;
+      /** The files of the repository it ran other versions of, as the batch had recorded. */
+      replaced?: Replaced;
       /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       proof?: Proof;
@@ -261,6 +288,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** The commits the other repositories' recipes are listed at, kept from its start. */
       bases?: readonly { repo: string; commit: string }[];
+      /** The kept answers its lists were read with, kept from its start. */
+      replacements?: State['replacements'];
       /** An interactive step's: when its session opened, kept from its start. */
       interactiveSince?: string;
       /** The digests of what it read. */
@@ -853,6 +882,10 @@ export interface Batch {
    * the batch reads them at that commit for as long as it runs. Absent where none was recorded.
    */
   projectFiles?: boolean;
+  /** The broken files of its repository it runs other versions of, as its choice recorded. */
+  replaced?: Replaced;
+  /** The last comment on its Brewery issue whose reply answered about broken files. */
+  reply?: number;
   /**
    * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
    * finishes.
@@ -1318,6 +1351,8 @@ export interface State {
   rights?: ReadonlyMap<string, Right>;
   /** The refusals recorded since a right last changed, by `refusalKey`; absent while none is. */
   refusals?: ReadonlyMap<string, true>;
+  /** By repository in lower case; absent before the first answer that picked other versions. */
+  replacements?: ReadonlyMap<string, Replacement>;
   /** By batch id; absent before the first commit of a batch's work or decision on one. */
   standing?: ReadonlyMap<string, BatchStanding>;
   /** What people decided on a whole order, by `orderKey`, until the order ends. */
@@ -1651,10 +1686,12 @@ function apply(state: State, event: Event): State {
           skipVia: _pastVia,
           answered: _answered,
           recipeOrigin: _origin,
+          replaced: _replaced,
           ...batch
         }) => ({
           ...batch,
           ...(event.origin === undefined ? {} : { recipeOrigin: event.origin }),
+          ...(event.replaced === undefined ? {} : { replaced: event.replaced }),
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
           ...(event.reason === MASH_OVERRIDE_REASON
@@ -1768,6 +1805,7 @@ function apply(state: State, event: Event): State {
               ...(recipeType === undefined ? {} : { recipeType }),
               ...(batch.base === undefined ? {} : { base: batch.base }),
               ...(batch.projectFiles === undefined ? {} : { projectFiles: batch.projectFiles }),
+              ...(batch.replaced === undefined ? {} : { replaced: batch.replaced }),
               ...(chosen === undefined ? {} : { chosen }),
             }),
           }),
@@ -1801,6 +1839,9 @@ function apply(state: State, event: Event): State {
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
           ...(event.bases === undefined ? {} : { bases: event.bases }),
+          ...((event.checkouts ?? event.bases) === undefined || state.replacements === undefined
+            ? {}
+            : { replacements: state.replacements }),
           ...(event.interactiveSince === undefined
             ? {}
             : { interactiveSince: event.interactiveSince }),
@@ -1997,15 +2038,16 @@ function apply(state: State, event: Event): State {
       const { action, by, via } = event;
       const resolved = updateBatch(state, event.batchId, ({ pendingAnswers = [], ...batch }) => ({
         ...resolving(batch, { command: action, by, via }),
+        ...(event.reply === undefined ? {} : { reply: event.reply }),
         ...appended(batch, [
           // The answer that accepts proposals only steers the engine, as the choice of a recipe does.
           ...(accepted === undefined ? pendingAnswers : []),
           ...(note === undefined ? [] : [{ how: 'answer-note' as const, by, via, note }]),
         ]),
       }));
-      // A retry of a batch Stuck on routing waits to be routed again.
+      // A retry of a batch Stuck on routing, and an answer about broken files, wait to be routed again.
       const lifted = setLane(
-        withoutItsFailingMark(resolved, event.batchId),
+        answered(withoutItsFailingMark(resolved, event.batchId), lane, event),
         event.batchId,
         event.routeBy === undefined
           ? { kind: 'brewing' }
@@ -2269,12 +2311,16 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'batch.cancelled': {
-      const { batchId, by, via, at } = event;
-      return updateBatch(state, batchId, (batch) => ({
+      const { batchId, by, via, at, routeBy } = event;
+      const lane = state.batches.get(batchId)?.lane;
+      const cancelled = updateBatch(state, batchId, (batch) => ({
         ...resolving(batch, { command: 'cancel', by, via }),
         lane: { kind: 'cancelled', by, via },
         stoppedAt: at,
       }));
+      return routeBy === undefined
+        ? cancelled
+        : answered(cancelled, lane, { batchId, via, routeBy });
     }
     case 'pull_request.ended': {
       const { batchId, pullRequest, state: end, at } = event;
@@ -3107,6 +3153,7 @@ const NOT_THE_STEPS_WORK: ReadonlySet<StuckReason['kind']> = new Set([
   'proof_changed',
   'waiting_for_session',
   'guest_brief',
+  'broken_project',
 ]);
 
 /** The step the stop `reason` names, if it names one. */
@@ -3132,6 +3179,46 @@ function settle(batch: Batch, stepId: string | undefined, worked: boolean): Batc
 
 function setLane(state: State, batchId: string, lane: Lane): State {
   return updateBatch(state, batchId, (batch) => ({ ...batch, lane }));
+}
+
+/**
+ * `state` once the batch that was in `lane` no longer asks about its repository's broken files: the
+ * orders that waited for it get until `routeBy` to be routed, and an answer that picked other
+ * versions is kept for the files it was given for.
+ */
+function answered(
+  state: State,
+  lane: Lane | undefined,
+  {
+    batchId,
+    via,
+    routeBy,
+    replaced,
+  }: { batchId: string; via: Surface; routeBy?: string | undefined; replaced?: true },
+): State {
+  if (lane?.kind !== 'stuck' || lane.reason.kind !== 'broken_project' || routeBy === undefined) {
+    return state;
+  }
+  const { repo, digest, files } = lane.reason;
+  const held = [...state.batches.values()].filter(
+    (batch) =>
+      batch.lane.kind === 'ordered' &&
+      (batch.repo === undefined || batch.repo.toLowerCase() === repo.toLowerCase()) &&
+      Date.parse(batch.lane.routeBy) < Date.parse(routeBy),
+  );
+  const released = held.reduce(
+    (next, batch) => setLane(next, batch.id, { kind: 'ordered', routeBy }),
+    state,
+  );
+  if (replaced !== true) return released;
+  const paths: ReadonlySet<string> = new Set(files.map(({ path }) => path));
+  const replacements = put(released.replacements ?? new Map(), repo.toLowerCase(), {
+    digest,
+    paths,
+    via,
+    batchId,
+  });
+  return { ...released, replacements };
 }
 
 /**

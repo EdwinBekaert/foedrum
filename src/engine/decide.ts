@@ -79,6 +79,13 @@ import {
   standsAgainst,
 } from './barkeeper.ts';
 import { comparisons } from './barkeeper-picks.ts';
+import {
+  askerOf,
+  BROKEN_QUESTION,
+  type BrokenReason,
+  replaceable,
+  replacementFor,
+} from './broken-project.ts';
 import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
 import { claimOfOrder } from './claim-order-of.ts';
@@ -164,7 +171,13 @@ import {
 import { ownRepoOf } from './repository-of.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
-import { askedOf as askedOfBatch, type Repositories, recipesAsked, recipesFor } from './shelf.ts';
+import {
+  askedOf as askedOfBatch,
+  type Repositories,
+  recipesAsked,
+  recipesFor,
+  withReplaced,
+} from './shelf.ts';
 import { remediesFor } from './stop-history.ts';
 import {
   answerForms,
@@ -220,9 +233,13 @@ export type HumanCommand =
         };
       };
       note?: string;
+      /** The comment on the Brewery issue the answer was read from. */
+      reply?: number;
+      labelled?: true;
     } & Issuer)
   /**
-   * `labelled`, here and on cancel, and `orders`: as `KindCommand`'s, only on the Barkeeper's.
+   * `labelled`, here, above and on cancel, and `orders`: as `KindCommand`'s, only on the
+   * Barkeeper's.
    * `refusedText`: why its reader refuses it, so that it is never accepted. `base`: the commit the
    * base branch of the order's repository is at as the recipe is chosen.
    */
@@ -745,6 +762,8 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
     case 'sanitize':
     case 'push_refused':
     case 'guest_brief':
+    // The one question of a repository's broken files: look again, replace them, or cancel.
+    case 'broken_project':
       return ['answer', 'cancel'];
     default: {
       const unhandled: never = reason;
@@ -1316,6 +1335,8 @@ function run(draft: Draft, command: Command): Event[] {
     case 'route': {
       requireLane(draft.batch(command.batchId), 'route', ['ordered', 'conditioning']);
       const { batchId, recipe, reason, source } = command;
+      // Broken files of the repository: the order asks about them in place of starting.
+      if (asksAboutFiles(draft, batchId, command.base)) break;
       const { recipeType, firstStep, recorded } = choosing(draft, batchId, command.base, recipe);
       draft.push({
         type: 'batch.recipe_chosen',
@@ -1445,7 +1466,8 @@ function run(draft: Draft, command: Command): Event[] {
     case 'retry': {
       const { batchId, by, via } = command;
       const { reason } = stuckLane(draft.batch(batchId), 'retry');
-      if (reason.kind === 'routing') {
+      // Neither stop has a step: a stop about broken files offers no retry at all.
+      if (reason.kind === 'routing' || reason.kind === 'broken_project') {
         // Back to Ordered, for the intake to route again by a new deadline.
         const routeBy = draft.after(draft.context.routingMs);
         draft.push({ type: 'batch.resumed', batchId, by, via, action: 'retry', routeBy });
@@ -1500,7 +1522,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'skip': {
       const { batchId, by, via } = command;
       const { reason } = stuckLane(draft.batch(batchId), 'skip');
-      if (reason.kind === 'routing') throw new Refusal(`batch ${batchId} has no step to skip`);
+      if (reason.kind === 'routing' || reason.kind === 'broken_project') {
+        throw new Refusal(`batch ${batchId} has no step to skip`);
+      }
       draft.push({ type: 'batch.resumed', batchId, by, via, action: 'skip' });
       const batch = draft.batch(batchId);
       // Only a blocked stop says where its skip goes (`skipsTo`): the other stops go on in recipe order.
@@ -1533,13 +1557,16 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     case 'cancel': {
       const { batchId, by, via } = command;
-      requireLane(draft.batch(batchId), 'cancel', nonTerminal);
+      const { lane } = requireLane(draft.batch(batchId), 'cancel', nonTerminal);
+      // The orders that waited for its question are routed again by a new deadline.
+      const asked = lane.kind === 'stuck' && lane.reason.kind === 'broken_project';
       draft.push({
         type: 'batch.cancelled',
         batchId,
         by,
         via,
         at: draft.after(0),
+        ...(asked ? { routeBy: draft.after(draft.context.routingMs) } : {}),
       });
       break;
     }
@@ -2432,14 +2459,94 @@ function choosing(draft: Draft, batchId: string, base: string | undefined, name:
       ? undefined
       : batch.claimedPullRequest === undefined && shelf.projectFiles(repo);
   const kept = baseRecorded(batch, base, counts);
-  const asked = askedOfBatch(draft.state, batchId, repositories, kept.base, kept.projectFiles);
-  const recipes = recipesAsked(shelf, asked);
+  const { replaced: _, ...bare } = askedOfBatch(
+    draft.state,
+    batchId,
+    repositories,
+    kept.base,
+    kept.projectFiles,
+  );
+  // A batch with commits keeps the versions it built them on.
+  const replaced = hasCommitted(batch) ? batch.replaced : replacementFor(draft.state, shelf, bare);
+  const recipes = recipesAsked(shelf, withReplaced(bare, replaced));
   const off = recipes.turnedOff?.(name);
   if (off !== undefined) throw new Refusal(off);
   const { type: recipeType, firstStep } = recipeIn(recipes, name);
   const origin = recipes.origin?.(name);
-  const recorded = { ...kept, ...(origin === undefined ? {} : { origin }) };
+  const recorded = {
+    ...kept,
+    ...(origin === undefined ? {} : { origin }),
+    ...(replaced === undefined
+      ? {}
+      : { replaced: { files: [...replaced.files], via: replaced.via } }),
+  };
   return { recipes, recipeType, firstStep, recorded };
+}
+
+/**
+ * Whether the route of `batchId` at `base` asks about the broken files of its repository in place of
+ * choosing a recipe; refused while another batch asks about them.
+ */
+function asksAboutFiles(draft: Draft, batchId: string, base: string | undefined): boolean {
+  const { recipes: shelf, repositories } = draft.context;
+  const batch = draft.batch(batchId);
+  // A batch with a recipe is no new order, and a guest tasting reads nothing of the repository.
+  if (batch.recipe !== undefined || batch.claimedPullRequest !== undefined) return false;
+  const { repo } = askedOfBatch(draft.state, batchId, repositories);
+  if (repo === undefined || shelf.projectFiles?.(repo) !== true) return false;
+  const asker = askerOf(draft.state, repo);
+  if (asker !== undefined) {
+    throw new Refusal(
+      `waits for batch ${asker.id}, which asks what to do about the broken files of ${repo}`,
+    );
+  }
+  if (base === undefined) return false;
+  const asked = { repo, commit: base };
+  const broken = shelf.broken?.(asked);
+  if (broken === undefined || replacementFor(draft.state, shelf, asked) !== undefined) return false;
+  const askedAt = draft.after(0);
+  stick(draft, batchId, { kind: 'broken_project', repo, commit: base, ...broken, askedAt });
+  return true;
+}
+
+/** The answer to the question about a repository's broken files. */
+function answerBroken(
+  draft: Draft,
+  { batchId, by, via, answers, reply }: Extract<Command, { kind: 'answer' }>,
+  reason: BrokenReason,
+): void {
+  const [first] = answers;
+  if (answers.length !== 1 || first?.q !== BROKEN_QUESTION) {
+    throw new Refusal(`batch ${batchId} asks one question: "${BROKEN_QUESTION}"`);
+  }
+  if (first.answer === 'cancel') {
+    run(draft, { kind: 'cancel', batchId, by, via });
+    return;
+  }
+  if (first.answer !== 'again' && first.answer !== 'replace') {
+    throw new Refusal(`answer again, replace or cancel, not "${first.answer}"`);
+  }
+  const replaced = first.answer === 'replace';
+  if (replaced && !replaceable(reason)) {
+    const alone = reason.files.filter(({ instead }) => instead === undefined);
+    const why =
+      alone.length === 0
+        ? 'what is wrong is not all in files that could be replaced'
+        : `${alone.map(({ path }) => path).join(', ')} has no other version`;
+    throw new Refusal(`batch ${batchId} cannot replace: ${why}; answer again or cancel`);
+  }
+  // Back to Ordered, for the intake to route again by a new deadline.
+  const routeBy = draft.after(draft.context.routingMs);
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    routeBy,
+    ...(replaced ? { replaced: true as const } : {}),
+    ...(reply === undefined ? {} : { reply }),
+  });
 }
 
 /** Whether an attempt of `batch` ended with a commit of its own, as a choice of a recipe reads it. */
@@ -3382,14 +3489,15 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
     answerFindings(draft, command, command.findings, reason);
     return;
   }
-  // No brewer reads the answer to a changed order or proof, a secret in the issue, a refused push
-  // or a recipe choice, so a note there is refused rather than lost.
+  // No brewer reads the answer to a changed order or proof, a secret in the issue, a refused push,
+  // broken files or a recipe choice, so a note there is refused rather than lost.
   const noNote =
     reason.kind === 'order_changed' ||
     reason.kind === 'proof_changed' ||
     reason.kind === 'sanitize' ||
     reason.kind === 'push_refused' ||
-    reason.kind === 'guest_brief'
+    reason.kind === 'guest_brief' ||
+    reason.kind === 'broken_project'
       ? answerFormsOf(reason)
       : reason.kind === 'needs_input' && recipeOf(draft, stopped).choosesRecipe(reason.stepId)
         ? [answerForms.recipe]
@@ -3417,6 +3525,10 @@ function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): vo
   }
   if (reason.kind === 'guest_brief') {
     postOrStop(draft, command);
+    return;
+  }
+  if (reason.kind === 'broken_project') {
+    answerBroken(draft, command, reason);
     return;
   }
   if (reason.kind !== 'needs_input') {

@@ -141,6 +141,7 @@ const stuckFor = (
     case 'proof_changed':
     case 'push_refused':
     case 'guest_brief':
+    case 'broken_project':
       return { kind: 'answer' };
     case 'waiting_for_session':
       return { kind: 'session' };

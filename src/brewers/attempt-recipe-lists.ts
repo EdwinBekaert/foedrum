@@ -2,7 +2,8 @@
 // of several repositories: which repositories they are, and the commit each one's files are read at.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
-import type { Batch } from '../engine/fold.ts';
+import { askedWithAnswer } from '../engine/broken-project.ts';
+import type { Batch, State } from '../engine/fold.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import {
   type RecipeList,
@@ -22,23 +23,29 @@ export interface RepositoryRecipes {
   list: RecipeList;
 }
 
-/** The commits attempt `n` of `stepId` recorded at its start, or the session it resumes did. */
-const startCommits = (
+/**
+ * The commits attempt `n` of `stepId` recorded at its start, or the session it resumes did, and the
+ * kept answers about broken files as they were then.
+ */
+const startRecord = (
   batch: Batch,
   stepId: string,
   n: number,
-): readonly { repo: string; commit: string }[] => {
+): { commits: readonly { repo: string; commit: string }[] } & Pick<State, 'replacements'> => {
   const step = batch.steps.get(stepId);
   const ran = step?.attempts.get(n);
-  if (step === undefined || ran === undefined || ran.phase === 'scheduled') return [];
+  if (step === undefined || ran === undefined || ran.phase === 'scheduled') return { commits: [] };
   const resumes = ran.session?.resumes;
   for (const each of [ran, ...step.attempts.values()]) {
     if (each.phase === 'scheduled') continue;
     if (each !== ran && (resumes === undefined || each.session?.id !== resumes)) continue;
-    const recorded = each.checkouts ?? each.bases;
-    if (recorded !== undefined) return recorded;
+    const commits = each.checkouts ?? each.bases;
+    if (commits !== undefined) {
+      const { replacements } = each;
+      return replacements === undefined ? { commits } : { commits, replacements };
+    }
   }
-  return [];
+  return { commits: [] };
 };
 
 /**
@@ -51,8 +58,9 @@ export function repositoriesListed(
   {
     state,
     brewers,
+    recipes,
     repositories = [],
-  }: Pick<AttemptPlansOptions, 'state' | 'brewers' | 'repositories'>,
+  }: Pick<AttemptPlansOptions, 'state' | 'brewers' | 'recipes' | 'repositories'>,
   found: StepBrewer,
   batch: Batch,
   ref: AttemptRef,
@@ -70,11 +78,13 @@ export function repositoriesListed(
   const own = askedOf(state(), batch.id, repositories);
   // A plan lens judges the plan by what its planner was given, whatever moved since.
   const record = (reviewsAPlan(found) ? latestPlan(batch) : undefined) ?? ref;
-  const commits = startCommits(batch, record.stepId, record.attempt);
+  const { commits, ...kept } = startRecord(batch, record.stepId, record.attempt);
   return repositories.map(({ repo }) => {
     if (own.repo !== undefined && sameRepo(own.repo, repo)) return { ...own, repo: own.repo };
     const at = commits.find((each) => sameRepo(each.repo, repo));
-    return at === undefined ? { repo } : { repo, commit: at.commit };
+    if (at === undefined) return { repo };
+    const asked = { repo, commit: at.commit };
+    return recipes === undefined ? asked : { ...askedWithAnswer(kept, recipes, asked), repo };
   });
 }
 

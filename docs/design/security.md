@@ -65,6 +65,11 @@ In a Brewery of several repositories, a step that plans for them is given each r
 
 With no OS sandbox, the shell of a project's brewer has the engineer's rights, as any brewer's: what it may run can read and write what the engineer can, another repository's checkout included.
 That holds for a project's sanitizer too, whose prompt holds issue text that nothing has cleaned yet.
+
+A file of theirs that does not load is [asked about](humans/commands.md#broken-files-of-a-repository) ([ADR 2269g](../adr/2269g-a-project-with-broken-files-gets-one-question-whose-answer-holds-until-they-change.md)).
+The question quotes what is wrong with it, which can hold text of the file: it is escaped on GitHub, control characters are removed on a terminal, a line that looks like a secret is left out, and it is cut.
+No answer is read from the file, and a reply on the Brewery issue is read only as the whole command, unedited, of a login in `users`.
+Running another version in its place sets the repository's rules aside, so that answer stays the engineer's: no right of the Barkeeper covers it, and `foedrum once` gives it on the engineer's word.
 This rests on the row "A brewer reaching outside its worktree" of the [trust boundaries](../trust-boundaries.md).
 
 ## The Barkeeper
@@ -92,7 +97,7 @@ So a command that files issues for the Barkeeper must mark each issue it files: 
 The ledger has it once the command ran to its end; the marker is there from the start, so `nipper` refuses the issue of a command that stopped before that as well.
 Brewers read no marked comment of gh's own login or of a login in `users`, so none a colleague's Foedrum posted once the colleague is listed there; one of a colleague who is not listed still reads as their own words ([ADR 2306](../adr/2306-a-comment-a-colleague-s-foedrum-posted-stays-out-of-what-brewers-read.md)).
 
-[`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
+[`foedrum once`](humans/commands.md#foedrum-once) lifts some of those limits for one command: it needs no right, takes a list of proposals, a changed issue and a plan with outside facts, may pick another version of a repository's broken files on the engineer's word, and can undo what a person decided, while a refused push, a sanitize stop and the rights themselves stay the engineer's ([ADR 2226c](../adr/2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md)).
 What it records as `the engineer asked` rests on a permission rule of the Barkeeper's session that asks the engineer before each `foedrum once`.
 [The session `foedrum barkeeper` opens](humans/barkeeper.md) has that rule; Foedrum cannot check another session, so one started another way without it lets steered text type the command.
 The rule matches the words typed, so the session also has to refuse other ways to start `foedrum`, such as through `npx` or `node`.

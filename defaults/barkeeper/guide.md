@@ -27,6 +27,7 @@ A Stuck batch waits for a decision. `foedrum stuck` shows what happened, what ea
 | `guest_brief` | the brief of a guest tasting waits to be posted | `foedrum answer` with post or stop |
 | `head_moved` | the claimed pull request has a new head | `foedrum cancel`, then order it again |
 | `stopped` | a person stopped the order | `foedrum retry` |
+| `broken_project` | a repository's own files do not load, and its new orders wait | `foedrum answer` with again or cancel; replace, which runs other versions of the broken files, is the engineer's |
 
 ## Every command
 

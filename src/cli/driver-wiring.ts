@@ -500,6 +500,7 @@ export const wireDriver = async (
     ...(setup.recipes.projectFiles === undefined
       ? {}
       : { projectFiles: (repo: string) => live().recipes.projectFiles?.(repo) === true }),
+    broken: (asked) => live().recipes.broken?.(asked),
     origin: (name, asked) => live().recipes.origin?.(name, asked),
   };
   // The files each batch works with are read before the driver decides anything for one.
@@ -856,6 +857,7 @@ export const wireDriver = async (
     const plans = createAttemptPlans({
       state,
       brewers: setup.brewers,
+      recipes: setup.recipes,
       models: setup.models,
       repoTools: (repo) =>
         setup.repositories
