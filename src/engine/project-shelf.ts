@@ -65,15 +65,14 @@ const hasRecipe = (files: readonly { path: string }[], name: string): boolean =>
 
 /**
  * The repository and commit whose own files answer `asked`, when any do: those of a batch that
- * recorded they count for it, and, for one that says neither, while the repository's switch is on.
- * Another batch may have had the same commit read, so that they were read says nothing of who gets
- * them.
+ * recorded they count for it, and any other's while the repository's switch is on. Another batch
+ * may have had the same commit read, so that they were read says nothing of who gets them.
  */
 export const ownFilesAsked = (
   { repo, commit, counted }: Asked,
   counts: (repo: string) => boolean,
 ): { repo: string; commit: string } | undefined =>
-  repo === undefined || commit === undefined || !(counted ?? counts(repo))
+  repo === undefined || commit === undefined || (counted !== true && !counts(repo))
     ? undefined
     : { repo, commit };
 

@@ -85,12 +85,10 @@ export function askedOf(
   // A claimed pull request and a stocktake start at a commit of their own, any other batch at the
   // base its recipe's choice recorded.
   const batch = state.batches.get(batchId);
-  const own = batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit;
-  const commit = own ?? base;
+  const commit =
+    batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? base;
   if (asked.repo === undefined || commit === undefined || projectFiles === false) return asked;
-  if (projectFiles === true) return { ...asked, commit, counted: true };
-  // A choice that records a base says whether the files count: one with no word counts none.
-  return own === undefined ? { ...asked, commit, counted: false } : { ...asked, commit };
+  return projectFiles === true ? { ...asked, commit, counted: true } : { ...asked, commit };
 }
 
 /**
