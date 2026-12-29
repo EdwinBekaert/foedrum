@@ -156,6 +156,7 @@ import {
   reviewsPlan,
   skippedByWhen,
 } from './recipes.ts';
+import { ownRepoOf } from './repository-of.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { askedOf as askedOfBatch, type Repositories, recipesAsked, recipesFor } from './shelf.ts';
@@ -1885,11 +1886,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         askProved(draft, batchId, proved, stepId);
         return;
       }
-      if (proveRules(draft, batchId, stepId, ending.questions)) return;
+      const asking = proveRules(draft, batchId, stepId, ending.questions);
+      if (asking === undefined) return;
       stick(draft, batchId, {
         kind: 'needs_input',
         stepId,
-        questions: ending.questions,
+        questions: asking,
         ...(recipe.choosesRecipe(stepId) ? { choosesRecipe: true } : {}),
         ...(recipe.choosesVerdict(stepId) ? { choosesVerdict: true } : {}),
       });
@@ -2048,32 +2050,57 @@ function redProofToPass(
 /**
  * Schedules a prove attempt of the prove step of `stepId` for each rule or guidance change of its
  * list, `questions`, that cites a source a prove attempt can run again, the first it cites that one
- * can: the list is asked once they all ended. Whether it scheduled any: a prove step whose `when` is false is
- * recorded as skipped and schedules none.
+ * can: the list is asked once they all ended. When it scheduled none, the questions to ask at once:
+ * as they are when the recipe has no prove step or its prove step is skipped (recorded here, when its
+ * `when` is false), or when no source is left in any repository. When only the learning batch's
+ * repository took the sources away, the options say there is no source to prove.
  */
 function proveRules(
   draft: Draft,
   batchId: string,
   stepId: string,
-  questions: readonly Question[],
-): boolean {
+  questions: Question[],
+): Question[] | undefined {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   const proveId = recipe.proveStep(stepId);
-  if (proveId === undefined) return false;
+  if (proveId === undefined) return questions;
   const when = recipe.skip(batch, proveId);
   if (when !== undefined) {
     draft.push({ type: 'step.skipped', batchId, stepId: proveId, when });
-    return false;
+    return questions;
   }
-  const proofs = questions.flatMap((question) =>
-    (question.lessons ?? []).flatMap(({ id }) => {
-      const [source] = provableSources(draft, question, id);
-      return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
-    }),
-  );
+  const proofsWithin = (repo: string | undefined) =>
+    questions.flatMap((question) =>
+      (question.lessons ?? []).flatMap(({ id }) => {
+        const [source] = provableSources(draft, question, id, repo);
+        return source === undefined ? [] : [{ proposal: id, source: { ...source } }];
+      }),
+    );
+  const proofs = proofsWithin(ownRepoOf(draft.state, batchId));
   for (const proof of proofs) schedule(draft, batchId, proveId, { proof });
-  return proofs.length > 0;
+  if (proofs.length > 0) return undefined;
+  return proofsWithin(undefined).length === 0
+    ? questions
+    : markedByProofs(draft, batchId, questions, []);
+}
+
+/**
+ * `questions` with the marks of the prove attempts `proofs`, as the list of `batchId` is asked with;
+ * as they are when no repeat setting is given.
+ */
+function markedByProofs(
+  draft: Draft,
+  batchId: string,
+  questions: Question[],
+  proofs: readonly Attempt[],
+): Question[] {
+  const { lessonRepeats } = draft.context;
+  if (lessonRepeats === undefined) return questions;
+  const repo = ownRepoOf(draft.state, batchId);
+  return questions.map((question) =>
+    withProofMarks(question, draft.state, proofs, lessonRepeats, repo),
+  );
 }
 
 const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
@@ -2081,20 +2108,29 @@ const sameSource = (a: ProposalSource, b: ProposalSource): boolean =>
 
 /**
  * The sources the rule or guidance change `id` of `question` cites that a prove attempt can run
- * again, in its order: for a guidance change, the Innkeeper's attempt of each batch it cites.
+ * again, in its order: for a guidance change, the Innkeeper's attempt of each batch it cites. A
+ * learning batch with a repository of its own `repo` proves only sources that ran in it.
  */
-function provableSources(draft: Draft, question: Question, id: string): ProposalSource[] {
+function provableSources(
+  draft: Draft,
+  question: Question,
+  id: string,
+  repo: string | undefined,
+): ProposalSource[] {
   const lesson = question.lessons?.find((each) => each.id === id);
   if (lesson?.kind === 'guidance') {
     return innkeeperSources(
       draft.state,
       lesson.sources,
       (recipe, step, batch) => draft.recipes(batch).find(recipe)?.choosesRecipe(step) === true,
+      repo,
     );
   }
   const sources = lesson !== undefined && 'sources' in lesson ? lesson.sources : [];
   const recipe = question.rules?.find((rule) => rule.id === id)?.recipe;
-  return recipe === undefined ? [] : sources.filter((each) => provable(draft.state, each, recipe));
+  return recipe === undefined
+    ? []
+    : sources.filter((each) => provable(draft.state, each, recipe, repo));
 }
 
 /**
@@ -2129,8 +2165,9 @@ function proveNext(
       ? [each.proof.source]
       : [],
   );
+  const repo = ownRepoOf(draft.state, batchId);
   const next = asked.outcome.questions
-    .flatMap((question) => provableSources(draft, question, proof.proposal))
+    .flatMap((question) => provableSources(draft, question, proof.proposal, repo))
     .find((each) => !tried.some((was) => sameSource(was, each)));
   if (next === undefined) return false;
   schedule(draft, batchId, proveId, { proof: { proposal: proof.proposal, source: { ...next } } });
@@ -2237,19 +2274,13 @@ function askProved(draft: Draft, batchId: string, listed: string, proveId: strin
   const step = batch.steps.get(listed);
   const asked = step && latestAttempt(step);
   if (asked?.phase === 'finished' && asked.outcome.kind === 'needs_input') {
-    const { lessonRepeats } = draft.context;
     // This round's proofs only, as inListRound counts them: the list's latest attempt is this round.
     const at = (batch.path ?? []).findLastIndex(({ stepId }) => stepId === listed);
     const round = attempts.filter((each) => each.proofAfter !== undefined && each.proofAfter > at);
     stick(draft, batchId, {
       kind: 'needs_input',
       stepId: listed,
-      questions:
-        lessonRepeats === undefined
-          ? asked.outcome.questions
-          : asked.outcome.questions.map((question) =>
-              withProofMarks(question, draft.state, round, lessonRepeats),
-            ),
+      questions: markedByProofs(draft, batchId, asked.outcome.questions, round),
     });
   } else {
     continueAfter(draft, batchId, proveId);

@@ -89,6 +89,7 @@ interface Ran {
   worktree?: boolean;
   read?: boolean;
   proof?: boolean;
+  repo?: string;
 }
 
 /**
@@ -98,7 +99,7 @@ interface Ran {
 const innkeeping = (
   batchId: string,
   issue: number,
-  { finished = true, worktree = true, read = true, proof = false }: Ran = {},
+  { finished = true, worktree = true, read = true, proof = false, repo = 'acme/web' }: Ran = {},
 ): Event[] => {
   const ref = { batchId, stepId: 'innkeep', attempt: 1 };
   return [
@@ -112,7 +113,7 @@ const innkeeping = (
       ...(worktree
         ? {
             worktree: {
-              repo: 'acme/web',
+              repo,
               path: `work/${batchId}`,
               branch: `foedrum/${batchId}`,
               commit: sha,
@@ -281,6 +282,42 @@ describe('decide: the end of a list chooses a proof for a guidance change that c
       proofOf(1, 'poll-needs-a-deadline', cite('9-1', 'taste')),
     ]);
     assert.deepStrictEqual(scheduledIn(events), ['prove#1']);
+  });
+});
+
+describe('decide: a learning batch of one repository proves a guidance change by its own sources', () => {
+  /** Brewery batch b1 as `cropping` has it, but a claimed issue of acme/web. */
+  const claimed = (): Event[] => [
+    eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100, repo: 'acme/web' } }),
+    ...cropping().slice(1),
+  ];
+  const elsewhere = switchedBatch('8-1', 8, { repo: 'acme/api' });
+
+  it('runs the first cited Innkeeper attempt that ran in that repository, not one of another', () => {
+    const proposals = [guidance('wide', [cite('8-1'), cite('7-1')])];
+    const events = decided(
+      [...elsewhere, ...switchedBatch('7-1', 7), ...claimed()],
+      cropEnds(proposals),
+    );
+    assert.deepStrictEqual(chosenIn(events), [proofOf(1, 'wide', cite('7-1'))]);
+    assert.deepStrictEqual(scheduledIn(events), ['prove#1']);
+  });
+
+  it('asks a change whose Innkeeper attempts all ran elsewhere, saying there is nothing to prove', () => {
+    const proposals = [guidance('wide', [cite('8-1')])];
+    const decision = decide(fold([...elsewhere, ...claimed()]), cropEnds(proposals), {
+      ...context,
+      lessonRepeats: 2,
+    });
+    assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
+    assert.deepStrictEqual(chosenIn(decision.events), []);
+    const [stuck] = stuckIn(decision.events);
+    assert.ok(stuck?.type === 'batch.stuck', JSON.stringify(decision.events));
+    assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
+    assert.match(
+      stuck.reason.questions[0]?.options[0] ?? '',
+      /^1\. guidance: .*proof: no (provable source|Innkeeper attempt to compare)$/,
+    );
   });
 });
 

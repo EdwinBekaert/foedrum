@@ -138,6 +138,10 @@ describe('heldBatch: what a held step reads of its own batch', () => {
     const bare = heldBatch(state, whole, shelf, repositories);
     assert.deepStrictEqual(bare.decisions, []);
     assert.deepStrictEqual(bare.taught, []);
+    assert.deepStrictEqual(
+      ['plan', 'ask', 'check'].map((id) => [...(bare.steps.get(id)?.attempts.keys() ?? [])]),
+      [[3], [], [1]],
+    );
   });
 
   it('leaves a batch whose attempts all ran under the limits as it was', () => {
@@ -231,6 +235,10 @@ describe('namesOutside', () => {
     'powershell(Get-Content -Path:C:\\notes.md)',
     'run(tar -xf/etc/notes.md)',
     'run(tar -xf../notes.md)',
+    'run(true;/bin/sh)',
+    'run(true&/bin/sh)',
+    'run(true|/bin/sh)',
+    'powershell(Get-Content src,C:\\notes.md)',
   ]) {
     it(`finds that ${rule} leads out`, () => assert.equal(namesOutside(rule), true));
   }
