@@ -1,6 +1,6 @@
 # 1211e. A review problem has a score and an outcome, and a person's lasting outcome is a lesson
 
-Date: 2026-12-29 · Status: Accepted · Amends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a proposal that cites a person's lesson is offered without the count of batches), [1211d](1211d-a-follow-up-review-reads-what-changed-and-a-pull-request-waits-until-another-is-merged.md) (a follow-up is not asked about a problem that was left) and [2061](2061-the-cropper-proposes-a-do-not-apply-when-for-a-rule-argued-as-not-applying-in-more-than-one-batch.md) (an exception that cites a person's lesson needs no second batch)
+Date: 2026-12-29 · Status: Accepted · Amends [0908a](0908a-a-learning-batch-lists-proposed-rules-and-guidance-changes-a-person-accepts-by-number.md) (a proposal's source may also be a person's lesson, by its batch and number), [0908d](0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md) (the `learnings` input also holds the lessons a person gave), [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a proposal that cites a person's lesson is offered without the count of batches), [1211d](1211d-a-follow-up-review-reads-what-changed-and-a-pull-request-waits-until-another-is-merged.md) (a follow-up is not asked about a problem that was left) and [2061](2061-the-cropper-proposes-a-do-not-apply-when-for-a-rule-argued-as-not-applying-in-more-than-one-batch.md) (an exception that cites a person's lesson needs no second batch)
 
 ## Context
 A [review](1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md) recorded its problems with a number, a place and evidence, and nothing said how sure it was of one, whether its case was run, or what became of it.
@@ -21,7 +21,9 @@ A problem a review did not find was counted nowhere.
 - A miss counts only when someone writes the line, so the count is a floor.
 - A rule that cites only lessons has no attempt a proof could run again, and the list marks it so.
 - A store written before this change still reads: a problem without a score shows none.
-- An existing Brewery changes nothing by hand: no setting is added.
+- No setting is added, so a Brewery that uses the default Cropper and Barkeeper changes nothing by hand.
+- A Brewery with its own `cropper.md` takes the text of `defaults/brewers/cropper.md` about a person's lesson: without it, its Cropper is not told that one lesson is enough, what to propose from it or how to cite it.
+- A Brewery with its own `barkeeper.md` takes the text of `defaults/brewers/barkeeper.md` about `foedrum point`, `--points` and `--always`: Foedrum's guide, which its session still gets, names them, but not when to settle a problem and when to ask the engineer.
 
 ## Alternatives considered
 - **A score that sends a pull request back by itself:** the score is the reviewing model's own, and text a pull request holds could raise it.
