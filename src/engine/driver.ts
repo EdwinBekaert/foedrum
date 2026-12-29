@@ -211,6 +211,11 @@ export interface DriverOptions {
   /** What the checkouts' commits hold of a brewer step's files; without it none has a commit. */
   committed?: Committed;
   /**
+   * The recipes an attempt works with, which from this call on it keeps, so what its start records
+   * is what it runs with; `recipes` by default.
+   */
+  recipesOf?: (attempt: AttemptRef) => Recipes;
+  /**
    * The agent every brewer attempt runs on, as foedrum.jsonc names it, recorded on the session of
    * each attempt, one that resumes an older session included; default `claude_sub`.
    */
@@ -1371,6 +1376,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     },
     worktrees,
     basesOf: options.basesOf,
+    recipesOf: options.recipesOf,
+    committed: options.committed,
     brews,
     reads,
     resumes,

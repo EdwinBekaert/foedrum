@@ -35,6 +35,7 @@ import { openWorktreeMerge } from '../workspace/base-merge-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import { codeCheckout, fetchBehind } from '../workspace/checkout-behind.ts';
 import { asked } from '../workspace/clone-git.ts';
+import { committedIn } from '../workspace/committed-file.ts';
 import type { Git } from '../workspace/git.ts';
 import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
@@ -230,8 +231,11 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     wait: sleeps,
     timer: sleeps,
     lock: lockDriver,
-    committed: async () => {
-      throw new Error('not implemented');
+    // A default is Foedrum's own, on github.com whatever the Brewery's host.
+    committed: async (place, path) => {
+      const [folder, host] =
+        place === 'brewery' ? [root, setup.github.hostname] : [code, 'github.com'];
+      return folder === undefined ? undefined : committedIn(git, folder, host, path);
     },
     settings: {
       read: () => setupFilesIn(root),

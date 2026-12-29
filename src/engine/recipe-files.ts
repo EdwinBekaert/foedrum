@@ -76,6 +76,7 @@ import {
 } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
 import { type RoleSettings, type Roles, rolesOf } from './roles.ts';
+import { originOf, type ReadFile, type StepRead } from './step-files.ts';
 import { REFUTE_STEP } from './stocktake-record.ts';
 import { storedFieldsOf } from './succeeded-attempt.ts';
 import { turnedOffProblems, turnedOffReason } from './turned-off.ts';
@@ -125,10 +126,7 @@ export type RecipeList =
   { choices: readonly RecipeChoice[]; sources?: OfferedSources | undefined } | { broken: string };
 
 /** Whose file the path of a loaded file names it, written beside its name. */
-const sourced = (path: string, name: string): string => {
-  if (path.startsWith('.foedrum/')) return `project/${name}`;
-  return `${path.startsWith('defaults/') ? 'default' : 'brewery'}/${name}`;
-};
+const sourced = (path: string, name: string): string => `${originOf(path)}/${name}`;
 
 /** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults. */
 export interface Lens {
@@ -2299,6 +2297,31 @@ export function loadRecipes(
     });
     stepBrewers.set(recipe, new Map(given));
   }
+  // What a step's attempt records the files of: those its session is given the texts of.
+  const stepFiles = (recipe: string, id: string): StepRead | undefined => {
+    const found = stepBrewers.get(recipe)?.get(id);
+    if (found === undefined) return undefined;
+    // A loaded step's recipe and brewer files were read, each under its own name, so there is one.
+    const readOf = (of: readonly BreweryFile[], name: string): ReadFile => {
+      const [file] = of.flatMap((each) =>
+        'text' in each && nameOf(each.path) === name
+          ? [{ name, path: each.path, text: each.text }]
+          : [],
+      ) as [ReadFile];
+      return file;
+    };
+    const { inputs, name } = found.brewer;
+    const planned = inputs.some(({ from }) => from === 'plan-lenses') ? found.planLenses : [];
+    const named = new Set([
+      ...inputs.flatMap(({ from }) => inputLensesOf(from)),
+      ...(planned ?? []).map((lens) => lens.name),
+    ]);
+    return {
+      recipe: readOf(files.recipes, recipe),
+      brewer: readOf(files.brewers, name),
+      lenses: [...lenses.values()].filter((lens) => named.has(lens.name)),
+    };
+  };
   return {
     valid: true,
     defaults: defaultsInUse(breweryFiles),
@@ -2320,6 +2343,7 @@ export function loadRecipes(
     recipes: {
       find: (name) => recipes.get(name),
       turnedOff: (name) => (off.has(name) ? turnedOffReason(name) : undefined),
+      stepFiles,
     },
     recipeNames: [...recipes.keys()],
     testFirst: testFirstRecipes,

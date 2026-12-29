@@ -42,7 +42,7 @@ import type { MarkedComment } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-order-of.ts';
 import { calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
-import { code, longest } from './comment-text.ts';
+import { code, longest, shortSha } from './comment-text.ts';
 import { decisionLines } from './decision-lines.ts';
 import type { DriverEffects } from './driver.ts';
 import {
@@ -99,6 +99,7 @@ import { type Repositories, recipesFor } from './shelf.ts';
 import { stateText, type VisibilityOf } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
+import { statusFileLines } from './step-file-lines.ts';
 import { type Remedy, remediesFor } from './stop-history.ts';
 import {
   answerFormsOf,
@@ -547,7 +548,7 @@ const openLines = (
 };
 
 /** A commit as the comments show it: its first eight digits. */
-export const shortSha = (sha: string): string => sha.slice(0, 8);
+export { shortSha };
 
 /**
  * Each finding of a refused push as `<kind> on line <n> of <commit> in <place>`, the place last,
@@ -1904,6 +1905,8 @@ interface StatusOptions {
   remedies?: readonly Remedy[] | undefined;
   /** The proof branch on the code host, whose folder a Lab tech's step links. */
   proofUrl?: string | undefined;
+  /** The code host of the Brewery's and its repositories' files; default github.com. */
+  githubUrl?: string | undefined;
   /** The leftovers issues of target repositories that took a section of it. */
   leftovers?: readonly FiledLeftovers[] | undefined;
   /** Each open pull request that is not ready to merge (`mergeWaits`). */
@@ -1947,6 +1950,7 @@ export const renderStatus = (
     login,
     remedies = [],
     proofUrl,
+    githubUrl,
     leftovers = [],
     waits = new Map(),
     opened,
@@ -2021,6 +2025,8 @@ export const renderStatus = (
   ];
   const replaced = replacedLines(batch, login);
   if (replaced.length > 0) sections.push(replaced);
+  const ranWith = statusFileLines(batch, githubUrl);
+  if (ranWith.length > 0) sections.push(['**Recipe, brewers and lenses**', ...ranWith]);
   // After the steps and before the sections that grow with the out docs, so a cut keeps it.
   const decisions = decisionLines(batch);
   if (decisions.length > 0) sections.push(decisions);
@@ -2145,6 +2151,7 @@ const statusDue = (
   login?: string,
   proofUrl?: string,
   repositories?: Repositories,
+  githubUrl?: string,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -2175,6 +2182,7 @@ const statusDue = (
     login,
     remedies: remediesFor(state, batch),
     proofUrl,
+    githubUrl,
     leftovers: filedLeftovers(state, batch, recipes),
     waits: mergeWaits(state, batch, recipes),
     opened: openedPullRequest(state, batch.id),
@@ -2199,6 +2207,8 @@ export interface StatusEffectsOptions {
   stateBranchUrl?: string;
   /** The proof branch on the code host, `https://<host>/<brewery>/blob/foedrum/proof`; none links none. */
   proofUrl?: string;
+  /** The code host of the Brewery's and its repositories' files; default github.com. */
+  githubUrl?: string;
   /** The address of the plan comment of a batch's order, once it has one. */
   planComment?: (state: State, batchId: string) => string | undefined;
   /** The GitHub login gh uses, which the comment names for who answered, approved, paused, stopped, cancelled or allowed a push; none says "a person". */
@@ -2259,6 +2269,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             login,
             proofUrl,
             options.repositories,
+            options.githubUrl,
           );
     byBatch.set(batchId, due);
     return due;

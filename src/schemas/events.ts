@@ -1173,6 +1173,16 @@ export function hasCycle<K>(
 const Origin = z.enum(['project', 'brewery', 'default']);
 export type Origin = z.infer<typeof Origin>;
 
+/** A recipe, brewer or lens file as an attempt read it (`src/engine/step-files.ts`). */
+const RecordedFile = z.strictObject({
+  origin: Origin,
+  name: NonEmpty,
+  path: NonEmpty,
+  version: z.string().regex(/^[0-9a-f]{40}$/),
+  commit: CommitSha.exactOptional(),
+  repo: Repo.exactOptional(),
+});
+
 // A human's choice records who issued it and from where; a label's or the router's has neither.
 const chosen = {
   type: z.literal('batch.recipe_chosen'),
@@ -1282,6 +1292,10 @@ export const Event = z.discriminatedUnion('type', [
       .optional(),
     // An interactive step's: when its session opened, a person's wait.
     interactiveSince: Timestamp.optional(),
+    // A brewer's: the files its session reads, as they were when it was opened.
+    files: z
+      .strictObject({ recipe: RecordedFile, brewer: RecordedFile, lenses: z.array(RecordedFile) })
+      .exactOptional(),
   }),
   // `readings`: a check step's, one per check it read, in order, or a brewer's, its repository's
   // setup's. `program`: a brewer's, once its agent's session started.

@@ -248,6 +248,10 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
       const { name, origin } = recipeVersion(recipe);
       return origin ?? versionsOf(name, asked)[0];
     },
+    stepFiles: (recipe, id, asked) => {
+      const { shelf, name } = of(recipe, asked);
+      return shelf?.recipes.stepFiles?.(name, id, asked);
+    },
   };
   const brewers: Shelf['brewers'] = {
     find: (recipe, id, asked) => {

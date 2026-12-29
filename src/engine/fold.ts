@@ -69,6 +69,7 @@ import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
 import { recipeVersion } from './recipes.ts';
 import { finishedReviews } from './review-follow-up.ts';
+import type { StepFiles } from './step-files.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
@@ -234,6 +235,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** The commits the other repositories' recipes are listed at. */
       bases?: readonly { repo: string; commit: string }[];
+      /** A brewer's: the files its session reads. */
+      files?: StepFiles;
       /**
        * The kept answers as it recorded those commits or its checkouts: its lists are read with
        * these, so a later answer changes nothing its out doc is held to.
@@ -288,6 +291,8 @@ export type Attempt =
       checkouts?: readonly CheckoutRef[];
       /** The commits the other repositories' recipes are listed at, kept from its start. */
       bases?: readonly { repo: string; commit: string }[];
+      /** The files its session read, kept from its start. */
+      files?: StepFiles;
       /** The kept answers its lists were read with, kept from its start. */
       replacements?: State['replacements'];
       /** An interactive step's: when its session opened, kept from its start. */
@@ -1839,6 +1844,7 @@ function apply(state: State, event: Event): State {
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
           ...(event.bases === undefined ? {} : { bases: event.bases }),
+          ...(event.files === undefined ? {} : { files: event.files }),
           ...((event.checkouts ?? event.bases) === undefined || state.replacements === undefined
             ? {}
             : { replacements: state.replacements }),
