@@ -4,8 +4,10 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { ServeShell } from '../../src/cli/serve.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { brewers, FIX, fixBrewery, SECOND_FIX, WHAT } from '../helpers/fix-fixture.ts';
-import { handHead, webSetup } from '../helpers/review-verdict.ts';
+import { handHead, wayBackSetup, webSetup } from '../helpers/review-verdict.ts';
 
 describe('a small fix of a pull request', () => {
   const fix = fixBrewery();
@@ -23,14 +25,56 @@ describe('a small fix of a pull request', () => {
     assert.equal(asked?.refusedWhy, undefined);
   });
 
-  it('a fix after someone else pushed starts from their head', async () => {
-    await w.serve();
-    w.pushByHand();
-    await w.serve();
+  /** A fix of the head someone else pushed, approved and pushed, whose checks then pass. */
+  const fixTheirHead = async (): Promise<void> => {
     ok(await order());
     await serve();
-
     assert.equal(fix.asked[0]?.head, handHead);
+    ok(await approve());
+    await serve();
+    assert.deepEqual(fix.pushed, [FIX]);
+    w.pushByHand(FIX);
+    await serve();
+    assert.equal(w.draft(), true);
+    ok(await w.ready({ head: FIX }));
+    await serve();
+  };
+
+  it('a fix of a head a base check found someone else pushed can make the pull request ready', async () => {
+    await w.serve({}, { base: true });
+    w.pushByHand();
+    w.moveBase();
+    await w.serve({}, { base: true });
+    assert.equal(fix.folded().batches.get('12-1')?.baseChecks?.at(-1)?.branchMoved, handHead);
+
+    await fixTheirHead();
+
+    assert.equal(w.draft(), false, w.f.lines.join('\n'));
+  });
+
+  it('a fix of a head a later round found someone else pushed can make the pull request ready', async () => {
+    w.f.setup = wayBackSetup(w.f.dir.path);
+    await w.serve();
+    ok(await w.cli(['send-back', w.target(), 'Name the flag.']));
+    w.pushByHand();
+    // The fake gives a comment no node id, so hiding the outdated brief would fail every pass:
+    // the comment reads as deleted instead.
+    const fetch: typeof globalThis.fetch = async (input, init) =>
+      (init?.method ?? 'GET') === 'GET' &&
+      /\/repos\/acme\/web\/issues\/comments\/\d/.test(`${input}`)
+        ? new Response('{"message":"Not Found"}', { status: 404 })
+        : w.f.api.fetch(input, init);
+    await w.serve({
+      fetch,
+      push: () =>
+        fakeBranchPush({ commit: async () => '3d'.repeat(20), remoteTip: async () => handHead }),
+    } as Partial<ServeShell>);
+    const round = fix.folded().effects.get(JSON.stringify(['12-1', 'push.2']));
+    assert.equal((round as { moved?: string } | undefined)?.moved, handHead);
+
+    await fixTheirHead();
+
+    assert.equal(w.draft(), false, w.f.lines.join('\n'));
   });
 
   it('a brewer that is not on the list is refused with the list', async () => {
