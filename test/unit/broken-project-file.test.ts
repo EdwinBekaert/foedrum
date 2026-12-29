@@ -25,7 +25,6 @@ import {
   API_CLONE,
   BREWERY,
   FIRST,
-  firstVersion,
   folder,
   LATER,
   laterVersion,
@@ -513,8 +512,15 @@ describe('a broken file of a repository', () => {
     const cellar = await asking(brokenStout, projectStout(laterVersion));
     cellar.tips.set(WEB, LATER);
 
-    replies(cellar, '/foedrum answer cancel', 'mallory', 'NONE');
-    replies(cellar, 'Do not type /foedrum answer cancel before the fix is merged.');
+    // Each is served alone: a later reply would hide an earlier one from a reader of the newest.
+    for (const [body, author, association] of [
+      ['/foedrum answer cancel', 'mallory', 'NONE'],
+      ['Do not type /foedrum answer cancel before the fix is merged.', 'ann', 'OWNER'],
+    ] as const) {
+      replies(cellar, body, author, association);
+      await cellar.serve({ ticks: 40 });
+      assert.equal(laneOf(cellar, '12-1'), 'stuck broken_project', cellar.story());
+    }
     replies(cellar, '/foedrum answer again');
     await run(cellar, ...ORDERS);
 
