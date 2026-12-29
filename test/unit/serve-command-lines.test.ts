@@ -788,6 +788,26 @@ describe('commandLines', () => {
     });
   });
 
+  describe("a small fix's records", () => {
+    it('get no line of their own, and the command beside them keeps its line', () => {
+      const record = eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: '12-1', effect: 'fix.1' }),
+        result: {
+          pullRequest: 'https://github.com/acme/web/pull/1',
+          head: '12'.repeat(20),
+          brewer: 'nipper',
+          order: 'one sentence',
+        },
+        by: 'bea',
+        via: 'terminal',
+      });
+      schemaTakes([record]);
+
+      const line = oneLine([record, onIssue('close', { order: { issue: 3 } })]);
+      assert.match(line, /\bclosed\b/);
+    });
+  });
+
   describe('events no person typed', () => {
     it('prints nothing for an effect the engine applied by itself, which names no giver', () => {
       const applied = eventBuilders['effect.applied']();

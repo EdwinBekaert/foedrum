@@ -155,6 +155,12 @@ describe('the session of a small fix that does not end done', () => {
     assert.ok(plan?.setup, 'no setup before the brewer');
   });
 
+  it('gives a brewer the model and the effort of its recipe step', () => {
+    // The shipped recipes name blender with the strong model, and cellarman with larger effort.
+    assert.equal(setup.fixBrewer('blender')?.brewer.model, 'strong');
+    assert.equal(setup.fixBrewer('cellarman')?.brewer.effort, 'larger');
+  });
+
   it('gives a brewer no recipe names the standard model at moderate effort', () => {
     const { brewer } = setup.fixBrewer('barkeeper') ?? assert.fail('no barkeeper brewer');
 

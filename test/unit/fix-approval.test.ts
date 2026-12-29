@@ -7,8 +7,9 @@ import type { ServeShell } from '../../src/cli/serve.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import type { FixRequest, FixResult } from '../../src/engine/fix-session.ts';
 import { pushedByBatch } from '../../src/engine/pull-request.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FIX, fixBrewery, SECOND_FIX, WHAT } from '../helpers/fix-fixture.ts';
-import { handHead, heldReviews, webSetup } from '../helpers/review-verdict.ts';
+import { handHead, heldReviews, wayBackSetup, webSetup } from '../helpers/review-verdict.ts';
 
 describe('a small fix of a pull request', () => {
   const fix = fixBrewery();
@@ -44,6 +45,54 @@ describe('a small fix of a pull request', () => {
     assert.equal(fix.asked.length, 2);
     await staysUnpushed(SECOND_FIX);
     ok(await order());
+  });
+
+  it('gives the retry after a refusal, and the next fix, a try number of its own', async () => {
+    await ran();
+    ok(await refuse('the flag is --as-json'));
+    await serve();
+    ok(await refuse('still wrong'));
+    await serve();
+    ok(await order());
+    await serve();
+
+    assert.deepEqual(
+      fix.asked.map(({ attempt }) => attempt),
+      [1, 2, 3],
+    );
+  });
+
+  it('a pull request sent back after a small fix pushes the next round on top of the fix', async () => {
+    const next = '3d'.repeat(20);
+    w.f.setup = wayBackSetup(w.f.dir.path);
+    await ran();
+    ok(await approve());
+    await serve();
+    assert.deepEqual(fix.pushed, [FIX]);
+    w.pushByHand(FIX);
+
+    ok(await w.cli(['send-back', w.target(), 'Name the flag.']));
+    const rounds: string[] = [];
+    // The fake gives a comment no node id, so hiding the outdated brief would fail every pass:
+    // the comment reads as deleted instead.
+    const fetch: typeof globalThis.fetch = async (input, init) =>
+      (init?.method ?? 'GET') === 'GET' &&
+      /\/repos\/acme\/web\/issues\/comments\/\d/.test(`${input}`)
+        ? new Response('{"message":"Not Found"}', { status: 404 })
+        : w.f.api.fetch(input, init);
+    await w.serve({
+      fetch,
+      push: () =>
+        fakeBranchPush({
+          commit: async () => next,
+          remoteTip: async () => rounds.at(-1) ?? FIX,
+          push: async (commit) => {
+            rounds.push(commit);
+          },
+        }),
+    } as Partial<ServeShell>);
+
+    assert.deepEqual(rounds, [next], w.f.lines.join('\n'));
   });
 
   it('an approved fix that holds a secret is not pushed', async () => {

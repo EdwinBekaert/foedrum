@@ -194,6 +194,15 @@ describe('serveShell: the session of a small fix', () => {
     assert.equal(limits.mayCommitNothing, true);
   });
 
+  it('gives the worktree of a second try a branch of its own', async () => {
+    const { calls } = await fixed(request({ attempt: 2 }));
+
+    assert.ok(
+      calls.some((call) => call.some((arg) => arg.includes('foedrum/12-1/small-fix/2'))),
+      JSON.stringify(calls),
+    );
+  });
+
   it('tells the brewer the order, why the first try was refused and what a fix asks', async () => {
     const asked = request({ refusedWhy: 'the caller is in price.js' });
     const { plan } = await fixed(asked);

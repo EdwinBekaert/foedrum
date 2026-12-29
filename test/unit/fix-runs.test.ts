@@ -9,6 +9,7 @@ import type { FixResult, FixSession } from '../../src/engine/fix-session.ts';
 import { fixesOf, fixKey } from '../../src/engine/fixes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { branchPushes } from '../../src/engine/pull-request.ts';
+import { presentHead } from '../../src/engine/review-verdict.ts';
 import { taskTreeStart } from '../../src/engine/task-tree.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -106,6 +107,30 @@ describe('the fix runs of serve', () => {
     const { end } = fix();
     return end?.kind === 'unpushed' ? end.why : assert.fail(JSON.stringify(end));
   };
+
+  it('starts no fix while the Brewery winds down, and leaves it open', async () => {
+    events.push(eventBuilders['wind_down.started']());
+    let asked = 0;
+    await polled({
+      session: async () => {
+        asked += 1;
+        return DONE;
+      },
+    });
+
+    assert.equal(asked, 0);
+    assert.equal(fix().started, false);
+    assert.equal(fix().end, undefined);
+  });
+
+  it('has the head of a pushed fix as the present head before its checks are read', async () => {
+    events.push(...approved);
+    await polled();
+    const state = fold(events);
+    const batch = state.batches.get('b1') ?? assert.fail('no batch');
+
+    assert.equal(presentHead(state, batch, fixPullRequest), COMMIT);
+  });
 
   it('ends a fix whose repository foedrum.jsonc no longer names', async () => {
     await polled({ at: null, session: async () => assert.fail('a session ran') });
