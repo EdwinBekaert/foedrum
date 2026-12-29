@@ -29,6 +29,7 @@ What the intake does with a batch's pull request after it opens: it records its 
   Each check is recorded as `pull_request.base_checked`, with the tip, the head it merged, and the conflicting files, at most 50, when there are any; a check an older log wrote names no head and counts as one of any head, but never sends the batch back.
   A tip or a merge-tree that fails records nothing and is reported; the next pass tries again.
 - **A head someone else pushed is merged with its base too** while its checks are followed (`checkHandHead`, `src/engine/base-check.ts`, [ADR 1211c](../../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)): before the pass records those checks, and again once the base's tip moved, the head is fetched from the pull request's `refs/pull/<n>/head`, since the clone may not have it, and merged, and `pull_request.base_checked` records it with that head.
+  A head the bottle branch does not hold is not merged: nothing shows that someone pushed it.
   A conflict holds the pull request back whatever its verdict.
   Nothing of the head runs, so no check runs on its merged tree, and no comment is posted for it.
 - **A clean merge of a batch with checks to run is handed to the merged-check run**, which records it instead (`BaseCheckRepository.checks`, [ADR 0203](../../adr/0203-an-open-pull-request-s-checks-run-on-its-merged-tree-when-its-base-moves.md)).

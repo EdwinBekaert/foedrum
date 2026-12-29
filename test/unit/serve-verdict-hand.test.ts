@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { ServeShell } from '../../src/cli/serve.ts';
-import { checkHandHead } from '../../src/engine/base-check.ts';
+import { type BaseCheckRepository, checkHandHead } from '../../src/engine/base-check.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { recordChecks } from '../../src/engine/pr-checks.ts';
 import { checkedHead } from '../../src/engine/review-verdict.ts';
@@ -15,6 +15,7 @@ import { openMergeTree } from '../../src/workspace/merge-tree-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { append } from '../helpers/barkeeper.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
 import { handHead, verdictBrewery, wayBackSetup, webSetup } from '../helpers/review-verdict.ts';
 
 const AWAITING_MERGE = 'foedrum:awaiting-merge';
@@ -87,24 +88,17 @@ describe('a head pushed by hand that something holds back', () => {
     assert.equal(state().batches.get('12-1')?.pullRequestChecks?.[url()]?.head, handHead);
   });
 
-  it('records neither a merge nor checks of the head once the pass is given up', async () => {
-    await w.serve();
-    const controller = new AbortController();
+  /** One pass over the checks of a head read as `handHead`, against a fake repository. */
+  const readHandHead = async (
+    repository: Pick<BaseCheckRepository, 'mergeTree' | 'branchTip'>,
+    controller = new AbortController(),
+  ): Promise<void> => {
     const log = createCommandLog({ store: w.f.store, recipes: w.f.setup.recipes });
     const clock = () => new Date();
     const failed = (what: string): void => assert.fail(what);
-    const repository = {
-      repo: 'acme/web',
-      base: 'main',
-      tip: async () => 'f'.repeat(40),
-      mergeTree: async () => {
-        controller.abort();
-        return { kind: 'clean' as const };
-      },
-      branchTip: async () => handHead,
-    };
-    const count = w.events();
-
+    const repositories = [
+      { repo: 'acme/web', base: 'main', tip: async () => 'f'.repeat(40), ...repository },
+    ];
     await recordChecks(
       {
         log,
@@ -119,13 +113,42 @@ describe('a head pushed by hand that something holds back', () => {
         failed,
         followsHandPushes: true,
         mergeHandHead: (of) =>
-          checkHandHead({ log, repositories: [repository], clock, failed }, of, controller.signal),
+          checkHandHead({ log, repositories, clock, failed }, of, controller.signal),
       },
       controller.signal,
+    );
+  };
+
+  it('records neither a merge nor checks of the head once the pass is given up', async () => {
+    await w.serve();
+    const controller = new AbortController();
+    const count = w.events();
+
+    await readHandHead(
+      {
+        mergeTree: async () => {
+          controller.abort();
+          return { kind: 'clean' };
+        },
+        branchTip: async () => handHead,
+      },
+      controller,
     );
 
     assert.equal(controller.signal.aborted, true);
     assert.equal(w.events(), count);
+  });
+
+  it('is not merged while the bottle branch holds another commit', async () => {
+    await w.serve();
+
+    await readHandHead({
+      mergeTree: async () => assert.fail('a head the branch does not hold was merged'),
+      branchTip: async () => FAKE_COMMIT,
+    });
+
+    assert.deepEqual(state().batches.get('12-1')?.baseChecks ?? [], []);
+    assert.equal(state().batches.get('12-1')?.pullRequestChecks?.[url()]?.head, handHead);
   });
 
   it('is a draft again when a note sends its batch back before the move is recorded', async () => {

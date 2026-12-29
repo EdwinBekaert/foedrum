@@ -58,7 +58,8 @@ On GitHub, for the autonomous driver and asynchronous teammates:
   Passed checks make no pull request ready: it stays a draft until its present head has a verdict ([`foedrum ready`](commands.md#the-verdict-and-the-review)) **and** every check on that head passed, whichever comes last, and only then does a surface name it as one to merge.
   Checks passed also means what a merge brief needs: no conflict and no failing check on the merged tree, and no recorded review that has to start a fix round.
   The verdict stands for one head: a new one, a merge of the base and a commit pushed by hand included, turns the pull request back into a draft until the next, and a whole review asked for after a verdict ends it.
-  A head no push of the batch made is followed too: its checks are read while the batch is on tap with it, it is [merged with its base](../intake/open-pull-requests.md) with no check run on the merged tree, and a verdict on it makes the pull request ready once every check passed and nothing above holds it. Once the batch leaves tap, as when a note sends it back, the pull request is a draft again.
+  A head no push of the batch made is followed too: its checks are read while the batch is on tap with it, it is [merged with its base](../intake/open-pull-requests.md) with no check run on the merged tree, and a verdict on it makes the pull request ready once every check passed and nothing above holds it.
+  Once the batch leaves tap, as when a note sends it back, such a pull request is a draft again.
   A person's hold on a draft stands under either rule.
   A pull request follows this rule, or the brief's, as the setting stood when its latest merge brief was posted, and one with no brief follows this one once it has a verdict.
   A head someone else pushed gets no brief of its own, so once a verdict was given on such a head, the pull request follows this rule while its head is no push of the batch's.

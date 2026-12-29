@@ -14,7 +14,7 @@ import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type BaseCheck, type Batch, baseChecksOn, type State } from './fold.ts';
 import type { MergedCheckDue } from './merged-checks.ts';
-import { openOf, pushedByBatch } from './pull-request.ts';
+import { latestPush, openOf, pushedByBatch } from './pull-request.ts';
 import { pullRequestRoute, pullRequestWhy, sentBackFrom } from './pull-request-fix.ts';
 import { personsDraft } from './ready-for-review.ts';
 import { type Recipes, skippedByWhen } from './recipes.ts';
@@ -110,7 +110,8 @@ const conflictsOf = (merged: MergeTreeResult): { conflicts?: string[] } => {
 /**
  * Merges `head`, which someone else pushed to the pull request `pullRequest` of `batch`, with its
  * base's tip, once for each tip, and records what it found, so a conflict holds it back whatever
- * its verdict. Nothing of the head runs.
+ * its verdict. Nothing of the head runs. A head the bottle branch does not hold is left alone:
+ * nothing shows that someone pushed it.
  */
 export const checkHandHead = async (
   options: BaseCheckOptions,
@@ -131,6 +132,8 @@ export const checkHandHead = async (
       (check) => check.pullRequest === pullRequest && check.head === head,
     );
     if (before?.tip === tip) return;
+    const branch = latestPush(options.log.state(), batch.id)?.branch;
+    if (branch === undefined || (await repository.branchTip(branch, signal)) !== head) return;
     const { number } = pullRequestOf(pullRequest);
     const merged = await repository.mergeTree(head, tip, signal, number);
     if (signal.aborted) return;
