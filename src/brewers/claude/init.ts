@@ -4,7 +4,7 @@
 // is an environment failure, never retried. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
-import { ClaudeInit } from '../schemas/claude-stream.ts';
+import { ClaudeInit } from '../../schemas/claude-stream.ts';
 
 /** What the runner asked claude for. */
 export interface AskedSession {

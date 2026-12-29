@@ -9,7 +9,7 @@ import type { Env } from '../engine/brewer-env.ts';
 import { addUsage } from '../engine/usage.ts';
 import { type GravityReading, MOST_REFUSED, type Receipt, type Usage } from '../schemas/events.ts';
 import { CheckName } from '../schemas/primitives.ts';
-import type { Family, StreamFacts } from './claude-stream.ts';
+import type { Family, StreamFacts } from './claude/stream.ts';
 import { assembleBrewerPrompt, type BrewerPrompt, type RandomBytes } from './prompt.ts';
 
 /** A check of the repository as the checks before the end run it on this platform. */

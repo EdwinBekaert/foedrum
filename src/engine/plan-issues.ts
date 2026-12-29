@@ -3,6 +3,7 @@
 // and found before it is applied, and the `order.decomposed` that follows the last of them
 // (docs/design/intake/work-breakdown.md).
 
+import { ownFoldersNamed } from '../schemas/claude-folder.ts';
 import { givenName } from '../schemas/commands.ts';
 import type { Dependency, Event, PlanBlocker, SubOrderRef } from '../schemas/events.ts';
 import { panelPlanOf } from '../schemas/pilot-panel.ts';
@@ -188,7 +189,7 @@ export const bodyOf = (
       '',
       `- Changes in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
       ...doneWhenLines(doneWhen, told),
-      `- Why a person: no brewer may change a file under ${code('.claude/')}, so no batch brews this entry`,
+      `- Why a person: no brewer may change a file under ${ownFoldersNamed('`')}, so no batch brews this entry`,
       ...waits.map(({ number, kind }) => `- Blocked by #${number}: ${WAITS[kind]}`),
     ].join('\n');
   }

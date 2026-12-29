@@ -134,9 +134,10 @@ export interface CheckRunnerOptions {
   /** Default this process's. */
   platform?: NodeJS.Platform;
   /**
-   * Whether this machine runs at the sandboxed isolation level (serve's `sandbox`). The batch of a
-   * claimed pull request runs a stranger's head: at the permissions-only level, or on native
-   * Windows, its check step ends blocked on the environment before the repository's setup runs.
+   * Whether this machine is at the sandboxed isolation level, whatever agent runs (serve's
+   * `checksSandbox`, else its `sandbox`). The batch of a claimed pull request runs a stranger's
+   * head: at the permissions-only level, or on native Windows, its check step ends blocked on the
+   * environment before the repository's setup runs.
    */
   sandbox?: boolean;
   /**

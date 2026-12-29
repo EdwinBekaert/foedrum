@@ -101,4 +101,4 @@ The hook and the rules are Claude Code's to apply, and no test runs a real claud
 The organisation's managed settings still apply, and can widen what the session may do.
 The [status line](#its-status-line)'s input is written by hand in its tests, so its field names are not checked against a running claude.
 
-**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/brewers/barkeeper-session.ts` (command line, settings, environment), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.
+**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/brewers/barkeeper-session.ts` (settings, environment), `src/brewers/claude/barkeeper.ts` (command line, rules, tools), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.

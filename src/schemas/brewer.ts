@@ -176,8 +176,8 @@ const shared = {
     ),
   deadline: Duration,
   maxTurns: Count.optional(),
-  // A hung process: no line from claude's stream for `minutes`. Claude Code's own --max-turns is the
-  // only turn limit.
+  // A hung process: no line from the agent's stream for `minutes`. The agent's own stop at
+  // `maxTurns` is the only turn limit.
   stall: z.strictObject({ minutes: Count }).optional(),
   maxAttempts: Count,
   // What a retry after a failure does; an answer resumes the session that asked either way.

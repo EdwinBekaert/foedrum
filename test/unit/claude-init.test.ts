@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { type AskedSession, checkInit } from '../../src/brewers/claude-init.ts';
+import { type AskedSession, checkInit } from '../../src/brewers/claude/init.ts';
 
 const dir = join(import.meta.dirname, '..', 'fixtures', 'claude-stream');
 

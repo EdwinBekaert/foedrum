@@ -4,7 +4,7 @@
 // read (docs/design/humans/states.md). `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
-import { allInClaudeFolder } from '../schemas/claude-folder.ts';
+import { allInClaudeFolder, ownFoldersNamed } from '../schemas/claude-folder.ts';
 import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { InfectionVerdict, Question } from '../schemas/step-outcome.ts';
@@ -110,12 +110,16 @@ export const typedAnswers = (called: string, forms: readonly string[]): string =
   forms.map((form) => `foedrum answer ${called} ${form}`).join(' or ');
 
 /**
- * What heads the open findings of a findings stop that lists only findings under `.claude/`: no
- * brewer may change a file there, so another round would not help.
+ * What heads the open findings of a findings stop that lists only findings under an agent's own
+ * folder: no brewer may change a file there, so another round would not help.
  */
-export const FOR_A_PERSON = 'Left for a person: no brewer can change a file under .claude/';
+export const forAPersonHeading = (): string =>
+  `Left for a person: no brewer can change a file under ${ownFoldersNamed()}`;
 
-/** Whether a findings stop lists only findings under `.claude/`; a stop that lists none does not. */
+/**
+ * Whether a findings stop lists only findings under an agent's own folder; a stop that lists none
+ * does not.
+ */
 export const leftForPerson = (roundsOut: RoundsOut | undefined): boolean =>
   roundsOut !== undefined && roundsOut.more === 0 && allInClaudeFolder(roundsOut.open);
 

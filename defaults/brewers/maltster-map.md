@@ -29,7 +29,7 @@ Map the code that the order in {order} touches. The brewers after you write the 
 
 1. Read the order: what it asks for, its checklist, and what it says is out of scope. When the order is a sub-order, {planEntry} holds its entry of the approved plan: start from the paths it touches; where the entry and the order differ, the order decides.
 2. Read the repository's instructions, its `CLAUDE.md` or `AGENTS.md` and its README, for where its code, tests and docs live.
-3. Search the code with Grep and Glob for each name, message, value and behaviour the order mentions, and read what you find: the code the order changes, its callers, the tests that cover it and the docs that describe it.
+3. Search the files' contents and their names for each name, message, value and behaviour the order mentions, and read what you find: the code the order changes, its callers, the tests that cover it and the docs that describe it.
 4. Stop once each part of the order has the places that hold it. A map is a starting point for the brewers, who search further where it falls short; it need not list every caller.
 
 **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.

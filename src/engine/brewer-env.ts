@@ -19,8 +19,8 @@ export interface BrewerEnvLayers {
 
 /**
  * The minimal base of `serve`'s brewers, from its own environment: what a process needs to start
- * and what claude needs to find its login, never a GitHub token. No `ANTHROPIC_*` either: claude
- * would take a key exported there over the login of the agent the Brewery names.
+ * and what claude needs to find its login, never a GitHub token. No login key of claude's either:
+ * claude would take a key exported there over the login of the agent the Brewery names.
  */
 export function brewerBaseEnv(
   env: Readonly<Record<string, string | undefined>>,

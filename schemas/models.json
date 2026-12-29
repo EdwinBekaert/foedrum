@@ -37,7 +37,7 @@
       },
       "models": {
         "default": {},
-        "description": "The model id or family `claude --model` gets for each level",
+        "description": "The model id or family the agent gets for each level",
         "type": "object",
         "propertyNames": {
           "type": "string",
@@ -55,7 +55,7 @@
       },
       "efforts": {
         "default": {},
-        "description": "The word `claude --effort` gets for each of Foedrum's efforts",
+        "description": "The agent's word for each of Foedrum's efforts",
         "type": "object",
         "propertyNames": {
           "type": "string",
