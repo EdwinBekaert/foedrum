@@ -127,7 +127,7 @@ On native Windows, which has no OS sandbox, serve also records a review it finds
 - It has the read, search and shell tools and no web tool, no edit tool, no MCP server and no Agent; its shell is allowed the git commands that only read and the `run(…)` rules of the repository's `tools`.
 - Its read and search tools reach its working copy only; its commands also read the git folder behind it, the object stores that folder borrows and the toolchain folders of serve's `PATH`, and no other folder of the user's.
 - Nothing of the working copy loads as instructions, settings or hooks.
-- The order's text, the pull request's title and body, its comments and the merge brief reach it in nonce tags, as data.
+- The order's text, the pull request's title and body, its newest comments and the merge brief reach it in nonce tags, as data.
 - The repository's `setup` runs before it with the network kept, as before a check of a merged tree, so what the head's own install step does runs with that network.
 
 Its record is model text on untrusted input.

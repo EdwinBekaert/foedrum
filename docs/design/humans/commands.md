@@ -306,6 +306,7 @@ One head still takes a verdict with the setting off: a head no push of the batch
 It may be given while the checks run.
 A head no push of the batch made is the present one only once serve has read checks on it.
 What has to be fixed goes back to the brewers with `send-back`.
+A new note, or a new review on GitHub that asks for changes, ends the verdicts given on the pull request before it, also when its round leaves the head as it was.
 
 `foedrum review <pull-request> [--files <paths>...]` asks for a review of the present head, of the files named or of every changed file, also while the checks run and after a verdict; a review of every file ends the verdicts on that head.
 Foedrum starts none by itself.
