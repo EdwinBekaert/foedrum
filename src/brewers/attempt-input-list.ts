@@ -81,7 +81,7 @@ import {
   startsAgainOf,
 } from './attempt-notes.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
-import { listsOf, repositoriesListed } from './attempt-recipe-lists.ts';
+import { listOf, repositoriesListed } from './attempt-recipe-lists.ts';
 import type { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
 import {
@@ -479,7 +479,7 @@ export function createInputsFor(
     for (const each of rebuilding === undefined ? [] : (listed ?? [])) {
       await options.readFiles?.(each);
     }
-    const apart = listed && listsOf(brewers, listed);
+    const apart = listed?.map((each) => listOf(brewers, each));
     // The documentation step's brewer: it reads the base's docs part against the whole change.
     const documenting = asksFrom('docs-part');
     const docsPart = documenting ? await docsPartFor(batch, own, start) : undefined;

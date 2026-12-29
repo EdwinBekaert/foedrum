@@ -59,7 +59,7 @@ import { answersOf } from './attempt-notes.ts';
 import { planAttempt } from './attempt-plan.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
 import { createRebuilds } from './attempt-rebuilds.ts';
-import { listsOf, otherRepositories, repositoriesListed } from './attempt-recipe-lists.ts';
+import { listOf, otherRepositories, repositoriesListed } from './attempt-recipe-lists.ts';
 import { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf } from './attempt-retries.ts';
 import {
@@ -535,11 +535,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const recipesOf = (repo: string): readonly string[] | { broken: string } | undefined => {
         const now = state().batches.get(ref.batchId);
         const listed = now && repositoriesListed(options, found, now, ref);
-        const asked = listed?.filter((each) => sameRepo(each.repo, repo));
+        const asked = listed?.find((each) => sameRepo(each.repo, repo));
         if (asked === undefined) return undefined;
-        const [of] = listsOf(brewers, asked);
-        if (of === undefined) return undefined;
-        return 'broken' in of.list ? of.list : of.list.choices.map(({ name }) => name);
+        const { list } = listOf(brewers, asked);
+        return 'broken' in list ? list : list.choices.map(({ name }) => name);
       };
       const docsStep = found.brewer.guards.includes('docsOnly');
       const findingsRoute =

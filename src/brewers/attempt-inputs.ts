@@ -236,11 +236,9 @@ const testLineText = (command: Command): string =>
 /** Where a recipe's file and those of its brewers and lenses come from, a line under it. */
 const fromLine = (from: RecipeSources | undefined): string => {
   if (from === undefined) return '';
-  const parts = [
-    from.recipe,
-    ...(from.brewers.length === 0 ? [] : [`brewers ${from.brewers.join(', ')}`]),
-    ...(from.lenses.length === 0 ? [] : [`lenses ${from.lenses.join(', ')}`]),
-  ];
+  const named = (kind: string, names: readonly string[]) =>
+    names.length === 0 ? [] : [`${kind} ${names.join(', ')}`];
+  const parts = [from.recipe, ...named('brewers', from.brewers), ...named('lenses', from.lenses)];
   return `  From: ${parts.join('; ')}\n`;
 };
 

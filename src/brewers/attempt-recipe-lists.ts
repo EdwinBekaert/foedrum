@@ -27,11 +27,10 @@ const startCommits = (
   const ran = step?.attempts.get(n);
   if (step === undefined || ran === undefined || ran.phase === 'scheduled') return [];
   const resumes = ran.session?.resumes;
-  const sessions = [...step.attempts.values()].filter(
-    (each) => each.phase !== 'scheduled' && resumes !== undefined && each.session?.id === resumes,
-  );
-  for (const each of [ran, ...sessions]) {
-    const recorded = each.phase === 'scheduled' ? undefined : (each.checkouts ?? each.bases);
+  for (const each of [ran, ...step.attempts.values()]) {
+    if (each.phase === 'scheduled') continue;
+    if (each !== ran && (resumes === undefined || each.session?.id !== resumes)) continue;
+    const recorded = each.checkouts ?? each.bases;
     if (recorded !== undefined) return recorded;
   }
   return [];
@@ -68,8 +67,8 @@ export function repositoriesListed(
   // The batch's own repository is read at the commit the batch recorded.
   const own = askedOf(state(), batch.id, repositories);
   // A plan lens judges the plan by what its planner was given, whatever moved since.
-  const record = reviewsAPlan(found) ? latestPlan(batch) : ref;
-  const commits = record === undefined ? [] : startCommits(batch, record.stepId, record.attempt);
+  const record = (reviewsAPlan(found) ? latestPlan(batch) : undefined) ?? ref;
+  const commits = startCommits(batch, record.stepId, record.attempt);
   return repositories.map(({ repo }) => {
     if (own.repo !== undefined && sameRepo(own.repo, repo)) return { ...own, repo: own.repo };
     const at = commits.find((each) => sameRepo(each.repo, repo));
@@ -93,12 +92,11 @@ export function otherRepositories(
   return listed.flatMap(({ repo }) => (sameRepo(own, repo) ? [] : [repo]));
 }
 
-/** The list of each repository `asked` asks for. */
-export const listsOf = (
+/** The list of the repository `asked` asks for. */
+export const listOf = (
   brewers: StepBrewers,
-  asked: readonly (Asked & { repo: string })[],
-): RepositoryRecipes[] =>
-  asked.map((each) => ({
-    repo: each.repo,
-    list: brewers.building?.(each) ?? { choices: [] },
-  }));
+  asked: Asked & { repo: string },
+): RepositoryRecipes => ({
+  repo: asked.repo,
+  list: brewers.building?.(asked) ?? { choices: [] },
+});
