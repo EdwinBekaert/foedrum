@@ -8,6 +8,13 @@ The command line, the stream, the settings file, the sessions and the checks of 
 ## Decision
 No file of `src/` or `defaults/` outside `src/brewers/claude/` names a flag, variable, tool name or text of claude's. `test/unit/claude-stays-inside.test.ts` reads every one of them for the lists `words()` of claude's object gives, with no other file excepted, and checks that each flag of the command lines the object builds and each tool of its rules is listed. The names of its folders, such as `.claude/`, are not in the lists. No code in `src/` outside the agent objects and their list compares an agent's kind.
 
+How a name must stand to count is the test's own rule:
+
+- A flag counts wherever it stands as a whole word, a comment included. A flag other programs take too, such as `--version`, is not in the list.
+- A variable counts wherever it stands; a listed name that ends in `_` counts for every name it starts.
+- A tool name counts alone in quotes or backticks, as a rule such as `Edit(x)`, and before the word `tool`. In a file under `defaults/` it also counts anywhere as a word, unless it is an ordinary word or a shell's name too: `Read`, `Edit`, `Write`, `Task`, `Agent`, `Bash` and `PowerShell`.
+- A text counts wherever it stands. A message of Foedrum's own that only names the program holds none of them.
+
 The object's members:
 
 - `name`: the program's name.
