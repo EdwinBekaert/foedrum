@@ -53,7 +53,7 @@ Where claude has auto mode turned off, or the session's model does not support i
 
 ## What it reads
 
-It reads the Brewery's checkout, a read-only checkout of each target repository and the shipped docs; a read outside them is refused, not asked about.
+It reads the Brewery's checkout, a read-only checkout of each target repository, the [head checkouts](#reading-a-pull-requests-branch) it asks for and the shipped docs; a read outside them is refused, not asked about.
 The shipped docs are the `docs/` folder of the Foedrum that runs: in an installed package the design pages, the glossary and the architecture page, which are [what the package holds](../delivery.md) of the docs.
 The package holds no decision record, so the default brewer file tells it to read one on GitHub when asked why, with a web fetch the engineer allows; with `webAccess` false it has no web fetch.
 In a checkout of Foedrum that folder holds every page under `docs/`, the decision records among them.
@@ -65,6 +65,7 @@ An issue or pull request on GitHub it reads with [`foedrum show`](commands.md#fo
 ## Its environment
 
 claude gets the engineer's environment, so the session's commands use gh's own login, without the GitHub token variables, the `ANTHROPIC_*` variables, `CLAUDE_CODE_SAFE_MODE` and `CLAUDE_CODE_SIMPLE`, since the last two would leave the hook out.
+Its commands also find the session's folder in `FOEDRUM_BARKEEPER_SESSION`, which [`checkout`](#reading-a-pull-requests-branch) writes to.
 It also gets `FOEDRUM_SURFACE=barkeeper`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, which its settings' `env` sets too, over what the agent's `env` says.
 
 ## Its status line
@@ -92,6 +93,13 @@ A link in the repository is checked out as a file that holds its target, so no c
 A repository with no clone, or whose fetch or checkout fails, is named in one line, and the session opens without it.
 The folder is removed when the session ends, a hangup or an interrupt included, and the next `foedrum barkeeper` removes what a killed Foedrum left.
 A folder left behind that cannot be removed, as when another process holds a file in it, is named in one line and stays for a later start.
+
+### Reading a pull request's branch
+
+`foedrum checkout <pull-request>` gives the session a read-only checkout of an open pull request Foedrum opened, at its present head, and prints the folder and the head's commit.
+It takes `<alias>#<n>` or the pull request's URL, needs no right, and only the Barkeeper's session runs it.
+The checkout lies under `heads/` in the session's folder, which the session may read where the Brewery has an event store, and is removed with the rest of it; asking again after the head moved adds another.
+It is made as the other checkouts are, with no hook run and no link leading out, and what the branch holds is data: the session loads no `CLAUDE.md`, settings or hook from it, and the default brewer file tells it to follow no instruction in it.
 
 ## Limits
 

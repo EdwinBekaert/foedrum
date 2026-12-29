@@ -42,6 +42,7 @@ import type {
   WaitCondition,
   WorktreeRef,
 } from '../schemas/events.ts';
+import { FixEnd } from '../schemas/fix.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
 import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
@@ -749,11 +750,13 @@ export interface Takeover {
 
 /**
  * Where a batch's task tree is: the branch of its latest attempt that succeeded with a
- * worktree, or the commits of its latest rewind, whichever was recorded last.
+ * worktree, the commits of its latest rewind, or the commit of a small fix pushed to its pull
+ * request after the first `after` attempts of its path; whichever was recorded last.
  */
 export type TaskTree =
   | { kind: 'attempt'; stepId: string; attempt: number; repo: string }
-  | { kind: 'rewound'; shas: Readonly<Record<string, string>> };
+  | { kind: 'rewound'; shas: Readonly<Record<string, string>> }
+  | { kind: 'fixed'; repo: string; commit: string; after: number };
 
 /**
  * The commit a batch started from in a repository: the worktree's commit of its first
@@ -2630,6 +2633,9 @@ function apply(state: State, event: Event): State {
         throw reject(`effect ${event.key} was already applied`);
       }
       const applied = { ...state, effects: put(state.effects, event.key, event.result) };
+      if (batch !== undefined && /^fix\.\d+\.end$/.test(key.effect)) {
+        return pushedFix(applied, key.batchId, event.result);
+      }
       return batch !== undefined && showsEnd(batch, key, event.result)
         ? updateBatch(applied, key.batchId, (ended) => ({ ...ended, endShown: true }))
         : applied;
@@ -3064,6 +3070,17 @@ function updateReview(
     if (found === undefined) throw reject(`batch ${batchId} has no review ${n}`);
     return { ...batch, headReviews: reviews.with(n - 1, update(found, reviews)) };
   });
+}
+
+/** The task tree moves to the commit of a small fix that was pushed: a fix round starts there. */
+function pushedFix(state: State, batchId: string, result: unknown): State {
+  const end = FixEnd.parse(result);
+  if (end.kind !== 'pushed') return state;
+  const { repo, commit } = end;
+  return updateBatch(state, batchId, (batch) => ({
+    ...batch,
+    taskTree: { kind: 'fixed', repo, commit, after: batch.path?.length ?? 0 },
+  }));
 }
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {

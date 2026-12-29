@@ -42,6 +42,7 @@ import { inWorktree } from '../workspace/worktree-git.ts';
 import { fetchPackageBehind, packageCommit } from './package-behind.ts';
 import type { ServeShell } from './serve.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
+import { fixSessionOf } from './serve-fix.ts';
 import { reviewSessionOf } from './serve-review.ts';
 import { setupFilesIn, watchSetupFiles } from './setup-files.ts';
 
@@ -200,6 +201,26 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
     return worktreeClonePath(workRoot, repository);
   };
+  const worktrees: ServeShell['worktrees'] = async (repository) => {
+    const { repo, source } = repository;
+    const own = ownRemote(workRoot, repo);
+    if (source === 'local') {
+      return openAttemptWorktrees({
+        git,
+        workRoot,
+        repo,
+        clone: worktreeClonePath(workRoot, repository),
+        own,
+      });
+    }
+    const managed = await managedClone(repository);
+    return openAttemptWorktrees({ git, workRoot, repo, clone: managed, own });
+  };
+  // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
+  // its end in the checks'.
+  const runner: ServeShell['runner'] = (claude, plan) =>
+    headless(claude, setupExec, checksExec)(plan);
+  const platform = checks?.platform ?? process.platform;
   return {
     out,
     // Ctrl+C, a kill, a closed terminal, Ctrl+Break: each stops the runs through the driver, whose
@@ -246,21 +267,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
             samePath(realPath(resolve(clone)), realPath(resolve(root))),
         ),
       }),
-    worktrees: async (repository) => {
-      const { repo, source } = repository;
-      const own = ownRemote(workRoot, repo);
-      if (source === 'local') {
-        return openAttemptWorktrees({
-          git,
-          workRoot,
-          repo,
-          clone: worktreeClonePath(workRoot, repository),
-          own,
-        });
-      }
-      const managed = await managedClone(repository);
-      return openAttemptWorktrees({ git, workRoot, repo, clone: managed, own });
-    },
+    worktrees,
     // From the objects of the clone the worktrees are added to.
     push: (repository) =>
       openBranchPush({
@@ -300,9 +307,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     // In the worktree of the check attempt, git as the engine's calls in the clone.
     merge: (repository) =>
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
-    // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
-    // its end in the checks'.
-    runner: (claude, plan) => headless(claude, setupExec, checksExec)(plan),
+    runner,
     exec: checksExec,
     setup: setupExec,
     reviewSession: reviewSessionOf({
@@ -310,8 +315,9 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       git,
       exec: options.review ?? execProcess,
       setupExec,
-      platform: checks?.platform ?? process.platform,
+      platform,
     }),
+    fixSession: fixSessionOf({ setup, git, platform, worktrees, runner }),
     gh,
     git,
     notify,

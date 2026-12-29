@@ -59,7 +59,10 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   `false` also refuses the Barkeeper [`foedrum merge-after`](../humans/commands.md#merge-after), which a person may still give, and a wait holds under either value.
   Both `barkeeperDecidesReady` and `reviewConcurrency` follow the file while `foedrum serve` runs, as every setting it [takes over](#while-serve-runs) does.
   The Barkeeper has no command that changes it.
-- `reviewConcurrency`, at the top level, is a whole number from 1 to 20, default 2: how many sessions of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) run at once, which take no brewing slot.
+- `reviewConcurrency`, at the top level, is a whole number from 1 to 20, default 2: how many sessions of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) and of [`foedrum fix`](../humans/commands.md#a-small-fix) run at once, the two together, which take no brewing slot.
+- `fixBrewers`, at the top level, is a list of 1 to 20 brewer names `foedrum fix` may name, `scrivener-docs`, `nipper`, `gauger` and `finer-fine` when left out; one that writes and commits nothing is refused all the same ([a small fix](../humans/commands.md#a-small-fix), [ADR 2373](../../adr/2373-a-small-fix-of-a-pull-request-is-pushed-after-its-commit-is-approved.md)).
+- `fixLines`, at the top level, is a whole number from 1 to 1000, default 50: how many changed lines a small fix may hold, tests included.
+  It follows the file while `foedrum serve` runs, and `fixBrewers` is read as each fix is ordered.
 - `testReport` is `{ "format": "tap" }` (the test command writes TAP to standard output), `{ "format": "tap", "path": … }` or `{ "format": "junit", "path": … }`; the path is relative to the worktree, never leaves it, and uses only file names Windows can create (no device names such as `con`, no trailing dot or space, none of `<>:"|?*` or control characters).
   A test report needs a `test` command.
   The red proof reads the test map's reports, not this one; freshness by runs reads where it is written ([the test map](../checks/test-map.md)).
@@ -233,6 +236,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
   Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
   A repository taken out goes on with the last good settings it had until that restart.
 - A session of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) is built from the settings serve started with, so a changed `agent`, `models.jsonc`, or `setup` or `tools` of a repository reaches reviews only after a restart, though serve says no line that asks for one; `reviewConcurrency` follows the file.
+- The session of a [small fix](../humans/commands.md#a-small-fix) is built from them too, so a changed brewer file or recipe level, `agent`, `models.jsonc`, or `setup`, `tools` or checks of a repository reaches fixes only after a restart, again with no line that asks for one.
 - On native Windows, a check step, `setup` or `afterRules` that a change adds is said to run outside an OS sandbox, as at the start (`outsideSandboxLines`, `src/cli/serve-lines.ts`).
 
 `foedrum brew` and `foedrum resume` read the Brewery's files at their start.

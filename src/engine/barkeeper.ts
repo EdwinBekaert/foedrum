@@ -38,13 +38,13 @@ const classed = (of: BarkeeperClass, names: string) =>
 const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ...classed(
     'reading',
-    'doctor status show stuck brewers lenses handover decisions picks replay barkeeper',
+    'doctor status show stuck brewers lenses handover decisions picks replay barkeeper checkout',
   ),
   ...classed('memory', 'note'),
   // The setting that makes it the one to decide what is ready gives these, so no right does.
   ...classed('memory', 'ready review merge-after'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
-  ...classed('kind', 'group file label close send-back'),
+  ...classed('kind', 'group file label close send-back fix'),
   ...classed(
     'refused',
     'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke',
@@ -90,6 +90,8 @@ const COLUMNS = {
   label: ['label'],
   close: ['close'],
   'send-back': ['send-back'],
+  // A small fix of a pull request: its order and each answer to its change.
+  'small fix': ['fix'],
 } as const;
 
 type Column = keyof typeof COLUMNS;
@@ -179,7 +181,7 @@ const ROWS = [
   row(
     'stopped',
     ['batch.stuck'],
-    ['end', 'recipe', 'past', 'ignore', 'back', 'retry', 'send-back'],
+    ['end', 'recipe', 'past', 'ignore', 'back', 'retry', 'send-back', 'small fix'],
     'stopped the batch',
   ),
   row('paused', ['order.paused'], ['end', 'pause', 'continue', 'nip'], 'paused it'),
@@ -187,7 +189,7 @@ const ROWS = [
   row('continued with --all', ['order.continued'], ['end', 'pause'], 'continued every order'),
   row('ranked', ['order.ranked'], ['end', 'pause', 'nip'], 'ranked the order'),
   row('ordered by hand', ['batch.ordered'], ['end'], 'ordered it by hand'),
-  row('taken over', ['batch.taken_over'], ['end', 'send-back'], 'took it over'),
+  row('taken over', ['batch.taken_over'], ['end', 'send-back', 'small fix'], 'took it over'),
   row(
     'sub-order merged or dropped',
     ['sub_order.merged', 'sub_order.dropped'],
@@ -337,7 +339,7 @@ export type KindCommand =
   | { kind: 'file' }
   | { kind: 'label' }
   | { kind: 'close'; order: OrderRef }
-  | { kind: 'send-back'; batchId: string }
+  | { kind: 'send-back' | 'fix'; batchId: string }
   // Apart, so a check of both kinds narrows the rest to commands of a batch.
   | { kind: 'pause'; order?: OrderRef | undefined }
   | { kind: 'continue'; order?: OrderRef | undefined };
@@ -370,6 +372,7 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
     case 'label':
     case 'close':
     case 'send-back':
+    case 'fix':
       return { kind: command.kind };
     case 'continue':
       return { kind: 'pause' };
@@ -526,6 +529,8 @@ const columnsOf = (
     case 'approve':
     case 'send-back':
       return [command.kind];
+    case 'fix':
+      return ['small fix'];
     case 'answer': {
       const { findings, answers } = command;
       if (findings !== undefined) {
