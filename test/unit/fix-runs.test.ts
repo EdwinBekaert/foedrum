@@ -8,16 +8,20 @@ import { createFixRuns, type FixRepository } from '../../src/engine/fix-runs.ts'
 import type { FixResult, FixSession } from '../../src/engine/fix-session.ts';
 import { fixesOf, fixKey } from '../../src/engine/fixes.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { branchPushes } from '../../src/engine/pull-request.ts';
 import { taskTreeStart } from '../../src/engine/task-tree.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { PushResult } from '../../src/schemas/store.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import {
   firstHead,
   fixPullRequest,
+  fixRound,
   openedOnTap,
   orderedWith,
+  secondHead,
 } from '../helpers/open-pull-request.ts';
 
 const COMMIT = '1f'.repeat(20);
@@ -231,6 +235,29 @@ describe('the fix runs of serve', () => {
     // The remote holds the commit: the cleanup keeps no branch of the clone for it.
     const ended = fold([...events, eventBuilders['batch.cancelled']({})]);
     assert.deepEqual([...(worktreeClaims(ended, []).unpushed?.keys() ?? [])], []);
+  });
+
+  it('claims the worktrees of both tries of a fix until it ends', () => {
+    events.push(...approved);
+    const leased = () => worktreeClaims(fold(events), []).leased;
+
+    assert.deepEqual(leased(), [
+      { batchId: 'b1', stepId: 'small-fix', attempt: 1 },
+      { batchId: 'b1', stepId: 'small-fix', attempt: 2 },
+    ]);
+    events.push(recorded('end', { kind: 'unpushed', why: 'the brewer changed nothing' }));
+    assert.deepEqual(leased(), []);
+  });
+
+  it('leaves the push of a later round at its own commit after a fix of the first', async () => {
+    events.push(...approved);
+    await polled();
+    events.push(...fixRound('b1', COMMIT, secondHead));
+
+    assert.deepEqual(
+      branchPushes(fold(events), 'b1').map((push) => PushResult.parse(push).commit),
+      [COMMIT, secondHead],
+    );
   });
 
   it('moves the task tree of a batch with no path too', () => {

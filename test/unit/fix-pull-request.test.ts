@@ -267,6 +267,15 @@ describe('a small fix of a pull request', () => {
     assert.deepEqual(pushed, []);
   });
 
+  it('a change approved and not yet pushed takes no second answer', async () => {
+    await ran();
+    ok(await approve());
+
+    no(await refuse('too late'), /waits for an answer/);
+    await serve();
+    assert.deepEqual(pushed, [FIX]);
+  });
+
   it('a refused fix is tried once more with the reason, then ends with nothing on the branch', async () => {
     await ran();
     ok(await refuse('the flag is --as-json'));

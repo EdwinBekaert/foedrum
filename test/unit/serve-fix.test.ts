@@ -99,6 +99,35 @@ describe('the session of a small fix that does not end done', () => {
 
   const failed: Ending = { kind: 'failed', retryable: false, reason: 'no matter' };
 
+  it('stops a session that runs past the deadline of its brewer', async () => {
+    const found = setup.fixBrewer('finer-fine') ?? assert.fail('no finer-fine brewer');
+    const late = { ...found, brewer: { ...found.brewer, deadline: '0s' } };
+    const result = await fixSessionOf({
+      setup: { ...setup, fixBrewer: () => late },
+      git: async () => ok(`${HEAD}\n`),
+      platform: 'linux',
+      worktrees: async () =>
+        ({
+          create: async () => ({ path: setup.workRoot, branch: 'foedrum/12-1/small-fix/1' }),
+        }) as unknown as AttemptWorktrees,
+      runner: () => {
+        let stop: () => void = () => {};
+        const ended = new Promise<{ ending: Ending }>((resolve) => {
+          // Holds the process open, since a deadline's timer does not, and ends a session that
+          // nothing stops.
+          const hang = setTimeout(() => resolve({ ending: failed }), 5_000);
+          stop = () => {
+            clearTimeout(hang);
+            resolve({ ending: { kind: 'cancelled' } });
+          };
+        });
+        return { start: () => ({ ended, stop: () => stop() }), progress: () => undefined };
+      },
+    })(request(), new AbortController().signal);
+
+    assert.deepEqual(result, { kind: 'failed', reason: 'it was cancelled' });
+  });
+
   it('refuses a brewer the Brewery has no file of', async () => {
     await assert.rejects(run(failed, request({ brewer: 'nobody' })), /no brewer file nobody/);
   });
