@@ -576,7 +576,7 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(body, /project\/diff\/yeast\]\(|\/blob\//);
     });
 
-    it('shows nothing of a file name that looks like a secret', async () => {
+    it('leaves out of the brief a file name that looks like a secret', async () => {
       // Built at run time, so no scanner takes this file for one that holds a token.
       const secret = ['ghp', 'A1b2'.repeat(9)].join('_');
 
