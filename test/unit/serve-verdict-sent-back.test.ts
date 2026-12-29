@@ -1,6 +1,7 @@
 // A new request for changes ends the verdicts given on its pull request and holds it until its
-// round, whoever pushed its head; and one intake pass reads each base's tip once. Through runServe
-// and runCli on a fake GitHub, the fold, and the intake on fakes; no process starts.
+// round, or, once no round can follow, until a later verdict; and one intake pass reads each
+// base's tip once. Through runServe and runCli on a fake GitHub, the fold, and the intake on
+// fakes; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
