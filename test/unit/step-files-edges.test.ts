@@ -280,6 +280,16 @@ describe('what a checkout’s commit holds of a file', () => {
     assert.equal(await committedAt(checkoutGit(url, '040000').git), undefined);
   });
 
+  it('takes nothing from the output of a git that fails', async () => {
+    const answering = checkoutGit('https://github.com/acme/web.git').git;
+    const git: Git = async (cwd, args, options) => {
+      const answer = await answering(cwd, args, options);
+      return args.includes('get-url') ? { ...answer, code: 2 } : answer;
+    };
+
+    assert.deepStrictEqual(await committedAt(git), held);
+  });
+
   it('says nothing when git cannot run, so that the step still starts', async () => {
     const git: Git = () => Promise.reject(new Error('spawn git ENOENT'));
 
