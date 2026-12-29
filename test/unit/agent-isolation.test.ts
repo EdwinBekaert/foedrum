@@ -3,16 +3,27 @@
 // object. No process starts.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import type { AgentProgram } from '../../src/brewers/agent.ts';
 import { AGENTS } from '../../src/brewers/agents.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { type DoctorFacts, diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
+import { runServe } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { serveSetupIn } from '../../src/cli/serve-main.ts';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import { agentBrewery, machine, resolve } from '../helpers/agent-checks.ts';
 import { linux, macos, windows } from '../helpers/doctor-facts.ts';
-import { config, serveInputs } from '../helpers/serve-brewery.ts';
+import { fakeGitHubApi, headOf } from '../helpers/fake-github-api.ts';
+import { claimOrigin } from '../helpers/pull-request-claim.ts';
+import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { sessionAgent } from '../helpers/session-agent.ts';
 
 /**
@@ -89,10 +100,111 @@ describe("the isolation level of an agent's brewers", () => {
     assert.equal(await sandboxOfServe(), true);
   });
 
-  it("keeps Foedrum's own sandbox for check steps and setups, whatever the agent's object says", (t) => {
+  const f = serveFixture();
+
+  // A claimed pull request's head is a stranger's code, so its check step runs only where a sandbox
+  // holds the checks: the one step where a wrong sandbox level stops the run. The check runner reads
+  // the real platform, and on native Windows nothing sandboxes the head.
+  it("keeps Foedrum's own sandbox for check steps and setups, whatever the agent's object says", {
+    skip: process.platform === 'win32' && 'the head runs only where an OS sandbox holds it',
+  }, async (t) => {
     agentWithoutSandbox(t);
-    const setup = served({ isolation: { minimum: 'sandboxed' } });
-    assert.equal(setup.unsandboxedChecks, false);
+    const given = serveInputs();
+    const { defaults } = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
+    const result = serveSetup({
+      ...given,
+      files: {
+        ...given.files,
+        config: config(
+          { isolation: { minimum: 'sandboxed' } },
+          {
+            alias: 'web',
+            intake: { labels: ['foedrum'] },
+            setup: { command: 'npm ci', timeout: '5m' },
+          },
+        ),
+        local: local({ workRoot: f.dir.path }),
+        brewery: { ...given.files.brewery, ...(defaults === undefined ? {} : { defaults }) },
+      },
+      diagnosis: diagnose(facts({ isolation: { minimum: 'sandboxed' } })),
+    });
+    if (result.kind !== 'ready') assert.fail(result.problems.join('\n'));
+    assert.equal(result.setup.unsandboxedChecks, false);
+    f.setup = result.setup;
+
+    const empty = openSqliteEventStore(':memory:');
+    const store: EventStore = { ...empty, close: () => {} };
+    f.store = store;
+    const github = fakeGitHubApi({
+      login: 'mallory',
+      issues: { 'acme/brewery': [], 'acme/web': [] },
+    });
+    await github.fetch('https://api.github.com/repos/acme/web/pulls', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Bump', head: 'bump', base: 'main', body: 'Bumps' }),
+    });
+    const number = github.pulls.at(-1)?.number ?? assert.fail('no pull request was opened');
+    github.issues['acme/web']?.push({
+      number,
+      labels: [],
+      author: 'mallory',
+      title: 'Bump',
+      body: 'Bumps',
+    });
+    const batchId = `web-${number}`;
+    const log = createCommandLog({ store, recipes: f.setup.recipes });
+    log.issue(
+      {
+        kind: 'order_again',
+        batchId,
+        order: { issue: number, repo: 'acme/web' },
+        by: 'ann',
+        via: 'terminal',
+        claimedPullRequest: claimOrigin(headOf(number)),
+      },
+      t0,
+    );
+    const routed = log.issue(
+      {
+        kind: 'route',
+        batchId,
+        recipe: PULL_REQUEST_RECIPE,
+        reason: 'label',
+        source: 'label',
+      },
+      t0,
+    );
+    assert.equal(routed.kind, 'accepted', JSON.stringify(routed));
+
+    const ran: string[] = [];
+    const runs =
+      (where: string): ExecProcess =>
+      async (file) => {
+        ran.push(`${where} ${file}`);
+        return { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
+      };
+    const lane = () =>
+      createCommandLog({ store, recipes: f.setup.recipes }).state().batches.get(batchId)?.lane.kind;
+    let now = t0.getTime();
+    await runServe(
+      f.setup,
+      f.shell({
+        fetch: github.fetch,
+        exec: runs('checks'),
+        setup: runs('setup'),
+        clock: () => new Date(now),
+        wait: async () => {
+          f.calls.push('wait');
+          now += 5000;
+          await new Promise((done) => setTimeout(done, 1));
+          if (ran.includes('checks npm test') || lane() === 'stuck' || f.calls.length > 200) {
+            f.controller.abort();
+          }
+        },
+      }),
+    );
+    assert.ok(ran.includes('setup npm ci'), f.lines.join('\n'));
+    assert.ok(ran.includes('checks npm test'), f.lines.join('\n'));
   });
 });
 
