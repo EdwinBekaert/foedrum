@@ -21,6 +21,7 @@ import type {
   MutantRecord,
   OpenFinding,
   OrderRef,
+  Origin,
   PlanBlocker,
   PlanOrigin,
   ProgramReport,
@@ -64,6 +65,7 @@ import { effectKey } from './effect-key.ts';
 import { same } from './issue-claims.ts';
 import { MASH_IN, MASH_OVERRIDE_REASON } from './mash-in.ts';
 import { ranIn } from './ran-in.ts';
+import { recipeVersion } from './recipes.ts';
 import { finishedReviews } from './review-follow-up.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
@@ -209,6 +211,8 @@ export type Attempt =
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
       checkouts?: readonly CheckoutRef[];
+      /** The commits the other repositories' recipes are listed at. */
+      bases?: readonly { repo: string; commit: string }[];
       /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
       /** Since when it waits for an evaluation issue; its deadline does not run out meanwhile. */
@@ -254,6 +258,8 @@ export type Attempt =
       worktree?: WorktreeRef;
       /** A Brewery order's read-only attempt's, in place of a worktree. */
       checkouts?: readonly CheckoutRef[];
+      /** The commits the other repositories' recipes are listed at, kept from its start. */
+      bases?: readonly { repo: string; commit: string }[];
       /** An interactive step's: when its session opened, kept from its start. */
       interactiveSince?: string;
       /** The digests of what it read. */
@@ -877,6 +883,8 @@ export interface Batch {
     | { source: 'label' | 'router' }
     | { source: 'human'; by: string; via: Surface; askedBy?: string; suggested?: string }
   );
+  /** Whose file `recipe` is, where its choice recorded one: each version's limit is its own. */
+  recipeOrigin?: Origin;
   /**
    * How many times a person chose each recipe in it, by name, so a choice back to an earlier recipe
    * labels the issue again; absent while no person chose one.
@@ -1637,9 +1645,11 @@ function apply(state: State, event: Event): State {
           skips: _past,
           skipVia: _pastVia,
           answered: _answered,
+          recipeOrigin: _origin,
           ...batch
         }) => ({
           ...batch,
+          ...(event.origin === undefined ? {} : { recipeOrigin: event.origin }),
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
           ...(event.reason === MASH_OVERRIDE_REASON
@@ -1785,6 +1795,7 @@ function apply(state: State, event: Event): State {
               }),
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
+          ...(event.bases === undefined ? {} : { bases: event.bases }),
           ...(event.interactiveSince === undefined
             ? {}
             : { interactiveSince: event.interactiveSince }),
@@ -3181,8 +3192,8 @@ const withAnswersCut = (
     [...steps].map(([id, step]) => {
       const latest = nextAttemptOf(step) - 1;
       const inputs = step.inputs.map((input) => {
-        const recipe = step.attempts.get(input.attempt)?.recipe;
-        return input.cutAt === undefined && (recipe === asking || recipe === MASH_IN)
+        const { name } = recipeVersion(step.attempts.get(input.attempt)?.recipe ?? '');
+        return input.cutAt === undefined && (name === asking || name === MASH_IN)
           ? { ...input, cutAt: latest }
           : input;
       });

@@ -12,6 +12,7 @@ import type { Attempt, Proof, State, Step, Taught } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { ranIn } from './ran-in.ts';
 import { counted, receiptParts } from './receipt.ts';
+import { recipeVersion } from './recipes.ts';
 import { sameRepo } from './task-tree.ts';
 
 /** The answer that accepts no proposal. */
@@ -199,7 +200,7 @@ export const provable = (
   source: LessonSource,
   recipe: string,
   repo?: string,
-): boolean => runnable(state, source, repo)?.recipe === recipe;
+): boolean => recipeVersion(runnable(state, source, repo)?.recipe ?? '').name === recipe;
 
 /** The attempt `source` names when a prove attempt can run it again, whatever its recipe. */
 const runnable = (

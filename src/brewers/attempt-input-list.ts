@@ -36,7 +36,12 @@ import {
   planRestText,
 } from '../engine/plan-comment.ts';
 import { changedFilesText, earlierFindingsText } from '../engine/recheck-input.ts';
-import { inputLensesOf, MAX_INPUT_BYTES, type StepBrewer } from '../engine/recipe-files.ts';
+import {
+  inputLensesOf,
+  MAX_INPUT_BYTES,
+  reviewsAPlan,
+  type StepBrewer,
+} from '../engine/recipe-files.ts';
 import type { Asked } from '../engine/recipes.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import { askedOf } from '../engine/shelf.ts';
@@ -81,6 +86,7 @@ import {
   startsAgainOf,
 } from './attempt-notes.ts';
 import type { AttemptPlansOptions } from './attempt-plans-options.ts';
+import { listOf, repositoriesListed } from './attempt-recipe-lists.ts';
 import type { createRepositoryReads } from './attempt-repositories.ts';
 import { handBackInputOf, retryInputOf, scanRetryOf } from './attempt-retries.ts';
 import {
@@ -137,6 +143,7 @@ export function createInputsFor(
     | 'users'
     | 'testMapAt'
     | 'now'
+    | 'readFiles'
   >,
   {
     platform,
@@ -383,7 +390,7 @@ export function createInputsFor(
     const stepLenses = found.together ?? (found.lens === undefined ? [] : [found.lens]);
     // A step whose lenses review a plan reads the batch's latest plan and the repositories, where
     // a step of a diff reads the change.
-    const planLens = stepLenses[0]?.startsWith('plan/') === true;
+    const planLens = reviewsAPlan(found);
     // The system map, read again where a base moved, when the step reads the repositories; a
     // rebuild reads none and records none, and holds the entries its original's prompt held.
     const readsMap = planLens || found.brewer.inputs.some(({ from }) => from === 'repositories');
@@ -472,6 +479,12 @@ export function createInputsFor(
         ? undefined
         : { commit: stocked.commit, findings: walkThroughText(stocked.findings) };
     const curatable = await curatableFor(found, checkouts, rebuilding);
+    const listed = repositoriesListed(options, found, batch, ref);
+    // Read by the caller for a fresh attempt; a rebuild reads them here.
+    for (const each of rebuilding === undefined ? [] : (listed ?? [])) {
+      await options.readFiles?.(each);
+    }
+    const apart = listed?.map((each) => listOf(brewers, each));
     // The documentation step's brewer: it reads the base's docs part against the whole change.
     const documenting = asksFrom('docs-part');
     const docsPart = documenting ? await docsPartFor(batch, own, start) : undefined;
@@ -483,6 +496,8 @@ export function createInputsFor(
       lenses: lensesOf(found, asked),
       brewery: repositories,
       choices: found.choices,
+      sources: found.sources,
+      apart,
       corrects: found.chosenBy !== undefined || routed?.why === 'findings',
       planEntry: entry,
       release,
@@ -541,6 +556,8 @@ export function createInputsFor(
             found.choices,
             options.subOrderLines,
             options.subOrderMostLines,
+            apart,
+            found.sources,
           )
         : []),
     ]) {

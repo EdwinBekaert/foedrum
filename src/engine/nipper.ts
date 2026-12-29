@@ -61,7 +61,7 @@ export const nipRefusal = (
   }
   const other = recipeLabels(labels).find((recipe) => !same(recipe, nip));
   if (other !== undefined) {
-    return `${name} has the label of the recipe ${other}: the Barkeeper orders with ${nip} alone`;
+    return `${name} has the label recipe:${other}: the Barkeeper orders with ${nip} alone`;
   }
   const read = comments.filter(
     ({ by, body, association }) =>

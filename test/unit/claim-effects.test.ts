@@ -216,6 +216,14 @@ describe('claimEffects', () => {
         assert.deepStrictEqual(notices, []);
       });
 
+      it('copies a label that names the version of a recipe as it is written: regression test', async () => {
+        marks().labels.push('recipe:project/nip');
+        order();
+        const driver = await open();
+        await driver.tick();
+        assert.deepStrictEqual(labelsOf(opened()[0]?.number), ['recipe:project/nip']);
+      });
+
       it('copies the recipe label and no other label of the claimed issue', async () => {
         marks().labels.push('foedrum', 'bug', 'recipe:nip');
         order();

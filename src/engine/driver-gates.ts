@@ -9,7 +9,7 @@ import type { Ending, EngineCommand, RecordedEvent } from './decide.ts';
 import type { DriverOptions, RepositoryWorktrees } from './driver.ts';
 import type { Ledger } from './effects.ts';
 import type { EventStoreTransaction } from './event-store.ts';
-import type { Attempt, Batch, State } from './fold.ts';
+import { type Attempt, attemptRecipeOf, type Batch, type State } from './fold.ts';
 import { heardUpTo } from './order-changes.ts';
 import { checkedPartsOf, cleanedShown, type OrderSecretGate } from './order-secrets.ts';
 import { fixRoundEnded } from './pull-request-fix.ts';
@@ -142,7 +142,10 @@ export const createStartGates = (options: StartGatesOptions) => {
     source: StocktakeSource,
     { name, steps }: NonNullable<Recipe['stocktakes']>,
   ): Promise<StocktakeRecorded | { reason: string }> => {
-    const recorded = recordedStocktake(currentState(), ref.batchId, name);
+    // Kept under the name the attempt brews, its version included, as its readers ask; the findings
+    // file is read by the recipe's `name` alone.
+    const brewing = attemptRecipeOf(currentState(), ref);
+    const recorded = recordedStocktake(currentState(), ref.batchId, brewing);
     if (recorded !== undefined) return recorded;
     const order = readStocktakeOrder(
       await source.orderText(ref.batchId),
@@ -176,7 +179,7 @@ export const createStartGates = (options: StartGatesOptions) => {
         .map((each) => (ran.includes(each.step) ? each : { ...each, inFull: true })),
       earlier,
     });
-    ledger.record(recordedKey(ref.batchId, name), stock);
+    ledger.record(recordedKey(ref.batchId, brewing), stock);
     return stock;
   };
 

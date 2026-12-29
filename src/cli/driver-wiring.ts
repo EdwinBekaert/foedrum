@@ -537,6 +537,7 @@ export const wireDriver = async (
     return repository;
   };
   const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
+  const baseOf = projects.pinning(remoteBases(branches));
   /** Everything a step works with that comes from the Brewery's files, built from one setup. */
   const build = (setup: ServeSetup) => {
     const { repositories } = setup;
@@ -901,6 +902,8 @@ export const wireDriver = async (
       ...(opensResumed === undefined ? {} : { opensResumed }),
       // A Taster's change is read by the engine, so the Taster runs no git.
       git: shell.git,
+      // A repository's recipes are listed from its files at the commit the attempt reads them at.
+      readFiles: (asked) => projects.readAsked(asked),
       // The system map is recorded where a base moved, its modules from the test map.
       recordMap: (event) => {
         const decision = mapLog.issue({ kind: 'record', event }, clock());
@@ -1233,6 +1236,13 @@ export const wireDriver = async (
     },
     outDoc: (ref) => built.of(ref).plans.outDoc(ref),
     worktrees,
+    basesOf: (ref) =>
+      Promise.all(
+        built
+          .of(ref)
+          .plans.otherRepositories(ref)
+          .map(async (repo) => ({ repo, commit: await baseOf(repo, signal) })),
+      ),
     // A check step runs no claude, so it has no session.
     brews: (ref) => !built.of(ref).isCheck(ref),
     get agent() {
@@ -1307,7 +1317,7 @@ export const wireDriver = async (
     client,
     claims,
     claimant,
-    baseOf: projects.pinning(remoteBases(branches)),
+    baseOf,
     projects,
     pushes: first.pushes,
     checkTree,
