@@ -6,7 +6,7 @@ import {
   claudeArgs,
   interactiveArgs,
   resumeArgs,
-} from '../../src/brewers/claude-command.ts';
+} from '../../src/brewers/claude/command.ts';
 import { jobObjectCommand, windowsArgument } from '../../src/platform/job-object.ts';
 import { spawnCommand } from '../../src/platform/processes.ts';
 import { windowsCommandLine } from '../../src/platform/shell.ts';

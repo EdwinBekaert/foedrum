@@ -5,7 +5,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { refusedForNoKill } from '../checks/red-proof.ts';
 import { survivorsSentBack } from '../checks/step-commits.ts';
-import { allInClaudeFolder, findingInClaudeFolder } from '../schemas/claude-folder.ts';
+import {
+  allInClaudeFolder,
+  findingInClaudeFolder,
+  ownFoldersNamed,
+} from '../schemas/claude-folder.ts';
 import {
   type Answer,
   type AttemptReads,
@@ -1941,8 +1945,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
             // The plan goes to its review with its findings open.
             continueAfter(draft, batchId, stepId);
           } else if (allInClaudeFolder(found) && !reviewsPlan(recipe, stepId)) {
-            // Every finding is under `.claude/`, which no brewer may change: a person decides, with
-            // the route's rounds whatever they are.
+            // Every finding is under an agent's own folder, which no brewer may change: a person
+            // decides, with the route's rounds whatever they are.
             const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
             stick(draft, batchId, {
               ...blocked,
@@ -3209,7 +3213,7 @@ function answerFindings(
   );
   if (underClaude.length > 0) {
     throw new Refusal(
-      `finding ${underClaude.join(', ')} cannot be fixed: no brewer can change a file under .claude/: ignore it with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>`,
+      `finding ${underClaude.join(', ')} cannot be fixed: no brewer can change a file under ${ownFoldersNamed()}: ignore it with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>`,
     );
   }
   const worded = Object.values(lists.words ?? {}).flat();
@@ -3935,9 +3939,9 @@ const majorsFirst = (findings: readonly StoredFinding[]): readonly StoredFinding
     ? findings
     : findings.toSorted((a, b) => Number(changesPlan(b)) - Number(changesPlan(a)));
 
-/** The summary of a findings stop whose findings are all under `.claude/`. */
+/** The summary of a findings stop whose findings are all under an agent's own folder. */
 const everyUnderClaude = (summary: string): string =>
-  `no brewer can change a file under .claude/, and every finding of the round is under it: ${summary}`;
+  `no brewer can change a file under ${ownFoldersNamed()}, and every finding of the round is under it: ${summary}`;
 
 /**
  * What a findings route that used its `rounds` leaves open: the first findings of its
@@ -4102,8 +4106,8 @@ function settle(draft: Draft, batchId: string, group: string): void {
     summary: said,
     roundsOut: { rounds: recipe.rounds(batch, first.child, 'findings') ?? 0, open: kept, more },
   });
-  // Every finding of the round is under `.claude/`, which no brewer may change: a person decides,
-  // with the route's rounds whatever they are, as a lone step's findings do. A finding the
+  // Every finding of the round is under an agent's own folder, which no brewer may change: a person
+  // decides, with the route's rounds whatever they are, as a lone step's findings do. A finding the
   // event did not record has no path to read, so a round that left one out goes back.
   // A plan's planner can act on one, since it changes no file.
   if (unrecorded === 0 && allInClaudeFolder(open) && !reviewsPlan(recipe, first.child)) {

@@ -112,11 +112,11 @@ const agentBlock = <
     models: z
       .partialRecord(ModelLevel, ModelId)
       .default({})
-      .describe('The model id or family `claude --model` gets for each level'),
+      .describe('The model id or family the agent gets for each level'),
     efforts: z
       .partialRecord(Effort, efforts)
       .default({})
-      .describe("The word `claude --effort` gets for each of Foedrum's efforts"),
+      .describe("The agent's word for each of Foedrum's efforts"),
     tasted: z
       .array(TastedEntry)
       .default([])

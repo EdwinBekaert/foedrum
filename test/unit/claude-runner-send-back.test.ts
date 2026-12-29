@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
-import { claudeArgs } from '../../src/brewers/claude-command.ts';
+import { claudeArgs } from '../../src/brewers/claude/command.ts';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { brewerRunnerWith, type RunnerDeps } from '../../src/brewers/runner.ts';
 import type { SendBackPlan } from '../../src/brewers/send-back.ts';

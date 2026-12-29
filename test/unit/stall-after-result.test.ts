@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readClaudeStream } from '../../src/brewers/claude-stream.ts';
+import { readClaudeStream } from '../../src/brewers/claude/stream.ts';
 import {
   type AttemptFacts,
   type AttemptLimits,
