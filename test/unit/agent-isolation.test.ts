@@ -9,6 +9,8 @@ import { AGENTS } from '../../src/brewers/agents.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { type DoctorFacts, diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
+import { serveSetupIn } from '../../src/cli/serve-main.ts';
+import { agentBrewery, machine, resolve } from '../helpers/agent-checks.ts';
 import { linux, macos, windows } from '../helpers/doctor-facts.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
 import { sessionAgent } from '../helpers/session-agent.ts';
@@ -17,18 +19,20 @@ import { sessionAgent } from '../helpers/session-agent.ts';
  * Puts a second agent, whose object has no sandbox, in the place of claude's kind for the test `t`:
  * the Brewery's models.jsonc then names it, and claude's object is asked nothing.
  */
-const agentWithoutSandbox = (t: TestContext): void => {
+const agentWithoutSandbox = (t: TestContext): AgentProgram => {
   const known = AGENTS as AgentProgram[];
   const at = known.indexOf(claudeAgent);
   const before = known[at] as AgentProgram;
-  known[at] = {
+  const second: AgentProgram = {
     ...sessionAgent().agent,
     name: 'claude',
     canServe: () => ({ serves: true }),
   };
+  known[at] = second;
   t.after(() => {
     known[at] = before;
   });
+  return second;
 };
 
 /** A Linux machine with everything, and a Brewery whose agent is the default one. */
@@ -64,10 +68,25 @@ describe("the isolation level of an agent's brewers", () => {
     ]);
   });
 
-  it("runs serve's attempts of an agent with no sandbox at permissions only, where claude's are sandboxed", (t) => {
+  it("runs serve's attempts of an agent with no sandbox at permissions only, where claude's are sandboxed", async (t) => {
     assert.equal(served().sandbox, true);
-    agentWithoutSandbox(t);
-    assert.equal(served().sandbox, false);
+    const second = agentWithoutSandbox(t);
+    const dir = agentBrewery();
+    t.after(() => dir.remove());
+    const sandboxOfServe = async (): Promise<boolean> => {
+      const result = await serveSetupIn(dir.path, { exec: machine().exec, resolve });
+      if (result.kind !== 'ready') assert.fail(result.problems.join('\n'));
+      return result.setup.sandbox;
+    };
+    assert.equal(await sandboxOfServe(), false);
+    // serve takes the platform it runs on, and on native Windows claude has no sandbox either: an
+    // agent that has one there too shows on every machine whose level serve takes.
+    second.isolation = () => ({
+      isolation: { level: 'sandboxed', why: 'its own sandbox' },
+      advice: [],
+      problems: [],
+    });
+    assert.equal(await sandboxOfServe(), true);
   });
 
   it("keeps Foedrum's own sandbox for check steps and setups, whatever the agent's object says", (t) => {
