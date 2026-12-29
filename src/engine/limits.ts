@@ -37,7 +37,7 @@ export interface Limits {
   /** The `concurrency` of the recipe called `name`, or undefined when it has none. */
   recipe(name: string, asked?: Asked): number | undefined;
   /** Whose file the recipe `name` is, as asked; absent where no versions are told apart. */
-  origin?(name: string, asked?: Asked): Origin | undefined;
+  origin?(name: string, asked: Asked): Origin | undefined;
   /** Whether the own files of `repo` count for a new choice there; absent where none do. */
   counts?(repo: string): boolean;
   /** The Brewery's repositories, by which a batch's own is told. */
@@ -65,7 +65,7 @@ export const limitsOf = (
 ): Limits => ({
   openOrders,
   recipe: (name, asked = askedFor(repositories)) => recipes.find(name, asked)?.concurrency,
-  origin: (name, asked = askedFor(repositories)) => recipes.origin?.(name, asked),
+  origin: (name, asked) => recipes.origin?.(name, asked),
   counts: (repo) => recipes.projectFiles?.(repo) === true,
   repositories,
 });
