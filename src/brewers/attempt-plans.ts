@@ -46,7 +46,7 @@ import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events
 import type { Proposed } from '../schemas/learning-list.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
 import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
-import { STOCKTAKE_PLAN } from '../schemas/plan.ts';
+import { type RecipesOf, STOCKTAKE_PLAN } from '../schemas/plan.ts';
 import { parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { AttemptPlan } from './agent.ts';
@@ -532,7 +532,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const lenses = found.together ?? (found.lens === undefined ? undefined : [found.lens]);
       const choices = found.choices?.map(({ name }) => name);
       // Asked when the out doc is read, by then with the commits the attempt's start recorded.
-      const recipesOf = (repo: string): readonly string[] | { broken: string } | undefined => {
+      const recipesOf: RecipesOf = (repo) => {
         const now = state().batches.get(ref.batchId);
         const listed = now && repositoriesListed(options, found, now, ref);
         const asked = listed?.find((each) => sameRepo(each.repo, repo));

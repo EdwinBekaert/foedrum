@@ -4,7 +4,12 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { Batch } from '../engine/fold.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
-import type { RecipeList, StepBrewer, StepBrewers } from '../engine/recipe-files.ts';
+import {
+  type RecipeList,
+  reviewsAPlan,
+  type StepBrewer,
+  type StepBrewers,
+} from '../engine/recipe-files.ts';
 import type { Asked } from '../engine/recipes.ts';
 import { ownRepoOf } from '../engine/repository-of.ts';
 import { askedOf } from '../engine/shelf.ts';
@@ -35,10 +40,6 @@ const startCommits = (
   }
   return [];
 };
-
-/** Whether the lenses of `found` review a plan, not a diff. */
-const reviewsAPlan = ({ together, lens }: StepBrewer): boolean =>
-  (together?.[0] ?? lens)?.startsWith('plan/') === true;
 
 /**
  * What to ask each repository's list with, for the attempt `ref` of `found`; none where the step

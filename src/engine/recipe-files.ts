@@ -211,6 +211,10 @@ export interface StepBrewer {
   held?: string;
 }
 
+/** Whether the lenses of `found` review a plan, not a diff. */
+export const reviewsAPlan = ({ together, lens }: Pick<StepBrewer, 'together' | 'lens'>): boolean =>
+  (together?.[0] ?? lens)?.startsWith('plan/') === true;
+
 /** What a step's `chooses` needs of its brewer: the out doc schema it answers with. */
 const CHOOSES = {
   recipe: RECIPE_CHOICE,
@@ -2288,9 +2292,8 @@ export function loadRecipes(
       const names = found.brewer.inputs.some(({ from }) => from === 'recipes');
       // A panel's orders name a recipe as a plan's sub-orders do.
       const plans = ORDER_SCHEMAS.includes(found.brewer.output.schema);
-      const tastesPlan = (found.together?.[0] ?? found.lens)?.startsWith('plan/') === true;
       const reviewed = plans && planLenses.length > 0 ? { planLenses } : {};
-      return names || plans || tastesPlan
+      return names || plans || reviewsAPlan(found)
         ? [id, { ...found, ...reviewed, choices: building, sources }]
         : [id, found];
     });
