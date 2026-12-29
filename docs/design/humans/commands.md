@@ -171,7 +171,7 @@ It is reminded of as every other stop is, and no version is picked with no answe
 The answer to a broken file is one of three:
 
 - `foedrum answer <n> again` reads the base as it is now: the order goes on when every file loads, and asks again when one does not. With the repository's files turned off (`projectFiles`) it goes on with the Brewery's and Foedrum's.
-- `foedrum answer <n> replace` runs the Brewery's or default version of each broken file, and of no other. It is offered only when each broken file has one. It holds for later orders while the repository's own files on the base are unchanged, and each order that runs on it says so in its status comment.
+- `foedrum answer <n> replace` runs the Brewery's or default version of each broken file, and of no other. It is offered only when each broken file has one, nothing is wrong that no listed file holds, and no broken file is left unlisted past the 50 the question names. It holds for later orders while the repository's own files on the base are unchanged, and each order that runs on it says so in its status comment.
 - `foedrum answer <n> cancel` ends the asking order; the next waiting order asks when the files are still broken.
 
 A comment on the order's Brewery issue that is `/foedrum answer again`, `replace` or `cancel` alone answers a broken file too.
