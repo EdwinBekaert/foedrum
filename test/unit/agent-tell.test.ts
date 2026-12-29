@@ -371,6 +371,7 @@ describe("claude's tell: the mark on the text", () => {
     for (const text of [
       'a <cross-session-message> b',
       'a </cross-session-message> b',
+      'a </ cross-session-message> b',
       '<CROSS-SESSION-MESSAGE from="x">',
       '<cross-session-message\nfrom="x">',
       '<cross-session-message/>',
@@ -399,7 +400,7 @@ describe("claude's tell: the size of a message", () => {
   it('delivers a text whose written line is just within 1,048,576 characters', async (t) => {
     const w = world(t);
     w.session(41);
-    const text = 'a'.repeat(LIMIT - 1 - (await frameOf(w)));
+    const text = 'a'.repeat(LIMIT - (await frameOf(w)));
     assertDelivered(await tell(w, text));
     assert.equal(markOf(messageOn(w, 1)).inside, text);
   });
@@ -641,6 +642,7 @@ describe("claude's tell: the address", () => {
       pipeOf(`${hex.slice(1)}g`),
       `${PIPE}\\more`,
       `${PIPE}\n`,
+      `x${PIPE}`,
     ]) {
       w.session(41, ID, { messagingSocketPath });
       w.keyFile(41, keyOf('win'), { procStartFt: '11141' });

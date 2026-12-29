@@ -40,6 +40,15 @@ describe("claude's tell: records it cannot use", () => {
     );
   });
 
+  it('sends the message once where a second record of the session would take it too', async (t) => {
+    const w = world(t);
+    w.record(2, ID, LIVE);
+    w.record(3, ID, '/tmp/cc-socks/3.sock');
+    const answer = await claudeAgent.tell(ID, 'hello', w.machine);
+    assert.equal(answer.delivered, true, JSON.stringify(answer));
+    assert.equal(w.written.length, 1);
+  });
+
   it('says why a connection failed by the error’s code', async (t) => {
     const w = world(t);
     w.record(1, ID, DEAD);
