@@ -21,6 +21,10 @@ export const recordedProblems = (
   url: string,
 ): ReviewDone['problems'] => finishedReviews(batch, url).flatMap(({ end }) => end.problems);
 
+/** Why `numbers` are refused when no review of the pull request `named` recorded them. */
+export const notRecorded = (named: string, numbers: string): string =>
+  `no review of ${named} recorded a problem ${numbers}`;
+
 /** The outcome that holds for the problem `number` of `url`: the latest one said. */
 export const outcomeOf = (
   { outcomes }: Pick<Batch, 'outcomes'>,

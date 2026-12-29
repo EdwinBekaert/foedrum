@@ -89,7 +89,7 @@ import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import type { Asked } from '../engine/recipes.ts';
-import { finishedReviews, recordedProblems } from '../engine/review-follow-up.ts';
+import { finishedReviews, notRecorded, recordedProblems } from '../engine/review-follow-up.ts';
 import { reviewShown } from '../engine/review-show.ts';
 import { awaitsVerdict, presentHead } from '../engine/review-verdict.ts';
 import { rolesOf } from '../engine/roles.ts';
@@ -1063,7 +1063,7 @@ const point = async (input: PointCommand, context: CliContext): Promise<CliResul
     const recorded = new Set(recordedProblems(batch, url).map(({ number }) => number));
     const unknown = numbers.filter((number) => !recorded.has(number));
     if (unknown.length > 0) {
-      return refused(`no review of ${given} recorded a problem ${unknown.join(', ')}`);
+      return refused(notRecorded(given, unknown.join(', ')));
     }
     const named = [...new Set(numbers)];
     for (const number of named) {

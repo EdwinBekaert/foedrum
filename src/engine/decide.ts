@@ -171,7 +171,7 @@ import {
   skippedByWhen,
 } from './recipes.ts';
 import { ownRepoOf } from './repository-of.ts';
-import { recordedProblems } from './review-follow-up.ts';
+import { notRecorded, recordedProblems } from './review-follow-up.ts';
 import { atScope, scopeAt } from './scope-review.ts';
 import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
 import { askedOf as askedOfBatch, type Repositories, recipesAsked, recipesFor } from './shelf.ts';
@@ -1160,7 +1160,7 @@ const pointComments = (
   return numbers.map((number) => {
     const problem = recorded.find((each) => each.number === number);
     if (problem === undefined) {
-      throw new Refusal(`no review of ${pullRequest} recorded a problem ${number}`);
+      throw new Refusal(notRecorded(pullRequest, `${number}`));
     }
     return pointComment(problem);
   });

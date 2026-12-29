@@ -31,6 +31,8 @@ const MOST_RUN = 20;
 const LONGEST = 200;
 /** The most problems left, or without an outcome, that a message names. */
 const MOST_PROBLEMS = 20;
+/** What stands for a text that names a repository the pull request may not name. */
+const NOT_NAMEABLE = '[left out: it names a repository this pull request may not name]';
 /** The longest what a person says was reviewed or left out is shown. */
 export const LONGEST_SAID = 2_000;
 
@@ -122,7 +124,7 @@ const problemLines = (
   const line = (text: string) => plainWithin(withoutClosingKeywords(text), LONGEST);
   const named = problems.slice(0, MOST_PROBLEMS).map(({ number, what, why }) => {
     if (!may(`${what} ${why ?? ''}`)) {
-      return `- Problem ${number}: [left out: it names a repository this pull request may not name]`;
+      return `- Problem ${number}: ${NOT_NAMEABLE}`;
     }
     const because = why === undefined ? '' : `, left because: ${line(why)}`;
     return `- Problem ${number}: ${line(what)}${because}`;
@@ -135,9 +137,7 @@ const problemLines = (
 /** The message of `verdict`, on the pull request of `batch` it was given on. */
 export const verdictText = (batch: Batch, verdict: Verdict, may: May): string => {
   const said = (text: string): string =>
-    may(text)
-      ? plainWithin(withoutClosingKeywords(text), LONGEST_SAID)
-      : '[left out: it names a repository this pull request may not name]';
+    may(text) ? plainWithin(withoutClosingKeywords(text), LONGEST_SAID) : NOT_NAMEABLE;
   const { pullRequest, head, name, reviewed, leftOut } = verdict;
   return cutForComment(
     [
