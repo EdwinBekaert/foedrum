@@ -256,11 +256,10 @@ describe('the recipes each repository can use', () => {
 
     const web = partOf(list, WEB);
     const api = partOf(list, API);
-    const origin = (part: string, name: string): string => entryOf(part, name).split('\n')[0] ?? '';
-    assert.match(origin(web, 'lager'), /\bproject\b/i);
-    assert.match(origin(web, 'stout'), /\bbrewery\b/i);
-    assert.match(origin(web, 'mild'), /\bdefault\b/i);
-    assert.match(origin(api, 'porter'), /\bproject\b/i);
+    assert.match(entryOf(web, 'lager'), from('project', 'lager'));
+    assert.match(entryOf(web, 'stout'), from('brewery', 'stout'));
+    assert.match(entryOf(web, 'mild'), from('default', 'mild'));
+    assert.match(entryOf(api, 'porter'), from('project', 'porter'));
     assert.doesNotMatch(web, /\bporter\b/);
     assert.doesNotMatch(api, /\blager\b/);
   });
@@ -412,10 +411,9 @@ describe('the recipes each repository can use', () => {
   it("shows the origin of each recipe in the Innkeeper's list", async () => {
     const list = listOf(await ofWebIssue('ask', 'ask'));
 
-    const origin = (name: string): string => entryOf(list, name).split('\n')[0] ?? '';
-    assert.match(origin('lager'), /\bproject\b/i);
-    assert.match(origin('stout'), /\bbrewery\b/i);
-    assert.match(origin('mild'), /\bdefault\b/i);
+    assert.match(entryOf(list, 'lager'), from('project', 'lager'));
+    assert.match(entryOf(list, 'stout'), from('brewery', 'stout'));
+    assert.match(entryOf(list, 'mild'), from('default', 'mild'));
   });
 
   it("shows the origin of each recipe in the Innkeeper's question, whose options stay names", async () => {
