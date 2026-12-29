@@ -122,6 +122,19 @@ export const readingTipsOnce = (
     };
   });
 
+/** The repository `batchId` writes in; `undefined` without a base check, so nothing checks it. */
+const checkedRepository = (
+  state: State,
+  batchId: string,
+  repositories: readonly BaseCheckRepository[],
+): BaseCheckRepository | undefined => {
+  try {
+    return repositoryOf(state, batchId, repositories);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Merges `head`, which someone else pushed to the pull request `pullRequest` of `batch`, with its
  * base's tip, once for each tip, and records what it found, so a conflict holds it back whatever
@@ -133,13 +146,8 @@ export const checkHandHead = async (
   { batch, pullRequest, head }: { batch: Batch; pullRequest: string; head: string },
   signal: AbortSignal,
 ): Promise<void> => {
-  let repository: BaseCheckRepository;
-  try {
-    repository = repositoryOf(options.log.state(), batch.id, options.repositories);
-  } catch {
-    // A repository without a base check: nothing to check it with.
-    return;
-  }
+  const repository = checkedRepository(options.log.state(), batch.id, options.repositories);
+  if (repository === undefined) return;
   const { base } = repository;
   try {
     const tip = await repository.tip(base, signal);
@@ -181,13 +189,8 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     const batch = state.batches.get(batchId);
     const open = batch === undefined ? undefined : openOf(state, batch);
     if (batch === undefined || open === undefined) continue;
-    let repository: BaseCheckRepository;
-    try {
-      repository = repositoryOf(state, batch.id, repositories);
-    } catch {
-      // A repository without a base check: nothing to check it with.
-      continue;
-    }
+    const repository = checkedRepository(state, batch.id, repositories);
+    if (repository === undefined) continue;
     const tip = await tipOf(repository);
     if (tip === undefined || signal.aborted) continue;
     if (lastTip(state, batch, open.url, open.head) === tip) continue;

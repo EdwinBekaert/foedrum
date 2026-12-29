@@ -6,6 +6,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { toolchainOf, writeAttemptSettings } from '../brewers/attempt-settings.ts';
 import { BASE_FOLDER, reviewPrompt, reviewSessionRun } from '../brewers/review-session.ts';
+import { passed } from '../checks/gravity.ts';
 import { checksEnv, runSetup, setupRunOf } from '../checks/setup.ts';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
 import { eventsOf } from '../engine/review-record.ts';
@@ -104,7 +105,7 @@ export const reviewSessionOf = ({
               now: () => new Date(),
               signal,
             });
-            if (reading.result !== 'exited' || reading.exitCode !== 0) {
+            if (!passed(reading)) {
               throw new Error(`the repository's setup failed, so nothing was reviewed`);
             }
           }
