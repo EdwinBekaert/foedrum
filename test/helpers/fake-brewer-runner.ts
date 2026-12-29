@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readClaudeStream } from '../../src/brewers/claude-stream.ts';
+import { readClaudeStream } from '../../src/brewers/claude/stream.ts';
 import { settleReadings } from '../../src/checks/gravity.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import {

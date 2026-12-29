@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude-stream.ts';
+import { readClaudeStream, type StreamAsk } from '../../src/brewers/claude/stream.ts';
 import type { AttemptProgress } from '../../src/engine/supervisor.ts';
 import {
   documentedSpendLimits,

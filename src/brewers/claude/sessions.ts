@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 import { environmentVariable } from '../../platform/executables.ts';
 import type { AgentSession, InsideSession, SessionMachine, SessionOpening } from '../agent.ts';
-import { interactiveArgs, resumeArgs } from '../claude-command.ts';
+import { interactiveArgs, resumeArgs } from './command.ts';
 import type { claudePermissions } from './permissions.ts';
 import { claudeSettings } from './settings.ts';
 

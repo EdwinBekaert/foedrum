@@ -2,9 +2,9 @@
 // the line stays short enough for the Job Object helper. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
-import { ModelId } from '../schemas/ids.ts';
-import { mcpOnly, skillsOff } from '../schemas/primitives.ts';
-import type { ClaudeEffort } from './claude/kind.ts';
+import { ModelId } from '../../schemas/ids.ts';
+import type { ClaudeEffort } from './kind.ts';
+import { MCP_ONLY, SKILLS_OFF } from './tools.ts';
 
 /** A session the attempt starts with the id the runner chose, or one it resumes. */
 export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: string };
@@ -109,8 +109,8 @@ const guards = (settingsFile: string, tools: readonly string[]): string[] => [
   '',
   '--tools',
   tools.join(','),
-  skillsOff,
-  mcpOnly,
+  SKILLS_OFF,
+  MCP_ONLY,
   '--safe-mode',
 ];
 

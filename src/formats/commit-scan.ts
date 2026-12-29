@@ -4,6 +4,7 @@
 // the first line of its kind there (none for a header, a binary file or a path) and the kind,
 // never the text it matched.
 
+import { CLAUDE_ATTRIBUTION } from '../brewers/claude/attribution.ts';
 import { COMMIT_HEX, isCommitSha, type ScanFinding } from '../schemas/store.ts';
 import { findSecrets, type IsCommit } from './secrets.ts';
 
@@ -81,20 +82,13 @@ export const ATTRIBUTION_KIND = 'a tool attribution line';
  */
 export const ATTRIBUTION_ONLY = "the attempt's commit messages credit a tool as an author";
 
-// A trailer or footer line that names Claude as an author. A person named Claude is none.
-const ATTRIBUTION = [
-  /^assisted-by:[^\n]*\bclaude\b/i,
-  /^co-authored-by:[^\n]*(?:\bclaude (?:code|opus|sonnet|haiku|fable)\b|\bnoreply@anthropic\.com\b)/i,
-  /^(?:🤖 )?generated with [^\n]*\bclaude\b/i,
-];
-
 /**
  * The first line of each commit message, in the output `scanMessages` reads, that credits a tool: the
  * `attribution` setting removes what the tool appends, never what its model writes.
  */
 export const scanAttribution = (log: string): ScanFinding[] =>
   messagesOf(log).flatMap(({ commit, lines }) => {
-    const at = lines.findIndex((line) => ATTRIBUTION.some((each) => each.test(line)));
+    const at = lines.findIndex((line) => CLAUDE_ATTRIBUTION.some((each) => each.test(line)));
     return at === -1 ? [] : [{ commit, place: MESSAGE, line: at + 1, kind: ATTRIBUTION_KIND }];
   });
 

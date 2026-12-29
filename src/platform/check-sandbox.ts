@@ -103,6 +103,33 @@ const foldersAbove = (home: string, paths: readonly string[]): string[] => {
 /** Whether check steps run without an OS sandbox here: on native Windows only. */
 export const checksRunUnsandboxed = (platform: NodeJS.Platform): boolean => platform === 'win32';
 
+/**
+ * WSL 1 runs Linux programs on the Windows kernel, which has no bubblewrap; WSL 2 has. WSL 1 reports
+ * a release such as 4.4.0-19041-Microsoft; WSL 2 kernels say microsoft-standard, and later also WSL2.
+ */
+export const isWsl1 = (kernelRelease: string): boolean =>
+  /microsoft/i.test(kernelRelease) && !/microsoft-standard|wsl2/i.test(kernelRelease);
+
+/**
+ * Whether the machine is at the sandboxed level of docs/design/platform/isolation.md, whatever
+ * agent runs: what the head of a claimed pull request waits for. socat counts although the checks'
+ * sandbox starts without it, since the level is the machine's as a whole.
+ */
+export const machineSandboxed = ({
+  platform,
+  kernelRelease,
+  tools,
+}: {
+  platform: NodeJS.Platform;
+  kernelRelease: string;
+  tools: { bwrap?: unknown; socat?: unknown };
+}): boolean =>
+  platform === 'darwin' ||
+  (platform === 'linux' &&
+    !isWsl1(kernelRelease) &&
+    tools.bwrap !== undefined &&
+    tools.socat !== undefined);
+
 /** Where sandbox-exec is on macOS: by its full path, never looked up. */
 export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 

@@ -32,7 +32,7 @@ import { remediesFor } from '../engine/stop-history.ts';
 import {
   cannotTellText,
   decidesWhat,
-  FOR_A_PERSON,
+  forAPersonHeading,
   leftForPerson,
   oneLine,
   stuckLines,
@@ -67,7 +67,7 @@ const openLines = (
   const listed = findingLines(state, batch, stepId, roundsOut, answers).map(
     (line) => `    ${line}`,
   );
-  if (leftForPerson(roundsOut)) return [`  ${FOR_A_PERSON}:`, ...listed];
+  if (leftForPerson(roundsOut)) return [`  ${forAPersonHeading()}:`, ...listed];
   const after = roundsText(roundsOut.rounds);
   return [
     ...(listed.length === 0

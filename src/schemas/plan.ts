@@ -1,7 +1,7 @@
 // The plan out doc: an order broken into sub-orders, one repository each, with what each
 // touches, how they depend on each other, and the recipe each should run with.
 
-import { forAPerson, inClaudeFolder } from './claude-folder.ts';
+import { forAPerson, inClaudeFolder, ownFoldersNamed } from './claude-folder.ts';
 import {
   Dependency,
   hasCycle,
@@ -108,14 +108,13 @@ const subOrderOf = (doneWhen: z.ZodType<string[], unknown>) =>
           path: ['testFirst'],
         });
       }
-      // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches
-      // it.
+      // A change under an agent's own folder is the plan's own entry for a person: no brewed
+      // sub-order touches it.
       const paths = subOrder.touches.map(({ path }) => path);
       if (!forAPerson(paths) && paths.some(inClaudeFolder)) {
         ctx.addIssue({
           code: 'custom',
-          message:
-            'A change under .claude/ is its own sub-order for a person, which no brewer builds: touch nothing else in it',
+          message: `A change under ${ownFoldersNamed()} is its own sub-order for a person, which no brewer builds: touch nothing else in it`,
           path: ['touches'],
         });
       }
@@ -131,7 +130,7 @@ const subOrderOf = (doneWhen: z.ZodType<string[], unknown>) =>
 export const PlannedSubOrder = subOrderOf(DoneWhen);
 export type PlannedSubOrder = z.infer<typeof PlannedSubOrder>;
 
-/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed. */
+/** Whether the plan's entry touches only an agent's own folder: it is a person's, never brewed. */
 export const isPersons = ({ touches }: Pick<PlannedSubOrder, 'touches'>): boolean =>
   forAPerson(touches.map(({ path }) => path));
 
@@ -215,7 +214,7 @@ export const checkOrders = (doc: PlanDoc, ctx: z.RefinementCtx, where = AS_SUB_O
           : named.has(pair)
             ? 'Must not be named twice'
             : persons.has(blockedBy) && !persons.has(subOrder)
-              ? 'Must not be a sub-order for a person (it touches only .claude/): no brewer builds it, so this sub-order would wait for it forever'
+              ? `Must not be a sub-order for a person (it touches only ${ownFoldersNamed()}): no brewer builds it, so this sub-order would wait for it forever`
               : kind === 'branch' && !persons.has(subOrder)
                 ? "Only a person's entry may wait for a branch: a brewed sub-order starts from merged code"
                 : undefined;
@@ -288,8 +287,7 @@ const checkRecipes =
     ) {
       ctx.addIssue({
         code: 'custom',
-        message:
-          'A done plan has a brewed sub-order: every entry touches only .claude/, which no brewer builds, so the order would never end',
+        message: `A done plan has a brewed sub-order: every entry touches only ${ownFoldersNamed()}, which no brewer builds, so the order would never end`,
         path: [list],
       });
     }
