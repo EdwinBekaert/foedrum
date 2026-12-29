@@ -1,6 +1,6 @@
 # 1211e. A review problem has a score and an outcome, and a person's lasting outcome is a lesson
 
-Date: 2026-12-29 · Status: Accepted · Amends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a proposal that cites a person's lesson is offered without the count of batches) and [2061](2061-the-cropper-proposes-a-do-not-apply-when-for-a-rule-argued-as-not-applying-in-more-than-one-batch.md) (an exception that cites a person's lesson needs no second batch)
+Date: 2026-12-29 · Status: Accepted · Amends [0908e](0908e-a-learning-list-offers-only-the-proposals-that-enough-batches-cite.md) (a proposal that cites a person's lesson is offered without the count of batches), [1211d](1211d-a-follow-up-review-reads-what-changed-and-a-pull-request-waits-until-another-is-merged.md) (a follow-up is not asked about a problem that was left) and [2061](2061-the-cropper-proposes-a-do-not-apply-when-for-a-rule-argued-as-not-applying-in-more-than-one-batch.md) (an exception that cites a person's lesson needs no second batch)
 
 ## Context
 A [review](1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md) recorded its problems with a number, a place and evidence, and nothing said how sure it was of one, whether its case was run, or what became of it.
@@ -19,7 +19,9 @@ A problem a review did not find was counted nowhere.
 - One person's word is enough for a rule to be proposed. A person still accepts it.
 - A problem left is not given to a follow-up review as open, and a later review is told it was left and why.
 - A miss counts only when someone writes the line, so the count is a floor.
+- A rule that cites only lessons has no attempt a proof could run again, and the list marks it so.
 - A store written before this change still reads: a problem without a score shows none.
+- An existing Brewery changes nothing by hand: no setting is added.
 
 ## Alternatives considered
 - **A score that sends a pull request back by itself:** the score is the reviewing model's own, and text a pull request holds could raise it.

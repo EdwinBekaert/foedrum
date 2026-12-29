@@ -70,12 +70,14 @@ A repository-layer rule ships in the same bottle as the fix that taught it.
 A human always approves a rule.
 
 **A person's lesson:** a person gives the [outcome of a problem](humans/commands.md#the-outcome-of-a-problem) a review recorded and says with `--always` that it holds from then on; the outcome holds at once, and the lesson keeps the problem, its place, the outcome, the reason and who gave it.
-Each batch numbers its lessons in the order each problem first got one, and a later `--always` on the same problem changes what its lesson says.
-The next `repitch` gets the lessons recorded since the list answered last in its `learnings` input, each marked as said by a person, and its cropper proposes a rule for one that says to always fix, and for one that says to always leave a `do not apply when` on the rule it belongs to, or a rule that says so when there is none.
+Each batch numbers its lessons in the order each problem first got one; a later `--always` on the same problem changes what its lesson says, and a later outcome without it leaves the lesson as it was.
+The next `repitch` gets in its `learnings` input the lessons recorded since the cropper of the list answered last started, or all of them before any list was answered, each marked as said by a person and after the other lines, so the input's budget leaves them out last, and its cropper proposes a rule for one that says to always fix, and for one that says to always leave a `do not apply when` on the rule it belongs to, or a rule that says so when there is none.
 A proposal cites such a lesson by its batch and number and is offered after one, with no count of batches; one a person left out of a list is not offered again from the same lesson.
 Accepting and writing it stay as for every proposal, so no rule reaches a prompt before a person accepted it, and the list names a lesson that cannot become a rule, with why.
+A lesson is no attempt, so a rule that cites only lessons has nothing to prove, and where the list marks its rules it is marked `proof: no provable source`.
 
-**A review's rules:** a session of [`foedrum review`](humans/commands.md#the-verdict-and-the-review) gets the kept rules whose scope matches a file the pull request changes, of every lens, read at the branch it merges into, so a rule the pull request adds holds nothing for it.
+**A review's rules:** a session of [`foedrum review`](humans/commands.md#the-verdict-and-the-review) gets the kept rules whose scope matches a file the pull request changes, or for a [follow-up](humans/commands.md#a-follow-up-review) a file changed since the commit it starts from, of every lens and with none cut for a budget.
+The rules a repository keeps in its own tree are read at the branch the pull request merges into, so a rule the pull request adds holds nothing for it.
 It follows them and reports nothing a rule settles.
 
 **A brewer's handover** ([ADR 0340](../adr/0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)): an out doc's `handover` is what a brewer learned, kept on its `step.finished` as a proposal, in no later prompt but that of a brewer that asks for the `learnings` input ([ADR 0908d](../adr/0908d-the-learnings-input-gives-the-proposing-brewer-every-batch-s-handovers-receipts-and-signs.md)).

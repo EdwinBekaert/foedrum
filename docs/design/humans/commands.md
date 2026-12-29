@@ -36,6 +36,7 @@ It prints one more for each command a person types while it runs (a rewind, retr
 The line of a person's `group` says `takes over #3, #5` and that of a `file` says `filed`, each about the issue it opened, and the line of a `label` or a `close` says `labelled`, naming no label, or `closed`, about its issue ([ADR 2330](../../adr/2330-a-person-s-command-on-an-issue-records-who-gave-it-and-from-where-and-serve-says-it.md)).
 The line of a [`ready`](#the-verdict-and-the-review) says `verdict that the pull request is ready to merge, as <name>, given by <by>` and that of a `review` `review of the pull request asked for by <by>`, each with `by` whether or not the command named one, and serve prints none when a review starts or ends.
 The line of a [`merge-after`](#merge-after) says `the pull request waits for <url> to merge, set by <by>`, or with `--clear` `the pull request's wait for <url> taken back by <by>`, and serve prints none when it reads how the awaited pull request stands.
+Each problem given an [outcome](#the-outcome-of-a-problem), by `point` or by `send-back --points`, gets one line, `problem <n> of the pull request marked fix by <by>`, or `marked leave by <by>: <why>`, where `<by>` is `the Barkeeper` for one it gave on its own, and serve prints none when it records a miss.
 A command of a kind from [the Barkeeper](#the-barkeeper) that is accepted and run gets one more such line, after any line for what it did, with the reason of its decision, for example `the Barkeeper's retry: <reason> by barkeeper` ([ADR 2226b](../../adr/2226b-the-log-keeps-each-decision-of-the-barkeeper-and-what-a-person-decided-stands.md)).
 A [note](#the-barkeepers-notes) the Barkeeper keeps gets one line, with no batch to lead it and its text on one line and cut at 120 characters, as in `the Barkeeper's note: <text> by barkeeper`.
 A [pick](#what-the-barkeeper-would-have-done) of the Barkeeper, which ran nothing, gets one line too, as in `the Barkeeper's pick recipe porter: <reason>`, and the comparison recorded with the engineer's command gets none ([ADR 2226e](../../adr/2226e-the-barkeeper-picks-before-the-engineer-answers-and-foedrum-counts-agreement.md)).
@@ -175,7 +176,7 @@ The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
 One table (`src/engine/barkeeper.ts`) reads each command as one of four:
 
 - **Reading**, which needs no right: `doctor`, `status`, [`show`](#foedrum-show), `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay` and `barkeeper --json`; the bare `barkeeper`, which opens a session, is refused to it.
-- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), and read the same way, [`ready` and `review`](#the-verdict-and-the-review) and [`merge-after`](#merge-after), which no grant hands over.
+- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), and read the same way, [`ready` and `review`](#the-verdict-and-the-review), [`merge-after`](#merge-after) and [`point`](#the-outcome-of-a-problem), which no grant hands over.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close` and `send-back`.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
 
@@ -294,7 +295,7 @@ A line that looks like a secret is left out of what they post, and of the note `
   A person's `close` posts nothing to be found by, so one that stopped after closing the issue is refused as closed already when run again.
 - `foedrum send-back <pull-request> <note>` sends a pull request the Brewery opened back to its brewers: the note is recorded as one more review that asks for changes, so a round runs as after a review on GitHub ([ADR 0382](../../adr/0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md)).
   It takes a batch on tap, or one brewing a round for that pull request, which takes the note on as it does a review submitted while it brews ([open pull requests](../intake/open-pull-requests.md)).
-  It is refused for a pull request that ended, whose branch someone else pushed to or deleted, or whose batch's latest push pushed nothing, and for a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits, a sixth waiting note, and a note longer than 4,000 characters or with nothing left once its secret lines are out.
+  It is refused for a pull request that ended, whose branch someone else pushed to or deleted, or whose batch's latest push pushed nothing, and for a Stuck batch, a recipe with no `onPullRequestFail`, a head a person skipped, a note that already waits with the same points or with none, a sixth waiting note, and a note longer than 4,000 characters or with nothing left once its secret lines are out.
   It writes nothing on GitHub, and the Barkeeper's `--reason` is recorded with its decision and not posted.
   With `--points <number>...`, at most 30 [problems a review recorded](#the-outcome-of-a-problem), it also records each as one to fix and gives each to the brewers with its number, place, what and evidence, and the command it ran, or that it was said to be run and not shown, in nonce tags as data.
   A number no review of the pull request recorded refuses the whole command, and the Barkeeper is refused `--points` while `barkeeperDecidesReady` is off, though not `send-back` without it.
@@ -326,7 +327,7 @@ The session works in a working copy of its own at the head, the base's files bes
 Its record holds the commit, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.
 Each problem also says how sure the review is of it, from 0 to 1, and whether its case was run or only read, with the command when run; a command the session's events do not show is marked `not shown`, and the problem is kept.
 The score holds nothing back and sends nothing to the brewers.
-A problem is something that goes wrong, an issue item that is not met or a text that is untrue, never a matter of taste or style no rule asks for; the session also gets the kept house-yeast rules for the changed files, read at the branch the pull request merges into, follows them and reports nothing a rule settles.
+A problem is something that goes wrong, an issue item that is not met or a text that is untrue, never a matter of taste or style no rule asks for; the session also gets [the kept house-yeast rules](../house-yeast.md) for the changed files, follows them and reports nothing a rule settles.
 A file or command the session's own events do not show is marked `not shown`; beside the record stand how the head merges with the base and with the other open pull requests, `not checked` where no check has looked.
 The record holds nothing back by itself.
 A review that fails is recorded with its reason and not started again, among them one whose `setup` failed, one whose pull request merged or closed before it ran and one that serve stopped under, by Ctrl+C or at the end of a wind-down; one whose head moved keeps the commit it read and counts for no later head.
@@ -339,7 +340,7 @@ The command refuses it with no finished review recorded, or with no new commit s
 When the commit read last is no longer in the branch's history, which `foedrum serve` finds as it fetches the head, the review is recorded as failed with the command for a full review, and no session starts.
 
 Its changed files are those changed from that commit to the head, merges of the base included, and the session is told to review only those and to say why when it reads another.
-It gets every problem the finished reviews recorded that none answered as solved and no [outcome](#the-outcome-of-a-problem) left, each with its number, place and evidence, in nonce tags as data.
+It gets every problem the finished reviews recorded that none answered as solved, but for those whose [outcome](#the-outcome-of-a-problem) is to leave them, each with its number, place and evidence, in nonce tags as data.
 Every later review, follow-up or full, is told the problems that were left and why, so it does not report them again.
 It answers each as `solved` or `still there`, with evidence; one it leaves out shows as `not answered` and goes to the next follow-up.
 A problem keeps a number of its own on its pull request: one whose number is taken gets a new one.
@@ -355,7 +356,7 @@ A later outcome replaces an earlier one, and the log keeps both.
 `--leave` without a reason, or whose reason has nothing left once its secret lines are out, is refused, as is a number no review of the pull request recorded, and then nothing is recorded.
 It runs from a terminal and from the Barkeeper, who needs no right and no `--reason` for it, and is refused from the plugin; the Barkeeper is refused it while `barkeeperDecidesReady` is off.
 `foedrum review <pull-request> --show` says each problem's score, and its outcome beside it.
-The message of a [verdict](github.md#the-last-word) names each problem that was left, with why, and each with no outcome; neither holds the pull request back.
+The message of a [verdict](github.md#the-last-word) names each problem that was left, with why, and each with no outcome that no review answered as solved; neither holds the pull request back.
 
 `--always` also records the outcome as a lesson of the batch, which the next repitch gets, marked as said by a person ([house yeast](../house-yeast.md)).
 It is a person's decision: the Barkeeper is refused it, and records one only through [`foedrum once`](#foedrum-once), which asks the engineer.
@@ -364,7 +365,9 @@ It is a person's decision: the Barkeeper is refused it, and records one only thr
 
 An issue of the Brewery or of a repository foedrum.jsonc names, whose body has a line `Missed in <owner>/<repo>#<number>`, alone on it, is a miss of that pull request's review when someone in `users` opened it after the first review of the pull request finished.
 `foedrum serve` reads the issues updated since its last read, records each miss once, and `foedrum lenses` lists them.
-Its first read of a repository goes back 90 days at most, and one pass reads at most 100 updated issues of a repository; the next goes on from the last it read.
+It reads none until a review has finished.
+One pass reads at most 100 updated issues of a repository, and the next goes on from the last it read, which serve keeps in memory.
+So the first read after a start begins again where the first finished review ended, and goes back 90 days at most.
 
 <a id="merge-after"></a>
 
@@ -407,7 +410,8 @@ For that one command:
 
 - a kind that was not handed over runs;
 - `answer` and `skip` at a list of proposals, `continue` at a changed issue or a held proof, and `approve` of a plan with outside facts run;
-- a command that would undo what a person decided runs.
+- a command that would undo what a person decided runs;
+- [`point --always`](#the-outcome-of-a-problem) records its lesson.
 
 Everything else stays refused and changes nothing: each command the table refuses, `allow` at a refused push, `continue` and `keep` at a sanitize stop, `grant` and `revoke`, `recipe` on an ended or cancelled issue, or with any recipe but the Barkeeper's (`barkeeperRecipe`) on one with no batch, and a rewind to a commit that is not the batch's own.
 `recipe <issue> nip` on an issue with no batch and `concurrency` run without the right too, and every other limit of [`nipper`](#what-settings-and-nipper-cover) holds: a closed issue, one with a Foedrum marker on a line of its own, an archived batch, the labels and who wrote the issue's text.
@@ -530,7 +534,7 @@ At a step means each stop there, also once its attempts are used up, and a paral
 
 Where a row holds, and how long:
 
-- **verdict given or review asked** is also a [wait](#merge-after) set or taken back, which refuses nothing, so the Barkeeper may take back a wait a person set.
+- **verdict given or review asked** is also a [wait](#merge-after) set or taken back and a problem's [outcome](#the-outcome-of-a-problem), and refuses nothing, so the Barkeeper may take back a wait a person set and replace an outcome a person gave.
 - **recipe chosen** is by command, answer or label of the issue; before the batch is routed, labels that cannot be read count as one.
 - **question answered**: past at that step; the same question is open again when `foedrum mash --override` asks the recipe choice anew.
 - **finding marked fix**: past at that step and the one it went back to; ignoring any finding at that step, reworded too, until the step approves; approving a plan or gate written before it, and retrying the review of the plan it went back to, until a person retries, rewinds or chooses a recipe.

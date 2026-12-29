@@ -128,6 +128,7 @@ The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` a
 Only a person or the Barkeeper starts one, for a pull request the Brewery opened, and the command is refused where no OS sandbox is available.
 The Barkeeper needs no right for it or for [`foedrum ready`](humans/commands.md#the-verdict-and-the-review), so text that steers it can make it start a review or give a verdict; a verdict marks a pull request ready once its checks passed and merges nothing, and `barkeeperDecidesReady: false` refuses it, [but for a head pushed by hand that still waits](humans/commands.md#the-verdict-and-the-review).
 Nor does it need a right for [`foedrum merge-after`](humans/commands.md#merge-after), so such text can also make it set a wait, or take one back, a person's included; `barkeeperDecidesReady: false` refuses it both.
+The same holds for [`foedrum point`](humans/commands.md#the-outcome-of-a-problem): such text can make it leave a problem or mark it to fix, a person's outcome replaced, which a later review and a verdict's message then show; `--always`, which makes a lesson, runs only through `foedrum once`, which asks the engineer, and `barkeeperDecidesReady: false` refuses it `point`.
 On native Windows, which has no OS sandbox, serve also records a review it finds asked for as failed, before any of the pull request's code runs.
 
 - Its commands run in Claude Code's sandbox, as a brewer's do, which must start or the session fails; it is given no network, and the environment is a brewer's, with no GitHub token.
