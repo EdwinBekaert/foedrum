@@ -6,6 +6,7 @@ import { pullRequestOf } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
 import type { State } from './fold.ts';
 import { same } from './issue-claims.ts';
+import { heardKey } from './session-resume.ts';
 
 /** The line of an issue that names a pull request, alone on it. */
 const MISSED = /^Missed in ([\w.-]+\/[\w.-]+)#([1-9]\d*)[ \t]*\r?$/gm;
@@ -43,7 +44,7 @@ export const reviewedPullRequests = (state: State): Map<string, Reviewed> => {
       // A review that failed is no review.
       if (end?.kind !== 'done') continue;
       const { repo, number } = pullRequestOf(pullRequest);
-      const key = `${repo.toLowerCase()}#${number}`;
+      const key = heardKey({ repo, issue: number });
       const at = Date.parse(endedAt as string);
       if (at >= (found.get(key)?.at ?? Number.POSITIVE_INFINITY)) continue;
       found.set(key, { batchId: batch.id, pullRequest, at });
@@ -87,7 +88,7 @@ export const recordMisses = async (
     for (const issue of issues) {
       if (!users.some((user) => same(user, issue.author))) continue;
       for (const [, repository = '', number] of issue.body.matchAll(MISSED)) {
-        const target = reviewed.get(`${repository.toLowerCase()}#${number}`);
+        const target = reviewed.get(heardKey({ repo: repository, issue: Number(number) }));
         if (target === undefined || Date.parse(issue.created) <= target.at) continue;
         const { batchId, pullRequest } = target;
         // GitHub reads a name in any case: one case keeps one issue one miss.

@@ -100,11 +100,12 @@ export const reviewSessionOf = ({
         repo,
         repository.houseYeast ?? 'repo',
       );
-      const read = createCloneReads({ git, clone: () => clone }).gitIn(repo, rulesNotRead(repo));
+      const why = rulesNotRead(repo);
+      const read = createCloneReads({ git, clone: () => clone }).gitIn(repo, why);
       const kept =
         repository.houseYeast === 'brewery'
           ? fromBrewery.repository
-          : await rulesAt(read, rulesNotRead(repo), tip);
+          : await rulesAt(read, why, tip);
       const layers = { brewery: fromBrewery.brewery, repository: kept };
       const tree = openPullRequestTree({ git, clone, own });
       const at = { number, head, tip, baseFolder: BASE_FOLDER, from: followUp?.since };

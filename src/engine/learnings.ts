@@ -143,13 +143,16 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
   }
 };
 
+/** The lessons of each of `batches`, each with its batch's id. */
+const allLessons = (batches: readonly Batch[]) =>
+  batches.flatMap((batch) => lessonsOf(batch).map((each) => ({ ...each, batch: batch.id })));
+
 /**
  * The lines of the lessons a person gave after `since` and by `until` (ms since the epoch), the
  * newest last.
  */
 const lessonLines = (batches: readonly Batch[], since: number, until: number): string[] =>
-  batches
-    .flatMap((batch) => lessonsOf(batch).map((each) => ({ ...each, batch: batch.id })))
+  allLessons(batches)
     .flatMap(({ batch, lesson, said, problem }) => {
       const at = Date.parse(said.at);
       if (at <= since || at > until) return [];
@@ -202,17 +205,12 @@ export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list'
  */
 export const lessonFactsOf = (state: State): LessonFacts => {
   const batches = [...state.batches.values()];
-  const words = batches.flatMap((batch) =>
-    lessonsOf(batch).map(({ lesson, said }) => ({
-      batch: batch.id,
-      lesson,
-      at: Date.parse(said.at),
-    })),
-  );
+  const words = allLessons(batches);
   const saidSince = (source: LessonSource, read: number): boolean =>
     'lesson' in source &&
     words.some(
-      ({ batch, lesson, at }) => batch === source.batch && lesson === source.lesson && at > read,
+      ({ batch, lesson, said }) =>
+        batch === source.batch && lesson === source.lesson && Date.parse(said.at) > read,
     );
   return {
     batches: batches.map(({ id, taught }) => ({
