@@ -338,6 +338,7 @@ describe('foedrum: commands that change state', () => {
       // 94-1 is on tap with its pull request acme/api#13.
       ready: ['ready', 'api#13', '--head', firstHead, '--reviewed', 'all of it'],
       review: ['review', 'api#13'],
+      'merge-after': ['merge-after', 'api#13', 'api#12'],
       // The Barkeeper's alone.
       note: ['note', 'ask about the cache'],
     };
@@ -434,6 +435,21 @@ describe('foedrum: commands that change state', () => {
       'send-back': sentBack,
       ready: { config: () => issuesConfig },
       review: { config: () => issuesConfig },
+      // merge-after reads the pull request it is to wait for, which is open.
+      'merge-after': {
+        config: () => issuesConfig,
+        claims: () => github.host,
+        queue: queued.queue ?? assert.fail('no queue'),
+        pullRequests: () => ({
+          read: async () => ({
+            state: 'open',
+            head: SHA,
+            base: 'main',
+            author: 'bob',
+            branch: 'feature/greet',
+          }),
+        }),
+      },
       note: { surface: BARKEEPER },
     };
     store.withTransaction((tx) => {

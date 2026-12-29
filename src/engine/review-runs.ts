@@ -7,6 +7,7 @@ import type { ReviewEnd } from '../schemas/review.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { Batch, HeadReview, State } from './fold.ts';
 import { knownCommits } from './pull-request.ts';
+import { unsolvedProblems } from './review-follow-up.ts';
 import { keptText, reviewEnd } from './review-record.ts';
 import type { ReviewSession } from './review-session.ts';
 
@@ -54,23 +55,31 @@ export const createReviewRuns = ({
     });
 
   const run = async (batch: Batch, review: number, asked: HeadReview): Promise<void> => {
-    const { pullRequest, head, files } = asked;
+    const { pullRequest, head, files, since } = asked;
     const isCommit = (word: string): boolean =>
       word === head || knownCommits(state(), batch.id)(word);
     const at = clock().toISOString();
     await record({ type: 'pull_request.review_started', batchId: batch.id, review, at });
     let end: ReviewEnd;
     try {
+      const followUp =
+        since === undefined ? undefined : { since, problems: unsolvedProblems(batch, pullRequest) };
       const request = {
         inputs: await inputs(batch, pullRequest, signal),
         batchId: batch.id,
         pullRequest,
         head,
         ...(files === undefined ? {} : { files }),
+        ...(followUp === undefined ? {} : { followUp }),
       };
       const result = await session(request, signal);
       signal.throwIfAborted();
-      end = reviewEnd(result, files, isCommit);
+      end = reviewEnd(
+        result,
+        files,
+        isCommit,
+        followUp?.problems.map(({ number }) => number),
+      );
     } catch (error) {
       const reason = signal.aborted ? STOPPED : keptText(messageOf(error), isCommit);
       end = { kind: 'failed', reason };

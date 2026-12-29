@@ -330,6 +330,9 @@ export type RecordedEvent = Extract<
       | 'pull_request.review_asked'
       | 'pull_request.review_started'
       | 'pull_request.review_ended'
+      | 'pull_request.merge_after_set'
+      | 'pull_request.merge_after_cleared'
+      | 'pull_request.awaited_read'
       | 'effect.applied';
   }
 >;

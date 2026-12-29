@@ -31,6 +31,8 @@ Any other waits for the first of these that holds, and these words take the plac
 
 | It waits while | The words |
 |---|---|
+| it [waits for another pull request](github.md#merge-after), one of which was closed without a merge | `decide on a pull request that waits for one closed without a merge` |
+| it waits for another pull request to merge | `no merge yet, a pull request waits for another one to merge` |
 | someone else pushed to it, as a base check or a round found, or someone else pushed its head and either its latest push pushed nothing, or its merge with the base conflicts or a recorded review has to start a fix round, with its checks passed | `look at a pull request someone else pushed to` |
 | no brief can come for it (someone else pushed its head, or its latest push pushed nothing) and the checks read last have not passed | `no merge yet, a pull request waits for green checks` |
 | no brief can come for it and the log leaves it a draft | `mark a draft pull request ready` |
@@ -40,12 +42,15 @@ Any other waits for the first of these that holds, and these words take the plac
 | its merge brief is current and a person's hold of it is recorded | `mark a draft pull request ready` |
 
 The batch stays Waiting for you, and its words change only while none of its open pull requests is ready, to what the first one waits for.
-It then has no lane label, and the notify message tells of no pull request of it.
+It then has no lane label, and the notify message tells of no pull request of it as one to merge.
+While those words are the ones of a pull request whose awaited one was closed, the lane label is `foedrum:awaiting-answer`.
+The notify message tells of each wait for a closed one as one that waits for a decision, also beside a pull request that is ready.
 A draft state is read from the log: the pull request opens as a draft, unless [the open](../recipes/open-pull-request.md) recorded it `draftless`, and its draft marks change that ([GitHub](github.md), [ADR 2277d](../../adr/2277d-the-ledger-records-a-pull-request-that-opened-draftless.md)).
 A pull request Foedrum marked ready that a person makes a draft while its brief stays current is seen as one once an intake pass of `foedrum serve` records their hold, which ends once a pass finds it ready again while it is still [the batch's own](github.md) ([ADR 2277c](../../adr/2277c-the-intake-records-a-person-s-draft-of-a-pull-request-whose-brief-is-current.md), [ADR 2292c](../../adr/2292c-a-person-s-hold-ends-whatever-the-latest-push-of-its-pull-request-did.md)).
 While the latest push pushed nothing and the pull request is still [the batch's own](github.md), a pass also reads a draft Foedrum made itself and records it ready once it is ([ADR 2301a](../../adr/2301a-nip-refuses-a-closed-or-marked-issue-and-a-draft-marked-ready-after-an-empty-push-is-recorded.md)).
+It does the same for the draft of a pull request that [waits for another](github.md#merge-after) and for a draft a wait left on someone else's head, while the pull request is still the batch's own.
 
-**Code, merge wait:** `mergeWaits`, `unreadyOnTap` and `unreadyWords` in `src/engine/merge-wait.ts`
+**Code, merge wait:** `mergeWaits`, `unreadyOnTap` and `unreadyWords` in `src/engine/merge-wait.ts`, and `standingWaits` in `src/engine/merge-after.ts`
 
 ## Where it shows
 

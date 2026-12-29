@@ -45,6 +45,7 @@ import {
   standingNotes,
 } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
+import { standingWaits } from './merge-after.ts';
 import {
   briefKey,
   currentBrief,
@@ -984,7 +985,10 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       });
       const bound = recipesFor(recipes, state, batchId, options.repositories);
       const ready = readyOf(state, batch, bound);
-      if (ready === undefined) return outdated;
+      // None while it waits for another: a brief says the pull request is there to merge.
+      if (ready === undefined || standingWaits(batch, ready.pullRequest).length > 0) {
+        return outdated;
+      }
       const current = currentBrief(state, batchId, ready);
       if (current !== undefined && (current.awaitsVerdict === true) === awaits) return outdated;
       const where = whereOf(ready.pullRequest);

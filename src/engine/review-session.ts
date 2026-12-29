@@ -1,7 +1,7 @@
 // The seam a review of a pull request runs behind: serve asks it for one review of a head, and it
 // answers with what the session recorded and the stream of what the session did.
 
-import type { ReviewPromptInput } from '../brewers/review-session.ts';
+import type { FollowUp, ReviewPromptInput } from '../brewers/review-session.ts';
 import type { ReviewAnswer } from '../schemas/review.ts';
 
 export interface ReviewRequest {
@@ -12,6 +12,8 @@ export interface ReviewRequest {
   head: string;
   /** The files to review; every changed file without it. */
   files?: readonly string[];
+  /** For a follow-up, which reviews what changed since an earlier one. */
+  followUp?: FollowUp;
 }
 
 /** What the session says it did; only what its events show is taken as shown. */

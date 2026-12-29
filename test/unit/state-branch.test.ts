@@ -26,12 +26,15 @@ import { schemaTakes } from '../helpers/barkeeper.ts';
 import {
   attemptReadEvent,
   attemptSessionEvent,
+  awaitedReadEvent,
   barkeeperComparedEvent,
   barkeeperDecidedEvent,
   barkeeperNotedEvent,
   barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
+  mergeAfterClearedEvent,
+  mergeAfterSetEvent,
   proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
@@ -142,7 +145,24 @@ describe('logPathOf', () => {
   const notedPlaced: { 'barkeeper.noted': [Event, string] } = {
     'barkeeper.noted': [barkeeperNotedEvent(), 'events.jsonl'],
   };
+  // A wait for another pull request goes with the batch of the one that waits.
+  const waitPlaced: {
+    'pull_request.merge_after_set': [Event, string];
+    'pull_request.merge_after_cleared': [Event, string];
+    'pull_request.awaited_read': [Event, string];
+  } = {
+    'pull_request.merge_after_set': [
+      mergeAfterSetEvent({ batchId: 'b1' }),
+      'batches/b1/events.jsonl',
+    ],
+    'pull_request.merge_after_cleared': [
+      mergeAfterClearedEvent({ batchId: 'b1' }),
+      'batches/b1/events.jsonl',
+    ],
+    'pull_request.awaited_read': [awaitedReadEvent({ batchId: 'b1' }), 'batches/b1/events.jsonl'],
+  };
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
+    ...waitPlaced,
     ...notedPlaced,
     ...picksPlaced,
     ...attemptReadPlaced,

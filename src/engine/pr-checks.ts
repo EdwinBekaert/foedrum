@@ -80,6 +80,12 @@ export interface CheckReadOptions {
    */
   waitsForVerdict?: (state: State, batch: Batch, url: string) => boolean;
   /**
+   * Whether a draft a wait made of the batch's pull request is still to be undone: its checks are
+   * followed past someone else's push also then. Passed in, since the module that knows it loads
+   * this one.
+   */
+  waitDraftOwed?: (state: State, batchId: string) => boolean;
+  /**
    * Merges a head someone else pushed, whose checks are followed, with its base
    * (`checkHandHead`): before any record of its checks, so none reads ready ahead of a conflict.
    */
@@ -234,15 +240,17 @@ const claimedOpenOf = (state: State, batch: Batch): string | undefined => {
 const followedOpenOf = (
   state: State,
   batch: Batch,
-  { followsHandPushes, waitsForVerdict }: CheckReadOptions,
+  { followsHandPushes, waitsForVerdict, waitDraftOwed }: CheckReadOptions,
 ): string | undefined => {
   const url = openedPullRequest(state, batch.id);
   if (batch.lane.kind !== 'on_tap' || url === undefined || batch.pullRequestEnds?.[url]) {
     return undefined;
   }
-  return followsHandPushes === true || waitsForVerdict?.(state, batch, url) === true
-    ? url
-    : undefined;
+  const followed =
+    followsHandPushes === true ||
+    waitsForVerdict?.(state, batch, url) === true ||
+    waitDraftOwed?.(state, batch.id) === true;
+  return followed ? url : undefined;
 };
 
 /** One pass: reads the checks on the head of every open pull request, and records what changed. */

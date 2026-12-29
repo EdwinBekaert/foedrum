@@ -88,6 +88,7 @@ import {
   type StartTally,
   startTally,
 } from './limits.ts';
+import { recordAwaited } from './merge-after.ts';
 import { openingBatchOf } from './open-pull-requests-input.ts';
 import { NEEDS_REFINEMENT, SUB_ORDER } from './plan-issues.ts';
 import { freedKey, planWaits } from './plan-waits.ts';
@@ -102,7 +103,7 @@ import {
 import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
-import { type PullRequestDrafts, recordDraftHolds } from './ready-for-review.ts';
+import { type PullRequestDrafts, recordDraftHolds, waitDraftOwed } from './ready-for-review.ts';
 import { mergedOf, readySubOrders } from './ready-set.ts';
 import { recipeLabels } from './recipe-labels.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
@@ -1161,6 +1162,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
   const work = async (signal: AbortSignal): Promise<void> => {
     await recordEnds(signal);
     const failed = (what: string, error: unknown): void => report({ kind: 'failed', what, error });
+    if (!signal.aborted) await recordAwaited({ log, tracker, clock, failed }, signal);
     const passBases = readingTipsOnce(bases);
     if (checks !== undefined && !signal.aborted) {
       await recordChecks(
@@ -1172,6 +1174,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
           ...(checkTestStep === undefined ? {} : { testStep: checkTestStep }),
           followsHandPushes: options.followsHandPushes === true,
           waitsForVerdict: awaitsVerdict,
+          waitDraftOwed,
           mergeHandHead: (of) =>
             checkHandHead({ log, repositories: passBases, clock, failed }, of, signal),
         },
