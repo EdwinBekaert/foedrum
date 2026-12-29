@@ -1080,8 +1080,7 @@ const point = async (input: PointCommand, context: CliContext): Promise<CliResul
         via: context.surface,
         at: context.now().toISOString(),
       };
-      const decision = log.issue({ kind: 'record', event }, context.now());
-      if (decision.kind === 'refused') return refused(decision.reason);
+      log.issue({ kind: 'record', event }, context.now());
     }
     const marked = `${[...new Set(numbers)].join(', ')} of ${given} marked ${fix ? 'fix' : 'leave'}`;
     return done(`problem ${marked}\n`);

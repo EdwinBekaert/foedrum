@@ -364,7 +364,7 @@ It is a person's decision: the Barkeeper is refused it, and records one only thr
 
 An issue of the Brewery or of a repository foedrum.jsonc names, whose body has a line `Missed in <owner>/<repo>#<number>`, alone on it, is a miss of that pull request's review when someone in `users` opened it after the first review of the pull request finished.
 `foedrum serve` reads the issues updated since its last read, records each miss once, and `foedrum lenses` lists them.
-Its first read of a repository goes back 90 days at most, and one pass reads at most 1,000 updated issues of a repository; the next goes on from the last it read.
+Its first read of a repository goes back 90 days at most, and one pass reads at most 100 updated issues of a repository; the next goes on from the last it read.
 
 <a id="merge-after"></a>
 
