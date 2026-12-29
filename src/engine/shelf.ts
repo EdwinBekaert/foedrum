@@ -88,9 +88,8 @@ export function askedOf(
   const batch = state.batches.get(batchId);
   const commit =
     batch?.claimedPullRequest?.head ?? recordedStocktake(state, batchId)?.commit ?? base;
-  return asked.repo === undefined || commit === undefined || projectFiles === false
-    ? asked
-    : { ...asked, commit };
+  if (asked.repo === undefined || commit === undefined || projectFiles === false) return asked;
+  return projectFiles === true ? { ...asked, commit, counted: true } : { ...asked, commit };
 }
 
 /** What an order in `repo` asks with: as `latest`, its latest batch, does, or with none yet. */

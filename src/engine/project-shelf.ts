@@ -64,18 +64,34 @@ const hasRecipe = (files: readonly { path: string }[], name: string): boolean =>
   files.some(({ path }) => nameOf(path) === name);
 
 /**
+ * The repository and commit whose own files answer `asked`, when any do: those of a batch that
+ * recorded they count for it, and any other's while the repository's switch is on. Another batch
+ * may have had the same commit read, so that they were read says nothing of who gets them.
+ */
+export const ownFilesAsked = (
+  { repo, commit, counted }: Asked,
+  counts: (repo: string) => boolean,
+): { repo: string; commit: string } | undefined =>
+  repo === undefined || commit === undefined || (counted !== true && !counts(repo))
+    ? undefined
+    : { repo, commit };
+
+/**
  * The shelf over `house`, the Brewery's load, and the files of each repository that `reads` holds.
- * What a batch asks with no commit, or a commit nothing was read at, is the Brewery's. A commit that
- * was read gives the repository's files over the Brewery's; a commit whose read failed, or whose
- * files are broken, gives nothing, so no other version is ever used in its place.
+ * What a batch asks with no commit, or a commit nothing was read at, is the Brewery's, as is what it
+ * asks when the repository's own files do not count for it (`ownFilesAsked`). A commit that was read
+ * gives the repository's files over the Brewery's; a commit whose read failed, or whose files are
+ * broken, gives nothing, so no other version is ever used in its place.
  */
 export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf {
   const { brewery, turnedOff, unsandboxed, counts, reads, sanitizer } = options;
   const own = shelfOf(house, turnedOff);
   // One load for each commit and for each way of asking: a new order's, or a running batch's.
   const loads = new Map<string, { load: LoadedRecipes; shelf?: Shelf }>();
-  const loadOf = ({ repo, commit }: Asked, running: boolean) => {
-    if (repo === undefined || commit === undefined) return undefined;
+  const loadOf = (asked: Asked, running: boolean) => {
+    const at = ownFilesAsked(asked, counts);
+    if (at === undefined) return undefined;
+    const { repo, commit } = at;
     const files = reads.get(repo, commit);
     if (files === undefined) {
       const why = reads.failed(repo, commit);
@@ -117,10 +133,8 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
     projectFiles: counts,
     origin: (name, asked) => {
       if (shelfAt(asked)?.recipes.find(name) === undefined) return undefined;
-      const files =
-        asked?.repo === undefined || asked.commit === undefined
-          ? undefined
-          : reads.get(asked.repo, asked.commit);
+      const at = asked === undefined ? undefined : ownFilesAsked(asked, counts);
+      const files = at === undefined ? undefined : reads.get(at.repo, at.commit);
       if (files !== undefined && hasRecipe(files.recipes, name)) return 'project';
       return hasRecipe(brewery.recipes, name) ? 'brewery' : 'default';
     },

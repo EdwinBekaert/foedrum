@@ -203,6 +203,11 @@ export interface Recipe {
 export interface Asked {
   readonly repo?: string;
   readonly commit?: string;
+  /**
+   * The batch that asks recorded that its repository's own files count for it, so it keeps them
+   * whatever the repository's switch says now.
+   */
+  readonly counted?: true;
 }
 
 export interface Recipes {

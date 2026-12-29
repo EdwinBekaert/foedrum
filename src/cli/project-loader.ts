@@ -3,6 +3,8 @@
 // engine decides anything for a batch, since a decision reads no file.
 
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
+import { ownFilesAsked } from '../engine/project-shelf.ts';
+import type { Asked } from '../engine/recipes.ts';
 import { askedOf, type Repositories } from '../engine/shelf.ts';
 import { recordedStocktake } from '../engine/stocktake-record.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -39,6 +41,12 @@ export interface ProjectLoader {
   readFor(state: State, signal?: AbortSignal): Promise<void>;
   /** `readFor` for the batch `batchId` alone: a stocktake just recorded its commit. */
   readOf(state: State, batchId: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * Reads the files the shelf answers `asked` from, when those are a repository's own; why it
+   * cannot, when it cannot. For one attempt's session, asked at the commit that attempt was
+   * scheduled under, which its batch may have left or ended since.
+   */
+  readAsked(asked: Asked): Promise<string | undefined>;
   /** Why the files of a batch are not at hand, when they are not: it waits until they are. */
   unread(state: State, batchId: string): string | undefined;
   /** `baseOf` that also reads the files at the base it gives, for the choice that records it. */
@@ -65,11 +73,15 @@ export function waitSayer(
   };
 }
 
+/** What the loader reads of serve's setup; with no `recipes`, no repository's switch is on. */
+type LoaderSetup = Pick<ServeSetup, 'repositories' | 'workRoot' | 'projects'> &
+  Partial<Pick<ServeSetup, 'recipes'>>;
+
 /** The loader of the setup `setup()` gives, which reads through `git`. */
-export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader {
+export function projectLoader(git: Git, setup: () => LoaderSetup): ProjectLoader {
   const read = projectFilesReader(git);
   let unreadBy = new Map<string, string>();
-  const counts = (repo: string): boolean => setup().recipes.projectFiles?.(repo) === true;
+  const counts = (repo: string): boolean => setup().recipes?.projectFiles?.(repo) === true;
   const wantedBy = (state: State, batch: Batch) =>
     filesWanted(state, batch, setup().repositories, counts);
 
@@ -92,6 +104,25 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
     }
   };
 
+  /** Reads the files of `own`; why it could not, when it could not. */
+  const readOwn = async (
+    { repo, commit }: { repo: string; commit: string },
+    signal?: AbortSignal,
+  ): Promise<string | undefined> => {
+    const cannot = `its files at ${commit} cannot be read`;
+    // Nothing can be read of a repository that was removed from the settings, at any later tick.
+    if (repositoryIn(setup(), repo) === undefined) {
+      return `${cannot}: ${repo} is not under repositories in foedrum.jsonc: put it back there`;
+    }
+    try {
+      await pin(repo, commit, signal);
+      return undefined;
+    } catch (error) {
+      signal?.throwIfAborted();
+      return `${cannot}: ${firstLineOf(messageOf(error))}`;
+    }
+  };
+
   /** Reads the files `batch` works with; why it could not, when it could not. */
   const readBatch = async (
     state: State,
@@ -99,14 +130,7 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
     signal?: AbortSignal,
   ): Promise<string | undefined> => {
     const own = wantedBy(state, batch);
-    if (own === undefined) return undefined;
-    try {
-      await pin(own.repo, own.commit, signal);
-      return undefined;
-    } catch (error) {
-      signal?.throwIfAborted();
-      return `its files at ${own.commit} cannot be read: ${firstLineOf(messageOf(error))}`;
-    }
+    return own === undefined ? undefined : readOwn(own, signal);
   };
 
   return {
@@ -125,6 +149,10 @@ export function projectLoader(git: Git, setup: () => ServeSetup): ProjectLoader 
       const why = await readBatch(state, foldedBatch(state, batchId), signal);
       if (why === undefined) unreadBy.delete(batchId);
       else unreadBy.set(batchId, why);
+    },
+    readAsked: async (asked) => {
+      const own = ownFilesAsked(asked, counts);
+      return own === undefined ? undefined : readOwn(own);
     },
     unread: (state, batchId) => {
       const known = unreadBy.get(batchId);
