@@ -146,6 +146,7 @@ Doctor and serve's setup take the object of the block's `kind` (`programOf`, `sr
 - `isolation`, which an object may leave out, is the level the program's own sandbox holds a brewer to on this machine, with what doctor advises there; an object without it runs at permissions only ([isolation](../platform/isolation.md)).
 
 No file of `src/` or `defaults/` outside `claude`'s folder, `src/brewers/claude/`, names one of its flags, variables, tool names or texts: `words()` of its object lists them, a name the object gains goes into that list, and `test/unit/claude-stays-inside.test.ts` reads every such file for them ([ADR 1600h](../../adr/1600h-nothing-outside-an-agent-s-object-names-its-flags-tools-or-texts.md)).
+The record says how a name must stand to count: a tool name in a plain sentence counts under `defaults/`, unless it is an ordinary word or a shell's name, and not in `src/`.
 No code in `src/` outside the agent objects and their list compares an agent's kind.
 What of `claude`'s is needed where no agent is picked is a module of that folder which the caller imports by name: doctor's lines about its variables, the Barkeeper's command line and rules, a review session's command line and the reading of its stream, the lines it signs a commit with, its login's and forced variables' names, and its shell and file tools in a brewer's rules.
 
