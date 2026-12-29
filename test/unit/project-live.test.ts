@@ -107,9 +107,6 @@ const changedConfig = (
   return JSON.stringify(parsed);
 };
 
-/** Reads and writes nothing: the checks of these tests pass. */
-const passing: ExecProcess = async () => ({ exitCode: 0, stdout: '', stderr: '', output: '' });
-
 /** The brewer file `text` with `says` as its instructions, its frontmatter as it was. */
 const saying = (text: string, says: string): string =>
   `${text.slice(0, text.indexOf('\n---\n', 4) + 5)}${says}\n`;
@@ -943,13 +940,7 @@ describe("serve over a repository's own files", () => {
     );
   });
 
-  // The check runner reads the real platform, and on native Windows nothing sandboxes the head.
-  const sandboxed =
-    process.platform === 'win32' && 'the head runs only where an OS sandbox holds it';
-
-  it('uses no project file for a guest tasting, while an order of the repository uses them', {
-    skip: sandboxed,
-  }, async () => {
+  it('uses no project file for a guest tasting, while an order of the repository uses them', async () => {
     const own: Folder = {
       ...projectStout(),
       ...folder(
@@ -966,21 +957,33 @@ describe("serve over a repository's own files", () => {
         ),
       ),
     };
-    // Foedrum's own recipes, brewers and lenses, the guest tasting and its Taster among them.
+    // Foedrum's own recipes, brewers and lenses, the Taster and its lenses among them.
     const defaults = foedrumDefaults();
-    const files = brewery();
-    const setup = {
-      ...projectSetup(f.dir.path, {
-        files: {
-          ...files,
-          brewers: files.brewers.filter(({ path }) => path !== 'brewers/taster.md'),
-          defaults,
-        },
-        settings: { [WEB]: { alias: 'web' } },
-        fields: { concurrency: 2 },
-      }),
-      sandbox: true,
-    };
+    // The Brewery's guest tasting only tastes: a check of a claimed head runs only where an OS
+    // sandbox holds it, so with one this test could not run on every platform.
+    const files = brewery({
+      recipes: [
+        recipeFile(
+          'guest-tasting',
+          [
+            brewerStep('taste', 'taster', {
+              ...LIGHT,
+              lenses: ['diff/correctness', 'diff/security'],
+            }),
+          ],
+          { guest: true },
+        ),
+      ],
+    });
+    const setup = projectSetup(f.dir.path, {
+      files: {
+        ...files,
+        brewers: files.brewers.filter(({ path }) => path !== 'brewers/taster.md'),
+        defaults,
+      },
+      settings: { [WEB]: { alias: 'web' } },
+      fields: { concurrency: 2 },
+    });
     const commit = {
       sha: 'a'.repeat(40),
       author: { login: 'mallory' },
@@ -1042,11 +1045,7 @@ describe("serve over a repository's own files", () => {
     assert.partialDeepStrictEqual(cellar.chosen(batchId), { base: FIRST, projectFiles: false });
     cellar.order('12-1', { issue: 12 });
 
-    await cellar.serve({
-      ticks: 100,
-      overrides: { exec: passing },
-      until: tasted(cellar, batchId, '12-1'),
-    });
+    await cellar.serve({ ticks: 100, until: tasted(cellar, batchId, '12-1') });
 
     const ordinary = promptOf(cellar.session('12-1', 'taste'));
     assert.match(ordinary, /Taste the draft the project way\./);
