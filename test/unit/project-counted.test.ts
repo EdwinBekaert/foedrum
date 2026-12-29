@@ -77,6 +77,14 @@ describe('a commit of a repository that one batch had read', () => {
       ['draft', 'project'],
     ]);
   });
+
+  it("names the Brewery as the origin of its recipe when asked for no batch, though a repository's was read", async () => {
+    const setup = projectSetup(WORK_ROOT);
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
+    await projectLoader(project.git, () => setup).readOf(state, '12-1');
+
+    assert.equal(setup.recipes.origin?.('stout'), 'brewery');
+  });
 });
 
 describe('a batch of a repository that was removed from the settings', () => {
