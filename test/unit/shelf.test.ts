@@ -9,7 +9,7 @@ import { decide } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
-import { askedOf, type ShelfKind, shelfOf } from '../../src/engine/shelf.ts';
+import { askedOf, askedWhen, type ShelfKind, shelfOf } from '../../src/engine/shelf.ts';
 import { recordedKey } from '../../src/engine/stocktake-record.ts';
 import { turnedOffReason } from '../../src/engine/turned-off.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -241,6 +241,29 @@ describe('askedOf: the repository and commit a batch asks with', () => {
   it('asks a Brewery order in a Brewery of several repositories with no repository', () => {
     const state = fold([ordered('b1', 12)]);
     assert.deepStrictEqual(askedOf(state, 'b1', several), {});
+  });
+
+  it('asks for an earlier attempt without the files that were replaced when it was scheduled', () => {
+    const path = '.foedrum/recipes/pale.jsonc';
+    const state = fold([
+      ordered('b1', 12, 'acme/api'),
+      recipeChosenBy.label({
+        recipe: 'pale',
+        base: COMMIT,
+        projectFiles: true,
+        replaced: { files: [{ path, instead: 'brewery' }], via: 'terminal' },
+      }),
+      eventBuilders['step.scheduled']({}),
+      recipeChosenBy.label({ recipe: 'pale', base: '9'.repeat(40), projectFiles: true }),
+    ]);
+    const ran = state.batches.get('b1')?.steps.get('brew')?.attempts.get(1);
+
+    assert.deepStrictEqual(askedWhen(state, 'b1', several, ran), {
+      repo: 'acme/api',
+      commit: COMMIT,
+      counted: true,
+      replaced: [path],
+    });
   });
 });
 

@@ -24,6 +24,7 @@ import {
   API,
   API_CLONE,
   BREWERY,
+  brewery,
   FIRST,
   folder,
   LATER,
@@ -33,6 +34,7 @@ import {
   projectStout,
   projectWriter,
   promptOf,
+  succeeded,
   WEB,
   WEB_CLONE,
 } from '../helpers/project-serve.ts';
@@ -326,6 +328,40 @@ describe('a broken file of a repository', () => {
     await run(cellar, '12-1');
 
     assert.match(promptOf(cellar.session('12-1', 'brew')), /Brew the order the project way\./);
+  });
+
+  it('holds a second order at the limit of the recipe version that the answer picked', async () => {
+    const limited = JSON.stringify({ ...JSON.parse(recipe), concurrency: 1 });
+    const cellar = projectCellar(f, {
+      setup: projectSetup(f.dir.path, {
+        files: brewery({ recipes: [{ path: 'recipes/stout.jsonc', text: limited }] }),
+        fields: { concurrency: 4 },
+      }),
+      project: projectGit({ [WEB_CLONE]: { [FIRST]: brokenStout } }),
+    });
+    cellar.order('12-1', { issue: 12 });
+    cellar.order('13-1', { issue: 13 });
+    await cellar.serve({ ticks: 20 });
+    assert.deepStrictEqual(askers(cellar), ['12-1'], cellar.story());
+    accepted(cellar, '12-1', 'replace');
+    let release = () => {};
+    const brewing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let whileBrewing: string[] = [];
+
+    await cellar.serve({
+      ticks: 30,
+      play: (session) =>
+        session.ref.batchId === '12-1' ? brewing.then(() => succeeded(session)) : undefined,
+      onTick: (tick) => {
+        if (tick !== 20) return;
+        whileBrewing = chosen(cellar);
+        release();
+      },
+    });
+
+    assert.deepStrictEqual(whileBrewing, ['12-1'], cellar.story());
   });
 
   it('says in the status comment of each order that runs on the answer that it does', async () => {

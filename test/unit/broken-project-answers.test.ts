@@ -7,11 +7,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { statusRow } from '../../src/cli/status.ts';
 import { formatStuck } from '../../src/cli/stuck.ts';
-import { BROKEN_QUESTION, replacementFor } from '../../src/engine/broken-project.ts';
+import {
+  BROKEN_QUESTION,
+  replaceable,
+  replacementFor,
+  waitsForAsker,
+} from '../../src/engine/broken-project.ts';
 import { type IssueReply, recordReplies } from '../../src/engine/broken-replies.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
-import { type BrokenProject, brokenProject } from '../../src/engine/project-files.ts';
+import { type BrokenProject, brokenProject, loadProject } from '../../src/engine/project-files.ts';
 import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
@@ -20,11 +25,12 @@ import { githubIssueComments } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import { type Event, MOST_BROKEN_FILES, type StuckReason } from '../../src/schemas/events.ts';
 import { brewerFile, writerFile } from '../helpers/brewery-files.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
-import { fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { ownFiles } from '../helpers/project-files.ts';
+import { filesWith, GATED } from '../helpers/security-stocktake.ts';
 import { lensFile, tastedRecipe, tasterFile } from '../helpers/shelf.ts';
 
 const BASE = 'a'.repeat(40);
@@ -355,6 +361,76 @@ describe('the orders that waited for a question about broken files', () => {
 
     assert.deepEqual(after, { b2: NEW, 'web-3': NEW, 'app-5': OLD });
   });
+
+  it('are no guest tasting, which reads nothing of the repository', () => {
+    const state = fold([
+      ...askingAll(reason()),
+      waiting('web-3', { repo: 'acme/web', issue: 3 }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { repo: 'acme/web', issue: 7 },
+        claimedPullRequest: { head: BASE, base: 'main', author: 'ada' },
+      }),
+    ]);
+
+    assert.deepEqual(
+      ['web-3', 'web-7'].map((batchId) => waitsForAsker(state, batchId)?.id),
+      ['b1', undefined],
+    );
+  });
+});
+
+describe('a recipe chosen again for a batch that committed on replaced files', () => {
+  it('keeps the versions it built its commits on, though a later answer holds by now', () => {
+    const ref = { batchId: 'b1', stepId: 'brew', attempt: 1 };
+    const kept = {
+      files: [{ path: STOUT.path, instead: 'brewery' as const }],
+      via: 'terminal' as const,
+    };
+    const events = [
+      eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 12 } }),
+      recipeChosenBy.label({
+        batchId: 'b1',
+        recipe: 'pale',
+        base: BASE,
+        projectFiles: true,
+        replaced: kept,
+      }),
+      eventBuilders['step.scheduled'](ref),
+      eventBuilders['step.started']({
+        ...ref,
+        worktree: { repo: 'acme/web', path: '/work/brew', branch: 'b', commit: BASE },
+      }),
+      eventBuilders['step.finished']({ ...ref, tip: 'c'.repeat(40) }),
+      eventBuilders['batch.stuck']({ batchId: 'b1', options: ['retry', 'recipe', 'cancel'] }),
+    ];
+    const later = { digest: 'e', paths: new Set([MILD.path]), via: 'comment' as const };
+    const state = { ...fold(events), replacements: new Map([['acme/web', later]]) };
+    const recipes: Recipes = {
+      ...fakeRecipes({ pale: fakeRecipe({ steps: ['brew'] }) }),
+      projectFiles: () => true,
+      broken: () => ({ digest: 'd', files: [STOUT], more: 0 }),
+    };
+
+    const decision = decide(
+      state,
+      {
+        kind: 'recipe',
+        batchId: 'b1',
+        recipe: 'pale',
+        reason: 'once more',
+        by: 'ada',
+        via: 'terminal',
+        base: 'f'.repeat(40),
+      },
+      { ...context, recipes, repositories: [{ repo: 'acme/web' }] },
+    );
+
+    assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
+    const chosen = decision.events.find(({ type }) => type === 'batch.recipe_chosen');
+    assert.ok(chosen?.type === 'batch.recipe_chosen');
+    assert.deepEqual([chosen.base, chosen.replaced], [BASE, kept]);
+  });
 });
 
 describe('the comments read for a reply', () => {
@@ -431,6 +507,30 @@ describe("what a repository's broken files are named as", () => {
         ['.foedrum/brewers/maltster.md', 'brewery'],
       ],
     );
+  });
+
+  it('drops a problem of no file of its own once leaving the broken files out ends it', () => {
+    // A Watchman that does not load leaves the fields the Brewery's stocktake reads with no step.
+    const brewery = filesWith(GATED);
+    const own = ownFiles({
+      brewers: [{ path: 'brewers/watchman.md', text: 'no frontmatter\n' }],
+    });
+    const first = loadProject(brewery, 'acme/web', own, { unsandboxed: false });
+    assert.ok(!first.valid);
+    assert.ok(
+      first.problems.some((line) => line.startsWith('recipes/security-stocktake.jsonc: ')),
+      first.problems.join('\n'),
+    );
+
+    const broken = brokenProject(brewery, 'acme/web', own, { unsandboxed: false });
+
+    assert.ok(broken !== undefined);
+    assert.deepEqual(
+      broken.files.map(({ path }) => path),
+      ['.foedrum/brewers/watchman.md'],
+    );
+    assert.equal(broken.rest, undefined);
+    assert.equal(replaceable(broken), true);
   });
 
   it('keeps what is wrong outside its own files apart from them', () => {
