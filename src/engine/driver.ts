@@ -220,6 +220,12 @@ export interface DriverOptions {
    */
   holds?: (batchId: string) => boolean;
   /**
+   * Reads what a batch's attempt works with that its state records only as the attempt is gated, a
+   * stocktake's commit; asked before each start, after which `holds` may say the batch waits.
+   * Nothing by default.
+   */
+  reading?: (batchId: string) => Promise<void>;
+  /**
    * How many check-step attempts may run at once across the Brewery: `checkConcurrency` in
    * foedrum.jsonc; no cap without it.
    */
@@ -517,6 +523,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     sessionId = randomUUID,
     drivesOn = () => true,
     holds = () => true,
+    reading,
     checkConcurrency,
     takesCheckSlot = () => false,
     testRuns = () => 0,
@@ -740,7 +747,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       else if (notice.kind === 'command_failed') sayCommandFailure(notice);
       else report(notice);
     },
-    acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
+    // A batch it lets be keeps its lease and its deadline, which the supervisor reads when the
+    // batch is its own again: a lost attempt refused for want of a recipe would lose its lease.
+    acts: (batchId) => !others.has(batchId) && !untaken.has(batchId) && holds(batchId),
     get openOrders() {
       return openOrders();
     },
@@ -1088,6 +1097,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
           break;
         }
         if (before === 'refused' || before === 'held') refused.add(key);
+        continue;
+      }
+      // The gates may have recorded what the files are read at: a batch whose files cannot be read
+      // starts nothing, and the next drive reads them again.
+      await reading?.(batch.id);
+      if (!holds(batch.id)) {
+        refused.add(key);
         continue;
       }
       // A person runs an interactive step's session, in a driver that opens one.

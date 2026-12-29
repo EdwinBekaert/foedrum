@@ -256,6 +256,25 @@ describe('namesOutside', () => {
   ]) {
     it(`finds that ${rule} stays inside`, () => assert.equal(namesOutside(rule), false));
   }
+
+  // The `:*` of a prefix rule, a brace inside a brace, and a space before the path.
+  for (const rule of [
+    'run(ls ..:*)',
+    'run(cat {a,{b,..}}/c)',
+    'read( ../notes.md)',
+    'read( /etc/passwd)',
+  ]) {
+    it(`finds that ${rule} leads out`, () => assert.equal(namesOutside(rule), true));
+  }
+
+  // The near misses of those three.
+  for (const rule of ['run(ls src:*)', 'run(cat {a,{b,c}}/d)', 'read( src/notes.md)']) {
+    it(`finds that ${rule} stays inside: regression test`, () =>
+      assert.equal(namesOutside(rule), false));
+  }
+
+  it('finds a path that leads out after the comma that follows a closed brace group', () =>
+    assert.equal(namesOutside('run(lint --paths={src,test},../notes.md)'), true));
 });
 
 describe("the length of a project brewer's allow rule", () => {

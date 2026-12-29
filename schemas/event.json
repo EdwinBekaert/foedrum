@@ -156,6 +156,17 @@
               "type": "string",
               "pattern": "^[0-9a-f]{40}$"
             },
+            "projectFiles": {
+              "type": "boolean"
+            },
+            "origin": {
+              "type": "string",
+              "enum": [
+                "project",
+                "brewery",
+                "default"
+              ]
+            },
             "source": {
               "type": "string",
               "enum": [
@@ -202,6 +213,17 @@
             "base": {
               "type": "string",
               "pattern": "^[0-9a-f]{40}$"
+            },
+            "projectFiles": {
+              "type": "boolean"
+            },
+            "origin": {
+              "type": "string",
+              "enum": [
+                "project",
+                "brewery",
+                "default"
+              ]
             },
             "source": {
               "type": "string",

@@ -2,7 +2,7 @@
 // The state machine handles every outcome and blocker kind itself; a recipe only answers these
 // questions, so recipe files can change without touching the lifecycle.
 
-import type { ScheduleRoute } from '../schemas/events.ts';
+import type { Origin, ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Batch, State } from './fold.ts';
@@ -203,16 +203,29 @@ export interface Recipe {
 export interface Asked {
   readonly repo?: string;
   readonly commit?: string;
+  /**
+   * The batch that asks recorded that its repository's own files count for it, so it keeps them
+   * whatever the repository's switch says now.
+   */
+  readonly counted?: true;
 }
 
 export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
   find(name: string, asked?: Asked): Recipe | undefined;
   /**
-   * Why no batch is started on the recipe `name`, when the Brewery turned it off; `find` still
-   * gives it, for the batches already on it.
+   * Why no batch is started on the recipe `name`, when the Brewery turned it off or the files of
+   * the repository it is asked with are broken; `find` still gives it, for the batches already on
+   * it.
    */
   turnedOff?(name: string, asked?: Asked): string | undefined;
+  /**
+   * Whether the own files of `repo` count for a new choice of a recipe there. Absent where the
+   * recipes are read from no repository.
+   */
+  projectFiles?(repo: string): boolean;
+  /** Whose file the recipe `name` is, as asked. */
+  origin?(name: string, asked?: Asked): Origin | undefined;
 }
 
 /** Whether the Taster at `stepId` reviews a plan, not a diff: its lenses are plan lenses. */

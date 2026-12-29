@@ -81,10 +81,14 @@ export type Sanitized =
   | { part: OrderPart; unchanged: true }
   | { part: OrderPart; unchanged: false; text: string; reason: string };
 
-/** Runs the sanitizer brewer over `parts`: one answer per part, in any order. */
+/**
+ * Runs the sanitizer brewer over `parts` of the claimed issue of `batch`, whose repository's own
+ * sanitizer is the one that runs when it has one: one answer per part, in any order.
+ */
 export type OrderSanitizer = (
   parts: readonly SanitizeInput[],
   signal?: AbortSignal,
+  batch?: Batch,
 ) => Promise<Sanitized[]>;
 
 /** What editing a part on GitHub came to: done, at the time GitHub gives the part now, or refused. */
@@ -387,6 +391,7 @@ export const createOrderSecretGate =
     const answers = await sanitize(
       pending.map(({ part, by, text }) => ({ part, ...(by === undefined ? {} : { by }), text })),
       signal,
+      batch,
     );
     const unasked = answers.find(
       ({ part }) => !pending.some((each) => partKey(each.part) === partKey(part)),

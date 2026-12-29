@@ -135,9 +135,20 @@ describe('the Barkeeper through cliFromCheckout', () => {
     }
   };
 
-  /** Git in the clone: each commit resolves to itself, and `from..tip` holds `middle` and `tip`. */
+  /**
+   * Git in the clone: each commit resolves to itself, and `from..tip` holds `middle` and `tip`. A
+   * recipe's choice reads the base, which the remote has at `tip`, and finds no file of the
+   * repository's own there.
+   */
   const git: ExecProcess = async (file, args, options) => {
     const answer = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', output: stdout });
+    if (file === 'git' && args.includes('--git-common-dir')) {
+      return answer(`${join(clone, '.git')}\nsha1\n`);
+    }
+    if (file === 'git' && args.includes('refs/heads/main')) return answer(`${tip}\n`);
+    if (file === 'git' && ['init', 'config', 'fetch', 'ls-tree'].some((c) => args.includes(c))) {
+      return answer('');
+    }
     if (file === 'git' && args.includes('rev-parse')) {
       return answer(`${(args.at(-1) ?? '').replace(/\^\{commit\}$/, '')}\n`);
     }
