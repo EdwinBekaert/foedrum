@@ -15,7 +15,10 @@ import type { PromptInput } from './prompt.ts';
 import type { OutDocRead } from './runner.ts';
 
 export function createInputTexts(
-  options: Pick<AttemptPlansOptions, 'state' | 'orderText' | 'orderComments' | 'approval'>,
+  options: Pick<
+    AttemptPlansOptions,
+    'state' | 'orderText' | 'orderCheck' | 'orderComments' | 'approval'
+  >,
   { files, stateRoot }: { files: NonNullable<AttemptPlansOptions['files']>; stateRoot: string },
 ) {
   const { state } = options;
@@ -35,17 +38,30 @@ export function createInputTexts(
 
   /**
    * The text of one input, untrusted. A rebuild has none for an input no copy holds any more or only
-   * the state branch's left-out line holds: a proof runs with what it can make.
+   * the state branch's left-out line holds: a proof runs with what it can make, and reads its source's
+   * order as approved up to `approvedUpTo` too.
    */
   const textOf = async (
     batch: Batch,
     { name, source, read }: PlannedInput,
-    rebuilding = false,
+    rebuilding?: { approvedUpTo: string | undefined },
   ): Promise<string | undefined> => {
     // A lens's text was read, and held to the limit, when the brewer loaded.
     if (read.kind === 'text') return read.text;
     if (read.kind === 'order') {
       const text = await options.orderText(read);
+      // The driver checked the issue before the attempt started, and its author can edit it since.
+      // Asked after the read, so an edit the text holds is one the check sees. No comment is asked
+      // about: `orderCommentsFor` leaves out each one the approval does not cover.
+      const changes = await options.orderCheck?.(batch, undefined, {
+        heardUpTo: 0,
+        approvedUpTo: rebuilding?.approvedUpTo,
+      });
+      if (changes !== undefined) {
+        throw new Error(
+          `the input "${name}" was not read: the issue changed after it was approved, before the brewer read it`,
+        );
+      }
       // Anyone who can file an issue writes its body: it gets the limit of an input file.
       if (Buffer.byteLength(text, 'utf8') > MAX_INPUT_BYTES) {
         throw new Error(
@@ -77,10 +93,10 @@ export function createInputTexts(
       file.text.startsWith(LEFT_OUT)
     ) {
       // A rebuild reads the branch's copy directly, and the placeholder is no input there either.
-      if (rebuilding) return undefined;
+      if (rebuilding !== undefined) return undefined;
       file = { kind: 'unread', reason: 'the state branch kept only a placeholder' };
     }
-    if (rebuilding && file.kind === 'missing') return undefined;
+    if (rebuilding !== undefined && file.kind === 'missing') return undefined;
     const found =
       source.kind === 'out-doc'
         ? laterRead(file, storedFieldsOf(batch, source.step))

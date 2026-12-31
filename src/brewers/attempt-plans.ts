@@ -360,7 +360,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         resumes === undefined
           ? proof === undefined
             ? await inputsFor(batch, ref, found, worktree, checkouts)
-            : await proofInputs(batch, proof, worktree.path)
+            : await proofInputs(batch, proof, worktree.path, started?.proofApproved?.upTo)
           : {
               inputs: [
                 latest,

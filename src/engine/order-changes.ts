@@ -103,7 +103,7 @@ export const heardUpTo = (
  * What a prove attempt reads of its source's issue: the comments up to id `heardUpTo`, the highest
  * its source attempt heard (none when 0), those made by `heardBefore` (ms since the epoch) when the
  * session began with a limit stop, and the issue as a person's continue approved it for that proof
- * alone, up to `approvedUpTo`.
+ * alone, up to `approvedUpTo`. A plan asks the same way of the body it just read, with no comment.
  */
 export interface ProofReads {
   heardUpTo: number;

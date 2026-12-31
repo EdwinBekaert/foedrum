@@ -854,6 +854,13 @@ export const wireDriver = async (
             }),
             repositories,
           );
+    // What changed on a claimed order's issue since someone in users approved it: before each
+    // attempt anything asks the engineer, and a plan refuses a body changed since.
+    const orderCheck = createOrderCheck({
+      activity: githubOrderActivity(reads, client),
+      login,
+      ...approvers,
+    });
     const plans = createAttemptPlans({
       state,
       brewers: setup.brewers,
@@ -892,6 +899,7 @@ export const wireDriver = async (
       workRoot: setup.workRoot,
       env: setup.brewerEnv,
       orderText,
+      orderCheck,
       orderComments: githubOrderComments(reads, setup.brewery, login, setup.intake.users),
       // A claimed order's comments are those its approval approved, read as the order check reads it.
       approval: githubOrderApproval(reads, approvers),
@@ -1127,13 +1135,7 @@ export const wireDriver = async (
         ),
         repositories,
       ),
-      // Before each attempt of a claimed order, what changed on its issue since someone in users
-      // approved it: anything asks the engineer.
-      orderCheck: createOrderCheck({
-        activity: githubOrderActivity(reads, client),
-        login,
-        ...approvers,
-      }),
+      orderCheck,
       // The documentation step, the one whose brewer keeps to the docs, runs only with a doc to judge.
       docsSkip: createDocsSkip({
         state,
