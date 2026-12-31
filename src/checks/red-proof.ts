@@ -615,7 +615,12 @@ export function judgeMapped(
     ...reports.map(({ other }) => other),
     ...failures.filter(({ assertion }) => assertion !== true).map(({ detail }) => detail),
   ];
-  const error = loadError(text.join('\n')) ?? unreported[0];
+  const unloaded = failures.find(({ unloadedFile }) => unloadedFile === true);
+  const error =
+    loadError(text.join('\n')) ??
+    (unloaded === undefined
+      ? unreported[0]
+      : `${cut(unloaded.name)} failed with none of its tests reported, and the report does not say why`);
   if (error !== undefined) {
     return refused(`the run has a load, compile, import or collection error: ${error}`);
   }

@@ -32,6 +32,11 @@ export interface ReportedTest {
    * does.
    */
   ownAssertion?: true;
+  /**
+   * Set, and only on a failed JUnit test, when it is no test but node's failure of a whole file none
+   * of whose tests the report holds: the file never loaded, and node leaves its output out.
+   */
+  unloadedFile?: true;
 }
 
 /** A test as far as its name and the groups a report gives it say which it is. */

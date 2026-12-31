@@ -63,6 +63,17 @@ const isOwnAssertion = (element: Element, thrown: string, xunit: boolean): boole
   return unsaid && ASSERTION_MESSAGE.test(message);
 };
 
+// Node's failure of a whole test file, as it prints it: the cause is a plain text and the exit code
+// follows. A test that throws that text has no exit code.
+const FILE_FAILED = /\bcause: 'test failed',\s+exitCode: /;
+
+/** Whether a failure element is node's of a whole test file, whose process failed. */
+const isFileFailure = (element: Element): boolean =>
+  element.name === 'failure' &&
+  element.attributes.get('type') === 'testCodeFailure' &&
+  element.attributes.get('message') === 'test failed' &&
+  FILE_FAILED.test(textOf(element));
+
 function testcase(element: Element, groups: readonly string[], xunit: boolean): ReportedTest {
   const children = elements(element);
   const failed = children.filter(({ name }) => name === 'failure' || name === 'error');
@@ -109,6 +120,7 @@ export function parseJunit(text: string): ReadReport {
     return { readable: false, reason: `its root element <${root.name}> is no JUnit report` };
   }
   const tests: ReportedTest[] = [];
+  const failedFiles = new Set<ReportedTest>();
   const other: string[] = [];
   const visit = (suite: Element, groups: readonly string[]): void => {
     // Only the suite's own output: a test writes its testcase's output and failure text.
@@ -116,12 +128,22 @@ export function parseJunit(text: string): ReadReport {
       (child) => child.name === 'system-out' && XUNIT_ADAPTER.test(textOf(child)),
     );
     for (const child of elements(suite)) {
-      if (child.name === 'testcase') tests.push(testcase(child, groups, xunit));
-      else if (child.name === 'testsuite') visit(child, within(child, groups));
+      if (child.name === 'testcase') {
+        const test = testcase(child, groups, xunit);
+        tests.push(test);
+        if (elements(child).some(isFileFailure)) failedFiles.add(test);
+      } else if (child.name === 'testsuite') visit(child, within(child, groups));
       else if (SYSTEM_OUTPUT.has(child.name)) other.push(textOf(child));
     }
   };
   visit(root, root.name === 'testsuite' ? within(root, []) : []);
   if (tests.length === 0) return { readable: false, reason: 'it has no testcase' };
+  // A file can fail after its tests ran, by its exit code: that one loaded.
+  const ran = new Set(
+    tests.flatMap((test) => (failedFiles.has(test) ? [] : [test.location?.file])),
+  );
+  for (const test of failedFiles) {
+    if (!ran.has(test.location?.file)) test.unloadedFile = true;
+  }
   return { readable: true, report: { tests, other: other.join('\n') } };
 }
