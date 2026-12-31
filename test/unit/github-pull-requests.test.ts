@@ -4,10 +4,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { fold } from '../../src/engine/fold.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderTitle } from '../../src/github/order-activity.ts';
 import { githubPullRequestDrafts, githubPullRequests } from '../../src/github/pull-requests.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type Answer, fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { listedPullRequest } from '../helpers/listed-pull-request.ts';
@@ -261,6 +263,12 @@ describe('githubPullRequests: the body (ADR 0227)', () => {
 
 describe('githubOrderTitle', () => {
   const issue = { number: 12, state: 'open', user: { login: 'octocat' }, labels: [] };
+  const batchOf = (order: { issue: number; repo?: string }) => {
+    const batchId = `${order.issue}-1`;
+    const batch = fold([eventBuilders['batch.ordered']({ batchId, order })]).batches.get(batchId);
+    assert.ok(batch !== undefined);
+    return batch;
+  };
 
   it("reads a Brewery issue's title in the Brewery, a claimed issue's in its repository", async () => {
     const fake = fakeFetch([
@@ -269,8 +277,8 @@ describe('githubOrderTitle', () => {
     ]);
     const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
     const title = githubOrderTitle(reads, 'acme/brewery');
-    assert.equal(await title({ issue: 12 }), 'Add a --json flag');
-    assert.equal(await title({ issue: 7, repo: 'acme/web' }), 'Dark theme');
+    assert.equal(await title(batchOf({ issue: 12 })), 'Add a --json flag');
+    assert.equal(await title(batchOf({ issue: 7, repo: 'acme/web' })), 'Dark theme');
     assert.deepEqual(
       fake.requests.map(({ url }) => url),
       [
@@ -287,9 +295,9 @@ describe('githubOrderTitle', () => {
     ]);
     const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
     const title = githubOrderTitle(reads, 'acme/brewery');
-    assert.equal(await title({ issue: 12 }), '');
+    assert.equal(await title(batchOf({ issue: 12 })), '');
     await assert.rejects(
-      title({ issue: 12 }),
+      title(batchOf({ issue: 12 })),
       /GitHub answered issue #8 to the issue acme\/brewery#12/,
     );
   });

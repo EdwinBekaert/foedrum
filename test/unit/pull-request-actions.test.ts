@@ -261,8 +261,8 @@ const actionsWith = (
       },
     ],
     host: code.host,
-    orderTitle: async (order) => {
-      titles.push(order);
+    orderTitle: async ({ issue, repo }) => {
+      titles.push(repo === undefined ? { issue } : { issue, repo });
       return 'Add a --json flag';
     },
     visibility: options.visibility ?? (() => 'public'),

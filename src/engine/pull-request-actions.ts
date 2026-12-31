@@ -6,7 +6,6 @@
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
 import { isMeasured, isText } from '../checks/text-measure.ts';
 import type { IsCommit } from '../formats/secrets.ts';
-import type { OrderIssue } from '../github/order-text.ts';
 import { messageOf } from '../platform/errors.ts';
 import { PullRequestUrl } from '../schemas/events.ts';
 import type { Question } from '../schemas/step-outcome.ts';
@@ -193,8 +192,8 @@ export interface PullRequestActionsOptions {
   brewery: string;
   repositories: readonly PullRequestRepository[];
   host: PullRequestHost;
-  /** The title of the order's issue, read as the effect applies. */
-  orderTitle: (order: OrderIssue, signal?: AbortSignal) => Promise<string>;
+  /** The title of the issue of the order `batch` brews, read as the effect applies. */
+  orderTitle: (batch: Batch, signal?: AbortSignal) => Promise<string>;
   /** Which target repositories a sibling section may name in a public pull request. */
   visibility: VisibilityOf;
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
@@ -222,7 +221,7 @@ export interface PullRequestActionsOptions {
 
 /** What the pull request's body is rendered from, read when the effect applies. */
 interface BodyFrom {
-  order: OrderIssue;
+  batch: Batch;
   /** What the batch asks the recipes with. */
   asked: Asked;
   /** The claimed target issue a sub-order of its order is part of. */
@@ -594,13 +593,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   };
 
   const render = async (from: BodyFrom, signal?: AbortSignal) => {
-    const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
+    const { batch, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
     const writer = recipe === undefined ? undefined : writerOf?.(recipe, from.asked);
     return pullRequestText({
       unmeasuredText: await from.unmeasuredText(signal),
-      title: await orderTitle(order, signal),
+      title: await orderTitle(batch, signal),
       // Only a claimed target issue: a Brewery issue is private.
-      ...(order.repo === undefined ? {} : { closes: { repo: order.repo, issue: order.issue } }),
+      ...(batch.repo === undefined ? {} : { closes: { repo: batch.repo, issue: batch.issue } }),
       ...(partOf === undefined ? {} : { partOf }),
       reports,
       isCommit,
@@ -831,10 +830,6 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       if (ended === true && !state.effects.has(effectKey.encode(pushed))) {
         return [pullRequestKey(batchId)];
       }
-      const order =
-        batch.repo === undefined
-          ? { issue: batch.issue }
-          : { issue: batch.issue, repo: batch.repo };
       // The change starts where a diff Taster's does; none before a start.
       const start = batch.starts?.[repo.toLowerCase()]?.commit;
       const paths = repository.sensitivePaths ?? [];
@@ -884,7 +879,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const bound = options.recipes && recipesFor(options.recipes, state, batchId, repositories);
       const from = (key: BatchEffectKey): BodyFrom => ({
         unmeasuredText,
-        order,
+        batch,
         asked,
         ...(partOf === undefined ? {} : { partOf }),
         reports: stepReports(batch, stepLensesOf(batch, bound)),
