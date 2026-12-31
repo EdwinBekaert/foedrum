@@ -3,6 +3,7 @@
 // to use, and a failed assertion that only quotes such a text is no load error.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { judgeMapped } from '../../src/checks/red-proof.ts';
 import type { EffectiveModule } from '../../src/checks/test-map.ts';
@@ -72,11 +73,11 @@ const assertionFailing = (n: number, name: string, message: string, expected: st
   '  ...',
 ];
 
-const judge = (report: TestReport) =>
+const judge = (report: TestReport, diff: DiffFile[] = gauged) =>
   judgeMapped({
     reports: [report],
     unreported: [],
-    diff: gauged,
+    diff,
     modules,
     root: '/work/app',
     foldCase: false,
@@ -219,6 +220,36 @@ describe('the red proof refuses a load failure that is no failed assertion (regr
       why(report),
       /^the run has a load, compile, import or collection error: .*Cannot find module/,
     );
+  });
+});
+
+describe("the red proof reads a file that never loaded in node's JUnit report (#2414)", () => {
+  const recorded = (name: string): TestReport =>
+    junit(readFileSync(`test/fixtures/node-test-junit/${name}.xml`, 'utf8'));
+  const adding = (path: string): DiffFile[] => [
+    { newPath: path, added: ["test('adds two numbers', () => {"], addedAt: [1], removed: [] },
+  ];
+
+  it('refuses a file that failed as a whole with none of its tests reported', () => {
+    assert.deepEqual(judge(recorded('unloaded'), adding('test/unloaded.test.mjs')), {
+      proven: false,
+      why: 'the run has a load, compile, import or collection error: test/unloaded.test.mjs failed with none of its tests reported, and the report does not say why',
+    });
+  });
+
+  it('takes no file that failed after a test of it ran for one, nor a test that throws the same text (regression test)', () => {
+    const report = recorded('loaded');
+    assert.deepEqual(
+      report.tests.map(({ name, result }) => [name, result]),
+      [
+        ['passes before its file fails', 'passed'],
+        ['test/loaded.test.mjs', 'failed'],
+        ['throws the text of a failed file', 'failed'],
+      ],
+    );
+    for (const path of ['test/loaded.test.mjs', 'test/thrown.test.mjs']) {
+      assert.deepEqual(judge(report, adding(path)), { proven: true }, path);
+    }
   });
 });
 
