@@ -162,6 +162,15 @@ const migrations = [
     behind INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  -- How many forgets were made, by any connection: one row, so every process that folded the events
+  -- before one knows to fold them again.
+  CREATE TABLE forgets (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    made INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO forgets (singleton, made) VALUES (1, 0);
+  `,
 ];
 
 // node:sqlite reports the extended result code in `errcode`.
@@ -319,8 +328,8 @@ export const openSqliteEventStore = (
   const deleteEvent = db.prepare('DELETE FROM events WHERE id = ?');
   const deleteEffectOf = db.prepare('DELETE FROM effects WHERE event_id = ?');
   const deleteOutDocsOf = db.prepare('DELETE FROM out_docs WHERE batch_id = ?');
-  // How many forgets this connection made, which a fold of its events reads.
-  let forgets = 0;
+  const selectForgets = db.prepare('SELECT made FROM forgets');
+  const countForget = db.prepare('UPDATE forgets SET made = made + 1');
   // The earliest due deadline of a batch is its earliest pending deadline.
   const selectDue = db.prepare(
     'SELECT batch_id, MIN(deadline_at) AS deadline_at FROM deadlines WHERE deadline_at <= ? ' +
@@ -721,11 +730,12 @@ export const openSqliteEventStore = (
           deleteOutDocsOf.run(batchId);
         }
         db.exec('DELETE FROM forgetting');
-        forgets += 1;
+        countForget.run();
       });
     },
 
-    forgotten: () => forgets,
+    // One row, from the migration that made the table.
+    forgotten: () => rows<{ made: number }>(selectForgets).reduce((_, { made }) => made, 0),
 
     restore: (log, commit) =>
       withTransaction(() => {
