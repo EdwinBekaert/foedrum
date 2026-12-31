@@ -8,6 +8,7 @@ import type { NipIssue } from '../engine/nipper.ts';
 import {
   type Approval,
   approvedAt,
+  approves,
   type OrderActivity,
   type OrderCheckOptions,
 } from '../engine/order-changes.ts';
@@ -59,7 +60,7 @@ const editsOf = ({
 
 /**
  * Reads the events of `repo#issue`, every page: when each label was added and by whom, and each
- * change of its title, oldest first.
+ * change of its title and what it was before, oldest first.
  */
 export const githubOrderEvents =
   (reads: GitHubReads) =>
@@ -67,7 +68,10 @@ export const githubOrderEvents =
     repo: string,
     issue: number,
     signal?: AbortSignal,
-  ): Promise<Pick<OrderActivity, 'labelled' | 'renamed'>> => {
+  ): Promise<{
+    labelled: OrderActivity['labelled'];
+    renamed: (OrderActivity['renamed'][number] & { from: string })[];
+  }> => {
     const path = issuePath(repo, issue);
     const happened = `the events of ${repo}#${issue}`;
     const events = (await reads.pages(`${path}/events?per_page=100`, happened, signal))
@@ -75,19 +79,27 @@ export const githubOrderEvents =
       .sort((one, other) => one.id - other.id);
     const timed = (
       event: string,
-    ): { by: string | undefined; at: string; label: string | undefined }[] =>
+    ): {
+      by: string | undefined;
+      at: string;
+      label: string | undefined;
+      from: string | undefined;
+    }[] =>
       events
         .filter((each) => each.event === event)
-        .map(({ actor, created_at: at, label }) => {
+        .map(({ actor, created_at: at, label, rename }) => {
           if (at === undefined)
             throw new Error(`${happened} has a ${event} event without its time`);
-          return { by: actor?.login, at, label: label?.name };
+          return { by: actor?.login, at, label: label?.name, from: rename?.from };
         });
     const labelled = timed('labeled').map(({ label, by, at }) => {
       if (label === undefined) throw new Error(`${happened} has a labeled event without its label`);
       return { label, by, at };
     });
-    const renamed = timed('renamed').map(({ by, at }) => ({ by, at }));
+    const renamed = timed('renamed').map(({ by, at, from }) => {
+      if (from === undefined) throw new Error(`${happened} has a renamed event without its titles`);
+      return { by, at, from };
+    });
     return { labelled, renamed };
   };
 
@@ -104,15 +116,26 @@ export const githubOrderApproval =
     return approvedAt(batch, { labelled }, filterOf(repo), users);
   };
 
-/** Reads the title of the issue `batch` brews in its repository, or in `brewery` for a Brewery issue. */
+/**
+ * Reads the title of the issue `batch` brews in its repository, or in `brewery` for a Brewery
+ * issue. A claimed issue's is the one its approval approved, whatever it was renamed to since: a
+ * pull request may open long after the order check, and a refusal would hold it until its deadline.
+ */
 export const githubOrderTitle =
   (
     reads: GitHubReads,
     brewery: string,
-    _approvers: Pick<OrderCheckOptions, 'users' | 'filterOf'>,
+    { users, filterOf }: Pick<OrderCheckOptions, 'users' | 'filterOf'>,
   ) =>
-  async (batch: Batch, signal?: AbortSignal): Promise<string> =>
-    (await readIssueAs(reads, brewery, batch, GitHubIssue, signal)).title ?? '';
+  async (batch: Batch, signal?: AbortSignal): Promise<string> => {
+    const { repo, issue } = batch;
+    const { title = '' } = await readIssueAs(reads, brewery, batch, GitHubIssue, signal);
+    if (repo === undefined) return title;
+    // Read after the title, so a rename the title holds is among them.
+    const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
+    const approval = approvedAt(batch, { labelled }, filterOf(repo), users);
+    return renamed.find(({ at }) => !approves(approval, at))?.from ?? title;
+  };
 
 /** Every comment of `repo#issue`, every page. */
 const commentsOf = async (
@@ -151,7 +174,8 @@ const readActivity =
     issue: number,
     signal?: AbortSignal,
   ): Promise<{ activity: OrderActivity; nodes: ReadonlyMap<number, string> }> => {
-    const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
+    const { labelled, renamed: renames } = await githubOrderEvents(reads)(repo, issue, signal);
+    const renamed = renames.map(({ by, at }) => ({ by, at }));
 
     const editing = `the edits of ${repo}#${issue}`;
     const [owner, name] = repo.split('/');

@@ -192,7 +192,7 @@ export interface PullRequestActionsOptions {
   brewery: string;
   repositories: readonly PullRequestRepository[];
   host: PullRequestHost;
-  /** The title of the issue of the order `batch` brews, read as the effect applies. */
+  /** The title of the issue `batch` brews, as it was approved, read as the effect applies. */
   orderTitle: (batch: Batch, signal?: AbortSignal) => Promise<string>;
   /** Which target repositories a sibling section may name in a public pull request. */
   visibility: VisibilityOf;
