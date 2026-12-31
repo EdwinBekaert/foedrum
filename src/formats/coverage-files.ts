@@ -58,7 +58,12 @@ export function readSource(path: string, root: string): string | undefined {
 }
 
 /** The coverage at `path`, a file or a folder pattern relative to `root`, or why it is not read. */
-export function readCoverage(format: CoverageFormat, path: string, root: string): ReadCoverage {
+export function readCoverage(
+  format: CoverageFormat,
+  path: string,
+  root: string,
+  _folders: readonly string[] = [],
+): ReadCoverage {
   const one = (file: string, parse: (text: string) => ReadCoverage): ReadCoverage | undefined => {
     const text = readOutDocFile(join(root, ...file.split('/')), MAX_REPORT_BYTES, root);
     switch (text.kind) {

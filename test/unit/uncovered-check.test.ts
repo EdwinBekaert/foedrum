@@ -118,7 +118,12 @@ const check = async ({
   coverage = {} as Record<string, ReadCoverage>,
   /** The coverage a path reads in a root, when it depends on the root. */
   coverageIn = undefined as
-    | ((format: CoverageFormat, path: string, root: string) => ReadCoverage)
+    | ((
+        format: CoverageFormat,
+        path: string,
+        root: string,
+        folders?: readonly string[],
+      ) => ReadCoverage)
     | undefined,
   /** The text of each changed file at the tip, by path: a path that holds none reads as no file. */
   sources = {} as Record<string, string>,
@@ -176,9 +181,9 @@ const check = async ({
     testMap: {
       at: async () => ({ kind: 'none' }),
       reports: find,
-      coverage: (format, path, root) => {
+      coverage: (format, path, root, folders) => {
         asked.push(`coverage ${format} ${path}`);
-        if (coverageIn !== undefined) return coverageIn(format, path, root);
+        if (coverageIn !== undefined) return coverageIn(format, path, root, folders);
         return coverage[path] ?? { readable: false, reason: `no report at ${path}` };
       },
       ...(realPath === undefined ? {} : { realPath }),
@@ -424,6 +429,27 @@ describe('createUncoveredCheck: the changed lines no test ran (ADR 0274)', () =>
     assert.equal(asked.filter((line) => line === 'coverage lcov lcov.info').length, 2);
   });
 
+  it("gives the reader the folders of the report's own module, where its tests may have run (#2413)", async () => {
+    const both = mapOf(calc, web);
+    const folders = new Map<string, readonly string[] | undefined>();
+    await check({
+      before: read(both),
+      after: both,
+      diff: adding('src/calc.ts', 1, 1) + adding('web/add.ts', 1, 1),
+      coverageIn: (_format, path, _root, given) => {
+        folders.set(path, given);
+        return lcov(record('src/calc.ts', { 1: 1 }));
+      },
+    });
+    assert.deepEqual(
+      [...folders].map(([path, given]) => [path, given?.toSorted()]),
+      [
+        ['lcov.info', ['src', 'test']],
+        ['web/lcov.info', ['web', 'web-test']],
+      ],
+    );
+  });
+
   it('reads no coverage for a change only to a test area, and returns the end as it was', async () => {
     const ended = passedWith(testReading());
     const { end, asked } = await check({ end: ended, diff: adding('test/calc.test.ts', 1, 3) });
@@ -654,6 +680,21 @@ describe('createUncoveredCheck: the kinds of tests the change added files of (AD
     });
     assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
     assert.ok(asked.includes('coverage lcov it/lcov.info'), asked.join('\n'));
+  });
+
+  it("gives the reader the folders of the modules that list the report's kind (#2413)", async () => {
+    const both = mapOf(kinded, web);
+    const folders = new Map<string, readonly string[] | undefined>();
+    await check({
+      before: read(both),
+      after: both,
+      diff: change,
+      coverageIn: (_format, path, _root, given) => {
+        folders.set(path, given);
+        return lcov(record('src/calc.ts', { 1: 1 }));
+      },
+    });
+    assert.deepEqual(folders.get('it/lcov.info')?.toSorted(), ['src', 'test']);
   });
 
   it("reads no kind's report when the change added none of its test files", async () => {

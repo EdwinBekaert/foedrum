@@ -29,8 +29,12 @@ describe('readCoverage', () => {
     writeFileSync(file, text);
   };
 
-  const read = (format: 'lcov' | 'cobertura', path: string): CoverageReport => {
-    const parsed = readCoverage(format, path, dir.path);
+  const read = (
+    format: 'lcov' | 'cobertura',
+    path: string,
+    folders: readonly string[] = [],
+  ): CoverageReport => {
+    const parsed = readCoverage(format, path, dir.path, folders);
     assert.ok(parsed.readable, parsed.readable ? '' : parsed.reason);
     return parsed.report;
   };
@@ -108,6 +112,94 @@ describe('readCoverage', () => {
 <packages><package><classes><class filename="a.ts"><lines><line number="1" hits="1"/></lines></class></classes></package></packages></coverage>`,
     );
     assert.deepEqual([...read('cobertura', 'two/TestResults').keys()], ['two/lib/a.ts']);
+  });
+
+  describe('relative paths of a tool run in a package of the worktree (#2413)', () => {
+    /** An LCOV report of `files`, each with an unrun line whose number is its place in the list. */
+    const listing = (...files: string[]): string =>
+      files.map((file, at) => `SF:${file}\nDA:${at + 1},0\nend_of_record\n`).join('');
+    /** Each file of a report with the numbers of its lines. */
+    const placed = (report: CoverageReport) =>
+      Object.fromEntries([...report].map(([file, lines]) => [file, [...lines.keys()]]));
+    before(() => {
+      for (const file of [
+        'src/index.js',
+        'src/main.js',
+        'packages/web/src/index.js',
+        'packages/web/src/add.js',
+        'packages/shared/src/log.js',
+      ]) {
+        write(file, 'export {};\n');
+      }
+    });
+
+    it('are read from the folder the report is in, though the root has a file of that name', () => {
+      write('packages/web/lcov.info', listing('src/index.js', 'src/add.js'));
+      assert.deepEqual(placed(read('lcov', 'packages/web/lcov.info')), {
+        'packages/web/src/index.js': [1],
+        'packages/web/src/add.js': [2],
+      });
+      // As many are there as at the root.
+      write('packages/web/lcov.info', listing('src/index.js'));
+      assert.deepEqual(placed(read('lcov', 'packages/web/lcov.info')), {
+        'packages/web/src/index.js': [1],
+      });
+    });
+
+    it('are read from a folder of the module when the report is written elsewhere', () => {
+      write('coverage/web.info', listing('src/index.js', 'src/add.js'));
+      assert.deepEqual(
+        placed(read('lcov', 'coverage/web.info', ['packages', 'packages/web', 'packages/web/src'])),
+        { 'packages/web/src/index.js': [1], 'packages/web/src/add.js': [2] },
+      );
+    });
+
+    it('may lead out of the package, and stay inside the worktree', () => {
+      write(
+        'packages/web/lcov.info',
+        listing('src/add.js', '../shared/src/log.js', '../../../out.js'),
+      );
+      assert.deepEqual(placed(read('lcov', 'packages/web/lcov.info')), {
+        'packages/web/src/add.js': [1],
+        'packages/shared/src/log.js': [2],
+      });
+    });
+
+    it('are all read from one folder, the one where most of them are', () => {
+      // Run at the root and written into the package: the package has an index.js of its own.
+      write(
+        'packages/web/lcov.info',
+        listing('src/index.js', 'src/main.js', 'packages/web/src/add.js'),
+      );
+      assert.deepEqual(placed(read('lcov', 'packages/web/lcov.info', ['packages/web'])), {
+        'src/index.js': [1],
+        'src/main.js': [2],
+        'packages/web/src/add.js': [3],
+      });
+    });
+
+    it('leave a whole path as it is', () => {
+      write('packages/web/lcov.info', listing(`${dir.path}/src/index.js`, 'src/add.js'));
+      assert.deepEqual(placed(read('lcov', 'packages/web/lcov.info')), {
+        'src/index.js': [1],
+        'packages/web/src/add.js': [2],
+      });
+    });
+
+    it('are read so in Cobertura too, with no source and with a relative one', () => {
+      for (const [sources, filename] of [
+        ['', 'src/add.js'],
+        ['<sources><source>src</source></sources>', 'add.js'],
+      ]) {
+        write(
+          'out/coverage.cobertura.xml',
+          `<coverage>${sources}<packages><package><classes><class filename="${filename}"><lines><line number="4" hits="0"/></lines></class></classes></package></packages></coverage>`,
+        );
+        assert.deepEqual(placed(read('cobertura', 'out', ['packages', 'packages/web'])), {
+          'packages/web/src/add.js': [4],
+        });
+      }
+    });
   });
 
   it('refuses the merge when one matched report does not read, naming that file', () => {

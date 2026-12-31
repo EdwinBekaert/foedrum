@@ -204,7 +204,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       const found = find(path, worktree.path);
       if ('refused' in found) return stuck(`${cannot} be looked for: ${found.refused}`);
       for (const root of roots) {
-        const report = read(format, path, root);
+        const report = read(format, path, root, []);
         if (!report.readable) {
           if (report.environment === true) return stuck(`${cannot} be read: ${report.reason}`);
           if (!touched.has(module.name)) {
@@ -227,7 +227,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       const found = find(coverage.path, worktree.path);
       if ('refused' in found) return stuck(`${cannot} be looked for: ${found.refused}`);
       for (const root of roots) {
-        const report = read(coverage.format, coverage.path, root);
+        const report = read(coverage.format, coverage.path, root, []);
         if (!report.readable) {
           return (report.environment === true ? stuck : failed)(
             `${cannot} be read: ${report.reason}`,
