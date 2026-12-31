@@ -145,6 +145,7 @@ The Barkeeper needs no right for it or for [`foedrum ready`](humans/commands.md#
 Nor does it need a right for [`foedrum merge-after`](humans/commands.md#merge-after), so such text can also make it set a wait, or take one back, a person's included; `barkeeperDecidesReady: false` refuses it both.
 On native Windows, which has no OS sandbox, serve also records a review it finds asked for as failed, before any of the pull request's code runs.
 
+- A claimed issue's text reaches it only as it was approved: when the title or the body changed since, a line that says so stands in its place ([ADR 2425](../adr/2425-an-order-s-approval-is-checked-where-its-text-is-read.md)).
 - Its commands run in Claude Code's sandbox, as a brewer's do, which must start or the session fails; it is given no network, and the environment is a brewer's, with no GitHub token.
 - It has the read, search and shell tools and no web tool, no edit tool, no MCP server and no Agent; its shell is allowed the git commands that only read and the `run(…)` rules of the repository's `tools`.
 - Its read and search tools reach its working copy only; its commands also read the git folder behind it, the object stores that folder borrows and the toolchain folders of serve's `PATH`, and no other folder of the user's.

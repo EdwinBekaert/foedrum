@@ -375,6 +375,7 @@ The session works in a working copy of its own at the head, the base's files bes
 Its record holds the commit, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.
 A file or command the session's own events do not show is marked `not shown`; beside the record stand how the head merges with the base and with the other open pull requests, `not checked` where no check has looked.
 The record holds nothing back by itself.
+A claimed issue whose title or body changed since its approval reaches the session as a line that says so, in place of its text (`reviewedIssue`, `src/engine/reviewed-issue.ts`, [ADR 2425](../../adr/2425-an-order-s-approval-is-checked-where-its-text-is-read.md)).
 A review that fails is recorded with its reason and not started again, among them one whose `setup` failed, one whose pull request merged or closed before it ran and one that serve stopped under, by Ctrl+C or at the end of a wind-down; one whose head moved keeps the commit it read and counts for no later head.
 
 #### A follow-up review
