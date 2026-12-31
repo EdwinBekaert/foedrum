@@ -46,11 +46,12 @@ describe('a Taster that reads before the docs step', () => {
   });
 });
 
-describe('a lone Taster whose round is not made of docs findings alone', () => {
+describe('the Taster beside Brett, whose round is not made of docs findings alone', () => {
   const tasting: Event[] = [
     ...head('deep-brew'),
     ...ran('implement', 1),
     ...ran('docs', 1),
+    ...ran('mutants', 1),
     ...running('taste'),
   ];
 

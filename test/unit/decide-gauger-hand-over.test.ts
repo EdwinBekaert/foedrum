@@ -118,6 +118,7 @@ describe('the findings of a Taster that name a place the Gauger keeps (ADR 0528)
     ...beforeImplement,
     ...done('implement', 1, SECOND),
     ...done('fine', 1, SECOND),
+    ...done('mutants', 1, SECOND),
     scheduledAttempt('taste', 1),
     startedAttempt('taste', 1, SECOND),
   ];
@@ -159,6 +160,7 @@ describe("the numbers of the Gauger's findings that a Taster's end records (ADR 
     ...beforeImplement,
     ...done('implement', 1, SECOND),
     ...done('fine', 1, SECOND),
+    ...done('mutants', 1, SECOND),
     scheduledAttempt('taste', 1),
     startedAttempt('taste', 1, SECOND),
   ];

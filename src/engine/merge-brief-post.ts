@@ -422,7 +422,7 @@ const lastTasters = (steps: Steps): string[] => {
  * Where the last Taster tasted, and the fix rounds since, from the log alone: of a group, the child
  * that tasted latest on the path, since a round back runs only some of them again.
  */
-const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
+export const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
   const onPath = (stepId: string): number => {
     const step = steps.batch.steps.get(stepId);
     const latest = step && latestAttempt(step);

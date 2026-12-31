@@ -105,6 +105,11 @@ export interface Recipe {
    * run side by side; `undefined` for any other step.
    */
   children(stepId: string): readonly string[] | undefined;
+  /**
+   * The Brett step and the Taster's step that the parallel group `groupId` runs side by side, each
+   * with its own route back; `undefined` for any other group or step.
+   */
+  reviews(groupId: string): { brett: string; taster: string } | undefined;
   /** The parallel group `stepId` is a child of, or `undefined` when it is none's. */
   group(stepId: string): string | undefined;
   /**

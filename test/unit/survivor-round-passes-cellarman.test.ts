@@ -38,6 +38,7 @@ describe('the step after a survivor round (deep-brew)', () => {
   const survivorRound = (proof: Ending): void => {
     brew.until('mutants');
     brew.run('mutants', survivorsLived, { mutants: [survivor] });
+    brew.run('taste', done());
     brew.run('gauge', done(), { tip: NEW_TESTS });
     brew.run('red', proof);
   };
@@ -79,7 +80,7 @@ describe('the step after a survivor round (deep-brew)', () => {
   it('runs the Cellarman after a round the final Taster sent to the Gauger: regression test', () => {
     brew.until('taste');
     brew.run('taste', foundAt('test/clamp.test.ts', 4, 'The test cannot fail', { ofGauger: [0] }));
-    if (brew.scheduled().includes('mutants#1')) brew.run('mutants', done());
+    brew.run('mutants', done());
     brew.run('gauge', done());
     brew.run('red', passesOnCode);
     brew.run('taste-tests', done());
@@ -96,9 +97,29 @@ describe('the step after a survivor round (deep-brew)', () => {
   it('runs the Cellarman when a person skips a red proof that failed: regression test', () => {
     brew.until('mutants');
     brew.run('mutants', survivorsLived, { mutants: [survivor] });
+    brew.run('taste', done());
     brew.run('gauge', done());
     brew.run('red', { kind: 'blocked', blockerKind: 'environment', summary: 'no disk left' });
     brew.accept({ kind: 'skip', batchId: brew.batchId, by: 'ada', via: 'terminal' });
+    brew.run('taste-tests', done());
+    assert.deepEqual(brew.scheduled(), ['implement#2']);
+  });
+
+  it('runs the Cellarman again after a rewind to the red proof of that round', () => {
+    survivorRound(passesOnCode);
+    brew.run('taste-tests', done());
+    brew.until('mutants');
+    brew.run('mutants', survivorsLived, { mutants: [survivor] });
+    brew.until('open-pull-request');
+    brew.run('open-pull-request', {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: 'no network',
+    });
+    const shas = { 'acme/api': NEW_TESTS };
+    const { batchId } = brew;
+    brew.accept({ kind: 'rewind', batchId, toStepId: 'red', by: 'ada', via: 'terminal', shas });
+    brew.run('red', passesOnCode);
     brew.run('taste-tests', done());
     assert.deepEqual(brew.scheduled(), ['implement#2']);
   });

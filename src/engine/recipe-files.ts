@@ -1153,6 +1153,9 @@ function lineRecipe(
     steps: line,
     has: (id) => byId.has(id) || groups.has(id),
     children: (id) => children.get(id),
+    reviews: () => {
+      throw new Error('not implemented');
+    },
     group: (id) => byId.get(id)?.group,
     lenses: (id) => byId.get(id)?.lenses ?? [],
     everyRound: (id) => byId.get(id)?.everyRound === true,

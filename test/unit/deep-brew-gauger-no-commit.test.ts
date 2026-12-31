@@ -53,8 +53,8 @@ const brewSurvivor = async (gauge2: Behaviour) => {
     fine: [done, done],
     green: [done, done],
     mutants: [survived, done],
-    docs: [done],
-    taste: [done],
+    docs: [done, done],
+    taste: [done, done],
     'open-pull-request': [done],
   };
   const clock = () => new Date('2026-11-10T12:00:00.000Z');
@@ -109,7 +109,7 @@ describe('a Gauger round that Brett sent back and that commits nothing', () => {
   it('stops the batch at that round, before the red proof, when it answers no survivor', async () => {
     const events = await brewSurvivor(behave.succeedWithoutCommit('The tests already kill it'));
     const started = startedIn(events);
-    const first = started.indexOf('mutants');
+    const first = started.indexOf('taste');
     assert.deepEqual(started.slice(first + 1), ['gauge']);
     const round = fold(events).batches.get('b1')?.steps.get('gauge')?.attempts.get(2);
     assert.ok(round?.phase === 'finished', JSON.stringify(round));

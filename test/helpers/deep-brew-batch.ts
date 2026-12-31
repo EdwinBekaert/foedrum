@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
-import type { Ending } from '../../src/engine/decide.ts';
+import type { Command, Ending } from '../../src/engine/decide.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { Event, MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';
 import { done } from './follow-on-endings.ts';
 import { mutantRecord } from './readings.ts';
@@ -47,6 +47,8 @@ export const survivorsLived: Ending = foundAt(
   survivor.line,
   'the tests let a mutant survive: clamp at ten',
 );
+
+type Order = Extract<Command, { kind: 'order' }>;
 
 /** What `run` gives an attempt beside its ending. */
 interface Ran {
@@ -115,8 +117,9 @@ export function deepBrew() {
     }
     assert.fail(`the batch never reached ${stepId}: ${JSON.stringify(batch()?.lane)}`);
   };
-  const order = (): void => {
-    accept({ kind: 'order', batchId, order: { issue: 12 } });
+  /** Orders the batch, as the sub-order `sub` names when given, and routes it to deep-brew. */
+  const order = (sub: Pick<Order, 'parentBatchId' | 'plan'> = {}): void => {
+    accept({ kind: 'order', batchId, order: { issue: 12 }, ...sub });
     accept({ kind: 'route', batchId, recipe: 'deep-brew', reason: 'label', source: 'label' });
   };
   return {
@@ -129,6 +132,11 @@ export function deepBrew() {
     run,
     until,
     order,
+    /** Records `events` as they are, before the batch is ordered. */
+    append: (events: readonly Event[]) =>
+      store.withTransaction((tx) => {
+        for (const event of events) tx.append(event);
+      }),
     events: () => store.eventsAfter(0).map(({ event }) => event),
     close: () => store.close(),
   };
