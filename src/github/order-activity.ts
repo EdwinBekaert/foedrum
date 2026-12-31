@@ -104,6 +104,12 @@ export const githubOrderApproval =
     return approvedAt(batch, { labelled }, filterOf(repo), users);
   };
 
+/** Reads the title of an order's issue in its repository, or in `brewery` for a Brewery issue. */
+export const githubOrderTitle =
+  (reads: GitHubReads, brewery: string) =>
+  async (order: OrderIssue, signal?: AbortSignal): Promise<string> =>
+    (await readIssueAs(reads, brewery, order, GitHubIssue, signal)).title ?? '';
+
 /** Every comment of `repo#issue`, every page. */
 const commentsOf = async (
   reads: GitHubReads,

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createGitHubClient } from '../../src/github/client.ts';
-import { githubOrderTitle } from '../../src/github/order-text.ts';
+import { githubOrderTitle } from '../../src/github/order-activity.ts';
 import { githubPullRequestDrafts, githubPullRequests } from '../../src/github/pull-requests.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import { type Answer, fakeFetch } from '../helpers/fake-fetch.ts';

@@ -101,10 +101,14 @@ import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
 import { githubIssueMarks } from '../github/marks.ts';
 import { githubOpenPullRequests } from '../github/open-pull-requests.ts';
-import { githubOrderActivity, githubOrderApproval } from '../github/order-activity.ts';
+import {
+  githubOrderActivity,
+  githubOrderApproval,
+  githubOrderTitle,
+} from '../github/order-activity.ts';
 import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
-import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
+import { githubOrderComments, githubOrderText } from '../github/order-text.ts';
 import {
   githubBumpReads,
   githubPullRequestDrafts,

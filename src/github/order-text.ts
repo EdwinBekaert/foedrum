@@ -104,12 +104,6 @@ export const githubOrderComments =
     return found.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id);
   };
 
-/** Reads the title of an order's issue in its repository, or in `brewery` for a Brewery issue. */
-export const githubOrderTitle =
-  (reads: GitHubReads, brewery: string) =>
-  async (order: OrderIssue, signal?: AbortSignal): Promise<string> =>
-    (await readIssue(reads, brewery, order, signal)).title ?? '';
-
 /** Reads the body of an order's issue in its repository, or in `brewery` for a Brewery issue. */
 export const githubOrderText =
   (reads: GitHubReads, brewery: string) =>
