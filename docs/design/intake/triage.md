@@ -33,7 +33,7 @@ flowchart TD
 - **`red`** proves the test fails, `taste-tests` reads it before any code, and `implement`, the Cellarman, makes it pass with the smallest change, never a refactor.
   Then the Finer, green, the four Tasters and the pull request follow as in Pint, and the pull request closes the report.
 
-**Several reports in one batch.** `foedrum group` opens one ticket from several issues of one repository ([commands](../humans/commands.md)), and the infection check brews that ticket as one batch with one pull request.
+**Several reports in one batch.** `foedrum group` opens one ticket from several issues of one repository ([commands](../humans/commands.md)), and the infection check brews that ticket as one batch with one pull request ([ADR 2418](../../adr/2418-the-infection-check-hands-on-what-validate-found-and-takes-a-ticket-of-several-reports.md)).
 `validate` judges each report on its own and goes on when at least one stands, so its verdict stop is only for a ticket none of whose reports stands.
 `triage` writes at least one failing test for each report that stands, and ends blocked only when no report has one.
 A report left out is named in the two steps' assumptions, which the status comment shows, and in the pull request's "How it works".
