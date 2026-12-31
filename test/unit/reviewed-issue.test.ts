@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Batch } from '../../src/engine/fold.ts';
 import type { OrderChanges, ProofReads } from '../../src/engine/order-changes.ts';
-import { ISSUE_LEFT_OUT, reviewedIssue } from '../../src/engine/reviewed-issue.ts';
+import { reviewedIssue } from '../../src/engine/reviewed-issue.ts';
 
 const batch = { id: 'web-21', repo: 'acme/web', issue: 21 } as Batch;
 const edited: OrderChanges = {
@@ -45,7 +45,8 @@ describe('the issue a review reads', () => {
 
   it('is a line that says so when it changed since the approval', async () => {
     const { text } = await read(async () => edited);
-    assert.equal(text, ISSUE_LEFT_OUT);
+    assert.match(text, /the issue changed after it was approved/);
+    assert.doesNotMatch(text, /Dark theme/);
   });
 
   it('fails when the check cannot read the issue, instead of giving the text unchecked', async () => {
