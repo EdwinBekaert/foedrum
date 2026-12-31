@@ -9,6 +9,7 @@ import {
   type Approval,
   approvedAt,
   approves,
+  asksSince,
   type OrderActivity,
   type OrderCheckOptions,
 } from '../engine/order-changes.ts';
@@ -111,8 +112,9 @@ export const githubOrderApproval =
 
 /**
  * Reads the title of the issue `batch` brews in its repository, or in `brewery` for a Brewery
- * issue. A claimed issue's is the one its approval approved, whatever it was renamed to since: a
- * pull request may open long after the order check, and a refusal would hold it until its deadline.
+ * issue. A claimed issue's is the last one the order check asks nothing about, whatever it was
+ * renamed to since: a pull request may open long after that check, and a refusal would hold it
+ * until its deadline.
  */
 export const githubOrderTitle =
   (
@@ -126,8 +128,8 @@ export const githubOrderTitle =
     if (repo === undefined) return title;
     // Read after the title, so a rename the title holds is among them.
     const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
-    const approval = approvedAt(batch, { labelled }, filterOf(repo), users);
-    return renamed.find(({ at }) => !approves(approval, at))?.from ?? title;
+    const since = asksSince(batch, approvedAt(batch, { labelled }, filterOf(repo), users));
+    return renamed.find(({ at }) => !approves(since, at))?.from ?? title;
   };
 
 /** Every comment of `repo#issue`, every page. */

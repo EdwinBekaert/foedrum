@@ -229,11 +229,11 @@ export const changesSince = (
 };
 
 /**
- * What decides whether the check asks about `batch`'s issue: a change since its approval, but for a
- * claimed pull request, until a person's continue, one since the moment it was ordered, by a person
- * or by serve, whatever its labels.
+ * What decides whether the check asks about `batch`'s issue, and which of its titles its pull
+ * request takes: a change since its approval, but for a claimed pull request, until a person's
+ * continue, one since the moment it was ordered, by a person or by serve, whatever its labels.
  */
-const asksSince = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
+export const asksSince = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
   const { claimedPullRequest, orderedAt } = batch;
   if (claimedPullRequest === undefined || orderedAt === undefined) return approval;
   if (approval?.continued === true) return approval;
