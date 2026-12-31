@@ -20,9 +20,11 @@ The title has the same gap: the pull request takes it when it opens, which can b
 - **A change fails the plan**, so no brewer starts: `the input "order" was not read: the issue changed after it was approved, before the brewer read it`.
   It is not retried by itself; the batch goes Stuck, and the attempt a person's retry schedules asks the question of ADR 0368.
 - **A prove attempt's plan checks its source's issue the same way**, up to the later of the source's approval and the one a person's continue gave that proof.
+  A proof refused here asks nobody and leaves no batch Stuck: like every prove attempt that fails for good, its rule goes to its next source, or the list is asked without it.
 - **The gate reads the parts again after every sanitizer run.** With nothing to edit, every part the sanitizer was given must be as it was, its text and its time.
   Else the gate fails, no attempt is spent, nothing is recorded as checked, and the order check asks the engineer at the next tick.
 - **A claimed issue's pull request takes the title its approval approved** (`githubOrderTitle`, `src/github/order-activity.ts`): the one before the first `renamed` event the approval does not cover, or the one it has now when there is none.
+  A claimed pull request's titles are compared with the moment it was ordered, as its changes are ([ADR 2268](2268-a-pull-request-serve-ordered-is-compared-with-its-order-and-a-proven-bump-s-text-is-not-checked.md)).
   It is no question, since the change is brewed already and the approved title is known.
 
 ## Consequences
