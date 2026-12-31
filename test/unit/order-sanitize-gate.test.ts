@@ -365,6 +365,20 @@ describe('the gate of a claimed issue: a sanitizer answer it cannot trust', () =
     assert.deepStrictEqual(edits, [{ batchId: 'app-7', part: commentPart(501), text: CLEANED }]);
   });
 
+  it('edits a part though another changed while the sanitizer ran, which passes only as it was read', async () => {
+    const { gate, edits } = gateOver(two, {
+      answer: cleaning({ 501: CLEANED }),
+      later: [two[0] as OrderPartText, commentText(502, 'Edited meanwhile.', minute(20))],
+    });
+    const scan = await gate(batch, []);
+    assert.ok(scan.kind === 'cleaned');
+    assert.deepStrictEqual(edits, [{ batchId: 'app-7', part: commentPart(501), text: CLEANED }]);
+    assert.deepStrictEqual(scan.checked, [
+      checkedAt(commentPart(501), EDITED_AT),
+      checkedAt(commentPart(502), minute(6)),
+    ]);
+  });
+
   it('fails when the sanitizer fails, so no attempt is spent, and edits nothing', async () => {
     const { gate, edits } = gateOver(two, {
       answer: () => {
