@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { fold } from '../../src/engine/fold.ts';
+import { type Batch, fold } from '../../src/engine/fold.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderTitle } from '../../src/github/order-activity.ts';
 import { githubPullRequestDrafts, githubPullRequests } from '../../src/github/pull-requests.ts';
@@ -264,10 +264,19 @@ describe('githubPullRequests: the body (ADR 0227)', () => {
 describe('githubOrderTitle', () => {
   const issue = { number: 12, state: 'open', user: { login: 'octocat' }, labels: [] };
   const approvers = { users: ['ada'], filterOf: () => ({ labels: ['foedrum'] }) };
-  const batchOf = (order: { issue: number; repo?: string }, upTo?: string) => {
+  const batchOf = (
+    order: { issue: number; repo?: string },
+    upTo?: string,
+    claimed: Pick<Batch, 'claimedPullRequest'> = {},
+  ) => {
     const batchId = `${order.issue}-1`;
     const batch = fold([
-      eventBuilders['batch.ordered']({ batchId, order, at: '2026-11-10T12:00:00.000Z' }),
+      eventBuilders['batch.ordered']({
+        batchId,
+        order,
+        at: '2026-11-10T12:00:00.000Z',
+        ...claimed,
+      }),
       ...(upTo === undefined ? [] : [eventBuilders['order.approved']({ batchId, upTo })]),
     ]).batches.get(batchId);
     assert.ok(batch !== undefined);
@@ -312,14 +321,19 @@ describe('githubOrderTitle', () => {
       created_at: at(minutes),
     });
     /** The title given of an issue titled `now`, whose history is `events`. */
-    const titleOf = (now: string, events: object[], upTo?: string) => {
+    const titleOf = (
+      now: string,
+      events: object[],
+      upTo?: string,
+      claimed?: Pick<Batch, 'claimedPullRequest'>,
+    ) => {
       const fake = fakeFetch([
         { status: 200, body: { ...issue, number: 7, title: now } },
         { status: 200, body: events },
       ]);
       const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
       const title = githubOrderTitle(reads, 'acme/brewery', approvers);
-      return title(batchOf({ issue: 7, repo: 'acme/web' }, upTo));
+      return title(batchOf({ issue: 7, repo: 'acme/web' }, upTo, claimed));
     };
 
     it('the one before the first rename after it, however often it was renamed since', async () => {
@@ -345,6 +359,18 @@ describe('githubOrderTitle', () => {
         renamed(4, 50, 'Continued', 'Unapproved'),
       ];
       assert.equal(await titleOf('Unapproved', events, at(40)), 'Continued');
+    });
+
+    it('the one a claimed pull request had when it was ordered, though no label approved it', async () => {
+      const events = [
+        renamed(2, 20, 'Draft', 'Ordered'),
+        { ...renamed(3, 0, 'Ordered', 'Unapproved'), created_at: '2026-11-10T12:30:00Z' },
+      ];
+      const claimedPullRequest = { head: 'c'.repeat(40), base: 'main', author: 'mallory' };
+      assert.equal(
+        await titleOf('Unapproved', events, undefined, { claimedPullRequest }),
+        'Ordered',
+      );
     });
 
     it('fails for a rename GitHub tells without its titles', async () => {
