@@ -53,9 +53,9 @@
     "worktrees:clean": "node scripts/worktrees-clean.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@types/node": "24.19.5",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "zod": "4.6.7"
