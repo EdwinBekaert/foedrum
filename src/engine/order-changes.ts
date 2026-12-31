@@ -1,8 +1,9 @@
 // What changed on a claimed issue after someone in `users` approved it: its title, its
 // body or a comment, after the latest adding of its intake label, or after the engineer's latest
 // "continue". The driver checks it before each attempt of a claimed order that reads the issue
-// starts, and asks the engineer when anything did; it never goes on by itself. A prove attempt
-// reads the issue of its source the same way.
+// starts, and asks the engineer when anything did; it never goes on by itself. The attempt's plan
+// checks the title and the body again once it has read the body, and fails when either changed. A
+// prove attempt reads the issue of its source the same way.
 
 import { type HeardComments, MOST_ORDER_CHANGES, type OrderChange } from '../schemas/events.ts';
 import { isMarkedComment } from './claim-effects.ts';
@@ -242,9 +243,9 @@ export const asksSince = (batch: Batch, approval: Approval | undefined): Approva
 
 /**
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
- * brewer's or an action's: it reads the issue's activity and gives what changed since its
- * approval. A Brewery order is never checked: no label approves it, and the Brewery is its users'
- * own repository.
+ * brewer's or an action's, and the attempt's plan runs again once it has read the body: it reads
+ * the issue's activity and gives what changed since its approval. A Brewery order is never checked:
+ * no label approves it, and the Brewery is its users' own repository.
  */
 export const createOrderCheck =
   ({ activity, users, login, filterOf }: OrderCheckOptions): OrderCheck =>

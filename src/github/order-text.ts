@@ -1,5 +1,5 @@
-// The order's text, untrusted: the body of the batch's issue and the comments that reach its
-// brewers, its title and its labels (docs/design/recipes/how-a-brewer-runs.md).
+// The order's text, untrusted: the body of the batch's issue, the comments that reach its brewers
+// and its labels (docs/design/recipes/how-a-brewer-runs.md).
 
 import { type Approval, approves, isFoedrums, MAINTAINERS } from '../engine/order-changes.ts';
 import { GitHubActivityComment, GitHubIssue, GitHubOrderComment } from '../schemas/github.ts';
