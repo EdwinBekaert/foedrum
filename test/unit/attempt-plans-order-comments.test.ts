@@ -1364,7 +1364,10 @@ describe("a claimed order's body reaches the brewer only as it was approved", ()
   const after = '2026-11-05T10:30:00Z';
   const claimed = [...orderedAs('web-7', { issue: 7, repo: 'acme/web' }), ...attempt('web-7', 1)];
   /** Plans whose issue the order check reads as `activity` says, and each read in its order. */
-  const plansWith = (activity: Partial<OrderActivity>, events: readonly Event[] = claimed) => {
+  const plansWith = (
+    activity: Partial<OrderActivity> | Error,
+    events: readonly Event[] = claimed,
+  ) => {
     const reads: string[] = [];
     const plans = plansOf(
       () => events,
@@ -1377,6 +1380,7 @@ describe("a claimed order's body reaches the brewer only as it was approved", ()
         orderCheck: createOrderCheck({
           activity: async (repo, issue) => {
             reads.push(`activity of ${repo}#${issue}`);
+            if (activity instanceof Error) throw activity;
             return {
               labelled: [{ label: 'foedrum', by: 'ada', at: labelledAt }],
               renamed: [],
@@ -1404,6 +1408,13 @@ describe("a claimed order's body reaches the brewer only as it was approved", ()
   it('refuses an issue renamed after the approval, though its body stands', async () => {
     const { plans } = plansWith({ renamed: [{ by: 'mallory', at: after }] });
     await assert.rejects(plans.plan(startOf('web-7')), { message: refusal });
+  });
+
+  it('fails when the issue cannot be checked for changes, instead of giving the body unchecked', async () => {
+    const { plans } = plansWith(new Error('GitHub answered 502 to the events of acme/web#7'));
+    await assert.rejects(plans.plan(startOf('web-7')), {
+      message: 'GitHub answered 502 to the events of acme/web#7',
+    });
   });
 
   it('gives a body last edited before the approval, and looks for edits only once it has the text', async () => {
