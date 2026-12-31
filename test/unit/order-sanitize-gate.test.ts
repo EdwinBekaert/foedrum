@@ -125,6 +125,22 @@ describe('the gate of a claimed issue: what the sanitizer is asked', () => {
     assert.deepStrictEqual(edits, []);
   });
 
+  for (const [what, now] of [
+    ['got another text in the second it had', commentText(501, 'Edited meanwhile.', minute(5))],
+    ['was edited and put back', commentText(501, 'Me too.', minute(20))],
+    ['is gone', undefined],
+  ] as const) {
+    it(`fails when a part that ${what} while the sanitizer ran was left unchanged by it`, async () => {
+      const issue = issueText('Title\nBody.', minute(1));
+      const { gate, sanitized, edits } = gateOver([issue, commentText(501, 'Me too.', minute(5))], {
+        later: [issue, ...(now === undefined ? [] : [now])],
+      });
+      await assert.rejects(gate(batch, []), /comment 501 changed while the sanitizer ran/);
+      assert.equal(sanitized.length, 1);
+      assert.deepStrictEqual(edits, []);
+    });
+  }
+
   it('does not run the sanitizer when every part was checked at its last change (regression test)', async () => {
     const { gate, sanitized, edits } = gateOver([issueText('Title\nBody.', minute(1))]);
     assert.deepStrictEqual(await gate(batch, [checkedAt(issuePart, minute(1))]), {

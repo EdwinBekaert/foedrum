@@ -75,6 +75,8 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
   let asked: (readonly SanitizeInput[])[];
   let crashAfterEdit: boolean;
   let refuseEdits: boolean;
+  // What a person does on GitHub while the sanitizer runs.
+  let meanwhile: () => void;
   // The time GitHub gives Foedrum's own edit.
   let editedAt: string;
   const drivers: Driver[] = [];
@@ -85,6 +87,7 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
     asked = [];
     crashAfterEdit = false;
     refuseEdits = false;
+    meanwhile = () => {};
     editedAt = EDITED_AT;
     api = fakeGitHubApi({
       login: 'ann',
@@ -141,6 +144,7 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
    */
   const sanitize: OrderSanitizer = async (parts) => {
     asked.push(parts);
+    meanwhile();
     return parts.map(({ part, text }) => {
       const kept = text
         .split('\n')
@@ -481,6 +485,42 @@ describe('the sanitizer over a fake GitHub (#1729)', () => {
       assert.deepStrictEqual(started, []);
       assert.equal(lane(driver)?.kind, 'cancelled');
       assert.deepStrictEqual(patches(), ['PATCH /repos/acme/web/issues/comments/501']);
+    });
+  });
+
+  describe('when the author edits a clean issue while the sanitizer runs', () => {
+    const injected = `${BODY}\n${INJECTION}`;
+    beforeEach(() => {
+      api.comments.set(key, []);
+      meanwhile = () => {
+        const issue = api.issue('acme/web', 21);
+        assert.ok(issue !== undefined);
+        issue.body = injected;
+        issue.edited = [{ by: 'alice', at: EDITED_AFTER_ORDER_AT }];
+        meanwhile = () => {};
+      };
+    });
+
+    it('starts no attempt and records nothing as checked, though the sanitizer changed nothing', async () => {
+      const { driver, started } = await open({ checkOrder: true });
+      await driver.tick();
+      assert.equal(asked.length, 1);
+      assert.equal(api.issue('acme/web', 21)?.body, injected);
+      assert.deepStrictEqual(started, []);
+      assert.deepStrictEqual(recorded(), []);
+    });
+
+    it('asks the engineer about the edit at the next tick, before any sanitizer reads it', async () => {
+      const { driver, started } = await open({ checkOrder: true });
+      await driver.tick();
+      await driver.tick();
+      const reason = stuckReason(driver);
+      assert.ok(reason.kind === 'order_changed', reason.kind);
+      assert.deepStrictEqual(reason.changes, [
+        { what: 'body', by: 'alice', at: EDITED_AFTER_ORDER_AT },
+      ]);
+      assert.deepStrictEqual(started, []);
+      assert.equal(asked.length, 1);
     });
   });
 
