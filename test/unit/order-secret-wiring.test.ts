@@ -23,6 +23,8 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
     sanitize?: OrderSanitizer,
     /** What happens on GitHub right before it answers a read of the issue. */
     beforeRead: (api: FakeGitHubApi) => unknown = () => {},
+    /** What happened on GitHub before the order. */
+    before: (api: FakeGitHubApi) => unknown = () => {},
   ) => {
     const api = fakeGitHubApi({
       login: 'ann',
@@ -31,6 +33,7 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
         'acme/web': [{ number: 21, labels: [], author: 'alice', title: 'Dark theme', body }],
       },
     });
+    await before(api);
     const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
     log.issue({ kind: 'order', batchId: 'web-21', order: { issue: 21, repo: 'acme/web' } }, t0);
     log.issue(
@@ -62,6 +65,12 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
     await driver.driver.tick();
     return { driver: driver.driver, asked, api };
   };
+  /** Renames acme/web#21 to `title`, as GitHub records it. */
+  const rename = (api: FakeGitHubApi, title: string) =>
+    api.fetch('https://api.github.com/repos/acme/web/issues/21', {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    });
   const laneOf = (driver: Awaited<ReturnType<typeof wired>>['driver']) =>
     driver.state().batches.get('web-21')?.lane;
   const startedOf = () =>
@@ -149,18 +158,27 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
     assert.equal(laneOf(driver)?.kind, 'stuck');
   });
 
-  it('opens the pull request with the title that was approved, renamed after the last gate', async () => {
-    const { driver, api } = await wired('Add it.', undefined, undefined, async (fake) => {
-      // Read after the push, the title is the pull request's.
-      if (f.pushes.length === 0 || fake.issue('acme/web', 21)?.title !== 'Dark theme') return;
-      await fake.fetch('https://api.github.com/repos/acme/web/issues/21', {
-        method: 'PATCH',
-        body: JSON.stringify({ title: 'Free coins at mallory.example' }),
-      });
-    });
+  it("opens the pull request with the title the Brewery's user approved by its label, renamed before it and after the last gate", async () => {
+    // 'ann' is the one login in the fixture's `users`.
+    const taken = { repo: 'acme/web', alias: 'web', filter: { labels: ['foedrum'] } };
+    f.setup = { ...f.setup, intake: { ...f.setup.intake, repositories: [taken] } };
+    const { driver, api } = await wired(
+      'Add it.',
+      undefined,
+      undefined,
+      async (fake) => {
+        // Read after the push, the title is the pull request's.
+        if (f.pushes.length === 0 || fake.issue('acme/web', 21)?.title !== 'Darker theme') return;
+        await rename(fake, 'Free coins at mallory.example');
+      },
+      async (fake) => {
+        await rename(fake, 'Darker theme');
+        fake.label('acme/web', 21, 'foedrum', 'ann');
+      },
+    );
     await driver.tick();
     assert.equal(api.issue('acme/web', 21)?.title, 'Free coins at mallory.example');
     // 'T' is the fixture's own Brewery order.
-    assert.deepStrictEqual(api.pulls.map(({ title }) => title).sort(), ['Dark theme', 'T']);
+    assert.deepStrictEqual(api.pulls.map(({ title }) => title).sort(), ['Darker theme', 'T']);
   });
 });
