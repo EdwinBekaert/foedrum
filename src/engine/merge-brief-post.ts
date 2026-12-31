@@ -407,15 +407,17 @@ const tastingSteps = ({ batch, ids }: Steps): string[] =>
   );
 
 /**
- * The last tasting step in the recipe's order, or each child of its parallel group: the steps
- * whose risk left the brief shows.
+ * The last tasting step in the recipe's order, or each child of its parallel group of Tasters: the
+ * steps whose risk left the brief shows. Brett, beside the last Taster, leaves none.
  */
 const lastTasters = (steps: Steps): string[] => {
   const tasters = tastingSteps(steps);
   const last = tasters.at(-1);
   if (last === undefined) return [];
   const group = steps.recipe?.group(last);
-  return group === undefined ? [last] : tasters.filter((id) => steps.recipe?.group(id) === group);
+  const beside = group === undefined ? undefined : steps.recipe?.reviews(group);
+  if (group === undefined || beside !== undefined) return [beside?.taster ?? last];
+  return tasters.filter((id) => steps.recipe?.group(id) === group);
 };
 
 /**

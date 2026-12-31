@@ -210,6 +210,22 @@ const senderOf = (
 };
 
 /**
+ * The route that sent back the round the latest success of `stepId` ends, a round the red step
+ * `redStepId` refused before it included (`senderOf`); none when no route did.
+ */
+export function roundSender(
+  batch: Batch,
+  stepId: string,
+  redStepId: string,
+): ScheduleRoute | undefined {
+  const step = batch.steps.get(stepId);
+  const done = [...(step?.attempts.values() ?? [])].findLast(succeeded);
+  return step === undefined || done === undefined
+    ? undefined
+    : senderOf(step, done.attempt, redStepId)?.route;
+}
+
+/**
  * Whether the latest round of `rounds`, which starts at `from`, started on code: commits no Gauger
  * round wrote lie between two rounds up to it, since a round that follows a round on code is on code
  * too. A round the red step `redStepId` sent back has the chain of rounds red refused before it,

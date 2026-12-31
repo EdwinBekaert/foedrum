@@ -1,19 +1,43 @@
 // The round Brett's survivors sent to the Gauger, as the batch comes out of its red proof: whether
-// the step after it has anything to do (docs/design/checks/red-proof.md).
+// the step after it has anything to do, and which steps after that have (docs/design/checks/red-proof.md).
 
-import { survivorsSentBack } from '../checks/step-commits.ts';
+import { roundSender, survivorsSentBack } from '../checks/step-commits.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Batch, latestAttempt } from './fold.ts';
+import { type Batch, latestAttempt, placeOnPath } from './fold.ts';
 import { provenStepOf } from './guard-refusal.ts';
+import { committed } from './ran-in.ts';
 import type { Recipe } from './recipes.ts';
 import { succeededIn } from './succeeded-attempt.ts';
 
-/** The proven step of `recipe` and its red proof, when the round the batch is in answers survivors. */
-function survivorRound(recipe: Recipe, batch: Batch): { proven: string; red: string } | undefined {
+/** Whether `stepId` last succeeded in the batch's latest run from a recipe choice or a rewind. */
+const ranInRun = (batch: Batch, stepId: string): boolean => {
+  const done = succeededIn(batch, stepId);
+  return done !== undefined && placeOnPath(batch, stepId, done.attempt) >= (batch.runFrom ?? 0);
+};
+
+/** A round of the proven step that answers survivors, its latest. */
+interface SurvivorRound {
+  proven: string;
+  /** Its red proof. */
+  red: string;
+  /** The Taster beside Brett whose findings wait for the round to end; none when it had none. */
+  beside?: string;
+}
+
+/**
+ * The latest round of the proven step of `recipe`, when it answers survivors in the batch's current
+ * run: a rewind past it takes back the code the steps after it wrote.
+ */
+function survivorRound(recipe: Recipe, batch: Batch): SurvivorRound | undefined {
   const proven = provenStepOf(recipe);
   const red = proven === undefined ? undefined : recipe.proofOf(proven);
   if (proven === undefined || red === undefined) return undefined;
-  return survivorsSentBack(batch, proven, red).length > 0 ? { proven, red } : undefined;
+  if (survivorsSentBack(batch, proven, red).length === 0 || !ranInRun(batch, proven)) {
+    return undefined;
+  }
+  const route = roundSender(batch, proven, red);
+  const beside = route?.why === 'findings' ? route.beside : undefined;
+  return { proven, red, ...(beside === undefined ? {} : { beside }) };
 }
 
 /** Whether a red proof that ended with `outcome` names the tests that pass on the round's own code. */
@@ -55,3 +79,41 @@ export function codeStands(recipe: Recipe, batch: Batch, stepId: string): string
     ? 'the tests of the round for the surviving mutants pass on the code'
     : undefined;
 }
+
+/**
+ * The Taster whose findings go back as the batch reaches `stepId`, the Cellarman's step, after the
+ * round for the survivors found beside them; none for any other step or round.
+ */
+export function tasterWaiting(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
+  const round = survivorRound(recipe, batch);
+  return round !== undefined && writesCode(recipe, round.red, stepId) ? round.beside : undefined;
+}
+
+/**
+ * Whether the batch changed only tests since `stepId` last succeeded: it is in a round for survivors
+ * alone, no other brewer committed since and no other route sent the batch back. So the docs still say what the code does.
+ */
+export function onlyTestsSince(recipe: Recipe, batch: Batch, stepId: string): boolean {
+  const round = survivorRound(recipe, batch);
+  const step = batch.steps.get(stepId);
+  const latest = step && latestAttempt(step);
+  if (round === undefined || round.beside !== undefined || latest === undefined) return false;
+  if (latest.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return false;
+  if (!ranInRun(batch, stepId)) return false;
+  const at = placeOnPath(batch, stepId, latest.attempt);
+  return !(batch.path ?? []).slice(at + 1).some((ref) => {
+    if (ref.stepId === round.proven || recipe.check(ref.stepId)) return false;
+    const on = batch.steps.get(ref.stepId);
+    const attempt = on?.attempts.get(ref.attempt);
+    // A route's attempt may start by merging the base, which its own commits do not show.
+    return (
+      on !== undefined &&
+      attempt !== undefined &&
+      (attempt.route !== undefined || committed(on, attempt))
+    );
+  });
+}
+
+/** The Taster that reads the tests of the proven step alone, right after its red proof. */
+export const testsTasterOf = (recipe: Recipe): string | undefined =>
+  recipe.steps.find((stepId) => recipe.proofBefore(stepId) !== undefined);
