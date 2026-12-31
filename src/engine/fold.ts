@@ -935,6 +935,11 @@ export interface Batch {
   /** The line the status comment says of a skipped step, by step; absent while none has one. */
   skipNotes?: ReadonlyMap<string, string>;
   /**
+   * Why the batch passed over each step whose earlier run stands, until the step is scheduled
+   * again; absent while there is none.
+   */
+  stands?: ReadonlyMap<string, string>;
+  /**
    * The steps a person's skip went past that had not passed, with the latest attempt each had then,
    * none when it never ran; absent while there were none.
    */

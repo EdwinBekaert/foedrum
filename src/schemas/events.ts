@@ -1254,13 +1254,15 @@ export const Event = z.discriminatedUnion('type', [
     rewound: z.literal(true).optional(),
   }),
   // The batch reached the step and did not run it: `when` is what was not so, such as its
-  // recipe's false `when`, and `note` the line the status comment says of it.
+  // recipe's false `when`, and `note` the line the status comment says of it. `stands`: the step
+  // ran before, and what it left then stands, so the batch passes over it in this round alone.
   z.strictObject({
     type: z.literal('step.skipped'),
     batchId: BatchId,
     stepId: StepId,
     when: NonEmpty,
     note: NonEmpty.optional(),
+    stands: z.literal(true).optional(),
   }),
   // `session` is required for brewer steps; the schema cannot tell the step kind.
   // `worktree` is the one this attempt was given; a resumed session's attempt runs in the
