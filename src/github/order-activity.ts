@@ -77,14 +77,7 @@ export const githubOrderEvents =
     const events = (await reads.pages(`${path}/events?per_page=100`, happened, signal))
       .map((item) => checked(GitHubIssueEvent, item, happened))
       .sort((one, other) => one.id - other.id);
-    const timed = (
-      event: string,
-    ): {
-      by: string | undefined;
-      at: string;
-      label: string | undefined;
-      from: string | undefined;
-    }[] =>
+    const timed = (event: string) =>
       events
         .filter((each) => each.event === event)
         .map(({ actor, created_at: at, label, rename }) => {
