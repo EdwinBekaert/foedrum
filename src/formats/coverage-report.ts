@@ -32,15 +32,21 @@ export const isAbsolutePath = (path: string): boolean => {
 const slashed = (path: string): string => posix.normalize(path.replaceAll('\\', '/'));
 
 /**
+ * The folder, relative to the worktree's root, that a report's paths are relative to, from all the
+ * paths it names: '' is the root. A tool writes them from the folder it ran in, which it does not say.
+ */
+export type WrittenFrom = (paths: readonly string[]) => string;
+
+/**
  * A report's path relative to `root` with `/` between folders, both sides normalized first; a
- * relative path is taken as relative to `root`. Undefined for a path outside `root`, which no
- * change in the worktree can name. The root is compared in either case: on Windows and macOS a
+ * relative path is taken as relative to `folder` under it. Undefined for a path outside `root`,
+ * which no change in the worktree can name. The root is compared in either case: on Windows and macOS a
  * tool run from a shell in another spelling of the worktree writes it so, and two folders that
  * differ only in case are never the worktree and a sibling of it. The part after the root keeps the
  * tool's case, which the comparison with git's paths decides on.
  */
-export function reportPath(path: string, root: string): string | undefined {
-  const file = slashed(path);
+export function reportPath(path: string, root: string, folder = ''): string | undefined {
+  const file = slashed(folder === '' || isAbsolutePath(path) ? path : `${folder}/${path}`);
   if (!isAbsolutePath(file)) return file === '..' || file.startsWith('../') ? undefined : file;
   const prefix = `${slashed(root).replace(/\/+$/, '')}/`;
   const head = file.slice(0, prefix.length);
