@@ -1,6 +1,6 @@
 # 2425. An order's approval is checked where its text is read
 
-Date: 2026-12-31 · Status: Accepted · Amends [0368](0368-an-issue-changed-after-its-approval-asks-the-engineer-whether-to-continue.md) (closes the gap it left between the driver's check and the plan's read of the body), [1192f](1192f-a-proof-whose-source-issue-changed-asks-the-engineer-to-continue-or-skip.md) (so does the plan of a proof, for its source's issue), [1727](1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md) (no edit made after the scan reaches the attempt either), [1729](1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md) (the gate reads the parts again also when the sanitizer changed none), [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (a claimed issue's pull request takes the title that was approved, and none takes one that looks like a secret) and [1211c](1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md) (a review reads a claimed issue's text only as it was approved)
+Date: 2026-12-31 · Status: Accepted · Amends [0368](0368-an-issue-changed-after-its-approval-asks-the-engineer-whether-to-continue.md) (closes the gap it left between the driver's check and the plan's read of the body), [1192f](1192f-a-proof-whose-source-issue-changed-asks-the-engineer-to-continue-or-skip.md) (so does the plan of a proof, for its source's issue), [1727](1727-a-claimed-issue-s-text-is-scanned-for-secrets-before-any-brewer-reads-it.md) (no edit made after the scan reaches the attempt either), [1729](1729-the-sanitizer-cleans-a-claimed-issue-s-text-of-what-is-aimed-at-an-ai-agent-and-foedrum-edits-it.md) (the gate reads the parts again also when the sanitizer changed none), [0071](0071-the-openpullrequest-action-two-effects-of-the-batch.md) (a claimed issue's pull request takes the title that was approved), [0088](0088-out-doc-text-that-looks-like-a-secret-is-left-out-of-the-pull-request-and-the-status-comment.md) (an order's title is read for secrets too before a pull request takes it) and [1211c](1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md) (a review reads a claimed issue's text only as it was approved)
 
 ## Context
 A claimed issue's author, who is often outside `users`, can edit it at any time.
@@ -12,7 +12,7 @@ When it had not, the attempt started, and its brewer read the live body: text th
 The batch's public claim marks tell the author when to edit.
 
 The title has the same gap: the pull request takes it when it opens, which can be days after the check when the batch waits for an evaluation.
-It also has one of its own: it was the one text of a pull request posted without being read for secrets, so a token in the title of a private Brewery issue could become public.
+It also has one of its own: [ADR 0088](0088-out-doc-text-that-looks-like-a-secret-is-left-out-of-the-pull-request-and-the-status-comment.md) left it unread for secrets, as text a person wrote, so a token in the title of a private Brewery issue could become public.
 
 A review session reads the issue too, whenever a person or the Barkeeper asks for one, and nothing checked its approval there.
 
