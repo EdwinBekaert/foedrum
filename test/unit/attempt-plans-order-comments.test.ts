@@ -1401,6 +1401,11 @@ describe("a claimed order's body reaches the brewer only as it was approved", ()
     await assert.rejects(plans.plan(startOf('web-7')), { message: refusal });
   });
 
+  it('refuses an issue renamed after the approval, though its body stands', async () => {
+    const { plans } = plansWith({ renamed: [{ by: 'mallory', at: after }] });
+    await assert.rejects(plans.plan(startOf('web-7')), { message: refusal });
+  });
+
   it('gives a body last edited before the approval, and looks for edits only once it has the text', async () => {
     const { plans, reads } = plansWith({ edited: [{ by: 'mallory', at: '2026-11-05T09:00:00Z' }] });
     const { prompt } = await plans.plan(startOf('web-7'));
