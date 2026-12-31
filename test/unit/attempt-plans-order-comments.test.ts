@@ -1428,7 +1428,7 @@ describe("a claimed order's body reaches the brewer only as it was approved", ()
     );
   });
 
-  it('is not refused for a comment made after the approval, which is left out by itself', async () => {
+  it('is not refused for a comment made after the approval', async () => {
     const { plans } = plansWith({
       comments: [
         {
