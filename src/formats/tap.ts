@@ -18,6 +18,9 @@ const PLAN_OF_NONE = /^1\.\.0 *$/;
 const SUBTEST = /^ *# Subtest: /;
 // The diagnostic key node writes for a failed assertion: `code: 'ERR_ASSERTION'`.
 const ASSERTION_CODE = /^code: *(['"]?)ERR_ASSERTION\1$/;
+// The diagnostic keys node writes for every test, and only for a file whose process failed.
+const DURATION = /^duration_ms: /;
+const EXIT_CODE = /^exitCode: /;
 // A directive follows the first `#` that is not escaped.
 const DIRECTIVE = /^(skip|todo)\b/i;
 
@@ -59,6 +62,10 @@ interface Point {
   test: ReportedTest;
   indent: number;
   detail: string[];
+  /** It has the key node writes for every test. */
+  timed?: true;
+  /** It is node's failure of a whole test file. */
+  fileFailed?: true;
 }
 
 /** The tests of a TAP stream, or why it is not one. */
@@ -87,6 +94,8 @@ export function parseTap(text: string): ReadReport {
           const location = locationOf(trimmed.slice('location:'.length).trim());
           if (location !== undefined) test.location = location;
         }
+        if (indent === block.indent && DURATION.test(trimmed)) block.point.timed = true;
+        if (indent === block.indent && EXIT_CODE.test(trimmed)) block.point.fileFailed = true;
         if (indent === block.indent && test.result === 'failed' && ASSERTION_CODE.test(trimmed)) {
           test.assertion = true;
         }
@@ -130,12 +139,16 @@ export function parseTap(text: string): ReadReport {
     if (parents.length > 0) point.test.groups = parents.map(({ test }) => test.name);
     parents.push(point);
   }
+  // node writes what the tests print as comments. When it wrote every point and no file failed as a
+  // whole, every file loaded, so the text is the tests'.
+  const allLoaded =
+    points.length > 0 && points.every(({ timed, fileFailed }) => timed && !fileFailed);
   const tests = points.map(({ test, detail }) => ({ ...test, detail: detail.join('\n') }));
   return {
     readable: true,
     report: {
       tests,
-      other: other.join('\n'),
+      other: allLoaded ? '' : other.join('\n'),
       ...(bailedOut === undefined ? {} : { bailedOut }),
     },
   };

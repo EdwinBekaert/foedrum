@@ -65,7 +65,11 @@ export const testLocation = (
 
 export interface TestReport {
   tests: readonly ReportedTest[];
-  /** What the report holds outside any test: TAP comments and other lines, JUnit system output. */
+  /**
+   * What the report holds outside any test: TAP comments and other lines, JUnit system output. What
+   * only tests that loaded can have printed is left out, where the report shows it: the text may
+   * hold why a test file did not load.
+   */
   other: string;
   /** Why the run stopped early, when the report says so (TAP's `Bail out!`). */
   bailedOut?: string;

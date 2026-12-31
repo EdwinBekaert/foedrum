@@ -29,6 +29,13 @@ const ASSERTION_MESSAGE = /^(?:assert |AssertionError\b|Assert\.\w+\(\) Failure)
 // The line xUnit's VSTest adapter logs into its suite's output as a run starts.
 const XUNIT_ADAPTER = /^\[xUnit\.net [\d:.]+\] xUnit\.net VSTest Adapter /m;
 
+// A line xUnit's adapter writes itself, such as why it could not load an assembly.
+const XUNIT_LINE = /^(?:Error - )?\[xUnit\.net [\d:.]+\] /;
+
+/** Whether a test shows that its suite loaded: it passed, or failed on an assertion. */
+const showsLoaded = ({ result, assertion, ownAssertion }: ReportedTest): boolean =>
+  result === 'passed' || assertion === true || ownAssertion === true;
+
 /**
  * Whether node's `testCodeFailure`, its type for a failed assert and any thrown error, shows that
  * the thrown error has the assertion code. The text is node's print of a wrapper and its cause: the
@@ -127,14 +134,23 @@ export function parseJunit(text: string): ReadReport {
     const xunit = elements(suite).some(
       (child) => child.name === 'system-out' && XUNIT_ADAPTER.test(textOf(child)),
     );
+    const own: ReportedTest[] = [];
+    const output: string[] = [];
     for (const child of elements(suite)) {
       if (child.name === 'testcase') {
         const test = testcase(child, groups, xunit);
         tests.push(test);
+        own.push(test);
         if (elements(child).some(isFileFailure)) failedFiles.add(test);
       } else if (child.name === 'testsuite') visit(child, within(child, groups));
-      else if (SYSTEM_OUTPUT.has(child.name)) other.push(textOf(child));
+      else if (SYSTEM_OUTPUT.has(child.name)) output.push(textOf(child));
     }
+    // Writers put what a suite's tests print here, which is no reason why a suite did not load.
+    other.push(
+      ...(own.some(showsLoaded)
+        ? output.flatMap((text) => text.split('\n')).filter((line) => XUNIT_LINE.test(line))
+        : output),
+    );
   };
   visit(root, root.name === 'testsuite' ? within(root, []) : []);
   if (tests.length === 0) return { readable: false, reason: 'it has no testcase' };
