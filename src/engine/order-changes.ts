@@ -3,7 +3,8 @@
 // "continue". The driver checks it before each attempt of a claimed order that reads the issue
 // starts, and asks the engineer when anything did; it never goes on by itself. The attempt's plan
 // checks the title and the body again once it has read the body, and fails when either changed. A
-// prove attempt reads the issue of its source the same way.
+// prove attempt reads the issue of its source the same way, and a review goes on without a text
+// that changed.
 
 import { type HeardComments, MOST_ORDER_CHANGES, type OrderChange } from '../schemas/events.ts';
 import { isMarkedComment } from './claim-effects.ts';
@@ -104,7 +105,8 @@ export const heardUpTo = (
  * What a prove attempt reads of its source's issue: the comments up to id `heardUpTo`, the highest
  * its source attempt heard (none when 0), those made by `heardBefore` (ms since the epoch) when the
  * session began with a limit stop, and the issue as a person's continue approved it for that proof
- * alone, up to `approvedUpTo`. A plan asks the same way of the body it just read, with no comment.
+ * alone, up to `approvedUpTo`. A plan, or a review, asks the same way of the body it just read,
+ * with no comment.
  */
 export interface ProofReads {
   heardUpTo: number;
@@ -243,8 +245,9 @@ export const asksSince = (batch: Batch, approval: Approval | undefined): Approva
 
 /**
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
- * brewer's or an action's, and the attempt's plan runs again once it has read the body: it reads
- * the issue's activity and gives what changed since its approval. A Brewery order is never checked:
+ * brewer's or an action's, and the attempt's plan, or a review of the batch's pull request, runs
+ * again once it has read the body: it reads the issue's activity and gives what changed since its
+ * approval. A Brewery order is never checked:
  * no label approves it, and the Brewery is its users' own repository.
  */
 export const createOrderCheck =

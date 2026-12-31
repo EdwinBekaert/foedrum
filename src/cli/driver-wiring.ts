@@ -68,7 +68,7 @@ import {
 import { mergeAfterEffects } from '../engine/merge-after.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../engine/mutants-cap.ts';
-import { createOrderCheck } from '../engine/order-changes.ts';
+import { createOrderCheck, type OrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
 import { scoutSkipOf } from '../engine/outside-questions.ts';
 import { pilotActions, pilotTrialOf } from '../engine/pilot-actions.ts';
@@ -372,6 +372,8 @@ export interface Wired {
   pushes: readonly PullRequestRepository[];
   /** The checks of a tree as the check runner reads a check step's. */
   checkTree: CheckTree;
+  /** What changed on a claimed order's issue since it was approved, as the driver asks it. */
+  orderCheck: OrderCheck;
   /** The recipes of the setup of the moment, which the state machine decides by. */
   recipes: Recipes;
 }
@@ -1183,6 +1185,7 @@ export const wireDriver = async (
   const effectOwners = keyOwners();
   const actionOwners = keyOwners();
   let unlooked = false;
+  const orderCheck: OrderCheck = (...args) => built.current().orderCheck(...args);
   const inner = await openDriver({
     store,
     // Each out doc read is kept for the state branch before its step.finished.
@@ -1293,7 +1296,7 @@ export const wireDriver = async (
       ending: (state, ref) => built.of(ref).actions.ending(state, ref),
       target: actionOwners.target,
     },
-    orderCheck: (...args) => built.current().orderCheck(...args),
+    orderCheck,
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
@@ -1329,6 +1332,7 @@ export const wireDriver = async (
     projects,
     pushes: first.pushes,
     checkTree,
+    orderCheck,
     recipes,
   };
 };

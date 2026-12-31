@@ -31,6 +31,7 @@ import type { BranchPush, PullRequestRepository } from '../engine/pull-request-a
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { createReviewRuns } from '../engine/review-runs.ts';
 import type { ReviewSession } from '../engine/review-session.ts';
+import { reviewedIssue } from '../engine/reviewed-issue.ts';
 import { createSchedules, learningAsked } from '../engine/schedules.ts';
 import { askedFor, askedOf } from '../engine/shelf.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
@@ -572,6 +573,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       projects,
       pushes,
       checkTree,
+      orderCheck,
       recipes,
     } = await wireDriver(
       setup,
@@ -720,7 +722,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             },
             starts: driver.starts,
           });
-    const orderText = githubOrderText(reads, setup.brewery);
+    const issueOf = reviewedIssue({
+      orderText: githubOrderText(reads, setup.brewery),
+      orderCheck,
+    });
     const reviewInputs = githubReviewInputs(reads);
     // Reviews and small fixes share one limit.
     const atOnce = (): number => live.setup().reviewConcurrency ?? DEFAULT_REVIEWS;
@@ -734,7 +739,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             session: shell.reviewSession,
             inputs: async (batch, url, stopped) => {
               const brief = latestBrief(log.state(), batch.id).latest?.comment;
-              return reviewInputs(url, await orderText(batch, stopped), brief, stopped);
+              return reviewInputs(url, await issueOf(batch, stopped), brief, stopped);
             },
             limit: () => atOnce() - (fixing?.sessions() ?? 0),
             signal: runs,

@@ -13,8 +13,18 @@ export interface ReviewedIssueOptions {
   orderCheck: OrderCheck;
 }
 
+/**
+ * Reads the issue of a batch for a review of its pull request: its text while it is as it was
+ * approved, else a line that says it changed. The review goes on without it, since it is asked for
+ * long after the attempts, when no question to the engineer can approve the change any more.
+ */
 export const reviewedIssue =
-  (_options: ReviewedIssueOptions) =>
-  async (_batch: Batch, _signal?: AbortSignal): Promise<string> => {
-    throw new Error('not implemented');
+  ({ orderText, orderCheck }: ReviewedIssueOptions) =>
+  async (batch: Batch, signal?: AbortSignal): Promise<string> => {
+    const text = await orderText(batch, signal);
+    // Asked after the read, so an edit the text holds is one the check sees, and with no comment,
+    // since a review reads none of the issue's.
+    const proof = { heardUpTo: 0, approvedUpTo: undefined };
+    const changes = await orderCheck(batch, signal, proof);
+    return changes === undefined ? text : ISSUE_LEFT_OUT;
   };
