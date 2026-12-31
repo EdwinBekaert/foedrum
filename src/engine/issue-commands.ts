@@ -265,14 +265,16 @@ const postReason = async (
   await desk.comment(place.host, issue, markedComment(text, effectKey.encode(key)));
 };
 
-/** Adds `labels` to the issue and posts why; none that would order it. */
+/** Adds the labels `typed` to the issue and posts why; none that would order it. */
 export const labelIssue = async (
   context: IssueContext,
   place: Place,
   issue: number,
-  labels: readonly string[],
+  typed: readonly string[],
 ): Promise<IssueOutcome> => {
   const { by, via } = context;
+  // GitHub trims the name of a label it makes, so the guard reads the name that arrives.
+  const labels = typed.map((label) => label.trim());
   const order = orderIn(place, issue);
   const command = { kind: 'label', order, labels, by, via } as const;
   const why = barred(context, command);
