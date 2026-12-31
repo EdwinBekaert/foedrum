@@ -1,0 +1,41 @@
+TAP version 13
+# ignoring bad config: SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)
+# Subtest: falls back on bad JSON
+ok 1 - falls back on bad JSON
+  ---
+  duration_ms: 1.706341
+  type: 'test'
+  ...
+# Subtest: adds two numbers
+not ok 2 - adds two numbers
+  ---
+  duration_ms: 1.439127
+  type: 'test'
+  location: '/work/app/test/red.test.mjs:4:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== 3
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 3
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///work/app/test/red.test.mjs:5:10)
+    Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+    Test.run (node:internal/test_runner/test:1432:25)
+    Test.start (node:internal/test_runner/test:1292:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 62.47791
