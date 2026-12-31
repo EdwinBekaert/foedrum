@@ -4,7 +4,7 @@
 
 import { jobLogExcerpt } from '../checks/job-log.ts';
 import type { ChecksRerunHost } from '../engine/checks-rerun.ts';
-import type { PullRequestCheckReader, ReadCheck } from '../engine/pr-checks.ts';
+import { checkPassed, type PullRequestCheckReader, type ReadCheck } from '../engine/pr-checks.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';
 import {
@@ -21,11 +21,13 @@ import {
   GitHubCommitStatus,
   GitHubJob,
   GitHubPullRequestHead,
+  GitHubWorkflowRun,
 } from '../schemas/github.ts';
 import { CommitSha } from '../schemas/store.ts';
 import { checked, refused, repoPath } from './answers.ts';
 import { type GitHubClient, GitHubRateLimited, type GitHubTextAnswer } from './client.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
+import { ofSeveralRuns, withoutReplaced } from './replaced-checks.ts';
 
 /** A check run's conclusion or a commit status's state as Foedrum names it; `unknown` otherwise. */
 const conclusionOf = (text: string | null | undefined): CheckConclusion => {
@@ -120,12 +122,13 @@ export const githubCheckReader = (
     if (!CommitSha.safeParse(head).success) throw new Error(`${head} is no full commit sha`);
     const commit = `/repos/${repoPath(repo)}/commits/${head}`;
     const runsOf = `the check runs on ${head} in ${repo}`;
-    const runs = await reads.pages(
+    const listed = await reads.pages(
       `${commit}/check-runs?per_page=${pageSize}`,
       runsOf,
       signal,
       'check_runs',
     );
+    const every = listed.map((item) => checked(GitHubCheckRun, item, runsOf));
     const statusesOf = `the commit statuses on ${head} in ${repo}`;
     const statuses = await reads.pages(
       `${commit}/status?per_page=${pageSize}`,
@@ -133,9 +136,24 @@ export const githubCheckReader = (
       signal,
       'statuses',
     );
+    const workflowRuns = async () => {
+      const what = `the workflow runs on ${head} in ${repo}`;
+      const items = await reads.pages(
+        `/repos/${repoPath(repo)}/actions/runs?head_sha=${head}&per_page=${pageSize}`,
+        what,
+        signal,
+        'workflow_runs',
+      );
+      return items.map((item) => checked(GitHubWorkflowRun, item, what));
+    };
+    // What a newer run replaced changes nothing while every check passed, and costs no read then.
+    const allPassed = every.every(
+      ({ status, conclusion }) => status === 'completed' && checkPassed(conclusionOf(conclusion)),
+    );
+    const runs =
+      ofSeveralRuns(every) && !allPassed ? withoutReplaced(every, await workflowRuns()) : every;
     return [
-      ...runs.map((item) => {
-        const run = checked(GitHubCheckRun, item, runsOf);
+      ...runs.map((run) => {
         const conclusion = run.status === 'completed' ? conclusionOf(run.conclusion) : undefined;
         // Only a check run of GitHub Actions is a job, whose id is its own.
         const job =
