@@ -263,9 +263,13 @@ describe('githubPullRequests: the body (ADR 0227)', () => {
 
 describe('githubOrderTitle', () => {
   const issue = { number: 12, state: 'open', user: { login: 'octocat' }, labels: [] };
-  const batchOf = (order: { issue: number; repo?: string }) => {
+  const approvers = { users: ['ada'], filterOf: () => ({ labels: ['foedrum'] }) };
+  const batchOf = (order: { issue: number; repo?: string }, upTo?: string) => {
     const batchId = `${order.issue}-1`;
-    const batch = fold([eventBuilders['batch.ordered']({ batchId, order })]).batches.get(batchId);
+    const batch = fold([
+      eventBuilders['batch.ordered']({ batchId, order, at: '2026-11-10T12:00:00.000Z' }),
+      ...(upTo === undefined ? [] : [eventBuilders['order.approved']({ batchId, upTo })]),
+    ]).batches.get(batchId);
     assert.ok(batch !== undefined);
     return batch;
   };
@@ -274,9 +278,10 @@ describe('githubOrderTitle', () => {
     const fake = fakeFetch([
       { status: 200, body: { ...issue, title: 'Add a --json flag' } },
       { status: 200, body: { ...issue, number: 7, title: 'Dark theme' } },
+      { status: 200, body: [] },
     ]);
     const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
-    const title = githubOrderTitle(reads, 'acme/brewery');
+    const title = githubOrderTitle(reads, 'acme/brewery', approvers);
     assert.equal(await title(batchOf({ issue: 12 })), 'Add a --json flag');
     assert.equal(await title(batchOf({ issue: 7, repo: 'acme/web' })), 'Dark theme');
     assert.deepEqual(
@@ -284,8 +289,71 @@ describe('githubOrderTitle', () => {
       [
         'https://api.github.com/repos/acme/brewery/issues/12',
         'https://api.github.com/repos/acme/web/issues/7',
+        // After the title: a rename the title holds is one the events show.
+        'https://api.github.com/repos/acme/web/issues/7/events?per_page=100',
       ],
     );
+  });
+
+  describe("a claimed issue's title is the one its approval approved", () => {
+    const at = (minutes: number) => `2026-11-10T10:${String(minutes).padStart(2, '0')}:00Z`;
+    const labelled = {
+      id: 1,
+      event: 'labeled',
+      actor: { login: 'ada' },
+      label: { name: 'foedrum' },
+      created_at: at(30),
+    };
+    const renamed = (id: number, minutes: number, from: string, to: string) => ({
+      id,
+      event: 'renamed',
+      actor: { login: 'mallory' },
+      rename: { from, to },
+      created_at: at(minutes),
+    });
+    /** The title given of an issue titled `now`, whose history is `events`. */
+    const titleOf = (now: string, events: object[], upTo?: string) => {
+      const fake = fakeFetch([
+        { status: 200, body: { ...issue, number: 7, title: now } },
+        { status: 200, body: events },
+      ]);
+      const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
+      const title = githubOrderTitle(reads, 'acme/brewery', approvers);
+      return title(batchOf({ issue: 7, repo: 'acme/web' }, upTo));
+    };
+
+    it('the one before the first rename after it, however often it was renamed since', async () => {
+      const events = [
+        renamed(4, 50, 'Unapproved', 'Also unapproved'),
+        labelled,
+        renamed(3, 40, 'Approved', 'Unapproved'),
+      ];
+      assert.equal(await titleOf('Also unapproved', events), 'Approved');
+    });
+
+    it('the one it has now when it was renamed only before the approval', async () => {
+      assert.equal(
+        await titleOf('Approved', [renamed(2, 20, 'Draft', 'Approved'), labelled]),
+        'Approved',
+      );
+    });
+
+    it('the one a continue approved', async () => {
+      const events = [
+        labelled,
+        renamed(3, 40, 'First', 'Continued'),
+        renamed(4, 50, 'Continued', 'Unapproved'),
+      ];
+      assert.equal(await titleOf('Unapproved', events, at(40)), 'Continued');
+    });
+
+    it('fails for a rename GitHub tells without its titles', async () => {
+      const { rename: _, ...untold } = renamed(3, 40, 'Approved', 'Unapproved');
+      await assert.rejects(
+        titleOf('Unapproved', [labelled, untold]),
+        /the events of acme\/web#7 has a renamed event without its titles/,
+      );
+    });
   });
 
   it('gives an empty title for an answer without one, and fails for another issue', async () => {
@@ -294,7 +362,7 @@ describe('githubOrderTitle', () => {
       { status: 200, body: { ...issue, number: 8, title: 'Other' } },
     ]);
     const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
-    const title = githubOrderTitle(reads, 'acme/brewery');
+    const title = githubOrderTitle(reads, 'acme/brewery', approvers);
     assert.equal(await title(batchOf({ issue: 12 })), '');
     await assert.rejects(
       title(batchOf({ issue: 12 })),

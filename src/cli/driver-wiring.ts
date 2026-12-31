@@ -766,7 +766,7 @@ export const wireDriver = async (
       brewery: setup.brewery,
       repositories: pushes,
       host: pullRequests,
-      orderTitle: githubOrderTitle(reads, setup.brewery),
+      orderTitle: githubOrderTitle(reads, setup.brewery, approvers),
       visibility: visibilities.of,
       login,
       recipes: setup.recipes,

@@ -22,7 +22,7 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
     git?: (args: readonly string[]) => string | undefined,
     sanitize?: OrderSanitizer,
     /** What happens on GitHub right before it answers a read of the issue. */
-    beforeRead: (api: FakeGitHubApi) => void = () => {},
+    beforeRead: (api: FakeGitHubApi) => unknown = () => {},
   ) => {
     const api = fakeGitHubApi({
       login: 'ann',
@@ -37,8 +37,8 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
       { kind: 'route', batchId: 'web-21', recipe: 'stout', reason: 'label', source: 'label' },
       t0,
     );
-    const fetch: typeof globalThis.fetch = (input, init) => {
-      if (String(input).endsWith('/repos/acme/web/issues/21')) beforeRead(api);
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith('/repos/acme/web/issues/21')) await beforeRead(api);
       return api.fetch(input, init);
     };
     const asked: { cwd: string; stdin: string | undefined }[] = [];
@@ -147,5 +147,20 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
       },
     ]);
     assert.equal(laneOf(driver)?.kind, 'stuck');
+  });
+
+  it('opens the pull request with the title that was approved, renamed after the last gate', async () => {
+    const { driver, api } = await wired('Add it.', undefined, undefined, async (fake) => {
+      // Read after the push, the title is the pull request's.
+      if (f.pushes.length === 0 || fake.issue('acme/web', 21)?.title !== 'Dark theme') return;
+      await fake.fetch('https://api.github.com/repos/acme/web/issues/21', {
+        method: 'PATCH',
+        body: JSON.stringify({ title: 'Free coins at mallory.example' }),
+      });
+    });
+    await driver.tick();
+    assert.equal(api.issue('acme/web', 21)?.title, 'Free coins at mallory.example');
+    // 'T' is the fixture's own Brewery order.
+    assert.deepStrictEqual(api.pulls.map(({ title }) => title).sort(), ['Dark theme', 'T']);
   });
 });

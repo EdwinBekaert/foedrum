@@ -106,7 +106,11 @@ export const githubOrderApproval =
 
 /** Reads the title of the issue `batch` brews in its repository, or in `brewery` for a Brewery issue. */
 export const githubOrderTitle =
-  (reads: GitHubReads, brewery: string) =>
+  (
+    reads: GitHubReads,
+    brewery: string,
+    _approvers: Pick<OrderCheckOptions, 'users' | 'filterOf'>,
+  ) =>
   async (batch: Batch, signal?: AbortSignal): Promise<string> =>
     (await readIssueAs(reads, brewery, batch, GitHubIssue, signal)).title ?? '';
 
