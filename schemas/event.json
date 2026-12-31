@@ -557,6 +557,10 @@
         "note": {
           "type": "string",
           "pattern": "\\S"
+        },
+        "stands": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [

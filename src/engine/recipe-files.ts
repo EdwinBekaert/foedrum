@@ -1168,6 +1168,7 @@ function lineRecipe(
     olderThan: (id) => at(id).olderThan,
     mergesBase: (id) => id === merges,
     proven: (id) => id === proves,
+    proofOf: (id) => steps.find((entry) => entry.proves === id)?.id,
     deadlineMs: (id) => durationMs(at(id).deadline),
     stall: (id) => at(id).stall,
     skip: (batch, id) => {

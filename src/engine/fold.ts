@@ -1741,7 +1741,11 @@ function apply(state: State, event: Event): State {
         }
         const recipe = batch.recipe?.name;
         const recipeType = batch.recipe?.type;
-        const { choosing, answerNote, ...rest } = skipping(batch, stepId, false);
+        const { choosing, answerNote, ...rest } = skipping(
+          runningAgain(batch, stepId),
+          stepId,
+          false,
+        );
         // A retry of an attempt a person's choice scheduled, a session reopened, is theirs too.
         const latest = Math.max(0, ...step.attempts.keys());
         const before = step.attempts.get(latest);
@@ -1819,7 +1823,9 @@ function apply(state: State, event: Event): State {
     }
     case 'step.skipped':
       return updateBatch(state, event.batchId, (batch) => ({
-        ...skipping(batch, event.stepId, true, event.note),
+        ...(event.stands === true
+          ? { ...batch, stands: new Map(batch.stands).set(event.stepId, event.when) }
+          : skipping(batch, event.stepId, true, event.note)),
         lane: { kind: 'brewing' },
       }));
     case 'step.started': {
@@ -3011,6 +3017,14 @@ function skipping(batch: Batch, stepId: string, skipped: boolean, note?: string)
     ...(steps.size === 0 ? {} : { skipped: steps }),
     ...(notes.size === 0 ? {} : { skipNotes: notes }),
   };
+}
+
+/** `batch` without what it says of the earlier run of `stepId`, which runs again. */
+function runningAgain(batch: Batch, stepId: string): Batch {
+  if (batch.stands?.has(stepId) !== true) return batch;
+  const { stands, ...rest } = batch;
+  const left = new Map([...stands].filter(([id]) => id !== stepId));
+  return left.size === 0 ? rest : { ...rest, stands: left };
 }
 
 /** `verdicts` with those of `pullRequest` ended: those on `head`, or all with none named. */

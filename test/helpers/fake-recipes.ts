@@ -166,6 +166,10 @@ export const fakeRecipe = ({
     olderThan: (stepId) => olderThan[stepId],
     mergesBase: (stepId) => merges.includes(stepId),
     proven: (stepId) => stepId === proven,
+    proofOf: (stepId) =>
+      stepId === proven
+        ? steps.slice(steps.indexOf(stepId) + 1).find((id) => checks.includes(id))
+        : undefined,
     // Its steps have no brewer, so none is a Taster that reads a red proof's tests.
     proofBefore: () => undefined,
     // As the loaded recipe does, a parallel group has no deadline: only its children are scheduled.

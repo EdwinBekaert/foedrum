@@ -1357,9 +1357,10 @@ const stepLine = (
         stateBranchUrl === undefined || !OutDocAssumptions.safeParse(outcome.output).success
           ? `- ✅ ${ran}: done`
           : `- ✅ ${ran}: done, its report: ${outDocLabelled(batch, stepId, { attempt: n, output: outcome.output }, stateBranchUrl, true)}`;
-      return proofUrl === undefined
-        ? done
-        : `${done}${proofText(batch, stepId, outcome.output, proofUrl)}`;
+      const proof =
+        proofUrl === undefined ? '' : proofText(batch, stepId, outcome.output, proofUrl);
+      const stands = batch.stands?.get(stepId);
+      return `${done}${proof}${stands === undefined ? '' : `; not run again: ${stands}`}`;
     }
     case 'failed': {
       const noted = notedSurvivors(latest);

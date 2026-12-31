@@ -192,6 +192,7 @@ import {
 import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 import { succeededIn } from './succeeded-attempt.ts';
+import { codeStands } from './survivor-round.ts';
 import { survivorsOf } from './survivors.ts';
 import { ranAfter } from './task-tree.ts';
 import { typedByBarkeeper } from './typed-by.ts';
@@ -4035,7 +4036,7 @@ function planStep(draft: Draft, batchId: string, stepId: string): string {
 /**
  * Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. A check
  * step that follows is passed over when it already passed on `unchanged`, the commit `stepId`
- * left as it found it.
+ * left as it found it, and the Cellarman's when a survivor round left him nothing to do.
  */
 function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?: string): void {
   const batch = draft.batch(batchId);
@@ -4056,6 +4057,12 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
         passedOn(draft.state, batch, next.stepId, unchanged)
       ) {
         continueAfter(draft, batchId, next.stepId);
+        return;
+      }
+      const when = codeStands(recipe, batch, next.stepId);
+      if (when !== undefined) {
+        draft.push({ type: 'step.skipped', batchId, stepId: next.stepId, when, stands: true });
+        continueAfter(draft, batchId, next.stepId, unchanged);
         return;
       }
       enter(draft, batchId, next.stepId, unchanged);

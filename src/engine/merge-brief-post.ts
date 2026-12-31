@@ -371,7 +371,8 @@ const checkStepLines = (steps: Steps, proof: string | undefined): string[] =>
   });
 
 /**
- * Each step that did not run, with the `when` that was false, and each whose latest attempt did not
+ * Each step that did not run, with the `when` that was false, each the batch passed over as its
+ * earlier run stands, and each whose latest attempt did not
  * succeed that a person's skip went past; a step blocked by findings is the Findings section's.
  */
 export const notRunLines = (steps: Steps, proof: string | undefined, told: Told): string[] =>
@@ -382,7 +383,10 @@ export const notRunLines = (steps: Steps, proof: string | undefined, told: Told)
     const step = steps.batch.steps.get(stepId);
     const latest = step && latestAttempt(step);
     if (latest === undefined) return [`- ${code(stepId)}: not run.`];
-    if (latest.phase === 'finished' && latest.outcome.kind === 'succeeded') return [];
+    if (latest.phase === 'finished' && latest.outcome.kind === 'succeeded') {
+      const stands = steps.batch.stands?.get(stepId);
+      return stands === undefined ? [] : [`- ${code(stepId)}: not run again: ${plain(stands)}.`];
+    }
     if (latest.phase === 'finished' && onFindings(latest.outcome)) return [];
     const past = skipNamed(steps.batch.skipVia?.get(stepId));
     return [

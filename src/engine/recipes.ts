@@ -160,6 +160,8 @@ export interface Recipe {
    * success starts where that success ended, before the later steps' commits.
    */
   proven(stepId: string): boolean;
+  /** The red proof that proves the tests of `stepId`, or `undefined` when no red proof does. */
+  proofOf(stepId: string): string | undefined;
   /**
    * The red proof a Taster on its own comes right after, and the step it proves: that Taster reads
    * the new tests alone. `undefined` for any other step.
