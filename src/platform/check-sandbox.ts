@@ -303,6 +303,22 @@ export const insideFolders =
     basename(realRepository).endsWith('.git') &&
     roots.some((root) => samePath(dirname(realRepository), realPath(root)));
 
+/** A repository made with `git clone --reference`, and the user's clone it borrows from. */
+export interface LentClone {
+  repository: string;
+  clone: string;
+}
+
+/**
+ * The object store the configuration lets a repository, named by its real path, borrow: its user's
+ * clone's, for `lentTo`; undefined for any other.
+ */
+export const lentStores =
+  (_lent: readonly LentClone[], _realPath: (path: string) => string) =>
+  (_realRepository: string): string | undefined => {
+    throw new Error('not implemented');
+  };
+
 export interface SandboxedChecksOptions {
   /** The process runner the sandbox is started through. */
   exec: ExecProcess;
@@ -327,6 +343,11 @@ export interface SandboxedChecksOptions {
    * Foedrum alone writes. Default none.
    */
   borrowsFrom?: (realRepository: string) => boolean;
+  /**
+   * The real path of the object store the configuration lets the repository at this real path
+   * borrow, bound when that repository names it. Default none.
+   */
+  lentTo?: (realRepository: string) => string | undefined;
   /** Default folders under `os.tmpdir()`. */
   temp?: TempFolders;
   /** Whether the sandbox keeps the network, as a repository's setup needs. */
