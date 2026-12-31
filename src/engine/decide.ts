@@ -159,7 +159,7 @@ import {
   wentBackFor,
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
-import { ranIn } from './ran-in.ts';
+import { committed, ranIn } from './ran-in.ts';
 import { rankRefusal } from './ranks.ts';
 import {
   type Recipe,
@@ -2555,12 +2555,6 @@ export const hasCommitted = (batch: Batch): boolean =>
   [...batch.steps.values()].some((step) =>
     [...step.attempts.values()].some((attempt) => committed(step, attempt)),
   );
-
-/** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
-const committed = (step: Step, attempt: Attempt): boolean =>
-  attempt.phase === 'finished' &&
-  attempt.tip !== undefined &&
-  attempt.tip !== ranIn(step, attempt)?.worktree.commit;
 
 /**
  * Goes on after the success of attempt `attempt` of `stepId`. An
