@@ -1,6 +1,6 @@
 // Infection check: a bug report nobody has confirmed yet. The Microbiologist validates it, a red test
 // proves the bug on the latest main, the Cellarman makes the smallest fix in the same batch, and the
-// pull request closes the report. docs/design/intake/triage.md owns its steps.
+// pull request closes the report. An order can group several reports. docs/design/intake/triage.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "infection-check",
@@ -9,7 +9,7 @@
   "guidance": {
     "chooseWhen": "A report that something is wrong that nobody has confirmed yet: first check that it is right, prove it with a failing test, then fix it.",
     "notWhen": "A change whose cause is known: choose pint or deep-brew for it. A report that is a feature request or a question.",
-    "bestUsed": "On a report of one behaviour that a test can show. A report the code does not bear out ends at a verdict a person closes, or brews anyway."
+    "bestUsed": "On one report, or an order that groups a few of one repository, each of a behaviour a test can show. When none is borne out by the code, it stops at a verdict a person closes, or brews anyway."
   },
   "steps": [
     // Ends without a session when the base's map is fresh, or the Brewery keeps it.

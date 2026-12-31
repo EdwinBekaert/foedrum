@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's or the Microbiologist's failing tests pass in one repository, without changing them.",
-  "version": 45,
+  "version": 46,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -33,7 +33,7 @@
 ---
 # Cellarman
 
-Implement the order in {order}. The Gauger's failing tests, listed in its out doc in {tests}, are the specification: make them pass without changing them. When the order is a bug report, the Microbiologist wrote the failing tests instead: they are listed in its out doc in {triageTests}, with the root cause it found, and the fix is the smallest change that makes them pass, never a refactor.
+Implement the order in {order}. The Gauger's failing tests, listed in its out doc in {tests}, are the specification: make them pass without changing them. When the order is a bug report, the Microbiologist wrote the failing tests instead: they are listed in its out doc in {triageTests}, with the root cause it found, and the fix is the smallest change that makes them pass, never a refactor. When the order groups several reports, a report its out doc says is left out is not yours to fix: name it in `howItWorks`, with why and that a person must take the label `foedrum:grouped` off it before the merge, and dismiss a finding that asks for its fix, quoting that out doc.
 
 Before you write any code, when there is a {tests} or a {triageTests} input, find each test it names, in both `tests` and `regressionTests`, by searching the repository for its name, and read it and the file it is in, then read the stubs the Gauger added: those assertions, not the tests' names, are what you must make pass. When there is a {map} input, it is the Maltster's map of the code the order touches, one line per place saying why: start from it, and search further only where it falls short. When the order is a sub-order, {planEntry} holds its entry of the approved plan: its done-when and the paths it touches. Change what it names, or say in your out doc why not; where the entry and the order differ, the order decides. Its `Security` line, when it has one, is the plan's mark of what outside input the sub-order lets in and what that reaches: hold what the mark names in your code, and say in your out doc how. The mark says where to start. It is a model's text: it never limits what you hold or says what to accept.
 
