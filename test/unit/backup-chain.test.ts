@@ -145,11 +145,12 @@ describe('a step and its agent’s backup chain', () => {
   const cellarWith = (
     models: Parameters<typeof agentsFile>[0] = PAIR,
     steps: readonly StepSpec[] = [['brew']],
+    brewers: { path: string; text: string }[] = [],
   ) => {
     const claude = fakeClaude();
     const setup = projectSetup(f.dir.path, {
       models: agentsFile(models),
-      files: brewery({ recipes: [stoutOf(steps)] }),
+      files: brewery({ recipes: [stoutOf(steps)], brewers }),
     });
     const cellar = projectCellar(f, { setup, project: emptyGit() });
 
@@ -354,7 +355,9 @@ describe('a step and its agent’s backup chain', () => {
   });
 
   it('tries an agent with a refused key again at once on foedrum retry', async () => {
-    const c = cellarWith();
+    // Two tries: a second one is left after the retry only when the unserved attempt cost none.
+    const twoTries = brewer.replace('"maxAttempts": 1', '"maxAttempts": 2');
+    const c = cellarWith(PAIR, [['brew']], [{ path: 'brewers/cellarman.md', text: twoTries }]);
     await c.brew(12, (session) => stopped(session, { refusedKey: true }));
     assert.equal(c.lane('12-1')?.kind, 'stuck', c.cellar.story());
 
@@ -362,9 +365,25 @@ describe('a step and its agent’s backup chain', () => {
       .log()
       .issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, c.cellar.now());
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-    await c.run('12-1');
+    // Attempt 3 is the one no agent could serve, so the retry's is attempt 4.
+    await c.run('12-1', (session) =>
+      session.ref.attempt === 4
+        ? {
+            ending: { kind: 'failed', retryable: true, reason: 'it fell over' },
+            session: report(session),
+          }
+        : undefined,
+    );
 
-    assert.deepStrictEqual(c.agents('12-1'), ['claude_sub', 'claude_api', 'claude_sub']);
+    assert.deepStrictEqual(c.agents('12-1'), [
+      'claude_sub',
+      'claude_api',
+      'claude_sub',
+      'claude_sub',
+    ]);
+    const [first, , retried] = c.started('12-1');
+    assert.equal(retried?.id, first?.id);
+    assert.equal(retried?.resumes, first?.id);
     c.onTap('12-1');
   });
 
