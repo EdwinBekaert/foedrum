@@ -96,6 +96,10 @@ const run = (session: BarkeeperSession, ...argv: string[]) =>
     FOEDRUM_SURFACE: 'barkeeper',
   });
 
+/** As the engineer types it, in a terminal. */
+const typed = (session: BarkeeperSession, ...argv: string[]) =>
+  session.command(argv, { PATH: '/made-up/bin', HOME: session.home });
+
 const say = (session: BarkeeperSession, ...argv: string[]) =>
   run(session, ...argv, '--reason', REASON);
 
@@ -201,6 +205,16 @@ const BY_EACH_NAME: [string, { issue: number; repo?: string }][] = [
   ['12-1', { issue: 12 }],
   ['own-12', OWN_12],
 ];
+
+/** A batch the router chose the recipe of, so nothing a person decided stands on it. */
+const routed = (batchId: string, order: { issue: number; repo?: string }): Event[] =>
+  brewing(batchId, order).map((event) =>
+    event.type === 'batch.recipe_chosen'
+      ? recipeChosenBy.router({ batchId, recipe: 'pale' })
+      : event,
+  );
+const rankOf = (order: { issue: number; repo?: string }): Event =>
+  eventBuilders['order.ranked']({ order, by: 'ann' });
 
 describe('a command of the Barkeeper on a ticket of the Brewery, by its number and by the alias', () => {
   it('label adds none that orders it', async () => {
@@ -310,21 +324,14 @@ describe('a command of the Barkeeper on a ticket of the Brewery, by its number a
     ['own#12', byAlias, byNumber],
   ] as const) {
     assert.ok(here && there);
-    /** A batch the router chose the recipe of, so nothing a person decided stands on it. */
-    const routed = ({ batchId, order }: typeof here) =>
-      brewing(batchId, order).map((event) =>
-        event.type === 'batch.recipe_chosen'
-          ? recipeChosenBy.router({ batchId, recipe: 'pale' })
-          : event,
-      );
     const decided: [string, RegExp, Event[]][] = [
-      ['rank', /ann ranked/, [eventBuilders['order.ranked']({ order: there.order, by: 'ann' })]],
+      ['rank', /ann ranked/, [rankOf(there.order)]],
       ['pause', /ann paused/, [eventBuilders['order.paused']({ order: there.order, by: 'ann' })]],
       [
         'continue',
         /ann continued/,
         [
-          ...routed(there),
+          ...routed(there.batchId, there.order),
           eventBuilders['order.paused']({ order: there.order, by: 'ann' }),
           eventBuilders['order.continued']({ order: there.order, by: 'ann' }),
         ],
@@ -340,7 +347,7 @@ describe('a command of the Barkeeper on a ticket of the Brewery, by its number a
       for (const argv of undoing) {
         it(`${argv.join(' ')} leaves ${typed} while a person's ${what} by its other name stands`, async () => {
           const session = made({ brewery: [ticket(12)] });
-          seed(session, [...routed(here), ...events]);
+          seed(session, [...routed(here.batchId, here.order), ...events]);
 
           refused(await say(session, ...argv), stands);
         });
@@ -350,7 +357,7 @@ describe('a command of the Barkeeper on a ticket of the Brewery, by its number a
     it(`continue of ${typed} leaves it paused while a person's pause by its other name stands`, async () => {
       const session = made({ brewery: [ticket(12)] });
       seed(session, [
-        ...routed(here),
+        ...routed(here.batchId, here.order),
         eventBuilders['order.paused']({ order: here.order, by: 'ada', via: 'barkeeper' }),
         eventBuilders['order.paused']({ order: there.order, by: 'ann' }),
       ]);
@@ -361,7 +368,7 @@ describe('a command of the Barkeeper on a ticket of the Brewery, by its number a
     it(`pause of ${typed} goes through with a rank of another ticket`, async () => {
       const session = made({ brewery: [ticket(12)] });
       const order = { ...there.order, issue: 13 };
-      seed(session, [...routed(here), eventBuilders['order.ranked']({ order, by: 'ann' })]);
+      seed(session, [...routed(here.batchId, here.order), rankOf(order)]);
 
       ok(await say(session, 'pause', typed));
     });
@@ -469,6 +476,148 @@ describe('a claimed ticket with a sub-order still to start', () => {
 const filed = (session: BarkeeperSession, repo: string): string[] =>
   (session.github.issues[repo] ?? []).map(({ body = '' }) => body);
 
+describe("a person's rank of a ticket of the Brewery, whichever name its batch has", () => {
+  const [byNumber, byAlias] = BY_EACH_NAME.map(([batchId, order]) => ({ batchId, order }));
+  assert.ok(byNumber && byAlias);
+  const OTHER = routed('13-1', { issue: 13 });
+
+  for (const [name, here, other, there] of [
+    ['12', byNumber, 'own#12', byAlias],
+    ['own#12', byAlias, '12', byNumber],
+  ] as const) {
+    it(`by ${other} ends with the batch of ${name}`, async () => {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      seed(session, [...OTHER, ...routed(here.batchId, here.order), rankOf(there.order)]);
+      refused(await say(session, 'pause', '--all'), /ann ranked/);
+
+      ok(await typed(session, 'cancel', name));
+
+      assert.deepEqual(
+        recorded(session).flatMap((event) => (event.type === 'order.ended' ? [event.order] : [])),
+        [there.order],
+      );
+      const again = here.batchId === '12-1' ? '12-2' : 'own-12-2';
+      seed(session, routed(again, here.order));
+      ok(await say(session, 'pause', '--all'));
+      ok(await say(session, 'cancel', name));
+    });
+
+    it(`by ${name} stands until the batch of ${other} ended too`, async () => {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      seed(session, [
+        ...OTHER,
+        ...routed(here.batchId, here.order),
+        ...routed(there.batchId, there.order),
+        rankOf(here.order),
+      ]);
+
+      ok(await typed(session, 'cancel', name));
+      refused(await say(session, 'pause', '--all'), /ann ranked/);
+      refused(await say(session, 'cancel', other), /ann ranked/);
+
+      ok(await typed(session, 'cancel', other));
+      ok(await say(session, 'pause', '--all'));
+    });
+
+    it(`by ${other} stands until the batch of ${other} ended too`, async () => {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      seed(session, [
+        ...OTHER,
+        ...routed(here.batchId, here.order),
+        ...routed(there.batchId, there.order),
+        rankOf(there.order),
+      ]);
+
+      ok(await typed(session, 'cancel', name));
+      refused(await say(session, 'pause', '--all'), /ann ranked/);
+
+      ok(await typed(session, 'cancel', other));
+      ok(await say(session, 'pause', '--all'));
+    });
+
+    it(`by ${other} refuses no pause of every order once the batch of ${name} ended`, async () => {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      seed(session, [
+        ...OTHER,
+        ...routed(here.batchId, here.order),
+        eventBuilders['batch.cancelled']({ batchId: here.batchId }),
+        rankOf(there.order),
+      ]);
+
+      ok(await say(session, 'pause', '--all'));
+    });
+  }
+
+  it('ends with its own batch while one of the same number in another repository runs', async () => {
+    const session = made({ brewery: [ticket(12)], web: [ticket(12)] });
+    seed(session, [
+      ...routed('12-1', { issue: 12 }),
+      ...routed('web-12', { issue: 12, repo: 'acme/web' }),
+      rankOf({ issue: 12 }),
+    ]);
+
+    ok(await typed(session, 'cancel', '12'));
+
+    seed(session, routed('12-2', { issue: 12 }));
+    ok(await say(session, 'cancel', '12'));
+    ok(await say(session, 'pause', '--all'));
+  });
+});
+
+describe('a repository the words of a rewrite name', () => {
+  const NAMES = 'As in Acme/API, it broke.';
+  const open = () =>
+    made({
+      web: [ticket(7)],
+      visibilities: { 'acme/web': 'public', 'acme/api': 'private' },
+    });
+  const places: [string, string[]][] = [
+    ['text', [NAMES]],
+    ['title', ['New text.', '--title', NAMES]],
+  ];
+
+  for (const [place, words] of places) {
+    it(`goes into no ticket others read: in the ${place}`, async () => {
+      const session = open();
+      ok(await run(session, 'ticket', 'read', 'web#7'));
+      const argv = ['ticket', 'rewrite', 'web#7', ...words];
+
+      const saying = /^foedrum ticket: .*acme\/web.*acme\/api.*say it without the name/;
+      refused(await say(session, ...argv), saying);
+      refused(await say(session, 'once', ...argv), saying);
+      refused(await typed(session, ...argv), saying);
+
+      assert.deepEqual(writes(session), []);
+      assert.ok(!recorded(session).some(({ type }) => type === 'effect.applied'));
+    });
+
+    it(`goes into none from a discussion either: in the ${place}`, async () => {
+      const session = open();
+
+      await discussing(session, 'web#7', async (talk) => {
+        refused(
+          await talk('rewrite', ...words),
+          /^foedrum talk: .*acme\/web.*acme\/api.*say it without the name/,
+        );
+      });
+
+      assert.equal(issueOf(session, 'acme/web', 7).body, ticket(7).body);
+    });
+  }
+
+  it('goes into a ticket whose readers can all read it', async () => {
+    const session = made({
+      web: [ticket(7)],
+      visibilities: { 'acme/web': 'private', 'acme/api': 'public' },
+    });
+    ok(await run(session, 'ticket', 'read', 'web#7'));
+
+    ok(await say(session, 'ticket', 'rewrite', 'web#7', NAMES, '--title', NAMES));
+
+    assert.match(issueOf(session, 'acme/web', 7).body ?? '', /Acme\/API/);
+  });
+});
+
 describe('a repository the words of foedrum file name', () => {
   const NAMES = 'As in Acme/API, it broke.';
   const places: [string, string[]][] = [
@@ -543,9 +692,7 @@ describe('a repository the words of foedrum group, label and close name', () => 
     const session = open();
     const argv = ['group', NAMES, 'web#7', 'web#8'];
 
-    const result = await session.command(argv, { PATH: '/made-up/bin', HOME: session.home });
-
-    refused(result, saying(argv));
+    refused(await typed(session, ...argv), saying(argv));
     assert.deepEqual(writes(session), []);
   });
 
