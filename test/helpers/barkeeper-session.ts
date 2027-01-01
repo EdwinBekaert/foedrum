@@ -332,8 +332,9 @@ export const barkeeperSession = (
           }
           return ok();
         }
+        const own = repoAt(cwd) === undefined && checkout === undefined;
         const listed = [...checkouts.values()]
-          .filter((each) => each.repo === `acme/${repo}`)
+          .filter((each) => each.repo === (own ? 'acme/brewery' : `acme/${repo}`))
           .map((each) => `worktree ${each.path}\nHEAD ${each.sha}\ndetached\n\n`);
         return ok(listed.join(''));
       }

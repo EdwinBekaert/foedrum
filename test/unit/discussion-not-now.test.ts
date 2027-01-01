@@ -134,7 +134,12 @@ describe('foedrum not-now', () => {
     heldBack(await startOf(made), QUEUE);
   });
 
-  const changes: readonly (readonly [string, (made: BarkeeperSession) => string])[] = [
+  /** What changes, how, and what stands on the ticket before the not now. */
+  const changes: readonly (readonly [
+    string,
+    (made: BarkeeperSession) => string,
+    ((made: BarkeeperSession) => void)?,
+  ])[] = [
     [
       'title',
       (made) => {
@@ -163,10 +168,24 @@ describe('foedrum not-now', () => {
         return QUEUE;
       },
     ],
+    [
+      'comment text',
+      (made) => {
+        const edited = { id: 1, author: 'ann', body: 'Other news.' };
+        made.github.comments.set('acme/brewery#12', [
+          { ...edited, updated: '2027-02-01T00:00:00Z' },
+        ]);
+        return QUEUE;
+      },
+      (made) => {
+        made.github.comments.set('acme/brewery#12', [{ id: 1, author: 'ann', body: 'News.' }]);
+      },
+    ],
   ];
-  for (const [what, change] of changes) {
+  for (const [what, change, before] of changes) {
     it(`a not now ends once the ticket's ${what} changed`, async () => {
       const made = withTalks();
+      before?.(made);
       await recordedNotNow(made, '12');
       heldBack(await startOf(made), QUEUE);
       const title = change(made);

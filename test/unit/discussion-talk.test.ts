@@ -123,10 +123,12 @@ describe('the four commands of a discussion', () => {
       assert.equal(recorded(made).length, events);
       assert.equal(writes(made).length, asked);
     });
+    const allowed = start.settings.permissions?.allow ?? [];
+    for (const command of ['foedrum talk read', "foedrum talk comment 'why'"]) {
+      assert.ok(ruled(allowed, command), `no allow rule for ${command}`);
+    }
     assert.deepEqual(
-      (start.settings.permissions?.allow ?? []).filter(
-        (rule) => rule.startsWith('Bash') && !/^Bash\(foedrum talk\b/.test(rule),
-      ),
+      allowed.filter((rule) => rule.startsWith('Bash') && !/^Bash\(foedrum talk\b/.test(rule)),
       [],
     );
     assert.equal(start.settings.hooks?.PreToolUse?.[0]?.hooks?.[0]?.onFailure, 'block');
@@ -218,8 +220,8 @@ describe('the four commands of a discussion', () => {
     assert.equal(issueOf(made, 'acme/web', 7).body, 'Use sqlite.');
   });
 
-  it('a rewrite of a ticket whose order is stopped is taken, and the order check does not ask about it', async () => {
-    const made = withTicket();
+  /** Stops an order of web#7 and gives what the order check says of its issue. */
+  const stoppedOrder = (made: BarkeeperSession) => {
     const order = { issue: 7, repo: 'acme/web' };
     const reason = {
       kind: 'attempts_exhausted',
@@ -247,7 +249,7 @@ describe('the four commands of a discussion', () => {
       login: GH_LOGIN,
       filterOf: () => ({ labels: ['foedrum'] }),
     });
-    const changed = async () => {
+    return async () => {
       const store = openSqliteEventStore(storeOf(made), { readOnly: true });
       try {
         const { state } = await readFolded(undefined, store);
@@ -258,6 +260,11 @@ describe('the four commands of a discussion', () => {
         store.close();
       }
     };
+  };
+
+  it('a rewrite of a ticket whose order is stopped is taken, and the order check does not ask about it', async () => {
+    const made = withTicket();
+    const changed = stoppedOrder(made);
     assert.equal(await changed(), undefined);
     await discussing(made, 'web#7', async (talk) => {
       ok(await talk('read'));
@@ -265,6 +272,37 @@ describe('the four commands of a discussion', () => {
     });
     assert.equal(issueOf(made, 'acme/web', 7).body, 'Use sqlite.');
     assert.equal(await changed(), undefined);
+  });
+
+  it('an approved rewrite does not approve a comment another left before it', async () => {
+    const made = withTicket();
+    const changed = stoppedOrder(made);
+    made.github.comments.set('acme/web#7', [{ id: 10, author: 'mallory', body: 'Also mine.' }]);
+    const asked = async () =>
+      (await changed())?.changes.map((change) => [
+        change.what,
+        change.what === 'comment' ? change.comment : undefined,
+        change.by,
+      ]);
+    assert.deepEqual(await asked(), [['comment', 10, 'mallory']]);
+    await discussing(made, 'web#7', async (talk) => {
+      ok(await talk('read'));
+      ok(await talk('rewrite', 'Use sqlite.'));
+    });
+    assert.equal(issueOf(made, 'acme/web', 7).body, 'Use sqlite.');
+    assert.deepEqual(await asked(), [['comment', 10, 'mallory']]);
+  });
+
+  it('a rewrite is refused when the ticket changed after the session got it at its start', async () => {
+    const made = withTicket();
+    await discussing(made, '#12', async (talk) => {
+      const found = issueOf(made, 'acme/brewery', 12);
+      found.body = 'Someone else wrote this.';
+      const refused = await talk('rewrite', 'Use sqlite.');
+      assert.notEqual(refused.exitCode, 0, refused.stdout);
+      assert.match(refused.stderr, /foedrum talk read/);
+    });
+    assert.equal(bodyOf(made), 'Someone else wrote this.');
   });
 
   it("a rewrite keeps Foedrum's marker lines and a Brewery issue's first line", async () => {
@@ -325,6 +363,23 @@ describe('the four commands of a discussion', () => {
     assert.match(result.stderr, /\bmallory\b/);
   });
 
+  it('an edit under Foedrum’s login that the engineer did not approve is not read as theirs', async () => {
+    const made = withTicket();
+    seed(made, grantsOf(['nipper']));
+    await talked(made, 'rewrite', 'Use sqlite.');
+    issueOf(made, 'acme/brewery', 12).edited?.push({ by: GH_LOGIN, at: '2027-02-01T00:00:00Z' });
+    const result = await asBarkeeper(made, [
+      'recipe',
+      '#12',
+      'nip',
+      'a small fix',
+      '--reason',
+      REASON,
+    ]);
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, new RegExp(`\\b${GH_LOGIN}\\b`));
+  });
+
   it('a comment is posted on its ticket and recorded', async () => {
     const made = withTicket();
     const before = recorded(made).length;
@@ -361,6 +416,15 @@ describe('the four commands of a discussion', () => {
 
   it('done takes off discuss first and no other label', async () => {
     const made = withTicket({ labels: ['bug', 'discuss first', 'needs-refinement'] });
+    // A sub-order of the same number in another repository does not make this ticket one.
+    seed(made, [
+      eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: at }),
+      eventBuilders['order.decomposed']({
+        batchId: '90-1',
+        subOrders: [{ issue: 12, repo: 'acme/web' }],
+        dependencies: [],
+      }),
+    ]);
     await talked(made, 'done');
     assert.deepEqual(issueOf(made, 'acme/brewery', 12).labels, ['bug', 'needs-refinement']);
   });

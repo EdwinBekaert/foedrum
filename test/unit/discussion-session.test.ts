@@ -60,6 +60,17 @@ describe('foedrum discuss', () => {
     assert.ok(start.prompt.includes(checkout?.path ?? ''), 'the prompt names no checkout');
   });
 
+  it('a discussion removes its checkouts, the Brewery’s own included, when it ends', async () => {
+    const made = withTicket({ body: 'acme/web\nWhich queue?' });
+    const start = await discussing(made, '#12');
+    assert.deepEqual(reposOf(start), ['acme/brewery', 'acme/web']);
+    assert.deepEqual(
+      start.checkouts.filter(({ path }) => existsSync(path)),
+      [],
+    );
+    assert.deepEqual([...made.checkouts.keys()], []);
+  });
+
   it("a discussion is started with its own instructions and the barkeeper key's model and effort", async () => {
     const levels = {
       light: 'claude-team-light',
