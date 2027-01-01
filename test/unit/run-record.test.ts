@@ -350,7 +350,7 @@ describe('an attempt that succeeded', () => {
 describe('the record of a run that ended done', () => {
   const record = { changed: ['a.ts'], read: [], commands: [], messages: [] };
 
-  it("is on the runner's end, since the driver may still fail the attempt", async () => {
+  it("is on the runner's end of a resumable attempt, which the driver may still fail", async () => {
     const lines = [
       initLine(['Read']),
       assistantLine('m1', [{ type: 'text', text: 'the run says' }]),
@@ -358,8 +358,10 @@ describe('the record of a run that ended done', () => {
     ];
     const { runner } = runnerOf(claudeAgent, plan(), [{ lines, result: clean }]);
 
-    const end = await runner.start(attempt).ended;
+    const resumable = { ...attempt, limits: { ...attempt.limits, resumable: true } };
+    const end = await runner.start(resumable).ended;
 
+    assert.equal(end.ending.kind, 'succeeded');
     assert.deepStrictEqual(end.runRecord?.messages, ['the run says']);
   });
 

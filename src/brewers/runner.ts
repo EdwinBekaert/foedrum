@@ -710,8 +710,10 @@ const settle = async (
   if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
   // The text as read, valid or not, for the state branch.
   const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
-  // Also of a run that ended done: the driver may still fail the attempt.
-  const kept = record === undefined ? {} : { runRecord: record };
+  // A run that ended done keeps it only where a later session can be given its worktree: the
+  // driver may still fail that attempt.
+  const over = ending.kind === 'succeeded' && limits.resumable !== true;
+  const kept = over || record === undefined ? {} : { runRecord: record };
   return { end: { ending, ...reported, ...outDoc, ...kept }, facts };
 };
 
