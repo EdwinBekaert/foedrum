@@ -777,7 +777,7 @@ const recipesOf = ({
   );
   const refused: string[] = [];
   if (config !== undefined) {
-    breweryFileProblems(read?.valid ? read.value : undefined, { models, brewery }, loaded, refused);
+    breweryFileProblems(settings, { models, brewery }, loaded, refused);
   }
   // The setup's lines are `<what>: <fix>`, which the report prints as one problem.
   const files = refused.map((line) => {
@@ -868,7 +868,6 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     houseYeast.notices.length === 0
       ? recipes.notices
       : [...(recipes.notices ?? []), ...houseYeast.notices];
-  const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
   // Every agent, when the files read whole: with one unread, which login a step gets is unknown.
   const {
     settings,
@@ -958,16 +957,15 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   const listed = recipes.listed ?? [];
   const brewerSteps = agents === undefined ? [] : brewerStepLines(listed, agents, agent);
   const anotherNamed = listed.some(({ named }) => named !== undefined && named !== agent);
-  const testGates = read?.valid
-    ? Object.entries(read.value.repositories).map(
-        ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
-      )
-    : [];
-  const checkConcurrency = !read?.valid
-    ? undefined
-    : read.value.checkConcurrency === undefined
-      ? 'Check steps at once: no cap (checkConcurrency unset)'
-      : `Check steps at once: at most ${read.value.checkConcurrency} (checkConcurrency)`;
+  const testGates = Object.entries(settings?.repositories ?? {}).map(
+    ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
+  );
+  const checkConcurrency =
+    settings === undefined
+      ? undefined
+      : settings.checkConcurrency === undefined
+        ? 'Check steps at once: no cap (checkConcurrency unset)'
+        : `Check steps at once: at most ${settings.checkConcurrency} (checkConcurrency)`;
   return {
     tools: [
       { name: 'node', version: facts.node, path: undefined },
@@ -983,9 +981,9 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
     ...(ignoredVariables === undefined ? {} : { ignoredVariables }),
     ...(traffic.length === 0 ? {} : { modelTraffic: traffic.join('\n') }),
-    ...(read?.valid
-      ? { agent: agentLine(agent, anotherNamed, facts.tasting?.used.at(-1)?.agent) }
-      : {}),
+    ...(settings === undefined
+      ? {}
+      : { agent: agentLine(agent, anotherNamed, facts.tasting?.used.at(-1)?.agent) }),
     isolation,
     sandboxedMachine: machineSandboxed(facts),
     advice,
@@ -993,7 +991,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(brewerSteps.length === 0 ? {} : { brewerSteps }),
     problems,
     ...(recipes.defaults === undefined ? {} : { defaults: recipes.defaults }),
-    ...(read?.valid && read.value.turnedOff ? { turnedOff: read.value.turnedOff } : {}),
+    ...(settings?.turnedOff ? { turnedOff: settings.turnedOff } : {}),
     ...(recipes.prompts === undefined ? {} : { prompts: recipes.prompts }),
     ...(notices === undefined ? {} : { notices }),
     ...(facts.denylist === undefined ? {} : { denylist: facts.denylist }),
