@@ -2304,7 +2304,8 @@ describe("formatDiagnosis: each brewer step's agent", () => {
   const says = (line: string, agent: string, model: string, source: 'default' | 'recipe') => {
     assert.match(line, new RegExp(`\\b${agent}\\b`));
     assert.match(line, new RegExp(`\\b${model}\\b`));
-    assert.match(line, new RegExp(`\\b${source}\\b`));
+    // After the model: the word "recipe" also introduces the recipe's name.
+    assert.match(line, new RegExp(`\\b${model}\\b.*\\b${source}\\b`));
     if (source === 'recipe') assert.doesNotMatch(line, /\bdefault\b/);
   };
 
