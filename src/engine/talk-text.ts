@@ -36,24 +36,32 @@ const harmlessForm: Readonly<Record<string, (found: string) => string>> = {
   entity: (found) => `&amp;${found.slice(1)}`,
 };
 
-/**
- * `text` without a mention, a closing keyword or a link to an issue that GitHub would act on, and
- * with no Foedrum marker. What `had`, the text it replaces, already held stays.
- */
-export const harmless = (text: string, had = ''): string => {
+// What GitHub may act on nothing in: a fenced block, in a list or a quote too, a hidden comment,
+// an indented line, and a run of backticks with the next one as long in its paragraph.
+const QUIET =
+  /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?<fence>`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^[ \t>]*\k<fence>[`~]*[ \t\r]*$|(?![\s\S]))|^ {0,3}<!--[\s\S]*?(?:-->|(?![\s\S]))|^(?: {4}|\t).*|(?<!`)(?<run>`+)(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?(?<!`)\k<run>(?!`)/gm;
+
+/** `text` with what GitHub would act on outside its code spans made harmless, but for `had`'s. */
+const defused = (text: string, had: string): string => {
   const keyOf = (found: string, word = '') => `${found}${word}`.toLowerCase();
   const kept = new Set(
     Array.from(had.matchAll(ACTED_ON), ({ 0: found, groups }) => keyOf(found, groups?.word)),
   );
-  const held = had.toLowerCase();
+  // A keyword with its whole reference, so one before #12 is not one before #1.
+  const closing = (keyword: string, at: number, whole: string) => {
+    const after = whole.slice(at + keyword.length);
+    const target = /^(?:https?:\S*[\w/]|[\w./-]*(?:#|GH-)\d+)/i.exec(after)?.[0] ?? '';
+    return `${keyword}${target}`.toLowerCase();
+  };
+  const closed = new Set(
+    Array.from(had.matchAll(KEYWORD), (found) => closing(found[0], found.index, found.input)),
+  );
   const edit = (part: string): string =>
     part
       // Before the references, since a keyword counts only before one.
-      .replace(KEYWORD, (keyword: string, at: number, whole: string) => {
-        const after = whole.slice(at + keyword.length);
-        const target = /^(?:https?:\S+|[\w./-]*(?:#|GH-)\d+)/i.exec(after)?.[0] ?? '';
-        return held.includes(`${keyword}${target}`.toLowerCase()) ? keyword : '';
-      })
+      .replace(KEYWORD, (keyword: string, at: number, whole: string) =>
+        closed.has(closing(keyword, at, whole)) ? keyword : '',
+      )
       .replace(ACTED_ON, (found: string, ...rest: unknown[]) => {
         const groups = rest.at(-1) as Record<string, string | undefined>;
         if (kept.has(keyOf(found, groups.word))) return found;
@@ -68,6 +76,22 @@ export const harmless = (text: string, had = ''): string => {
     out = outsideSpans(out.replace(/(<!--\s*foedrum):/gi, '$1 :'), edit);
   }
   return out;
+};
+
+/**
+ * `text` without a mention, a closing keyword or a link to an issue that GitHub would act on, and
+ * with no Foedrum marker. What `had`, the text it replaces, already held stays: what it held only
+ * in code or a hidden comment stays only there.
+ */
+export const harmless = (text: string, had = ''): string => {
+  const quiet: string[] = [];
+  // First in place, where the lines around say what is code, then with the quiet pieces stood
+  // aside. No argument of a command holds a NUL, so no text can pose as a piece's place.
+  const apart = defused(text, had).replace(QUIET, (piece) => `\0${quiet.push(piece) - 1}\0`);
+  return defused(apart, had.replace(QUIET, ' '))
+    .split('\0')
+    .map((part, at) => (at % 2 === 1 ? quiet[Number(part)] : part))
+    .join('');
 };
 
 /** The repository of `repos` the first line of `body` names, when it names one. */

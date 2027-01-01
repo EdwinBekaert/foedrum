@@ -162,7 +162,8 @@ const rewrite = async (talk: Talk, typed: string, typedTitle?: string): Promise<
         `${name} changed since it was last read: run foedrum talk read, then rewrite what it holds now`,
       );
     }
-    const had = `${ticket.title}\n${ticket.body}`;
+    // Two paragraphs, so a backtick in the title pairs with none of the text.
+    const had = `${ticket.title}\n\n${ticket.body}`;
     const text = typedText(typed);
     const repos = binding.repo === undefined ? Object.keys(config.repositories) : undefined;
     const body = rewritten(text, ticket.body, had, repos);
