@@ -17,7 +17,7 @@ Neither lets a person who merges open the text a step worked by.
 - **A commit only when it holds that text.** A project's file is recorded with the batch's recorded commit, which it was read from.
   A Brewery's file takes the commit of the Brewery's checkout, and a default that of the checkout Foedrum runs from, each only when that commit holds the very blob.
   A checkout's commit is recorded with its repository only when a branch of origin had it at the last fetch and origin is on the expected host: the Brewery's host for a Brewery's file, github.com for a default.
-  When git cannot answer, the attempt records no commit and still starts.
+  When git cannot say what the commit holds, the attempt records no commit; when it cannot say which branch or origin has it, it records the commit with no repository; either way it still starts.
 - **Both comments read the record alone.** The status comment and the merge brief name each file with its origin and version.
   The status comment links each file that has a commit and a repository.
   The brief stands on a target repository's pull request, so it links only a project's file and names no path of the Brewery.
