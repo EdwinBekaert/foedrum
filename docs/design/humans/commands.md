@@ -528,7 +528,7 @@ Inside it, `FOEDRUM_SURFACE=discussion` refuses every other command, and outside
 
 A text is one argument, never read from a file; `\n` is a line break and `\\` a backslash.
 A text with a secret-shaped part is refused.
-A mention, a closing keyword, a link to an issue and a marker that a text adds are made harmless; what a rewritten ticket already had stays.
+A mention, a closing keyword, a link to an issue and a marker that a text adds are made harmless; what a rewritten ticket already had stays, but what it held only in code or a hidden comment stays only there.
 
 ### What the Barkeeper would have done
 

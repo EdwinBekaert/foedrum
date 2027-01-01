@@ -23,7 +23,7 @@ The Barkeeper has one conversation, about everything that waits. A ticket that l
 - A ticket's text reaches a model that reads code, may ask for web requests and posts on GitHub under the engineer's login. What holds it: the four commands, the prompt before each rewrite, web request and public comment, and the engineer reading those prompts. A comment on a private ticket with no target line goes out unasked.
 - GitHub has no conditional write, so a change made between a rewrite's read and its write is overwritten.
 - A rewrite whose changes GitHub does not yet list when the command reads them is not recorded, so the order check asks about it.
-- Mentions and links are made harmless inside fenced code too, since only inline code spans are told apart.
+- Mentions and links that a text adds are made harmless inside fenced code too, since only inline code spans are left as typed.
 - The session opens only where claude is 2.1.295 or later, as the Barkeeper's does. No test runs a real claude.
 - **Migration:** none until the first publish.
 
