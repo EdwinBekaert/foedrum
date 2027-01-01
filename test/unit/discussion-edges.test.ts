@@ -9,17 +9,18 @@ import { afterEach, describe, it } from 'node:test';
 import { barkeeperHook } from '../../src/brewers/barkeeper-hook.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { type CliContext, runCli } from '../../src/cli/run.ts';
-import { ticketText, writeBinding } from '../../src/cli/talk-commands.ts';
+import { readTalks, ticketText, writeBinding } from '../../src/cli/talk-commands.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { issueKey } from '../../src/engine/issue-ledger.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { isSubOrder, runningBatch } from '../../src/engine/talk.ts';
+import { isSubOrder, notNows, runningBatch } from '../../src/engine/talk.ts';
 import { harmless, rewritten, targetNamed, typedText } from '../../src/engine/talk-text.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderTitle } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
+import type { TalkDesk } from '../../src/github/talk-desk.ts';
 import type { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
 import { stopRecipes } from '../helpers/barkeeper-stops.ts';
@@ -29,6 +30,7 @@ import { storeCliContext } from '../helpers/cli-context.ts';
 import {
   discussing,
   GH_LOGIN,
+  issueOf,
   removeBreweries,
   talkBrewery,
   ticket,
@@ -81,6 +83,26 @@ describe('the text of a discussion, form by form', () => {
     assert.equal(rewritten('New.', old, old, ['acme/web']), `acme/web\nNew.\n\n${MARKER}`);
     assert.equal(rewritten('New.', 'Old.', 'Old.', ['acme/web']), 'New.');
     assert.equal(rewritten('acme/web\nNew.', 'Old.', 'Old.', undefined), 'acme/web\nNew.');
+  });
+
+  it('makes harmless a marker that a removal completes', () => {
+    const typed = '<!-- @foedrum:["web-7","claim.comment"] -->';
+    assert.equal(harmless(typed), '<!-- foedrum :["web-7","claim.comment"] -->');
+    assert.ok(!rewritten(typed, 'Old.', 'Old.', undefined).includes('<!-- foedrum:'));
+  });
+
+  it('keeps a character reference only before the word the old text had it before', () => {
+    const had = 'a&nbsp;b, by &#64;ann';
+    assert.equal(harmless(had, had), had);
+    assert.equal(harmless('&#64;stranger and a&nbsp;b', had), '&amp;no. 64;stranger and a&nbsp;b');
+  });
+
+  it('adds no target line that a dropped line or a removal makes', () => {
+    const repos = ['acme/web', 'acme/api'];
+    assert.equal(rewritten('acme/web\nacme/api\nText', 'Old.', 'Old.', repos), 'Text');
+    assert.equal(rewritten('@acme/web\nText', 'Old.', 'Old.', repos), 'Text');
+    const old = 'acme/api\nOld.';
+    assert.equal(rewritten('@acme/web\nText', old, old, repos), 'acme/api\nText');
   });
 
   it('names the author of a comment of a deleted account', () => {
@@ -149,6 +171,23 @@ describe('which tickets an order holds', () => {
     assert.equal(runningBatch(state, { issue: 7, repo: 'acme/web' })?.id, '91-1');
     assert.equal(runningBatch(state, { issue: 90 })?.id, '91-1');
     assert.equal(runningBatch(state, { issue: 8 }), undefined);
+  });
+
+  it("takes no target repository's ticket for a sub-order, whatever number or label it has", () => {
+    const state = fold([ordered('90-1', { issue: 90 }), split('90-1', 91, 'acme/web')]);
+    const ticket = { issue: 91, repo: 'acme/web' };
+    assert.equal(isSubOrder(state, ticket, ['foedrum:sub-order'], brewery), false);
+  });
+
+  it("holds a claimed order's Brewery issue while the order runs", () => {
+    const claimed = ordered('web-7', { issue: 7, repo: 'acme/web' });
+    // With no Brewery issue yet, no number of the Brewery's is the order's.
+    assert.equal(runningBatch(fold([claimed]), { issue: 90 }), undefined);
+    const opened = eventBuilders['effect.applied']({
+      key: effectKey.encode({ batchId: 'web-7', effect: orderEffects.open }),
+      result: 90,
+    });
+    assert.equal(runningBatch(fold([claimed, opened]), { issue: 90 })?.id, 'web-7');
   });
 
   it('leaves a rewrite approved before the order out of the title of its pull request', async () => {
@@ -306,6 +345,73 @@ describe("the Brewery's own checkout of a discussion", () => {
       start.checkouts.map(({ repo }) => repo),
       ['acme/brewery'],
     );
+  });
+});
+
+describe('the not nows a session checks', () => {
+  const record = (issue: number, mark: string, talk = 'not-now', once = 'one') =>
+    eventBuilders['effect.applied']({
+      key: effectKey.encode(issueKey('not-now', { issue }, `${mark}-${talk}-${once}`)),
+      result: { talk, order: { issue }, mark },
+    });
+
+  it('drops the one found ended, and keeps one recorded since that read', () => {
+    const state = fold([
+      record(2, 'old'),
+      record(1, 'gone'),
+      record(2, 'new'),
+      record(3, 'back'),
+      record(2, 'old', 'not-now-ended'),
+      record(1, 'gone', 'not-now-ended'),
+      record(3, 'back', 'not-now-ended'),
+      record(3, 'back', 'not-now', 'again'),
+    ]);
+    assert.deepEqual(
+      notNows(state).map(({ order, mark }) => [order.issue, mark]),
+      [
+        [2, 'new'],
+        [3, 'back'],
+      ],
+    );
+  });
+
+  it('reads their tickets ten at a time', async () => {
+    let reading = 0;
+    let most = 0;
+    const desk = {
+      ticket: async () => {
+        reading += 1;
+        most = Math.max(most, reading);
+        await new Promise((done) => setImmediate(done));
+        reading -= 1;
+        return undefined;
+      },
+      talks: async () => [],
+    } as unknown as TalkDesk;
+    const state = fold(Array.from({ length: 25 }, (_, i) => record(i + 1, 'mark')));
+    const config = breweryConfig({ repositories: {} }) as unknown as BreweryConfig;
+    const talks = await readTalks(state, desk, config);
+    assert.equal(most, 10);
+    assert.equal(talks.notNow.length + talks.unchecked.length, 0);
+  });
+
+  it('is read no more once a session found it ended, also when the ticket changes back', async () => {
+    let reads = 0;
+    const made = talkBrewery({
+      issues: [ticket(12)],
+      instead: (method, url) => {
+        if (method === 'GET' && url.pathname.endsWith('/issues/12')) reads += 1;
+        return undefined;
+      },
+    });
+    assert.equal((await onMachine(made, ['not-now', '12'])).exitCode, 0);
+    issueOf(made, 'acme/brewery', 12).body = 'A new question.';
+    await made.open();
+    assert.equal(reads, 2);
+    issueOf(made, 'acme/brewery', 12).body = 'The text of ticket 12.';
+    await made.open();
+    assert.equal(reads, 2);
+    assert.equal((await onMachine(made, ['not-now'])).stdout, 'no not now holds\n');
   });
 });
 

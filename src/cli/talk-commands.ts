@@ -9,6 +9,7 @@ import { same } from '../engine/issue-claims.ts';
 import { postTalkComment } from '../engine/issue-commands.ts';
 import { issueKey } from '../engine/issue-ledger.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
+import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import {
   isTalkComment,
   type NotNow,
@@ -240,28 +241,53 @@ export const runTalk = async (input: TalkCommand, context: CliContext): Promise<
   }
 };
 
-/** The not nows that hold, and those GitHub could not tell of. */
+/** How many tickets of not nows are read at once: each read is a `gh` process. */
+const TICKET_READS = 10;
+
+/** The not nows that hold, those found ended, and those GitHub could not tell of. */
 const checkedNotNows = async (
   state: State,
   desk: TalkDesk,
   brewery: string,
   signal?: AbortSignal,
-): Promise<{ held: { order: OrderRef; title: string }[]; unread: OrderRef[] }> => {
-  const checked = await Promise.all(
-    notNows(state).map(async ({ order, mark }: NotNow) => {
-      try {
-        const ticket = await desk.ticket(order.repo ?? brewery, order.issue, signal);
-        const holds = ticket !== undefined && notNowMark(ticket) === mark;
-        return { order, title: holds ? ticket.title : undefined };
-      } catch {
-        return { order, unread: true };
-      }
-    }),
-  );
+) => {
+  const check = async ({ order, mark }: NotNow) => {
+    try {
+      const ticket = await desk.ticket(order.repo ?? brewery, order.issue, signal);
+      // A ticket GitHub does not show ends nothing: it answers so to a login without access too.
+      if (ticket === undefined) return { order };
+      if (notNowMark(ticket) === mark) return { order, title: ticket.title };
+      return { order, ended: { talk: 'not-now-ended', order, mark } satisfies NotNow };
+    } catch {
+      return { order, unread: true };
+    }
+  };
+  const all = notNows(state);
+  const checked: Awaited<ReturnType<typeof check>>[] = [];
+  for (let at = 0; at < all.length; at += TICKET_READS) {
+    checked.push(...(await Promise.all(all.slice(at, at + TICKET_READS).map(check))));
+  }
   return {
     held: checked.flatMap(({ order, title }) => (title === undefined ? [] : [{ order, title }])),
+    ended: checked.flatMap(({ ended }) => ended ?? []),
     unread: checked.flatMap(({ order, unread }) => (unread ? [order] : [])),
   };
+};
+
+/** Records the not nows a session's start found ended, so no later one reads their tickets again. */
+export const recordEnded = (path: string, ended: readonly NotNow[]): void => {
+  if (ended.length === 0) return;
+  const store = openSqliteEventStore(path);
+  try {
+    store.withTransaction((tx) => {
+      for (const result of ended) {
+        const key = effectKey.encode(issueKey('not-now', result.order, randomUUID()));
+        tx.append({ type: 'effect.applied', key, result });
+      }
+    });
+  } finally {
+    store.close();
+  }
 };
 
 /** A ticket of the talks to suggest, or of a not now: its name, and its title where it was read. */
@@ -278,6 +304,8 @@ export interface Talks {
   unchecked: Named[];
   /** Why the tickets that wait for a talk could not be read. */
   unread?: string;
+  /** The not nows whose ticket changed, which the session's start records. */
+  ended: NotNow[];
 }
 
 /** Reads the talks of every repository of the Brewery, without those a not now holds back. */
@@ -289,7 +317,7 @@ export const readTalks = async (
 ): Promise<Talks> => {
   const { brewery = '' } = config;
   const repos = [undefined, ...Object.keys(config.repositories)];
-  const { held, unread } = await checkedNotNows(state, desk, brewery, signal);
+  const { held, ended, unread } = await checkedNotNows(state, desk, brewery, signal);
   const heldBack = new Set([...held.map(({ order }) => order), ...unread].map(orderKey));
   const named = (order: OrderRef, title?: string): Named => ({
     name: ticketName(order, config),
@@ -310,9 +338,9 @@ export const readTalks = async (
       .flat()
       .filter(({ order }) => !heldBack.has(orderKey(order)))
       .map(({ order, title }) => named(order, title));
-    return { talks, notNow, unchecked };
+    return { talks, notNow, unchecked, ended };
   } catch (error) {
-    return { talks: [], notNow, unchecked, unread: firstLineOf(messageOf(error)) };
+    return { talks: [], notNow, unchecked, ended, unread: firstLineOf(messageOf(error)) };
   }
 };
 

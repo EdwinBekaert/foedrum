@@ -21,7 +21,8 @@ const ACTED_ON = new RegExp(
     String.raw`(?<ref>(?:[\w.-]+(?:/[\w.-]+)?)?#\d+)`,
     String.raw`(?<short>(?<![\w-])GH-\d+)`,
     String.raw`(?<mention>(?<![A-Za-z0-9])@[A-Za-z0-9][\w-]*(?:/[\w.-]+)?)`,
-    String.raw`(?<entity>&(?!amp;)(?=(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);))`,
+    // With the word after it, since a reference may spell the `@` or `#` before one.
+    String.raw`(?<entity>&(?!amp;)(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);(?=(?<word>[\w-]*)))`,
   ].join('|'),
   'giu',
 );
@@ -32,7 +33,7 @@ const harmlessForm: Readonly<Record<string, (found: string) => string>> = {
   ref: (found) => found.replace('#', found.startsWith('#') ? 'no. ' : ' no. '),
   short: (found) => found.replace('-', ' '),
   mention: (found) => found.slice(1),
-  entity: () => '&amp;',
+  entity: (found) => `&amp;${found.slice(1)}`,
 };
 
 /**
@@ -40,7 +41,10 @@ const harmlessForm: Readonly<Record<string, (found: string) => string>> = {
  * with no Foedrum marker. What `had`, the text it replaces, already held stays.
  */
 export const harmless = (text: string, had = ''): string => {
-  const kept = new Set(had.match(ACTED_ON)?.map((found) => found.toLowerCase()));
+  const keyOf = (found: string, word = '') => `${found}${word}`.toLowerCase();
+  const kept = new Set(
+    Array.from(had.matchAll(ACTED_ON), ({ 0: found, groups }) => keyOf(found, groups?.word)),
+  );
   const held = had.toLowerCase();
   const edit = (part: string): string =>
     part
@@ -51,17 +55,17 @@ export const harmless = (text: string, had = ''): string => {
         return held.includes(`${keyword}${target}`.toLowerCase()) ? keyword : '';
       })
       .replace(ACTED_ON, (found: string, ...rest: unknown[]) => {
-        if (kept.has(found.toLowerCase())) return found;
         const groups = rest.at(-1) as Record<string, string | undefined>;
+        if (kept.has(keyOf(found, groups.word))) return found;
         const kind = Object.keys(groups).find((name) => groups[name] !== undefined) as string;
         return (harmlessForm[kind] as (found: string) => string)(found);
       });
-  // A marker is found by its first words, anywhere in a text.
-  let out = text.replace(/(<!--\s*foedrum):/gi, '$1 :');
-  // A removal can make what it removes again: `@@ann`.
-  for (let before = ''; before !== out; ) {
+  let out = text;
+  // A removal can make what it removes again (`@@ann`), or complete a marker, which is found by
+  // its first words anywhere in a text, code included.
+  for (let before: string | undefined; before !== out; ) {
     before = out;
-    out = outsideSpans(out, edit);
+    out = outsideSpans(out.replace(/(<!--\s*foedrum):/gi, '$1 :'), edit);
   }
   return out;
 };
@@ -88,13 +92,14 @@ export const rewritten = (
 ): string => {
   const markers = old.split(/\r\n|[\r\n]/).filter((line) => isMarkerLine(line.trim()));
   const lines = typed.split('\n').filter((line) => !isMarkerLine(line.trim()));
-  let first: string | undefined;
+  let headed = harmless(lines.join('\n'), had);
   if (repos !== undefined) {
-    first = targetNamed(old, repos);
-    // The text names no target of its own: the one the ticket had stays, and none is added.
-    if (targetNamed(lines.join('\n'), repos) !== undefined) lines.shift();
+    // The text names no target of its own: the one the ticket had stays, and none is added. Read
+    // from the text made harmless, since a removal can make a line name one.
+    const rest = headed.split('\n');
+    while (targetNamed(rest.join('\n'), repos) !== undefined) rest.shift();
+    const first = targetNamed(old, repos);
+    headed = [...(first === undefined ? [] : [first]), ...rest].join('\n');
   }
-  const body = harmless(lines.join('\n'), had);
-  const headed = first === undefined ? body : `${first}\n${body}`;
   return markers.length === 0 ? headed : `${headed.trimEnd()}\n\n${markers.join('\n')}`;
 };

@@ -57,7 +57,7 @@ import {
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';
-import { readTalks } from './talk-commands.ts';
+import { readTalks, recordEnded } from './talk-commands.ts';
 import { readFolded } from './wait-mark.ts';
 
 /** What of this machine the Barkeeper's session opens on, where a test gives fakes. */
@@ -356,9 +356,11 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       const until = AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]);
       const client = sessionClient(cwd, config, until, run.exec);
       const tickets = await heldTicketsOf(config, client);
-      // Read last, so it is as fresh as claude's start.
+      // Read after the held tickets. The talks need its not nows, so what stops while GitHub is
+      // read for them is not in the start text.
       const { events, state } = await logOf(cwd);
       const talks = await readTalks(state, githubTalkDesk(client), config);
+      recordEnded(storePath(cwd), talks.ended);
       const sections = [
         instructions,
         guide.trim(),

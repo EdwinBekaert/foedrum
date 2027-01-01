@@ -6,7 +6,7 @@ import { OrderRef } from '../schemas/events.ts';
 import { ISSUE_LEDGER } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { effectMarker } from './claim-effects.ts';
-import { claimOfOrder } from './claim-order-of.ts';
+import { breweryIssueOf, claimOfOrder } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
 import { type Batch, type Lane, orderKey, type State } from './fold.ts';
 import { same } from './issue-claims.ts';
@@ -45,28 +45,34 @@ export const notNowMark = (ticket: {
     ticket.comments.map(({ id, body, updated }) => [id, body, updated]),
   ]);
 
-/** What the ledger keeps of a not now. */
+/** What the ledger keeps of a not now, and of one a session found ended. */
 export const NotNow = z.strictObject({
-  talk: z.literal('not-now'),
+  talk: z.enum(['not-now', 'not-now-ended']),
   order: OrderRef,
   mark: z.string(),
 });
 export type NotNow = z.infer<typeof NotNow>;
 
-/** The latest not now of each ticket, in the order they were first recorded. */
+/** The latest not now of each ticket that no session found ended. */
 export const notNows = (state: State): NotNow[] => {
   const latest = new Map<string, NotNow>();
   for (const result of state.effects.values()) {
     const found = NotNow.safeParse(result);
-    if (found.success) latest.set(orderKey(found.data.order), found.data);
+    if (!found.success) continue;
+    const { talk, order, mark } = found.data;
+    const key = orderKey(order);
+    if (talk === 'not-now') latest.set(key, found.data);
+    // Only the one that was found ended: one recorded during that read stays.
+    else if (latest.get(key)?.mark === mark) latest.delete(key);
   }
   return [...latest.values()];
 };
 
 /**
  * Whether `ticket`, of the Brewery `brewery` when it names no repository, is a sub-order of an
- * approved plan. A Brewery sub-issue carries the sub-order label, which tells it from an issue
- * that only shares its number.
+ * approved plan. Sub-orders are Brewery issues, whose numbers `state` keeps them by, so a target
+ * repository's ticket never is one. A Brewery sub-issue carries the sub-order label, which tells
+ * it from an issue that only shares its number.
  */
 export const isSubOrder = (
   state: State,
@@ -75,17 +81,23 @@ export const isSubOrder = (
   brewery: string,
 ): boolean => {
   const entry = state.subOrders.get(ticket.issue);
-  if (entry === undefined || entry.cancelled) return false;
-  if (ticket.repo !== undefined) return sameRepo(entry.repo, ticket.repo);
+  if (entry === undefined || entry.cancelled || ticket.repo !== undefined) return false;
   return sameRepo(entry.repo, brewery) || labels.some((label) => same(label, SUB_ORDER));
 };
 
 const RUNS: ReadonlySet<Lane['kind']> = new Set(['ordered', 'brewing', 'conditioning']);
 
-/** The tickets `batch` brews an order of: its own, and for a sub-order its order's too. */
+/**
+ * The tickets `batch` brews an order of: its own, for a claimed issue its Brewery issue too, and
+ * for a sub-order its order's.
+ */
 const ticketsOf = (state: State, batch: Batch): string[] => {
   const own = orderKey(batch);
-  const parent = batch.repo === undefined ? state.subOrders.get(batch.issue)?.order : undefined;
+  if (batch.repo !== undefined) {
+    const opened = breweryIssueOf(state, batch);
+    return opened === undefined ? [own] : [own, orderKey({ issue: opened })];
+  }
+  const parent = state.subOrders.get(batch.issue)?.order;
   if (parent === undefined) return [own];
   const claimed = claimOfOrder(state, parent);
   return [own, orderKey({ issue: parent }), ...(claimed ? [orderKey(claimed)] : [])];
