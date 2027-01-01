@@ -546,7 +546,7 @@ describe('the parts of a wait', () => {
       },
       // Unknown until a read succeeds, as after a first read that failed.
       visibility: {
-        of: () => (known ? 'public' : undefined),
+        of: () => (known ? 'public' : 'unknown'),
         read: async () => {
           known = true;
         },

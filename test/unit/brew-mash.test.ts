@@ -131,7 +131,7 @@ describe('runBrew', () => {
       const asks = shell(behave.needInput([which(13)]));
       const store = asks.openStore('');
       store.withTransaction((tx: Transaction) => {
-        for (const event of events) tx.append(event, t0);
+        for (const event of events) tx.append(event);
       });
       const seen: boolean[] = [];
       const recipes: ServeSetup['recipes'] = {

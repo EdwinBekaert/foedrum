@@ -27,7 +27,10 @@ const ran = (
 ): Event[] => {
   const ref = { batchId: 'b1', stepId: 'plan', attempt };
   const { resumes, siteAt, failed } = more;
-  const scheduled = eventBuilders['step.scheduled']({ ...ref, retry: attempt > 1 });
+  const scheduled = eventBuilders['step.scheduled']({
+    ...ref,
+    ...(attempt > 1 ? { retry: true as const } : {}),
+  });
   const started = eventBuilders['step.started']({
     ...ref,
     session: {
@@ -53,14 +56,15 @@ const order: Event[] = [
   recipeChosenBy.label({ recipe: 'breakdown', base: HEAD, projectFiles: true }),
 ];
 
-const asked = (events: Event[], repositories: readonly { repo: string }[]) => {
+const asked = (events: Event[], repositories: readonly { repo: string; base: string }[]) => {
   const state = fold([...order, ...events]);
   const batch = state.batches.get('b1');
   assert.ok(batch);
   return { options: { state: () => state, brewers, repositories }, batch };
 };
 
-const both = [{ repo: APP }, { repo: SITE }];
+const app = { repo: APP, base: 'main' };
+const both = [app, { repo: SITE, base: 'main' }];
 
 describe("the repositories' lists of an attempt", () => {
   it('takes the commits of the session a resumed attempt continues, not of an earlier session', () => {
@@ -80,7 +84,7 @@ describe("the repositories' lists of an attempt", () => {
   });
 
   it('are one list, none per repository, in a Brewery of one repository', () => {
-    const { options, batch } = asked(ran(1, {}), [{ repo: APP }]);
+    const { options, batch } = asked(ran(1, {}), [app]);
 
     const ref = { batchId: 'b1', stepId: 'plan', attempt: 1 };
 

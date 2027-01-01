@@ -639,10 +639,7 @@ describe('a kept answer about broken files', () => {
 
   it('leaves a choice not made yet nothing an earlier one replaced, where no answer holds', () => {
     const recipes = { broken: () => undefined };
-    const replaced = {
-      files: [{ path: STOUT.path, instead: 'brewery' as const }],
-      via: 'terminal' as const,
-    };
+    const replaced = [STOUT.path];
 
     const asked = askedWithAnswer(state, recipes, { repo: 'acme/web', commit: BASE, replaced });
 

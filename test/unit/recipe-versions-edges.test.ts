@@ -148,11 +148,10 @@ describe('a recipe named with its version', () => {
 
   it('keeps the versions of two names of one repository and commit apart', () => {
     const limited = (name: string, concurrency: number) =>
-      recipeFile(
-        name,
-        [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }],
-        { testFirst: false, concurrency },
-      );
+      recipeFile(name, [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }], {
+        testFirst: false,
+        concurrency,
+      });
     const files = brewery({ recipes: [limited('mild', 2), limited('porter', 2)] });
     const reads = projectReads();
     reads.set(SITE, SITE_AT, ownFiles({ recipes: [limited('mild', 1), limited('porter', 1)] }));

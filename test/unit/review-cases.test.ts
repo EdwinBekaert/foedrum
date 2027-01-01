@@ -10,10 +10,10 @@ import { reviewPrompt, reviewSessionRun } from '../../src/brewers/review-session
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
 import type { Batch, State, Verdict } from '../../src/engine/fold.ts';
+import { finishedReviews } from '../../src/engine/review-follow-up.ts';
 import { reviewEnd } from '../../src/engine/review-record.ts';
 import type { ReviewRunEvent } from '../../src/engine/review-runs.ts';
 import type { ReviewRequest, ReviewResult } from '../../src/engine/review-session.ts';
-import { finishedReviews } from '../../src/engine/review-follow-up.ts';
 import { reviewShown } from '../../src/engine/review-show.ts';
 import { verdictText } from '../../src/engine/verdict-post.ts';
 import type { GitHubReads } from '../../src/github/reads.ts';
