@@ -138,7 +138,7 @@ Commands:
   status [<order>] [--watch] [--all]                                                       List the open batches and their lanes (--all: every batch), or an order's with its planning and brewing tokens
   show [<number>] [--diff]                                                                 Show an issue or pull request from GitHub (--diff: with its diff); without a number, the pull requests that wait
   stuck [--history]                                                                        List the Stuck batches with their options and questions (--history: every past stop too, by kind)
-  brewers                                                                                  Report each brewer's attempts, outcomes, Stuck batches and tokens
+  brewers [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>]                                    Report each brewer's attempts, outcomes, Stuck batches and tokens
   lenses                                                                                   Report each lens's findings, how they ended, and its tokens
   handover <issue>                                                                         List what a batch's brewers handed over, each line a proposal a model wrote
   decisions                                                                                List what the Barkeeper decided and why, the newest first
