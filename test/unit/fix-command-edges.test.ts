@@ -95,6 +95,25 @@ describe('a head checkout that is not made', () => {
     assert.deepEqual(barkeeper.made, []);
   });
 
+  it('is refused for a session folder named outside the surface of the Barkeeper', async () => {
+    const barkeeper = barkeeperSession();
+    opened.push(barkeeper);
+    const store = openSqliteEventStore(join(barkeeper.brewery, '.foedrum', 'index.db'));
+    append(store, openedOnTap('b1', 'ale', HEAD));
+    store.close();
+    const folder = join(barkeeper.workRoot, 'barkeeper', 'session');
+    mkdirSync(join(folder, 'heads'), { recursive: true });
+    const result = await barkeeper.command(['checkout', 'api#1'], {
+      PATH: '/made-up/bin',
+      HOME: barkeeper.home,
+      FOEDRUM_BARKEEPER_SESSION: folder,
+    });
+
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /Barkeeper's session/);
+    assert.deepEqual(barkeeper.made, []);
+  });
+
   it('takes for a session no folder of the work root that holds no folder of heads', () => {
     const dir = makeTempDir('session-folder');
     const folder = join(dir.path, 'barkeeper', 'made-by-hand');
