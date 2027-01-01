@@ -208,10 +208,7 @@ export const groupIssues = async (
   const { by, via } = context;
   const orders = originals.map((issue) => orderIn(place, issue));
   const command = { kind: 'group', orders, by, via } as const;
-  const why = barred(context, {
-    ...command,
-    orders: originals.flatMap((issue) => names(place, issue)),
-  });
+  const why = barred(context, command);
   if (why !== undefined) return { refused: why };
   const base = issueKey('group', place.host, originals, title);
   const { key, last } = nextKey(context, base, OpenedTicket);
@@ -230,6 +227,8 @@ export const groupIssues = async (
       return { said: `${all} are in ${named(place, last.ticket.issue)} already` };
     }
   }
+  const hidden = await unheld(context, desk, place.host, [title]);
+  if (hidden !== undefined) return { refused: hidden };
   const number = await openOnce(desk, place, key, title, async () => {
     const parts: string[] = [];
     for (const issue of originals) {
@@ -266,20 +265,27 @@ const unnamed = async (
   const named = await desk.visibility(repo);
   return mayName((each) => (each === host ? at : named), host, repo)
     ? undefined
-    : `not everyone who reads ${host} can read ${repo}, as far as GitHub says, so an issue there does not name it: ${instead}, or file it in a repository whose readers can`;
+    : `not everyone who reads ${host} can read ${repo}, as far as GitHub says, so an issue there does not name it: ${instead}`;
 };
 
-/** Why an issue of `host` may not hold `text`, by the repositories of the Brewery it names. */
+const ELSEWHERE = ', or file it in a repository whose readers can';
+
+/**
+ * Why an issue of `host` may not hold `typed` and the reason, by the repositories of the Brewery
+ * they name.
+ */
 const unheld = async (
-  { repositories }: IssueContext,
+  { repositories, reason = '' }: IssueContext,
   desk: Desk,
   host: string,
-  text: string,
+  typed: readonly string[],
+  orElse = '',
 ): Promise<string | undefined> => {
+  const text = [...typed, reason].join('\n');
   for (const repo of repositories) {
     // As if nobody could read it: what passes so does not name it, and needs no read of GitHub.
     if (mayHold(() => 'unknown', host, [repo], text)) continue;
-    const why = await unnamed(desk, host, repo, 'say it without the name');
+    const why = await unnamed(desk, host, repo, `say it without the name${orElse}`);
     if (why !== undefined) return why;
   }
   return undefined;
@@ -310,8 +316,8 @@ export const fileIssue = async (
     return { said: `filed already as ${named(place, last.ticket.issue)}` };
   }
   const hidden =
-    (miss && (await unnamed(desk, place.host, miss.repo, 'leave --missed-in out'))) ??
-    (await unheld(context, desk, place.host, [title, text, context.reason ?? ''].join('\n')));
+    (miss && (await unnamed(desk, place.host, miss.repo, `leave --missed-in out${ELSEWHERE}`))) ??
+    (await unheld(context, desk, place.host, [title, text], ELSEWHERE));
   if (hidden !== undefined) return { refused: hidden };
   const line = missed === undefined ? [] : [`Missed in ${missed}`];
   const number = await openOnce(desk, place, key, title, async () =>
@@ -391,6 +397,8 @@ export const labelIssue = async (
       return { said: `${name} carries ${list(labels)} already` };
     }
   }
+  const hidden = await unheld(context, desk, place.host, labels);
+  if (hidden !== undefined) return { refused: hidden };
   await postReason(context, desk, place, issue, key, `Labelled ${list(labels)}`);
   for (const label of labels) await desk.addLabel(place.host, issue, label);
   const effect = { key, result: { order } };
@@ -406,9 +414,7 @@ export const closeIssue = async (
   const { by, via } = context;
   const order = orderIn(place, issue);
   const command = { kind: 'close', order, by, via } as const;
-  const [why] = names(place, issue).flatMap(
-    (each) => barred(context, { ...command, order: each }) ?? [],
-  );
+  const why = barred(context, command);
   if (why !== undefined) return { refused: why };
   const desk = await context.desk();
   const found = await issueThere(context, desk, place, issue);
@@ -422,6 +428,8 @@ export const closeIssue = async (
   ) {
     return { refused: `${name} is closed already` };
   }
+  const hidden = await unheld(context, desk, place.host, []);
+  if (hidden !== undefined) return { refused: hidden };
   await postReason(context, desk, place, issue, key, 'Closed');
   await desk.setIssueState(place.host, issue, 'closed');
   return kept(context, command, { key, result: { order } }, `closed ${name}`);

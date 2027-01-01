@@ -32,6 +32,15 @@ const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
   }
 };
 
+/** The Brewery foedrum.jsonc names; none while it cannot be read. */
+const breweryIn = ({ config }: CliContext): string | undefined => {
+  try {
+    return config().brewery;
+  } catch {
+    return undefined;
+  }
+};
+
 /** The repositories foedrum.jsonc names; none while it cannot be read. */
 export const repositoriesOf = ({ config }: Pick<CliContext, 'config'>): Repositories => {
   try {
@@ -95,6 +104,7 @@ export const writeBrewery = async (
       recipes: recipes(),
       repositories: repositoriesOf(context),
       lessonRepeats: lessonRepeatsOf(context),
+      brewery: breweryIn(context),
       barkeeperReason: context.barkeeperReason,
       pick: context.picking,
     });

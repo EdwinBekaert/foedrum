@@ -1758,20 +1758,21 @@ const orderNip = async (
     log.issue({ ...command, refusedText: early.reason }, at);
     return { refused: early.reason };
   }
-  // What it filed or grouped itself is for a person to order.
-  if (openedTickets(log.state()).has(orderKey(order))) {
-    return {
-      refused: `${name} is an issue \`foedrum file\` or \`group\` opened: a person orders it`,
-    };
-  }
   const config = claim?.config ?? context.config();
   const nip = rolesOf(config).barkeeperRecipe;
   if (recipe !== nip) return { refused: onlyNip(nip, name) };
   const { brewery } = config;
   if (brewery === undefined) return { refused: NAME_THE_BREWERY };
+  const opened = openedTickets(log.state());
   // By every name, since an order of a Brewery issue by an alias of the Brewery is one of it too.
   for (const each of namesOf(order, brewery)) {
     const { repo } = each;
+    // What it filed or grouped itself is for a person to order.
+    if (opened.has(orderKey(each))) {
+      return {
+        refused: `${name} is an issue \`foedrum file\` or \`group\` opened: a person orders it`,
+      };
+    }
     const alias =
       repo && Object.entries(config.repositories).find(([of]) => sameRepo(of, repo))?.[1].alias;
     const ids = repo === undefined ? `${issue}-\\d+` : alias && `${alias}-${issue}(-\\d+)?`;

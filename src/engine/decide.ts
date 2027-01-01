@@ -747,6 +747,11 @@ export interface Context {
    * without it the list is asked as its crop made it.
    */
   lessonRepeats?: number | undefined;
+  /**
+   * The Brewery, `owner/name`, which an alias may name too: what a person decided on a ticket by one
+   * of its names stands by the other. Only a command of the Barkeeper's is held to it.
+   */
+  brewery?: string | undefined;
 }
 
 /** The options a Stuck batch offers for `reason`. */
@@ -885,7 +890,7 @@ function reasonOf({ barkeeperReason }: FromBarkeeper): string {
 function ofBarkeeper(
   state: State,
   command: Extract<Command, { via: Surface }>,
-  { recipes: shelved, repositories, now }: Context,
+  { recipes: shelved, repositories, now, brewery }: Context,
   events: readonly Event[],
 ): Decision {
   const refused = (reason: string): Decision => ({ kind: 'refused', reason });
@@ -919,7 +924,7 @@ function ofBarkeeper(
   if (need.kept !== undefined && !(once && ONCE_MAY.has(need.kept))) {
     return refused(keptText(need.kept));
   }
-  const stands = once ? undefined : standsAgainst(state, recipes, asked);
+  const stands = once ? undefined : standsAgainst(state, recipes, asked, brewery);
   if (stands !== undefined) return refused(stands);
   if (command.kind === 'rewind' && command.refusedCommit !== undefined) {
     return refused(command.refusedCommit);

@@ -304,6 +304,7 @@ An issue of the Brewery named with an alias of the Brewery is the same ticket as
 Nothing else finishes it.
 The Barkeeper's `--reason` is posted with what those four do; a person gives none, and none is posted.
 A line that looks like a secret is left out of what they post, and of the note `send-back` records.
+Each of the four is refused, whoever typed it, when a title, text, label or `--reason` it would post holds the `owner/name` of another repository of the Brewery which not everyone who reads the issue's repository can read, as GitHub says.
 
 - `foedrum group <title> <issues>...` opens one ticket from two or more open issues of one repository, in that repository, with each issue's title and text under its number.
   It labels each original `foedrum:grouped`, which neither intake takes as an order of its own, and leaves it open; a command that orders an issue does not read the label, and neither does the start of a ready sub-order.
@@ -316,7 +317,6 @@ A line that looks like a secret is left out of what they post, and of the note `
 - `foedrum file <title> <body> [--repo <alias>] [--missed-in <pull-request>]` opens an issue with no label.
   With `--missed-in`, `<alias>#<n>` or the URL of a pull request of a repository of the Brewery, the body gets the line `Missed in <owner>/<repo>#<number>`, which counts [what a review missed](#what-a-review-missed).
   It is refused where not everyone who reads the issue's repository can read the pull request's, as GitHub says.
-  So is a title, a text or a `--reason` that holds the `owner/name` of another repository of the Brewery which not every such reader can read.
   Run again with the same title, text and pull request, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
   It takes each label without the white space around it, as GitHub does when it makes one.
@@ -610,6 +610,7 @@ What a person decided stays decided: `decide` refuses the Barkeeper the commands
 Such a refusal records nothing.
 A decision counts as a person's unless the Barkeeper made it on its own or Foedrum signed it itself; one typed through `foedrum once`, a recipe's label and a review count as a person's, but for a note the Barkeeper typed with `send-back`.
 A person's own commands are never refused for it, and nothing the Barkeeper decided on its own refuses it anything.
+A rank, a pause or a continue of an issue of the Brewery stands by its number and by an alias of the Brewery, whichever of the two the person named it by.
 
 The columns are the Barkeeper's commands:
 

@@ -5,6 +5,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Event, OrderRef, RightKind, StuckReason, Surface } from '../schemas/events.ts';
+import { namesOf } from './claim-order-of.ts';
 import { batchReached } from './claim-orders.ts';
 import {
   actedOn,
@@ -456,18 +457,31 @@ const pausedBy = (pause: { by: string; via: Surface } | undefined): Stand[] =>
 const ownStands = (state: State, batchId: string): readonly Stand[] =>
   state.standing?.get(batchId)?.stands ?? [];
 
-/** A person's wind-down, where nothing of the order `key` has `started`, and their pauses of it. */
-const heldBack = (state: State, key: string, started: boolean): Stand[] => [
+/** The keys of `order`, one for each name an order of its ticket may have (`namesOf`). */
+const keysOf = (order: OrderRef, brewery: string | undefined): string[] =>
+  namesOf(order, brewery).map(orderKey);
+
+/** What people decided on the order of `keys` itself: a rank or a continue. */
+const onOrder = (state: State, keys: readonly string[]): Stand[] =>
+  keys.flatMap((key) => state.orderStands?.get(key) ?? []);
+
+/** A person's wind-down, where nothing of the order `keys` has `started`, and their pauses of it. */
+const heldBack = (state: State, keys: readonly string[], started: boolean): Stand[] => [
   ...(state.windDown !== undefined && !started
     ? [{ row: 'wound down' as const, by: state.windDown.by }]
     : []),
   ...pausedBy(state.pauses.all),
-  ...pausedBy(state.pauses.orders.get(key)),
+  ...keys.flatMap((key) => pausedBy(state.pauses.orders.get(key))),
 ];
 
 /** What stands on `batch`, its own decisions last and oldest first. */
-const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
-  const order = orderKey(orderOfBatch(state, batch));
+const standsOn = (
+  state: State,
+  batch: Batch,
+  brewery: string | undefined,
+  labelled = false,
+): Stand[] => {
+  const keys = keysOf(orderOfBatch(state, batch), brewery);
   const own = ownStands(state, batch.id);
   // A sign-off of a plan holds the sub-orders ordered from it too, with no step of theirs.
   const parent = batch.plan === undefined ? [] : ownStands(state, batch.plan.batchId);
@@ -475,36 +489,41 @@ const standsOn = (state: State, batch: Batch, labelled = false): Stand[] => {
     ...parent
       .filter(({ row }) => row === 'plan, scope or gate approved')
       .map(({ row, by }) => ({ row, by })),
-    ...(state.orderStands?.get(order) ?? []),
+    ...onOrder(state, keys),
     // A label counts as a person's before routing, when the fold has no choice to read yet.
     ...(labelled ? [LABEL_CHOICE] : []),
-    ...heldBack(state, order, batch.steps.size > 0),
+    ...heldBack(state, keys, batch.steps.size > 0),
     ...own.filter((stand, at) => stand.row !== 'stopped' || !followedBy(own, at, MOVES_ON)),
   ];
 };
 
 /** What stands against a pause or a continue of `order`, or with none of every order. */
-const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef): Stand[] => {
-  const key = order && orderKey(order);
+const orderWide = (
+  state: State,
+  column: 'pause' | 'continue',
+  order: OrderRef | undefined,
+  brewery: string | undefined,
+): Stand[] => {
+  const keys = order && keysOf(order, brewery);
   const paused =
-    key === undefined
+    keys === undefined
       ? [state.pauses.all, ...(column === 'continue' ? state.pauses.orders.values() : [])]
-      : [state.pauses.orders.get(key)];
+      : keys.map((key) => state.pauses.orders.get(key));
   if (column === 'continue') return paused.flatMap(pausedBy);
   const live = [...state.batches.values()].filter((batch) => {
     const of = orderKey(orderOfBatch(state, batch));
-    return !batchEnded(batch) && (key === undefined || of === key) && !orderOver(state, of);
+    return !batchEnded(batch) && keys?.includes(of) !== false && !orderOver(state, of);
   });
   // An issue with no batch brews nothing, so its rank is nothing a pause of every order undoes.
   const batched = new Set(
-    [...state.batches.values()].map((batch) => orderKey(orderOfBatch(state, batch))),
+    [...state.batches.values()].flatMap((batch) => keysOf(orderOfBatch(state, batch), brewery)),
   );
   const onOrders =
-    key === undefined
+    keys === undefined
       ? [...(state.orderStands ?? [])].flatMap(([of, stands]) => (batched.has(of) ? stands : []))
-      : (state.orderStands?.get(key) ?? []);
+      : onOrder(state, keys);
   return [
-    ...(key === undefined && state.continuedAll !== undefined
+    ...(keys === undefined && state.continuedAll !== undefined
       ? [{ row: 'continued with --all' as const, by: state.continuedAll }]
       : []),
     ...onOrders,
@@ -531,9 +550,9 @@ export type OnBatch = Exclude<
 >;
 
 /** What stands against ordering the issue of `order`, which has no batch to decide on. */
-const standsOnOrder = (state: State, order: OrderRef): Stand[] => {
-  const key = orderKey(order);
-  return [...(state.orderStands?.get(key) ?? []), ...heldBack(state, key, false)];
+const standsOnOrder = (state: State, order: OrderRef, brewery: string | undefined): Stand[] => {
+  const keys = keysOf(order, brewery);
+  return [...onOrder(state, keys), ...heldBack(state, keys, false)];
 };
 
 /** The columns of the table `command` falls in at the batch's `stop`, if it is at one. */
@@ -688,16 +707,18 @@ const coversAt = (
 /**
  * Why the Barkeeper may not have `command`, for what a person decided that stands, saying who
  * decided; undefined when nothing does. Only for a command `decide` would accept from anyone.
+ * What stands on a ticket of the Brewery `brewery` stands by each name of it.
  */
 export const standsAgainst = (
   state: State,
   recipes: Recipes,
   command: KindCommand,
+  brewery: string | undefined,
 ): string | undefined => {
   const told = (stand: Stand) => standsText(did(stand), `${command.kind} after it`);
   if (command.kind === 'pause' || command.kind === 'continue') {
     const column = command.kind;
-    const held = orderWide(state, column, command.order).findLast(({ row }) =>
+    const held = orderWide(state, column, command.order, brewery).findLast(({ row }) =>
       refuses(row, column),
     );
     return held && told(held);
@@ -713,23 +734,27 @@ export const standsAgainst = (
     return undefined;
   }
   if (command.kind === 'group' || command.kind === 'close') {
-    for (const order of command.kind === 'group' ? command.orders : [command.order]) {
+    const orders = command.kind === 'group' ? command.orders : [command.order];
+    for (const order of orders.flatMap((each) => namesOf(each, brewery))) {
       const batch = batchReached(state, order);
-      const stands = batch ? standsOn(state, batch) : standsOnOrder(state, order);
+      const stands = batch ? standsOn(state, batch, brewery) : standsOnOrder(state, order, brewery);
       const held = stands.findLast(({ row }) => refuses(row, command.kind));
       if (held !== undefined) return told(held);
     }
     return undefined;
   }
   if (command.kind === 'recipe' && command.orders !== undefined) {
-    const held = standsOnOrder(state, command.orders).findLast(({ row }) => refuses(row, 'nip'));
+    const held = standsOnOrder(state, command.orders, brewery).findLast(({ row }) =>
+      refuses(row, 'nip'),
+    );
     return held && told(held);
   }
   const batch = foldedBatch(state, command.batchId);
   const stop = batch.lane.kind === 'stuck' ? batch.lane.reason : undefined;
   const recipe = batch.recipe && recipes.find(batch.recipe.name);
   const covers = coversAt(state, batch, stop, recipe, command);
-  const stands = standsOn(state, batch, 'labelled' in command && command.labelled === true);
+  const labelled = 'labelled' in command && command.labelled === true;
+  const stands = standsOn(state, batch, brewery, labelled);
   for (const column of columnsOf(command, stop, recipe)) {
     const held = stands.findLast((stand) => refuses(stand.row, column) && covers(column, stand));
     if (held !== undefined) return told(held);
@@ -745,7 +770,8 @@ export const workHeld = (
   state: State,
   batchId: string,
 ): { said: string; held: Readonly<Record<string, string>> } | undefined => {
-  const latest = standsOn(state, foldedBatch(state, batchId)).findLast(
+  // Only a decision on a batch holds work, and none on an order, whatever its name.
+  const latest = standsOn(state, foldedBatch(state, batchId), undefined).findLast(
     ({ row, held }) => held !== undefined && refuses(row, 'back'),
   );
   return latest?.held && { said: did(latest), held: latest.held };
