@@ -266,7 +266,6 @@ const expectedOf = (found: StepBrewer, interactive: boolean) => {
       ...(interactive ? { additionalDirectories: [promptFolder] } : {}),
     },
     attribution: { commit: '', pr: '', sessionUrl: false },
-    crossSessionInbound: 'accept',
     sandbox: {
       enabled: true,
       failIfUnavailable: true,

@@ -44,7 +44,6 @@ describe('attemptSettings', () => {
         deny: ['WebFetch', 'AskUserQuestion', 'Bash(git push *)', 'PowerShell(git push *)'],
       },
       attribution: { commit: '', pr: '', sessionUrl: false },
-      crossSessionInbound: 'accept',
     });
   });
 
@@ -996,7 +995,6 @@ describe('writeAttemptSettings', () => {
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
       permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
       attribution: { commit: '', pr: '', sessionUrl: false },
-      crossSessionInbound: 'accept',
     });
   });
 
@@ -1009,18 +1007,6 @@ describe('writeAttemptSettings', () => {
       pr: '',
       sessionUrl: false,
     });
-  });
-
-  // A value claude does not know makes a session hold every message.
-  it('refuses a crossSessionInbound other than accept, naming the key', () => {
-    const settings = { permissions: { allow: [], deny: ['AskUserQuestion'] } };
-    const accepted = AttemptSettings.safeParse({ ...settings, crossSessionInbound: 'accept' });
-    assert.equal(accepted.success, true);
-    const refused = AttemptSettings.safeParse({ ...settings, crossSessionInbound: 'hold' });
-    assert.deepEqual(
-      refused.error?.issues.map(({ path }) => path),
-      [['crossSessionInbound']],
-    );
   });
 
   // The refused rows below each change one key of this block.
@@ -1187,7 +1173,6 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
     assert.deepEqual(settings, {
       permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
       attribution: { commit: '', pr: '', sessionUrl: false },
-      crossSessionInbound: 'accept',
       apiKeyHelper: helper,
       env: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
     });
@@ -1198,7 +1183,6 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
     assert.deepEqual(plain, {
       permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
       attribution: { commit: '', pr: '', sessionUrl: false },
-      crossSessionInbound: 'accept',
     });
     assert.deepEqual(attemptSettings({ ...base, agentSettings: {} }), plain);
   });
@@ -1397,7 +1381,6 @@ describe('writeAttemptSettings: the extra settings of the agent in use (ADR 1597
     assert.deepEqual(written, {
       permissions: { allow: ['Read(./**)'], deny: ['AskUserQuestion'] },
       attribution: { commit: '', pr: '', sessionUrl: false },
-      crossSessionInbound: 'accept',
       ...agentSettings,
     });
     assert.equal(AttemptSettings.safeParse(written).success, true);

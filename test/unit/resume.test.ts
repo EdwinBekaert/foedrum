@@ -521,12 +521,6 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.equal(written.blockReadsOutsideWorkingDirectories, true);
   });
 
-  it('writes settings that accept messages from other sessions into the resumed session', async () => {
-    await resume();
-    const written = settings[0]?.settings as { crossSessionInbound?: unknown } | undefined;
-    assert.equal(written?.crossSessionInbound, 'accept');
-  });
-
   it('opens the latest finished attempt in its worktree, with its settings written again and the brewer environment', async () => {
     const result = await resume();
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });

@@ -109,8 +109,6 @@ The mark does not stop `claude` from doing what the text asks: what the session 
 
 **Delivered means that the inbox took the whole message**, not that `claude` read it: `claude` can hold or refuse it, and tells only a sender with an inbox of its own.
 
-A session Foedrum starts for an attempt or a review sets `crossSessionInbound: "accept"` ([ADR 2430a](../../adr/2430a-a-started-session-accepts-messages-and-status-reads-a-project-s-recipe.md)), so its inbox delivers any sender's text, also text with no mark of `tell`'s.
-
 A session on Windows and one in WSL 2 on the same machine cannot reach each other: each keeps its records in its own home folder, and one listens on a named pipe, the other on a Unix socket.
 
 **Code, waking a session:** `TellMachine` and `TellAnswer` in `src/brewers/agent.ts`; `claude`'s in `src/brewers/claude/tell.ts`

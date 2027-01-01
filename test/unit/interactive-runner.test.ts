@@ -283,7 +283,6 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
               ...(interactive === undefined ? {} : { additionalDirectories: [promptFolder] }),
             },
             attribution: { commit: '', pr: '', sessionUrl: false },
-            crossSessionInbound: 'accept',
             sandbox: {
               enabled: true,
               failIfUnavailable: true,
