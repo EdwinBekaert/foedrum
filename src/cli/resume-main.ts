@@ -11,6 +11,7 @@ import { claudeAgent } from '../brewers/claude/agent.ts';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import { writeSystemPromptFile } from '../brewers/runner.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import { foregroundProcess } from '../platform/processes.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { Surface } from '../schemas/events.ts';
@@ -110,6 +111,7 @@ export const resumeFromCheckout = async (
       });
     },
     agent: claudeAgent,
+    programPath: resolveExecutable,
     disk: { home: homedir(), folders, exists: existsSync },
     writeSettings: (file, settings) => {
       mkdirSync(dirname(file), { recursive: true });

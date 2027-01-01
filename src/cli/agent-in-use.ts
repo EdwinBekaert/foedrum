@@ -26,6 +26,33 @@ export const readAgents = (
   return { settings, name: settings?.agent ?? DEFAULT_AGENT, agents };
 };
 
+// foedrum.jsonc's agent and each one a brewer step names; none where the files do not say.
+const inUseBy = (
+  config: string | undefined,
+  models: string | undefined,
+  brewery: BreweryFiles | undefined,
+  modelsUnreadable: string | undefined,
+) => {
+  const defaults = brewery?.defaults?.models;
+  const { settings, name, agents } = readAgents(config, models, defaults, modelsUnreadable);
+  if (agents === undefined || agentOf(agents, name) === undefined) return [];
+  const loaded = brewery && loadRecipes(brewery, settings?.turnedOff, rolesOf(settings));
+  const steps = loaded?.valid ? loaded.catalog.stepLevels : [];
+  return agentsInUse(agents, name, steps);
+};
+
+/** The kinds of the agents in use, each one's program asked by doctor, once each. */
+export const agentKindsInUse = (
+  config: string | undefined,
+  models: string | undefined,
+  brewery: BreweryFiles | undefined,
+  modelsUnreadable?: string,
+): string[] => [
+  ...new Set(
+    inUseBy(config, models, brewery, modelsUnreadable).map(({ agent }) => String(agent.kind)),
+  ),
+];
+
 /**
  * Whether the program's own login is asked for: foedrum.jsonc's agent is known, and it or an agent
  * a brewer step names does not log its program in itself; for one that does, the program's own
@@ -36,11 +63,7 @@ export const agentAsksLogin = (
   models: string | undefined,
   brewery: BreweryFiles | undefined,
   modelsUnreadable?: string,
-): boolean => {
-  const defaults = brewery?.defaults?.models;
-  const { settings, name, agents } = readAgents(config, models, defaults, modelsUnreadable);
-  if (agents === undefined || agentOf(agents, name) === undefined) return false;
-  const loaded = brewery && loadRecipes(brewery, settings?.turnedOff, rolesOf(settings));
-  const steps = loaded?.valid ? loaded.catalog.stepLevels : [];
-  return agentsInUse(agents, name, steps).some((used) => !hasOwnLogin(used.agent.settings));
-};
+): boolean =>
+  inUseBy(config, models, brewery, modelsUnreadable).some(
+    (used) => !hasOwnLogin(used.agent.settings),
+  );

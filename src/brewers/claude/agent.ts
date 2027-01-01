@@ -6,6 +6,7 @@ import type { BrewerPrompt } from '../prompt.ts';
 import { type ClaudeSession, claudeArgs, isSessionId } from './command.ts';
 import { CLAUDE_PLUGIN, type ClaudeInstall } from './install.ts';
 import { claudeIsolation } from './isolation.ts';
+import { LOGIN_CHECK_ARGS } from './kind.ts';
 import { CLAUDE_LOGIN } from './login.ts';
 import { claudePermissions } from './permissions.ts';
 import { claudeCannot, claudeCanServe, claudeModelNote } from './serving.ts';
@@ -60,9 +61,16 @@ const runOf = (plan: AttemptPlan, session: ClaudeSession, stdin: BrewerPrompt): 
 export const claudeAgent: AgentProgram & {
   words(): AgentWords;
   readonly install: ClaudeInstall;
+  readonly neededVersion: readonly number[];
   tell: NonNullable<AgentProgram['tell']>;
 } = {
   name: 'claude',
+  // Before it, a call the Barkeeper's hook fails on goes on to the permission rules
+  // (docs/design/humans/barkeeper.md, Limits).
+  neededVersion: [2, 1, 295],
+  loginCheckArgs: LOGIN_CHECK_ARGS,
+  reviews: true,
+  sessionsKept: 'Claude Code keeps a session where it ran, for 30 days by default',
   words: () => CLAUDE_WORDS,
   ownFolders: ['.claude'],
   install: CLAUDE_PLUGIN,

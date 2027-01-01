@@ -3,11 +3,10 @@
 // docs/design/recipes/configuration.md's.
 
 import type { Cannot } from '../brewers/agent.ts';
-import { programOf } from '../brewers/agents.ts';
+import { programOf, tooOld } from '../brewers/agents.ts';
 import { listed } from '../brewers/attempt-session.ts';
-import { LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
 import { type Agent, ModelLevel } from '../schemas/models.ts';
-import type { DoctorFacts, Problem } from './doctor.ts';
+import type { DoctorFacts, Problem, ToolRun } from './doctor.ts';
 import { oneLine, printable } from './printable.ts';
 
 export interface AgentChecks {
@@ -31,12 +30,19 @@ export const agentChecks = (
     const model = agent.models[level];
     return inUse.includes(level) && model !== undefined ? [{ level, model }] : [];
   });
-  const base = { version: facts.tools.claude, login: facts.login, remembered: [] };
+  // Beside doctor's own tools, the facts hold the program of each agent in use by its name.
+  const tools: Readonly<Record<string, ToolRun | undefined>> = facts.tools;
+  const base = {
+    version: tools[program.name],
+    // Asked of several kinds, each has its own answer.
+    login: facts.logins === undefined ? facts.login : facts.logins[program.name],
+    remembered: [],
+  };
   const problems: Problem[] = [];
   const startNotes: string[] = [];
   const lines: string[] = [];
 
-  const ready = program.canServe('', base);
+  const ready = tooOld(program, base.version) ?? program.canServe('', base);
   if (!ready.serves && ready.fix !== undefined) {
     problems.push({
       required: true,
@@ -45,10 +51,10 @@ export const agentChecks = (
     });
   }
   // A "no" of claude's own is a no above, so any exit but 0 here is a check that could not be made.
-  const login = facts.login?.exitCode;
+  const login = base.login?.exitCode;
   if (ready.serves && login !== undefined && login !== 0) {
     const what = `the login of the agent ${name} could not be checked`;
-    const fix = `check that ${program.name} ${LOGIN_CHECK_ARGS.join(' ')} works`;
+    const fix = `check that ${[program.name, ...(program.loginCheckArgs ?? [])].join(' ')} works`;
     problems.push({ required: false, what, fix });
     startNotes.push(`${what}: ${fix}`);
   }

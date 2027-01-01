@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { effortOf, modelOf } from '../brewers/attempt-session.ts';
 import { barkeeperEnv, barkeeperSettings, SHIPPED_DOCS } from '../brewers/barkeeper-session.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
 import { emptyState } from '../engine/fold.ts';
@@ -142,9 +143,6 @@ const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | und
   };
 };
 
-// Before it, a call the session's hook fails on goes on to the permission rules
-// (docs/design/humans/barkeeper.md, Limits).
-const CLAUDE_NEEDED = [2, 1, 295] as const;
 const VERSION_TIMEOUT_MS = 10_000;
 // The session waits for the held tickets, so the whole read of them has one limit: gh's own is per
 // request, and there are as many requests as pages and held tickets.
@@ -171,11 +169,12 @@ const claudeRefusal = async (
 ): Promise<string | undefined> => {
   const run = await exec(claude, ['--version'], options);
   const found = printedVersion({ exitCode: run.exitCode, output: run.stdout });
-  const needed = CLAUDE_NEEDED.join('.');
+  const { neededVersion } = claudeAgent;
+  const needed = neededVersion.join('.');
   if (found === undefined) {
     return `claude --version gave no version${whyNoVersion(run)}, and foedrum barkeeper needs ${needed} or later`;
   }
-  if (!isBefore(found, CLAUDE_NEEDED)) return undefined;
+  if (!isBefore(found, neededVersion)) return undefined;
   return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
 };
 

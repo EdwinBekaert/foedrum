@@ -171,6 +171,7 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
           facts.inputs.find(({ source }) => source.kind === 'comment')?.name,
           facts.answeredVia,
         );
+  const agent = programFor(models.kind, { agent: claudeAgent, programOf });
   const assembled = assembleBrewerPrompt(instructions, facts.inputs, facts.random);
   if (assembled.kind === 'refused') {
     const { name, source } = assembled.input;
@@ -191,15 +192,14 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
       model: modelOf(models, brewer),
       effort: effortOf(models, brewer),
       ...(maxTurns === undefined ? {} : { maxTurns }),
-      tools: programFor(models.kind, { agent: claudeAgent, programOf }).permissions(permissions)
-        .tools,
+      tools: agent.permissions(permissions).tools,
       session: { kind: resumes === undefined ? 'new' : 'resume', id: sessionId },
     },
     kind: models.kind,
     permissions,
     settingsFile: facts.settingsFile,
     // A resumed session has them recorded until it is compacted; then claude reads the file again.
-    systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile),
+    systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile, agent),
     ...(outDocFrom === undefined ? {} : { outDocFrom }),
     ...(promptFile === undefined
       ? {}

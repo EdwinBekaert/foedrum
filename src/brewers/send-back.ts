@@ -28,7 +28,7 @@ export interface SendBackPlan {
   redTests: readonly string[];
   /** The attempt's deadline: each line is killed before it. */
   deadlineAt: string;
-  /** The checks' environment, without claude's login. */
+  /** The checks' environment, without any agent's login. */
   env: Env;
   /** Whether no sandbox holds the checks: on native Windows. */
   unsandboxed: boolean;

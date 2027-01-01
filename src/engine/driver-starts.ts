@@ -77,7 +77,7 @@ export interface AttemptStartsOptions {
   reads: (attempt: AttemptRef) => boolean;
   resumes: (attempt: AttemptRef) => boolean;
   limits: DriverOptions['limits'];
-  sessionId: () => string | undefined;
+  sessionId: (agent: string) => string | undefined;
   /** The agent `ref` asks for, read at each start: it follows its step and foedrum.jsonc. */
   agent: (ref: AttemptRef) => string;
   /** The agent of the backup chain it starts on; without it, the one it asks for. */
@@ -244,7 +244,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
 
   /** A new session in `worktree`, with why it starts fresh when its brewer would have resumed one. */
   const newSession = (on: On, worktree: string, fallback: string | undefined) => ({
-    id: sessionId(),
+    id: sessionId(on.agent),
     ...on,
     worktree,
     ...(fallback === undefined ? {} : { fallback }),

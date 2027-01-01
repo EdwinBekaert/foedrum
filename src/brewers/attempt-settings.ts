@@ -1,6 +1,6 @@
-// Writing an attempt's settings file of claude: always from an AttemptSettings that passed its
-// schema, so the file is never one claude would drop. The rules are
-// docs/design/recipes/how-a-brewer-runs.md's.
+// Writing an attempt's settings file. claude's data is an AttemptSettings that passed its schema,
+// so the file is never one claude would drop; another agent's object gives the file's text. The
+// rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { writeFileSync } from 'node:fs';
 import { claudeAgent } from './claude/agent.ts';
@@ -48,7 +48,16 @@ export const toolchainOf = ({
 export const attemptSettings = (permissions: AttemptPermissions): AttemptSettings =>
   claudeSettings(permissions, claudeAgent.permissions(permissions));
 
-/** Writes the settings as JSON once they pass the schema; throws, writing nothing, otherwise. */
-export function writeAttemptSettings(file: string, settings: object): void {
-  writeFileSync(file, `${JSON.stringify(validSettings(AttemptSettings, settings), null, 2)}\n`);
+/**
+ * Writes a session's settings. A text is another program's own format, which its object gives and is
+ * written as it is. Data is claude's, written as JSON once it passes the schema; throws, writing
+ * nothing, otherwise.
+ */
+export function writeAttemptSettings(file: string, settings: object | string): void {
+  writeFileSync(
+    file,
+    typeof settings === 'string'
+      ? settings
+      : `${JSON.stringify(validSettings(AttemptSettings, settings), null, 2)}\n`,
+  );
 }

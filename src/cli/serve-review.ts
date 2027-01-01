@@ -4,8 +4,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { programOf } from '../brewers/agents.ts';
 import { rulesAt, rulesNotRead } from '../brewers/attempt-house-yeast.ts';
 import { toolchainOf, writeAttemptSettings } from '../brewers/attempt-settings.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { eventsOf } from '../brewers/claude/review.ts';
 import { createCloneReads } from '../brewers/clone-reads.ts';
 import { breweryRules, pickRules } from '../brewers/house-yeast.ts';
@@ -99,6 +101,12 @@ export const reviewSessionOf = ({
       const levelled = (each: Agent) =>
         LEVELS.map((level) => each.models[level]).find((name) => name !== undefined);
       const models = await defaultAgentFor(choose, current, levelled);
+      // Before anything is fetched or started: the session is built for one program alone.
+      if (programOf(models.kind)?.reviews !== true) {
+        throw new Error(
+          `a review runs on ${claudeAgent.name} alone, and the agent in use is of the kind ${models.kind}, so nothing was started`,
+        );
+      }
       const model = levelled(models);
       const effort = models.efforts.moderate ?? models.efforts.small;
       if (model === undefined || effort === undefined) {

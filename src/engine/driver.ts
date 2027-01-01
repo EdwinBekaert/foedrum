@@ -206,8 +206,11 @@ export interface DriverOptions {
    * brewer of the attempt's step.
    */
   resumes?: (attempt: AttemptRef) => boolean;
-  /** The id of a new session, none for an agent that picks its own; default `randomUUID`. */
-  sessionId?: () => string | undefined;
+  /**
+   * The id of a new session of the agent `agent`, none for one that picks its own; default
+   * `randomUUID`.
+   */
+  sessionId?: (agent: string) => string | undefined;
   /** What the checkouts' commits hold of a brewer step's files; without it none has a commit. */
   committed?: Committed;
   /**
@@ -551,7 +554,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     brews = () => true,
     resumes = () => false,
     reads = () => false,
-    sessionId = randomUUID,
+    sessionId = () => randomUUID(),
     drivesOn = () => true,
     holds = () => true,
     reading,

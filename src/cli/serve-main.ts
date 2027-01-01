@@ -9,7 +9,7 @@ import { resolveExecutable } from '../platform/executables.ts';
 import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, execProcess } from '../platform/processes.ts';
 import { runGit } from '../workspace/git.ts';
-import { agentAsksLogin } from './agent-in-use.ts';
+import { agentAsksLogin, agentKindsInUse } from './agent-in-use.ts';
 import { diagnose, githubHostOfConfig } from './doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
 import { readTasting } from './doctor-main.ts';
@@ -67,6 +67,7 @@ export const serveSetupIn = async (
     cwd,
     githubHost: githubHostOfConfig(files.config),
     askLogin: agentAsksLogin(files.config, files.models, files.brewery),
+    agentKinds: agentKindsInUse(files.config, files.models, files.brewery),
     tasting: () => readTasting(cwd),
   });
   return serveSetup({

@@ -5,7 +5,13 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { AgentProgram, SessionMachine } from '../brewers/agent.ts';
-import { keepsTerminal } from '../brewers/agents.ts';
+import {
+  keepsTerminal,
+  type ProgramFiles,
+  programFileFor,
+  programFor,
+  programOf,
+} from '../brewers/agents.ts';
 import {
   attemptPermissions,
   attemptSystemPrompt,
@@ -14,6 +20,7 @@ import {
   scoutFolderOf,
   settingsFileOf,
 } from '../brewers/attempt-session.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { writeRunFiles } from '../brewers/runner.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs } from '../engine/batch-leases.ts';
@@ -40,6 +47,7 @@ import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
+import { agentOf } from '../schemas/models.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import { type Git, runGit } from '../workspace/git.ts';
@@ -77,8 +85,10 @@ export interface ResumeShell {
     repository: ServeRepository,
     workRoot: string,
   ) => Promise<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
-  /** The object of the agent whose session resume opens. */
+  /** The object of the agent in use, whose program `setup.claude` is. */
   agent: AgentProgram;
+  /** Finds the program of a session of another kind of agent; without it all start `setup.claude`. */
+  programPath?: ProgramFiles['programPath'];
   /** What of this machine the object reads, with `env` and `platform`, to find a session. */
   disk: Pick<SessionMachine, 'home' | 'folders' | 'exists'>;
   /** Writes an attempt's settings file, making its folder. */
@@ -361,8 +371,19 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     const { ref, session } = target;
     const { batchId } = ref;
     const label = `${batchId} ${labelOf(ref)}`;
+    const ready = await shell.setup();
+    if (ready.kind === 'refused') {
+      const stderr = ready.problems.map((problem) => `foedrum resume: ${problem}\n`).join('');
+      return { exitCode: 1, stdout: '', stderr };
+    }
+    const { setup } = ready;
+    // The session is kept by the program of the agent it ran as.
+    const attempt = state.batches.get(batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+    const ranAs = attempt?.phase === 'scheduled' ? undefined : attempt?.session?.agent;
+    const ranOn = ranAs === undefined ? undefined : agentOf(setup.agents ?? {}, ranAs);
+    const agent = programFor(ranOn?.kind, { agent: shell.agent, programOf });
     // From the log, so checked before it names a file or reaches the agent's command line.
-    if (!shell.agent.takesSessionId(session)) {
+    if (!agent.takesSessionId(session)) {
       const id = JSON.stringify(session);
       return failed(
         `attempt ${labelOf(ref)} of batch ${batchId} records the session id ${id}, which is no session id`,
@@ -374,28 +395,28 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       const called = calledAs(state, foldedBatch(state, batchId));
       const line = `${called} ${'running' in target ? ref.stepId : labelOf(ref)}`;
       const run = `run this in a terminal in ${shell.cwd}:\n  foedrum resume ${line}\n`;
-      const why =
-        'foedrum resume opens claude in a terminal, which a Claude Code session cannot hand over';
+      const why = `foedrum resume opens ${agent.name} in a terminal, which a Claude Code session cannot hand over`;
       return { exitCode: 0, stdout: `${why}; ${run}`, stderr: '' };
     }
     if (!shell.terminal.tty) {
       const where = 'on Windows, a console window, or winpty in mintty';
       return failed(
-        `stdin is not a terminal, and claude needs one: run foedrum resume in a terminal (${where})`,
+        `stdin is not a terminal, and ${agent.name} needs one: run foedrum resume in a terminal (${where})`,
       );
     }
     const machine = { env: shell.env, platform: shell.platform, ...shell.disk };
-    if (!shell.agent.hasSession(session, machine)) {
-      const kept = 'Claude Code keeps a session where it ran, for 30 days by default';
-      return failed(`the session ${session} of ${label} is not on this machine: ${kept}`);
+    if (!agent.hasSession(session, machine)) {
+      const kept = agent.sessionsKept === undefined ? '' : `: ${agent.sessionsKept}`;
+      return failed(`the session ${session} of ${label} is not on this machine${kept}`);
+    }
+    let program: string;
+    try {
+      const files = { program: setup.claude, programPath: shell.programPath };
+      program = programFileFor(agent, shell.agent, files);
+    } catch (error) {
+      return failed(messageOf(error));
     }
     if ('running' in target) return await shell.running({ batchId, stepId: ref.stepId });
-    const ready = await shell.setup();
-    if (ready.kind === 'refused') {
-      const stderr = ready.problems.map((problem) => `foedrum resume: ${problem}\n`).join('');
-      return { exitCode: 1, stdout: '', stderr };
-    }
-    const { setup } = ready;
     // Its worktree's repository, or every repository a Brewery order's checkouts hold.
     const recorded = 'worktree' in target ? [target.worktree] : target.checkouts;
     const places: { repository: ServeRepository; commit: string }[] = [];
@@ -419,10 +440,9 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
     // The settings of the step's agent, as its attempts get them, or of the backup that holds this
     // session's login: read of the attempt opened, not of the one a prove attempt proves.
-    const opened = state.batches.get(batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
     const backup =
-      opened?.phase !== 'scheduled' && opened?.session?.asked !== undefined
-        ? opened.session.agent
+      attempt?.phase !== 'scheduled' && attempt?.session?.asked !== undefined
+        ? attempt.session.agent
         : undefined;
     let models: typeof setup.models;
     try {
@@ -430,6 +450,8 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     } catch (error) {
       return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${messageOf(error)}`);
     }
+    // A step that moved to an agent of another kind since: this session is not that program's.
+    if (ranOn !== undefined && ranOn.kind !== models.kind) models = ranOn;
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
@@ -508,12 +530,14 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         ...(found.held === undefined ? {} : { held: true as const }),
       };
       const settingsFile = settingsFileOf(setup.workRoot, ref);
-      const opened = shell.agent.openSession({
+      // claude's tool names are the rules' own: only another agent's object names other ones.
+      const names = agent === claudeAgent ? undefined : agent;
+      const opened = agent.openSession({
         cwd: folder,
         model: modelOf(models, found.brewer),
         effort: effortOf(models, found.brewer),
         rights: permissions,
-        rules: attemptSystemPrompt(found.brewer, permissions.allow, settingsFile),
+        rules: attemptSystemPrompt(found.brewer, permissions.allow, settingsFile, names),
         session: { kind: 'resume', id: session },
         settingsFile,
         // The attempt's environment, its forced variables included, with the terminal's own.
@@ -525,7 +549,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         }),
       });
       writeRunFiles(shell, opened);
-      const exitCode = await shell.claude(setup.claude, opened.args, folder, opened.env);
+      const exitCode = await shell.claude(program, opened.args, folder, opened.env);
       return { exitCode, stdout: '', stderr: '' };
     } finally {
       stop();

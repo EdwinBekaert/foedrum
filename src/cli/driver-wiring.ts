@@ -6,7 +6,7 @@
 import { dirname, join } from 'node:path';
 import { adrListReader } from '../brewers/adr-list-at.ts';
 import type { AgentProgram } from '../brewers/agent.ts';
-import { newSessionId } from '../brewers/agents.ts';
+import { newSessionId, programFor, programOf } from '../brewers/agents.ts';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
@@ -127,6 +127,7 @@ import { resolveExecutable } from '../platform/executables.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { pullRequestOf } from '../schemas/events.ts';
+import { agentOf } from '../schemas/models.ts';
 import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../schemas/runner-env.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
@@ -403,8 +404,8 @@ export interface WiringOptions {
   /** Whether a resumed attempt opens as a person's session: `foedrum resume`'s. */
   opensResumed?: boolean;
   /**
-   * The object of the agent brewer attempts run on, which says whether a new session starts with
-   * an id; claude's by default.
+   * The object asked whether each new session starts with an id; by default the one of the kind of
+   * the agent the attempt starts on.
    */
   agent?: AgentProgram;
   /** Whether the driver goes on with a batch it may hold; every one by default. */
@@ -451,7 +452,7 @@ export const wireDriver = async (
     holds,
     sessions,
     starting,
-    agent = claudeAgent,
+    agent,
     free = (run) => run(),
     say,
     report,
@@ -1246,7 +1247,10 @@ export const wireDriver = async (
     },
     clock,
     lock: () => lock,
-    sessionId: () => newSessionId(agent),
+    sessionId: (name) =>
+      newSessionId(
+        agent ?? programFor(agentOf(live().agents, name)?.kind, { agent: claudeAgent, programOf }),
+      ),
     takes,
     ...(drivesOn === undefined ? {} : { drivesOn }),
     // A batch whose files cannot be read waits, and no other version of them is used.

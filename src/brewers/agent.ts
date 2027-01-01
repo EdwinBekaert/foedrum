@@ -122,8 +122,12 @@ export interface AgentRun {
   args: readonly string[];
   env: NodeJS.ProcessEnv;
   stdin: BrewerPrompt;
-  /** The run's settings, in the program's own shape. */
-  settings: { file: string; content: object };
+  /**
+   * The run's settings in the program's own format: the file's text, written as it is, or claude's
+   * data, written as JSON. A session's writer holds data to claude's schema, so the object of
+   * another program gives its text.
+   */
+  settings: { file: string; content: object | string };
   systemPrompt?: AttemptSystemPrompt | undefined;
 }
 
@@ -264,8 +268,19 @@ export type AgentIsolation = Pick<Diagnosis, 'isolation' | 'advice' | 'problems'
 export type IsolationMachine = Pick<DoctorFacts, 'platform' | 'kernelRelease' | 'tools'>;
 
 export interface AgentProgram {
-  /** The program's name, as a refusal to start names it. */
+  /**
+   * The program's name, as a refusal to start names it; the kind models.jsonc names and the command
+   * on PATH.
+   */
   readonly name: string;
+  /** The oldest version of the program Foedrum runs on, when it needs one. */
+  readonly neededVersion?: readonly number[] | undefined;
+  /** The arguments that check the program's own login: exit 0 when logged in and 1 when not. */
+  readonly loginCheckArgs?: readonly string[] | undefined;
+  /** Whether a review session, whose command line is built for one program, runs on this one. */
+  readonly reviews?: true;
+  /** How long the program keeps a session, said of one that is not on this machine. */
+  readonly sessionsKept?: string;
   /** The top-level folders that hold the people's own setup of the program, which no brewer changes. */
   readonly ownFolders?: readonly string[];
   readonly install?: AgentInstall;
