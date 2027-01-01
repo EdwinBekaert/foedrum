@@ -454,6 +454,21 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
     assert.equal((JSON.parse(settings) as ClaudeRun['settings']).apiKeyHelper, apiKeyHelper);
   });
 
+  it('runs at the model level and effort foedrum.jsonc names now', async () => {
+    const { args } = await reviewedAfter({
+      config: config({ review: { model: 'light', effort: 'small' } }, { alias: 'web' }),
+      models: agentsFile({
+        claude_sub: {
+          models: { light: 'the-light', strong: 'the-strong' },
+          efforts: { small: 'low', moderate: 'medium' },
+        },
+      }),
+    });
+
+    assert.equal(optionValue(args, '--model'), 'the-light');
+    assert.equal(optionValue(args, '--effort'), 'low');
+  });
+
   it('allows the commands the repository names as its tools now', async () => {
     const { args, settings } = await reviewedAfter(
       configWith({ tools: ['run(npm run new-tool*)'] }),

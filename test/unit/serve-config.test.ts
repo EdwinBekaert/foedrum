@@ -1107,6 +1107,15 @@ describe('serveSetup: what the review key of foedrum.jsonc names', () => {
   it("is ready where the Brewery's agent has the level and effort the review key names", () => {
     assert.equal(ready(given({ review })).agent, 'claude_sub');
   });
+
+  // The agent has no strong level and no moderate effort, which a left-out half must not ask of it.
+  it('is ready where the review key names a level alone', () => {
+    assert.equal(ready(given({ review: { model: 'extreme' } })).agent, 'claude_sub');
+  });
+
+  it('is ready where the review key names an effort alone', () => {
+    assert.equal(ready(given({ review: { effort: 'full' } })).agent, 'claude_sub');
+  });
 });
 
 describe('serveSetup: the notify command (#1062)', () => {

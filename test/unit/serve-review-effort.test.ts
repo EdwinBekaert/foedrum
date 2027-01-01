@@ -1,19 +1,29 @@
 // The model level and effort of a review: foedrum.jsonc's `review` key, the `--effort` of one
-// `foedrum review`, and what the record says it ran at. Through runCli and runServe on a fake
-// GitHub, with the real review session over a fake git and a fake claude; no process starts.
+// `foedrum review`, and what the record says it ran at. The setting's choice on the real review
+// session over a fake git and a fake claude; the command and the record through runCli and
+// runServe on a fake GitHub. No process starts.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
+import type { ReviewRequest } from '../../src/engine/review-session.ts';
 import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
 import { agentsFile, CLAUDE_EFFORTS } from '../helpers/models.ts';
 import { reviewRecord, reviewStream, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
 
 const H1 = '1a2b3c4d'.repeat(5);
 const H2 = '5e6f7a8b'.repeat(5);
+const H3 = '9c0d1e2f'.repeat(5);
 const BASE = 'b'.repeat(40);
+
+const REQUEST: ReviewRequest = {
+  batchId: '12-1',
+  pullRequest: 'https://github.com/acme/web/pull/1',
+  head: H1,
+  inputs: { issue: 'Add a --json flag.', pullRequest: '', comments: [], brief: '' },
+};
 
 const LIGHT = 'claude-haiku-5-5';
 const STANDARD = 'claude-sonnet-5-6';
@@ -33,10 +43,10 @@ describe('the model level and effort of a review', () => {
     w.fields = fields;
   };
 
-  /** One run of serve; answers the model and effort each claude it started was given. */
-  const run = async (): Promise<{ model: string; effort: string }[]> => {
-    const started: { model: string; effort: string }[] = [];
-    const running: Promise<unknown>[] = [];
+  type Started = { model: string; effort: string };
+
+  /** The review session on the present setup, noting in `started` what each claude was given. */
+  const sessionNoting = (started: Started[]) => {
     const { git } = fakeGit((cwd, args) => {
       if (args.includes('diff')) return ok('src/price.js\0');
       if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
@@ -44,7 +54,7 @@ describe('the model level and effort of a review', () => {
       if (args.includes('merge-base') || args.includes('rev-parse')) return ok(`${BASE}\n`);
       return undefined;
     });
-    const session = reviewSessionOf({
+    return reviewSessionOf({
       setup: w.f.setup,
       git,
       platform: 'linux',
@@ -57,6 +67,21 @@ describe('the model level and effort of a review', () => {
         return { exitCode: 0, stdout, stderr: '', output: '' };
       },
     });
+  };
+
+  /** One review on the session itself; answers what each claude it started was given. */
+  const reviewedBySession = async (): Promise<Started[]> => {
+    const started: Started[] = [];
+    const result = await sessionNoting(started)(REQUEST, new AbortController().signal);
+    assert.equal(result.kind, 'done', JSON.stringify(result));
+    return started;
+  };
+
+  /** One run of serve; answers the model and effort each claude it started was given. */
+  const run = async (): Promise<Started[]> => {
+    const started: Started[] = [];
+    const running: Promise<unknown>[] = [];
+    const session = sessionNoting(started);
     await w.serve(
       {
         reviewSession: (request, signal) => {
@@ -88,34 +113,34 @@ describe('the model level and effort of a review', () => {
 
   it('a review runs at the model level and effort foedrum.jsonc names', async () => {
     brewery({ review: { model: 'light', effort: 'larger' } });
-    assert.deepEqual(await reviewed(), [{ model: LIGHT, effort: 'high' }]);
+    assert.deepEqual(await reviewedBySession(), [{ model: LIGHT, effort: 'high' }]);
   });
 
   it('a review key with a level alone keeps the effort a review runs at without it', async () => {
     brewery({ review: { model: 'light' } });
-    assert.deepEqual(await reviewed(), [{ model: LIGHT, effort: 'medium' }]);
+    assert.deepEqual(await reviewedBySession(), [{ model: LIGHT, effort: 'medium' }]);
   });
 
   it('a review key with an effort alone keeps the level a review runs on without it', async () => {
     brewery({ review: { effort: 'larger' } });
-    assert.deepEqual(await reviewed(), [{ model: STRONG, effort: 'high' }]);
+    assert.deepEqual(await reviewedBySession(), [{ model: STRONG, effort: 'high' }]);
   });
 
   it('without the setting a review runs as before', async () => {
     brewery();
-    assert.deepEqual(await reviewed(), [{ model: STRONG, effort: 'medium' }]);
+    assert.deepEqual(await reviewedBySession(), [{ model: STRONG, effort: 'medium' }]);
   });
 
   it('without the setting a review runs on the next level an agent without strong names', async () => {
     brewery({}, { light: LIGHT, standard: STANDARD });
-    assert.deepEqual(await reviewed(), [{ model: STANDARD, effort: 'medium' }]);
+    assert.deepEqual(await reviewedBySession(), [{ model: STANDARD, effort: 'medium' }]);
   });
 
   it('an effort named on foedrum review counts for that review only', async () => {
-    brewery({ review: { effort: 'small' } });
-    assert.deepEqual(await reviewed('--effort', 'larger'), [{ model: STRONG, effort: 'high' }]);
+    brewery({ review: { model: 'light', effort: 'small' } });
+    assert.deepEqual(await reviewed('--effort', 'larger'), [{ model: LIGHT, effort: 'high' }]);
     await ask();
-    assert.deepEqual(await run(), [{ model: STRONG, effort: 'low' }]);
+    assert.deepEqual(await run(), [{ model: LIGHT, effort: 'low' }]);
   });
 
   it('an effort named on foedrum review counts for a review of named files', async () => {
@@ -172,19 +197,38 @@ describe('the model level and effort of a review', () => {
   });
 
   it('the record of a review names the level and effort it ran at', async () => {
+    /** `--show`, of one head and so of one review, names `level` and `effort` and no other. */
+    const names = async (level: string, effort: string): Promise<void> => {
+      // What the setting says later is not what this review ran at.
+      w.fields = { review: { model: 'extreme', effort: 'full' } };
+      const shown = await w.show();
+      const words = shown.match(/\b(light|standard|strong|extreme)\b/g) ?? [];
+      assert.deepEqual([...new Set(words)], [level], shown);
+      const efforts = shown.match(/\b(small|moderate|larger|full)\b/g) ?? [];
+      assert.deepEqual([...new Set(efforts)], [effort], shown);
+    };
+    /** Serve takes `head`, then a review of it is asked for with `flags` and run. */
+    const reviewedAt = async (head: string, ...flags: string[]): Promise<void> => {
+      w.pushByHand(head);
+      await w.serve();
+      await ask(...flags);
+      await run();
+    };
+
     brewery();
     await reviewed();
-    const first = await w.show();
-    assert.match(first, /\bstrong\b/);
-    assert.match(first, /\bmoderate\b/);
-    assert.doesNotMatch(first, /\blarger\b/);
+    await names('strong', 'moderate');
 
-    await ask('--effort', 'larger');
-    await run();
-    // What the setting says later is not what these reviews ran at.
-    w.fields = { review: { model: 'light', effort: 'small' } };
-    const both = await w.show();
-    for (const word of [/\bstrong\b/, /\bmoderate\b/, /\blarger\b/]) assert.match(both, word);
-    assert.doesNotMatch(both, /\b(light|small)\b/);
+    brewery();
+    await reviewedAt(H1, '--effort', 'larger');
+    await names('strong', 'larger');
+
+    brewery({ review: { model: 'light', effort: 'small' } });
+    await reviewedAt(H2);
+    await names('light', 'small');
+
+    brewery({}, { light: LIGHT, standard: STANDARD });
+    await reviewedAt(H3);
+    await names('standard', 'moderate');
   });
 });
