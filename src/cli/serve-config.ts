@@ -48,6 +48,7 @@ import {
   type Agents,
   agentOf,
   DEFAULT_AGENT,
+  type Effort,
   type ModelLevel,
   ModelsConfig,
   tastedKey,
@@ -577,6 +578,24 @@ export const checksOfAgents = (
 export const barkeeperTurnedOff = ({ turnedOff }: BreweryConfig): boolean =>
   turnedOff?.brewers?.includes('barkeeper') === true;
 
+// One line for each of the level and effort the `key` of foedrum.jsonc runs at that its agent,
+// `name`, does not have.
+const keyProblems = (
+  key: 'barkeeper' | 'review',
+  name: string,
+  agent: Agent,
+  { model, effort }: { model?: ModelLevel | undefined; effort?: Effort | undefined },
+  problems: string[],
+): void => {
+  const which = `foedrum.jsonc: ${key}: the agent "${name}" in models.jsonc has no`;
+  if (model !== undefined && !Object.hasOwn(agent.models, model)) {
+    problems.push(`${which} model for the level "${model}"`);
+  }
+  if (effort !== undefined && !Object.hasOwn(agent.efforts, effort)) {
+    problems.push(`${which} effort for the effort "${effort}"`);
+  }
+};
+
 // `breweryAgent` is the agent foedrum.jsonc names, whose absence is already a line of its own.
 const barkeeperProblems = (
   config: BreweryConfig,
@@ -590,30 +609,7 @@ const barkeeperProblems = (
     if (name !== breweryAgent) problems.push(`foedrum.jsonc: ${undefinedAgent(agents, name)}`);
     return;
   }
-  const which = `foedrum.jsonc: barkeeper: the agent "${name}" in models.jsonc has no`;
-  if (!Object.hasOwn(agent.models, brewer.model)) {
-    problems.push(`${which} model for the level "${brewer.model}"`);
-  }
-  if (!Object.hasOwn(agent.efforts, brewer.effort)) {
-    problems.push(`${which} effort for the effort "${brewer.effort}"`);
-  }
-};
-
-// A review runs on the Brewery's agent. What the key leaves out falls back on what the agent has.
-const reviewProblems = (
-  { review }: BreweryConfig,
-  name: string,
-  agent: Agent,
-  problems: string[],
-): void => {
-  const { model, effort } = review ?? {};
-  const which = `foedrum.jsonc: review: the agent "${name}" in models.jsonc has no`;
-  if (model !== undefined && !Object.hasOwn(agent.models, model)) {
-    problems.push(`${which} model for the level "${model}"`);
-  }
-  if (effort !== undefined && !Object.hasOwn(agent.efforts, effort)) {
-    problems.push(`${which} effort for the effort "${effort}"`);
-  }
+  keyProblems('barkeeper', name, agent, brewer, problems);
 };
 
 /**
@@ -707,7 +703,10 @@ export const breweryFileProblems = (
   if (config?.barkeeper !== undefined && !barkeeperTurnedOff(config) && agents !== undefined) {
     barkeeperProblems(config, agents, name, problems);
   }
-  if (config !== undefined && agent !== undefined) reviewProblems(config, name, agent, problems);
+  // A review runs on the Brewery's agent. What the key leaves out falls back on what the agent has.
+  if (config !== undefined && agent !== undefined) {
+    keyProblems('review', name, agent, config.review ?? {}, problems);
+  }
   return agents === undefined || agent === undefined ? undefined : { name, agent, agents };
 };
 
