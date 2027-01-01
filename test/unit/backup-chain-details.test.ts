@@ -38,6 +38,7 @@ import {
   PROJECT_SUB,
   projectCellar,
   projectSetup,
+  succeeded,
   WEB_CLONE,
 } from '../helpers/project-serve.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -449,6 +450,55 @@ describe('a resumed session whose agent is another than before', () => {
     assert.ok(args.includes('--resume'), args.join(' '));
     assert.ok(!args.includes('--allow-account-switch'), args.join(' '));
   });
+});
+
+describe('a session that moves to a backup, by the claude that ran it', () => {
+  const f = serveFixture();
+
+  // An older claude rejects the flag as unknown, and resumes another login's session without it.
+  for (const [version, leave] of [
+    ['2.1.340', false],
+    ['2.1.341', true],
+  ] as const) {
+    it(`${leave ? 'gets' : 'gets no'} leave to switch the account after claude ${version}`, async () => {
+      const setup = projectSetup(f.dir.path, {
+        models: agentsFile({
+          claude_sub: { ...PROJECT_SUB, backup: 'claude_too' },
+          claude_too: { ...PROJECT_SUB, settings: { apiKeyHelper: '/home/ann/bin/key-helper' } },
+        }),
+      });
+      const cellar = projectCellar(f, {
+        setup,
+        project: projectGit({ [WEB_CLONE]: { [FIRST]: folder() } }),
+      });
+      const exec: ExecProcess = async (_file, args) =>
+        args[0] === 'auth' ? AUTH.loggedIn : answered(0, `${version} (Claude Code)\n`);
+      cellar.order('12-1', { issue: 12 });
+
+      await cellar.serve({
+        overrides: { exec },
+        play: (session) => {
+          const { call } = session.plan;
+          return session.ref.attempt === 1
+            ? {
+                ending: {
+                  kind: 'blocked',
+                  blockerKind: 'environment',
+                  summary: 'out of tokens',
+                  outOfTokens: { kind: 'credit' },
+                },
+                session: { sessionId: call.session.id, model: call.model, claudeVersion: version },
+              }
+            : succeeded(session);
+        },
+        until: () => cellar.sessionsOf('12-1').length >= 2,
+      });
+
+      const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 2).plan);
+      assert.ok(args.includes('--resume'), args.join(' '));
+      assert.equal(args.includes('--allow-account-switch'), leave, args.join(' '));
+    });
+  }
 });
 
 describe('foedrum resume of an attempt that ran on a backup', () => {

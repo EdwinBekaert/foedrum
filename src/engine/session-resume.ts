@@ -264,17 +264,25 @@ export function agentsJustMet(
   return met;
 }
 
-/** The agent the session that `attempt` of `step` resumes last ran on; none when it resumes none. */
-export function agentResumed(
+/**
+ * The latest earlier attempt of the session `attempt` of `step` resumes: the agent it ran on, and
+ * the program's version when it reported one. None when `attempt` resumes no session.
+ */
+export function resumedRun(
   step: Step,
   attempt: Exclude<Attempt, { phase: 'scheduled' }>,
-): string | undefined {
+): { agent: string; version: string | undefined } | undefined {
   const id = attempt.session?.resumes;
   if (id === undefined) return undefined;
   return [...step.attempts.values()]
     .flatMap((each) =>
       each.attempt < attempt.attempt && each.phase !== 'scheduled' && each.session?.id === id
-        ? [each.session.agent]
+        ? [
+            {
+              agent: each.session.agent,
+              version: each.phase === 'finished' ? each.claude?.version : undefined,
+            },
+          ]
         : [],
     )
     .at(-1);
@@ -289,8 +297,8 @@ export function unresumedOnAnotherAgent(
   attempt: Extract<Attempt, { phase: 'finished' }>,
 ): boolean {
   if (attempt.outcome.kind !== 'failed' || attempt.outcome.lostSession !== true) return false;
-  const before = agentResumed(step, attempt);
-  return before !== undefined && before !== attempt.session?.agent;
+  const before = resumedRun(step, attempt);
+  return before !== undefined && before.agent !== attempt.session?.agent;
 }
 
 // How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a

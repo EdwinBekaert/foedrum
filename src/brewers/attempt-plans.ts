@@ -29,12 +29,12 @@ import {
   afterMove,
   afterOverrun,
   afterRefusedOutDoc,
-  agentResumed,
   checkoutsOf,
   commentsHeardBy,
   heardKey,
   lostSessionFolder,
   mapsReadIn,
+  resumedRun,
   startsAs,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
@@ -87,6 +87,7 @@ import {
   scoutFolderOf,
   settingsFileOf,
 } from './attempt-session.ts';
+import { knowsAccountSwitch } from './claude/command.ts';
 import { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
@@ -435,11 +436,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : lostSessionFolder(step, attempt);
       // claude refuses to resume a session of another login: allowed only from one agent of a backup
       // chain to another, which naming the backup consented to.
-      const before = step && started && agentResumed(step, started);
+      const before = step && started && resumedRun(step, started);
       const switches =
         before !== undefined &&
-        before !== session.agent &&
-        chainOf(options.agents ?? {}, session.asked ?? session.agent).includes(before);
+        before.agent !== session.agent &&
+        knowsAccountSwitch(before.version) &&
+        chainOf(options.agents ?? {}, session.asked ?? session.agent).includes(before.agent);
       // The rules it was given go with its end onto its step.finished.
       const plan = {
         ...planned,

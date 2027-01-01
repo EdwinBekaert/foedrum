@@ -2,6 +2,7 @@
 // the line stays short enough for the Job Object helper. The rules are
 // docs/design/recipes/how-a-brewer-runs.md's.
 
+import { isBefore } from '../../platform/tool-versions.ts';
 import { ModelId } from '../../schemas/ids.ts';
 import type { ClaudeEffort } from './kind.ts';
 import { MCP_ONLY, SKILLS_OFF } from './tools.ts';
@@ -25,6 +26,13 @@ export interface ClaudeCall {
   /** A system prompt file appended to Claude Code's own. */
   appendSystemPromptFile?: string | undefined;
 }
+
+/**
+ * Whether claude `version` takes the leave to switch the account: from 2.1.341 it refuses to resume
+ * another login's session without it, and an older one rejects the flag as unknown.
+ */
+export const knowsAccountSwitch = (version: string | undefined): boolean =>
+  version !== undefined && !isBefore(version, [2, 1, 341]);
 
 const toolName = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
