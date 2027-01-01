@@ -83,7 +83,7 @@ export const runRecorder = () => {
     add(record: RunRecord): void {
       for (const path of record.changed) place('changed', path);
       for (const path of record.read) place('read', path);
-      for (const entry of record.commands) latest(commands, { ...entry }, MOST_RECORDED_COMMANDS);
+      for (const entry of record.commands) latest(commands, entry, MOST_RECORDED_COMMANDS);
       for (const message of record.messages) latest(messages, message, MOST_RECORDED_MESSAGES);
     },
     /** What was recorded; none when nothing was. */
