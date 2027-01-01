@@ -75,6 +75,7 @@ import {
 } from '../engine/issue-commands.ts';
 import { openedTickets } from '../engine/issue-ledger.ts';
 import {
+  askingBatches,
   DEFAULT_OPEN_ORDERS,
   type Limits,
   limitLines,
@@ -320,20 +321,28 @@ export const failed = (command: string, message: string): CliResult => ({
 
 /**
  * The lines of the limits that hold now, from foedrum.jsonc and the recipes, read only
- * while a limit can hold; one line when they do not load.
+ * while a limit can hold; one line when they do not load, and one for each repository whose own
+ * files cannot be read.
  */
-const limitsHeld = (state: State, context: CliContext): string[] => {
+const limitsHeld = async (state: State, context: CliContext): Promise<string[]> => {
   if (!mayHold(state)) return [];
-  const { config, recipes } = context;
+  const { config, recipes, pinFiles } = context;
   let limits: Limits;
+  // Two recipes of one repository fail with the same line.
+  const unread = new Set<string>();
   try {
     const open = config().openOrders ?? DEFAULT_OPEN_ORDERS;
     limits = limitsOf(open, recipes(), repositoriesOf(context));
+    // A project's recipe says its own concurrency only once its files are read.
+    for (const batchId of askingBatches(state, limits)) {
+      const why = await pinFiles?.(state, batchId);
+      if (why !== undefined) unread.add(why);
+    }
   } catch (error) {
     const [first] = messageOf(error).split('\n');
     return [`the limits could not be read: ${first}`];
   }
-  return limitLines(state, limits);
+  return [...unread, ...limitLines(state, limits)];
 };
 
 /**
@@ -2056,7 +2065,7 @@ export const commands: readonly RegisteredCommand[] = [
             await asWaitingNow(state, context),
             kept,
             interactive,
-            limitsHeld(state, context),
+            await limitsHeld(state, context),
             context.now(),
             openOrdersLimit(context),
             slots,

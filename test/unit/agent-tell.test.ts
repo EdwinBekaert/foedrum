@@ -196,6 +196,17 @@ const assertNot = (answer: TellAnswer, why: RegExp): void => {
 };
 
 describe("claude's tell: a message to a live session", () => {
+  it('reads a record and a key file of over 60,000 characters each', async (t) => {
+    const w = world(t);
+    const filler = 'x'.repeat(60_000);
+    const value = keyOf('large');
+    w.session(41, ID, { filler });
+    w.keyFile(41, value, { procStart: '11141', filler });
+
+    assertDelivered(await tell(w));
+    assert.deepEqual(linesOf(w.wires[0]?.wire.received ?? '')[0], authLine(value));
+  });
+
   it('writes the message to the socket the test opens, or on Windows the named pipe', async (t) => {
     const w = world(t);
     const thisMachine = claudeTellMachine();

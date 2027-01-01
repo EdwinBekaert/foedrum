@@ -211,7 +211,11 @@ describe('the commands after and at a question about broken files', () => {
    */
   const foedrum = async (
     argv: readonly string[],
-    { labels = [], env = {} }: { labels?: string[]; env?: Record<string, string> } = {},
+    {
+      labels = [],
+      env = {},
+      calls = [],
+    }: { labels?: string[]; env?: Record<string, string>; calls?: string[] } = {},
   ) => {
     const project = projectGit({ [clone]: { [FIRST]: brokenStout } });
     const issues = [12, 13].map((number) => ({
@@ -242,8 +246,11 @@ describe('the commands after and at a question about broken files', () => {
     };
     const login = cannedGhLogin(exec);
     return cliFromCheckout([...argv], checkout.path, {
-      exec: (file, args, options) =>
-        file !== 'git' && args[0] === 'api' ? gh(file, args, options) : login(file, args, options),
+      exec: (file, args, options) => {
+        if (file === 'git' || args[0] !== 'api') return login(file, args, options);
+        calls.push(args.join(' '));
+        return gh(file, args, options);
+      },
       resolve: (name) => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`),
       denylist: noDenylist,
       user: () => 'ann',
@@ -260,6 +267,53 @@ describe('the commands after and at a question about broken files', () => {
 
     assert.equal(exitCode, 0, stderr);
     assert.deepStrictEqual(replacedOf(written(), '13-1'), [STOUT_PATH]);
+  });
+
+  it('asks the files a batch built its commits on of foedrum recipe, though no answer holds now', async () => {
+    const ref = { batchId: '12-1', stepId: 'brew', attempt: 1 };
+    const replaced = {
+      files: [{ path: STOUT_PATH, instead: 'brewery' as const }],
+      via: 'terminal' as const,
+    };
+    write([
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+      recipeChosenBy.label({
+        batchId: '12-1',
+        recipe: 'stout',
+        base: FIRST,
+        projectFiles: true,
+        replaced,
+      }),
+      eventBuilders['step.scheduled'](ref),
+      eventBuilders['step.started']({
+        ...ref,
+        worktree: { repo: WEB, path: '/work/brew', branch: 'b', commit: FIRST },
+      }),
+      eventBuilders['step.finished']({ ...ref, tip: 'c'.repeat(40) }),
+      eventBuilders['batch.stuck']({ batchId: '12-1', options: ['retry', 'recipe', 'cancel'] }),
+    ]);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'stout', 'once more']);
+
+    assert.equal(exitCode, 0, stderr);
+    assert.deepStrictEqual(replacedOf(written(), '12-1'), [STOUT_PATH]);
+  });
+
+  it("reads no label of the issue for a Barkeeper's answer again, which ends no order", async () => {
+    await ledger();
+    write(grantsOf(['retry']));
+    const calls: string[] = [];
+
+    const { exitCode, stderr } = await foedrum(['answer', '12', 'again', '--reason', REASON], {
+      env: { FOEDRUM_SURFACE: 'barkeeper' },
+      calls,
+    });
+
+    assert.equal(exitCode, 0, stderr);
+    assert.deepStrictEqual(
+      calls.filter((call) => call.includes('issues/12')),
+      [],
+    );
   });
 
   /** `foedrum answer 12 cancel` of a Barkeeper with the cancel right, the issue with `labels`. */

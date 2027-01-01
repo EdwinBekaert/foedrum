@@ -8,7 +8,7 @@ import { afterEach, describe, it } from 'node:test';
 import type { CliContext, CliResult } from '../../src/cli/run.ts';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { addHeadCheckout } from '../../src/workspace/barkeeper-checkouts.ts';
+import { addHeadCheckout, isSessionFolder } from '../../src/workspace/barkeeper-checkouts.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { ok } from '../helpers/attempt-worktrees.ts';
 import { append } from '../helpers/barkeeper.ts';
@@ -93,6 +93,35 @@ describe('a head checkout that is not made', () => {
     assert.notEqual(result.exitCode, 0, result.stdout);
     assert.match(result.stderr, /Barkeeper's session/);
     assert.deepEqual(barkeeper.made, []);
+  });
+
+  it('is refused for a session folder named outside the surface of the Barkeeper', async () => {
+    const barkeeper = barkeeperSession();
+    opened.push(barkeeper);
+    const store = openSqliteEventStore(join(barkeeper.brewery, '.foedrum', 'index.db'));
+    append(store, openedOnTap('b1', 'ale', HEAD));
+    store.close();
+    const folder = join(barkeeper.workRoot, 'barkeeper', 'session');
+    mkdirSync(join(folder, 'heads'), { recursive: true });
+    const result = await barkeeper.command(['checkout', 'api#1'], {
+      PATH: '/made-up/bin',
+      HOME: barkeeper.home,
+      FOEDRUM_BARKEEPER_SESSION: folder,
+    });
+
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /Barkeeper's session/);
+    assert.deepEqual(barkeeper.made, []);
+  });
+
+  it('takes for a session no folder of the work root that holds no folder of heads', () => {
+    const dir = makeTempDir('session-folder');
+    const folder = join(dir.path, 'barkeeper', 'made-by-hand');
+    mkdirSync(folder, { recursive: true });
+    const answer = isSessionFolder(dir.path, folder);
+    dir.remove();
+
+    assert.equal(answer, false);
   });
 
   const noGit: Git = async () => assert.fail('git ran');

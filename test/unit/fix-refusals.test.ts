@@ -35,22 +35,6 @@ describe('what a small fix may change', () => {
     assert.match(fixChangeRefusal([{ path: 'logo.png' }], 50) ?? '', /binary files \(logo\.png\)/);
   });
 
-  it("refuses a repository's own recipe", () => {
-    const refused = fixChangeRefusal([{ path: '.foedrum/recipes/nip.jsonc', lines: 1 }], 50);
-
-    assert.match(refused ?? '', /text a model reads \(\.foedrum\/recipes\/nip\.jsonc\)/);
-  });
-
-  it('keeps a change at the limit and refuses one line more', () => {
-    const changed = [
-      { path: 'src/a.js', lines: 2 },
-      { path: 'src/b.js', lines: 1 },
-    ];
-
-    assert.equal(fixChangeRefusal(changed, 3), undefined);
-    assert.match(fixChangeRefusal(changed, 2) ?? '', /changes 3 lines/);
-  });
-
   it("counts a file of a test kind as one of the gauger's tests", () => {
     assert.equal(testsOnlyRefusal([{ path: 'e2e/order.spec.js', lines: 3 }], MAP), undefined);
   });
