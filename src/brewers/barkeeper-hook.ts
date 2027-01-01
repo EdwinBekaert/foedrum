@@ -38,7 +38,7 @@ const REFUSED =
 const MAX_COMMAND = 10_000;
 
 const TOO_LONG =
-  "The Barkeeper's shell runs no command over 10,000 characters: shorten it, such as its reason or note.";
+  "The Barkeeper's shell runs no command over 10,000 characters: shorten it, such as its reason or note, but never cut a ticket's text to fit.";
 
 const ToolCall = z.object({ tool_input: z.object({ command: z.string() }) });
 

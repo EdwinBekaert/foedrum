@@ -127,6 +127,8 @@ Its checkouts lie under `<workRoot>/discuss/` and are removed as the Barkeeper's
 Its shell runs these and nothing else, each about its one ticket; [commands.md](commands.md#a-discussions-commands) has their rules.
 `foedrum talk read`, `foedrum talk comment <text>`, `foedrum talk rewrite <text> [--title <title>]` and `foedrum talk done`.
 A rewrite asks the engineer every time.
+The hook's limit of [10,000 characters a command](#what-it-runs) holds here too, so a ticket whose whole text does not fit in one command cannot be rewritten from a discussion.
+The default brewer file tells the session never to cut such a ticket, but to say that it is too long and offer the parts that change for the engineer to paste in.
 A comment asks first where the ticket's repository is public or GitHub did not say, and on a Brewery issue that names a target repository; `done` asks first where it takes `needs-refinement` off a sub-order.
 
 ### Suggesting a talk

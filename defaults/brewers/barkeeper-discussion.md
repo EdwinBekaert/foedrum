@@ -42,6 +42,10 @@ Your shell runs these four commands and nothing else. Each is about your ticket 
 - `foedrum talk rewrite '<text>' [--title '<title>']` replaces the ticket's whole text, so give all of it. Claude Code shows it to the engineer and asks them first. Foedrum keeps its own hidden marker lines and, on a Brewery issue, the first line that names the target repository.
 - `foedrum talk done` ends the talk: it takes off the label `discuss first`, or `needs-refinement` on a sub-order of an approved plan. Before you run it where `needs-refinement` comes off, tell the engineer that the part can then start. Run it only once the engineer agrees that the talk is done; a talk that stops halfway keeps its labels.
 
+A command over 10,000 characters is refused, with every `\n` and quote counted as typed. So a long ticket cannot be rewritten from here, since a rewrite gives all of its text. Never cut or shorten a ticket to make it fit. Tell the engineer that it is too long, and offer the new wording of only the parts that change, for them to paste in on GitHub.
+
+When `foedrum talk rewrite` says that the ticket was rewritten but not recorded, the new text is on GitHub. Tell the engineer, and do not send it again.
+
 A mention, a closing keyword or a link to an issue that you add is made harmless before it reaches GitHub.
 
 ## How a text is typed
