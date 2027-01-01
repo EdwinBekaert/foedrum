@@ -314,7 +314,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   // A call also keeps what the run record needs of its answer.
   const calls = new Map<
     string,
-    { name: string; prefix?: string; path?: string; ran?: { ended?: 'succeeded' | 'failed' } }
+    { name: string; prefix?: string; path?: string; ran?: RunRecord['commands'][number] }
   >();
   const recorded = runRecorder();
   const deniedCalls = new Set<string>();
