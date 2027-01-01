@@ -82,6 +82,45 @@ describe('a ticket filed for a problem a review missed', () => {
     ok(printed);
     assert.match(printed.stdout, /^1 pull request reviewed, 1 with a miss$/m);
   });
+
+  it('a miss filed in a repository whose name has capitals counts', async () => {
+    await w.reviewedWith(reviewDone());
+    w.fields = { users: ['carol'] };
+    w.f.setup = webSetup(w.f.dir.path, { users: ['carol'] });
+    append(w.f.store, grantsOf(['file']));
+    // The Brewery is configured as Acme/Brewery, and the ticket is filed there.
+    const github = githubWith('Acme/Brewery', []);
+
+    ok(
+      await w.cli(
+        [
+          'file',
+          'It broke',
+          'The price is wrong.',
+          ...['--missed-in', `web#${w.number()}`, '--reason', REASON],
+        ],
+        {
+          surface: BARKEEPER,
+          claims: () => github.host,
+          issueMarks: () => ({ ...issueDesk(github), ...github.marks('ann') }),
+        },
+      ),
+    );
+
+    const [issue] = github.opened('Acme/Brewery');
+    w.f.api.issues['acme/brewery']?.push({
+      number: issue?.number ?? 0,
+      labels: [],
+      author: 'ann',
+      title: issue?.title ?? '',
+      body: issue?.body ?? '',
+      created: '2026-10-18T00:00:00.000Z',
+    });
+    await w.serve();
+    const printed = await w.cli(['lenses']);
+    ok(printed);
+    assert.match(printed.stdout, /^1 pull request reviewed, 1 with a miss$/m);
+  });
 });
 
 describe('the value of --missed-in', () => {

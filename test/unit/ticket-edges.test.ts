@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { CliContext, CliResult } from '../../src/cli/run.ts';
 import { runMilestone, runTicket } from '../../src/cli/ticket-commands.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { append, BARKEEPER, eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
 import { githubWith, issueDesk } from '../helpers/barkeeper-issues.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import {
+  brewing,
   inTags,
   issueOf,
   outsideTags,
@@ -19,9 +21,10 @@ import {
   talkBrewery,
   ticket,
 } from '../helpers/discussion.ts';
-import { rightRevokedEvent } from '../helpers/events.ts';
+import { eventBuilders, rightRevokedEvent } from '../helpers/events.ts';
 import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 import { reviewDone, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
+import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 
 afterEach(removeBreweries);
 
@@ -114,6 +117,20 @@ describe('what foedrum ticket prints', () => {
     const { stdout } = ok(await barkeeper(session, 'ticket', 'list', '--milestone', NEXT.title));
 
     assert.equal(stdout, 'no open issue is in the milestone Next quarter\n');
+  });
+
+  it('a Brewery that names itself under repositories lists its issue once', async () => {
+    const session = talkBrewery(
+      {
+        issues: [ticket(5, { milestone: NEXT })],
+        milestones: { 'acme/brewery': [{ ...NEXT }] },
+      },
+      { repositories: { 'acme/brewery': repositoryConfig({ alias: 'own' }) } },
+    );
+
+    const { stdout } = ok(await barkeeper(session, 'ticket', 'list', '--milestone', NEXT.title));
+
+    assert.equal(outsideTags(stdout).match(/, waits for nothing:$/gm)?.length, 1, stdout);
   });
 
   it("a blocker of a target repository's issue is named by that repository's alias", async () => {
@@ -236,6 +253,48 @@ describe('what foedrum ticket refuses', () => {
   });
 });
 
+describe('which tickets count as ordered', () => {
+  const at = '2026-10-15T12:00:00.000Z';
+
+  it("the Brewery issue of a claimed issue's stopped batch asks the engineer", async () => {
+    const session = made({ brewery: [ticket(20)] });
+    seed(session, [
+      ...grantsOf(['size']),
+      ...brewing('web-7', { issue: 7, repo: 'acme/web' }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
+        result: 20,
+      }),
+      eventBuilders['batch.stuck']({
+        batchId: 'web-7',
+        reason: { kind: 'attempts_exhausted', stepId: 'brew', attempts: 2, lastReason: 'red' },
+        options: ['retry', 'cancel'],
+        at,
+      }),
+    ]);
+
+    refused(await say(session, 'ticket', 'size', '20', '9'), /it is ordered/);
+    assert.deepEqual(writes(session), []);
+  });
+
+  it('a sub-order recorded as merged with no batch of its own is sized with the right', async () => {
+    const session = made({ brewery: [ticket(92, { labels: ['foedrum:sub-order'] })] });
+    seed(session, [
+      ...grantsOf(['size']),
+      eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: at }),
+      eventBuilders['order.decomposed']({
+        batchId: '90-1',
+        subOrders: [{ issue: 92, repo: 'acme/web' }],
+      }),
+      subOrderMerged(92, 'https://github.com/acme/web/pull/9', '90-1'),
+    ]);
+
+    ok(await say(session, 'ticket', 'size', '92', '9'));
+
+    assert.match(bodyOf(session, 92), /^Size: about 9 changed lines\.$/m);
+  });
+});
+
 describe('what foedrum ticket size writes', () => {
   it('an empty text becomes the Size line, of one line in the singular', async () => {
     const session = made({ brewery: [ticket(12, { body: '' })] });
@@ -244,6 +303,17 @@ describe('what foedrum ticket size writes', () => {
     ok(await say(session, 'ticket', 'size', '12', '1'));
 
     assert.equal(bodyOf(session), 'Size: about 1 changed line.');
+  });
+
+  it('of two Size lines the last one is replaced', async () => {
+    const session = made({
+      brewery: [ticket(12, { body: 'Size: of the queue is unknown.\n\nSize: 250 changed lines.' })],
+    });
+    seed(session, grantsOf(['size']));
+
+    ok(await say(session, 'ticket', 'size', '12', '9'));
+
+    assert.equal(bodyOf(session), 'Size: of the queue is unknown.\n\nSize: about 9 changed lines.');
   });
 
   it('an old size line that looks like a secret stays out of the log', async () => {
