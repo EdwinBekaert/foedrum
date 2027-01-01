@@ -309,6 +309,10 @@ export function switchesLogin(
   );
 }
 
+/** Whether `outcome` is that of a resume that found no session. */
+const lostItsSession = (outcome: StepOutcome): boolean =>
+  outcome.kind === 'failed' && outcome.lostSession === true;
+
 /**
  * Whether the finished `attempt` of `step` could not resume the session on another agent than one
  * it may have run on: the move to that agent spends no attempt, and the next one starts fresh there.
@@ -317,7 +321,7 @@ export function unresumedOnAnotherAgent(
   step: Step,
   attempt: Extract<Attempt, { phase: 'finished' }>,
 ): boolean {
-  if (attempt.outcome.kind !== 'failed' || attempt.outcome.lostSession !== true) return false;
+  if (!lostItsSession(attempt.outcome)) return false;
   return sessionLogins(step, attempt).some((login) => login !== attempt.session?.agent);
 }
 
@@ -352,11 +356,9 @@ export function unresumedAfterDriverStop(
   step: Step,
   attempt: Extract<Attempt, { phase: 'finished' }>,
 ): boolean {
-  const { outcome } = attempt;
   const previous = attemptBefore(step, startsAs(step, attempt.attempt));
   return (
-    outcome.kind === 'failed' &&
-    outcome.lostSession === true &&
+    lostItsSession(attempt.outcome) &&
     previous?.phase === 'finished' &&
     lostToStoppedDriver(previous.outcome)
   );
@@ -470,11 +472,7 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   if (!claudeStarted(previous)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
   }
-  if (
-    previous.phase === 'finished' &&
-    previous.outcome.kind === 'failed' &&
-    previous.outcome.lostSession === true
-  ) {
+  if (previous.phase === 'finished' && lostItsSession(previous.outcome)) {
     return { kind: 'fresh', why: `${name} could not resume its session` };
   }
   // A retry after a success (Stuck on a divergence, then retried): its commits would move the
