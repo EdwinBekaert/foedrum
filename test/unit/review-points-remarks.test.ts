@@ -25,6 +25,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
 import { reviewedBatch } from '../helpers/review-lessons.ts';
+import { reviewRunsOver, stateAskingReview } from '../helpers/review-runs.ts';
 import {
   dataOf,
   fakeReviews,
@@ -86,6 +87,17 @@ describe('the rules a review gets while serve runs', () => {
       [{ files: [rule], keptIn: 'brewery' }],
       w.f.lines.join('\n'),
     );
+  });
+
+  it('a run with no reader of the rules hands its session none', async () => {
+    const { asked, reviewSession } = fakeReviews();
+    const runs = reviewRunsOver(stateAskingReview('a'.repeat(40)), { session: reviewSession });
+
+    runs.poll();
+    await runs.settled();
+
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0]?.rules, undefined);
   });
 
   it('a review session takes the rules it is handed over those serve started with', async () => {
