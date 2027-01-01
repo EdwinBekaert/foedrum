@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
@@ -251,6 +251,12 @@ describe('a step and its agent’s backup chain', () => {
     const { args } = claudeAgent.runTask(c.cellar.session('12-1', 'brew', 2).plan);
     assert.ok(args.includes('--resume'), args.join(' '));
     assert.ok(args.includes('--allow-account-switch'), args.join(' '));
+    // The out doc the attempt that met the limit left goes on with the session.
+    const { settingsFile } = c.cellar.session('12-1', 'brew', 1).plan;
+    assert.equal(
+      c.cellar.session('12-1', 'brew', 2).plan.outDocFrom,
+      join(dirname(settingsFile), '1.out.md'),
+    );
     c.onTap('12-1');
   });
 
@@ -809,6 +815,17 @@ describe('serve’s start while the first agent is not logged in', () => {
     const { started, refusals } = await startWith({ ...spare, settings });
 
     assert.equal(started, true, refusals.join('\n'));
+  });
+
+  it('says at its start what is wrong with the agent its backup stands in for', async () => {
+    const settings = { apiKeyHelper: '/home/ann/bin/spare-key-helper' };
+
+    const { lines } = await startWith({ ...spare, settings });
+
+    assert.match(
+      lines.join('\n'),
+      /the agent claude_sub cannot serve: claude is not logged in: run claude auth login/,
+    );
   });
 
   it('is refused when none of the chain can serve', async () => {

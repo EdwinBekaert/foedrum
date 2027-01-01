@@ -21,7 +21,7 @@ import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import { agentsJustMet, resumeOf } from '../../src/engine/session-resume.ts';
+import { agentsJustMet, resumedRun, resumeOf } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -92,8 +92,9 @@ describe('how long a limit or a refused key is held', () => {
     'Funday 3pm',
     'at 3pm',
     '3pm UTC',
-    // Just past as the limit was met.
+    // Just past as the limit was met, up to a full hour.
     '9:30am',
+    '9am',
   ]) {
     it(`holds a window limit that resets "${resets}" for 15 minutes`, () => {
       assert.equal(limit(resets), retried);
@@ -275,6 +276,15 @@ describe('what the chain asks and passes over', () => {
     assert.equal(ASK_KEPT_MS, 60_000);
   });
 
+  it('says how to mend an agent it passes over for what a person must fix', async () => {
+    const { choose } = chainWith({ login: AUTH.loggedOut });
+
+    assert.deepEqual(await choose({ asked: 'sub', agents: TRIO, model: light }), {
+      agent: 'api',
+      passed: [{ name: 'sub', why: 'claude is not logged in (run claude auth login)' }],
+    });
+  });
+
   it('gives no time to try again for a reason the log does not hold', async () => {
     const { choose } = chainWith({ version: answered(1, 'boom') });
     const { agent, passed } = await choose({ asked: 'sub', agents: TRIO, model: light });
@@ -426,6 +436,36 @@ describe('the agents a step just met', () => {
 });
 
 describe('a session an agent could not resume', () => {
+  it('is judged by the latest agent and claude that ran it', () => {
+    const on = (n: number, agent: string, version: string): Event[] => [
+      scheduled(n, n > 1),
+      eventBuilders['step.started']({
+        ...plan(n),
+        session: {
+          id: id(1),
+          agent,
+          worktree: worktree(1).path,
+          ...(n === 1 ? {} : { resumes: id(1) }),
+        },
+        worktree: worktree(1),
+      }),
+      eventBuilders['step.finished']({
+        ...plan(n),
+        outcome: crashed,
+        program: { version, model: 'claude-sonnet-5-5' },
+      }),
+    ];
+    const step = batchOf([
+      ...on(1, 'sub', '2.1.340'),
+      ...on(2, 'api', '2.1.341'),
+      ...on(3, 'api', '2.1.350'),
+    ]).steps.get('plan');
+    const third = step?.attempts.get(3);
+    assert.ok(step && third && third.phase !== 'scheduled');
+
+    assert.deepEqual(resumedRun(step, third), { agent: 'api', version: '2.1.341' });
+  });
+
   // An agent may report its program and still have lost the session.
   it('is not resumed again, though its run reported its program', () => {
     const next = (outcome: typeof crashed) =>
