@@ -866,28 +866,6 @@ const hostRefusal = (url: string, host: string): string | undefined => {
     : `${url} is on ${typed}, not on ${host}, which gh reads`;
 };
 
-/** The pull request `--missed-in` names, as `owner/name#n`, in a repository of the Brewery. */
-const missedIn = (
-  given: string,
-  config: BreweryConfig,
-): { missed: string } | { refused: string } => {
-  const target = splitIssue(given);
-  // A number alone says no repository.
-  if (target !== undefined && target.alias === undefined) {
-    return { refused: `--missed-in takes <alias>#<n> or a pull request's URL, not ${given}` };
-  }
-  const at = namedAt(given, config);
-  if ('refused' in at) return at;
-  const elsewhere = target === undefined ? hostRefusal(given, githubHostname(config)) : undefined;
-  if (elsewhere !== undefined) return { refused: elsewhere };
-  const repo = [config.brewery ?? '', ...Object.keys(config.repositories)].find((each) =>
-    sameRepo(each, at.repo),
-  );
-  return repo === undefined
-    ? { refused: `${given} is in no repository of the Brewery` }
-    : { missed: `${repo}#${at.number}` };
-};
-
 /** As `openedAs`, for a command that only an open pull request takes. */
 const openAs = (
   state: State,
@@ -967,13 +945,15 @@ const followUpFrom = (
 };
 
 /**
- * The pull request `given` names, `<alias>#<n>` or its URL, as `merge-after` records it; `repo`
- * only when it is a repository of this Brewery.
+ * The pull request `given` names, `<alias>#<n>` or its URL, as `merge-after` records it and
+ * `file --missed-in` names it; `repo` only when it is a repository of this Brewery.
  */
 const awaitedAt = (
   given: string,
   config: BreweryConfig,
-): { url: string; repo: string | undefined; named: string } | { refused: string } => {
+):
+  | { url: string; repo: string | undefined; number: number; named: string }
+  | { refused: string } => {
   const host = githubHostname(config);
   const elsewhere = splitIssue(given) === undefined ? hostRefusal(given, host) : undefined;
   if (elsewhere !== undefined) return { refused: elsewhere };
@@ -983,7 +963,24 @@ const awaitedAt = (
     (each) => each !== undefined && sameRepo(each, at.repo),
   );
   const url = `https://${host}/${repo ?? at.repo}/pull/${at.number}`;
-  return { url, repo, named: at.repo };
+  return { url, repo, number: at.number, named: at.repo };
+};
+
+/** The pull request `--missed-in` names, as `owner/name#n`, in a repository of the Brewery. */
+const missedIn = (
+  given: string,
+  config: BreweryConfig,
+): { missed: string } | { refused: string } => {
+  const target = splitIssue(given);
+  // A number alone says no repository.
+  if (target !== undefined && target.alias === undefined) {
+    return { refused: `--missed-in takes <alias>#<n> or a pull request's URL, not ${given}` };
+  }
+  const found = awaitedAt(given, config);
+  if ('refused' in found) return found;
+  return found.repo === undefined
+    ? { refused: `${given} is in no repository of the Brewery` }
+    : { missed: `${found.repo}#${found.number}` };
 };
 
 /** `foedrum merge-after`: sets or takes back a pull request's wait for another one. */

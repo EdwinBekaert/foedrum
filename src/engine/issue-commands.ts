@@ -67,7 +67,7 @@ const posted = (text: string): string =>
 
 const named = (place: Place, issue: number): string => givenName({ ...place, issue });
 
-const orderIn = ({ repo }: Place, issue: number): OrderRef => ({
+export const orderIn = ({ repo }: { repo?: string | undefined }, issue: number): OrderRef => ({
   issue,
   ...(repo === undefined ? {} : { repo }),
 });

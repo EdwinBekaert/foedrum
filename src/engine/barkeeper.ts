@@ -703,9 +703,15 @@ export const standsAgainst = (
     return held && told(held);
   }
   // No row refuses these: see the columns.
-  const { kind } = command;
-  if (kind === 'concurrency' || kind === 'file' || kind === 'label') return undefined;
-  if (command.kind === 'ticket' || command.kind === 'milestone') return undefined;
+  if (
+    command.kind === 'concurrency' ||
+    command.kind === 'file' ||
+    command.kind === 'label' ||
+    command.kind === 'ticket' ||
+    command.kind === 'milestone'
+  ) {
+    return undefined;
+  }
   if (command.kind === 'group' || command.kind === 'close') {
     for (const order of command.kind === 'group' ? command.orders : [command.order]) {
       const batch = batchReached(state, order);

@@ -83,7 +83,9 @@ export const ticketText = (name: string, ticket: TalkTicket): string => {
   ].join('\n\n');
 };
 
-const NO_GITHUB = 'nothing here reaches GitHub';
+export const NO_GITHUB = 'nothing here reaches GitHub';
+
+export const noTicket = (name: string): string => `GitHub has no ticket ${name}`;
 
 /** A ledger key of its own each time, since the ledger keeps one result for each. */
 const newKey = (kind: string, order: OrderRef): string =>
@@ -119,7 +121,7 @@ const ticketOf = async ({
   name,
 }: Pick<Talk, 'desk' | 'host' | 'order' | 'name'>): Promise<TalkTicket> => {
   const found = await desk.ticket(host, order.issue);
-  if (found === undefined) throw new Error(`GitHub has no ticket ${name}`);
+  if (found === undefined) throw new Error(noTicket(name));
   return found;
 };
 
@@ -397,7 +399,7 @@ export const runNotNow = async (
   const name = ticketName(order, config);
   const ticket = await desk.ticket(host, target.issue);
   if (ticket === undefined || ticket.pullRequest) {
-    return failed('not-now', `GitHub has no ticket ${name}`);
+    return failed('not-now', noTicket(name));
   }
   if (ticket.state === 'closed') return failed('not-now', `${name} is closed`);
   return writeBrewery('not-now', context, async (log) => {

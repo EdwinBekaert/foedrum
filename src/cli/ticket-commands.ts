@@ -9,7 +9,7 @@ import type { FoldingCommandLog } from '../engine/command-log.ts';
 import type { IssueCommand } from '../engine/decide.ts';
 import type { State } from '../engine/fold.ts';
 import { passesFilter } from '../engine/issue-claims.ts';
-import { barred, type IssueOutcome, kept } from '../engine/issue-commands.ts';
+import { barred, type IssueOutcome, kept, orderIn } from '../engine/issue-commands.ts';
 import { issueKey } from '../engine/issue-ledger.ts';
 import { DEFAULT_OPEN_ORDERS, waitsForOpenSlot } from '../engine/limits.ts';
 import { withoutSecretLines } from '../engine/out-doc-text.ts';
@@ -25,9 +25,15 @@ import { z } from '../schemas/zod.ts';
 import { done, failed, placeOf, writeBrewery } from './command-parts.ts';
 import type { CliContext, CliResult } from './run.ts';
 import { readIfThere } from './setup-files.ts';
-import { commentText, dataNotice, dataTag, rewriteTicket, ticketName } from './talk-commands.ts';
-
-const NO_GITHUB = 'nothing here reaches GitHub';
+import {
+  commentText,
+  dataNotice,
+  dataTag,
+  NO_GITHUB,
+  noTicket,
+  rewriteTicket,
+  ticketName,
+} from './talk-commands.ts';
 
 interface Ticket {
   config: BreweryConfig;
@@ -126,11 +132,9 @@ const keepRead = (file: string, read: ReadSoFar): void => {
   writeFileSync(file, JSON.stringify(read));
 };
 
-const noTicket = (name: string): CliResult => failed('ticket', `GitHub has no ticket ${name}`);
-
 const read = async (at: Ticket, part: number, context: CliContext): Promise<CliResult> => {
   const ticket = await at.desk.ticket(at.host, at.order.issue);
-  if (ticket === undefined || ticket.pullRequest) return noTicket(at.name);
+  if (ticket === undefined || ticket.pullRequest) return failed('ticket', noTicket(at.name));
   const parts = partsOf(at, ticket);
   const text = parts[part - 1];
   if (text === undefined) {
@@ -176,11 +180,6 @@ const repositoriesIn = ({ brewery = '', repositories }: BreweryConfig) => [
     .map((repo) => ({ host: repo, repo })),
 ];
 
-const orderIn = (repo: string | undefined, issue: number): OrderRef => ({
-  issue,
-  ...(repo === undefined ? {} : { repo }),
-});
-
 /** Each repository with a milestone of that name, and the milestone. */
 const milestonesNamed = async (config: BreweryConfig, desk: TalkDesk, name: string) => {
   const found = [];
@@ -207,11 +206,11 @@ const list = async (name: string, config: BreweryConfig, desk: TalkDesk): Promis
         .filter(({ state }) => state === 'open')
         .map((each) =>
           ticketName(
-            orderIn(sameRepo(each.repo, brewery) ? undefined : each.repo, each.number),
+            orderIn({ repo: sameRepo(each.repo, brewery) ? undefined : each.repo }, each.number),
             config,
           ),
         );
-      const head = `${ticketName(orderIn(repo, number), config)}, waits for ${waits.join(', ') || 'nothing'}:`;
+      const head = `${ticketName(orderIn({ repo }, number), config)}, waits for ${waits.join(', ') || 'nothing'}:`;
       tickets.push(`${head}\n${data('title', title)}`);
     }
   }
@@ -333,7 +332,7 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
         forOnce(`GitHub did not say the labels of ${name}, so the change may order it (${said})`),
       );
     }
-    if (ticket === undefined || ticket.pullRequest) return noTicket(name);
+    if (ticket === undefined || ticket.pullRequest) return failed('ticket', noTicket(name));
     const plan = await planned(input, at, ticket);
     if ('refused' in plan) return failed('ticket', plan.refused);
     const to = input.action === 'milestone' ? input.value : undefined;
@@ -354,7 +353,7 @@ const ticketAt = (
 ): Ticket | { refused: string } => {
   const place = placeOf(alias, config);
   if ('refused' in place) return place;
-  const order = orderIn(place.repo, issue);
+  const order = orderIn(place, issue);
   const name = ticketName(order, config);
   const typed = name.replace(/^#/, '');
   return { config, desk, host: place.host, order, name, typed };
@@ -402,7 +401,7 @@ export const runMilestone = async (
     const open: string[] = [];
     for (const { host, repo, milestone } of named) {
       const issues = await desk.inMilestone(host, milestone.number);
-      open.push(...issues.map(({ number }) => ticketName(orderIn(repo, number), config)));
+      open.push(...issues.map(({ number }) => ticketName(orderIn({ repo }, number), config)));
     }
     if (open.length > 0) {
       return failed(
