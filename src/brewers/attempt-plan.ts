@@ -17,6 +17,7 @@ import {
   type LaterRound,
   laterRoundText,
   type Reviewed,
+  TAKEN_OVER_TEXT,
   togetherText,
   WRITES_AGAIN_TEXT,
 } from './attempt-rounds.ts';
@@ -114,6 +115,8 @@ export interface PlanFacts {
    * that round left out, which the fixed text explains.
    */
   writesAgain?: true;
+  /** For a new session in the worktree of an earlier one, which the fixed text explains. */
+  takenOver?: true;
   /** On a step of several lenses together, its lenses in its order, which the fixed text names. */
   together?: readonly string[];
   env: { base: Env; forced: Env; platform: NodeJS.Platform };
@@ -153,6 +156,7 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
     ...(facts.laterRound === undefined ? [] : [laterRoundText(facts.laterRound)]),
     ...(facts.earlierFindings === undefined ? [] : [earlierFindingsText(facts.earlierFindings)]),
     ...(facts.writesAgain === undefined ? [] : [WRITES_AGAIN_TEXT]),
+    ...(facts.takenOver === undefined ? [] : [TAKEN_OVER_TEXT]),
   ];
   // The Brewery's first message to an interactive step's session follows the brewer's own.
   const recipePrompt = facts.interactive === undefined ? [] : [facts.interactive.prompt.trimEnd()];
@@ -201,6 +205,7 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
     // A resumed session has them recorded until it is compacted; then claude reads the file again.
     systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile, toolNamesOf(agent)),
     ...(outDocFrom === undefined ? {} : { outDocFrom }),
+    ...(facts.takenOver === undefined ? {} : { takenOver: facts.takenOver }),
     ...(promptFile === undefined
       ? {}
       : {

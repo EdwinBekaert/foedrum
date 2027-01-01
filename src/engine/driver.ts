@@ -358,6 +358,8 @@ export interface Backups {
    * none of them can serve.
    */
   pick: (ref: AttemptRef, agent: string) => Promise<{ agent: string } | { none: string }>;
+  /** The kind of `agent`: a session of one kind is not one another kind can resume. */
+  kindOf: (agent: string) => string | undefined;
 }
 
 export interface Driver {
@@ -1417,6 +1419,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     sessionId,
     agent,
     pick: options.backups?.pick,
+    kindOf: options.backups?.kindOf,
     actions,
     attemptOf,
     interactive: (ref) => interactiveOf(log.state(), recipes, ref, options.repositories),

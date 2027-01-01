@@ -95,6 +95,11 @@ export interface AttemptPlan {
    */
   outDocFrom?: string;
   /**
+   * For a new session in the worktree of an earlier one: the runner clears the out doc left there
+   * before it starts.
+   */
+  takenOver?: true;
+  /**
    * An interactive step's, once the session before it was lost with its driver: the folder that
    * session ran in, whose out doc the runner names to the person.
    */

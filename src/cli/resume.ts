@@ -38,11 +38,13 @@ import {
   runningAttempt,
   type State,
 } from '../engine/fold.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import { resumeOf } from '../engine/session-resume.ts';
 import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { agentOfStep } from '../engine/step-agents.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { claimedBy } from '../engine/worktree-claims.ts';
 import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
@@ -158,11 +160,11 @@ export const terminalEnv = (
 };
 
 /**
- * The attempt resume opens: its session's id, the session as recorded and the worktree it ran in,
- * or a Brewery order's checkouts of every repository.
+ * The attempt resume opens: its session's id, the session as recorded and the worktree it ran in
+ * with the attempt that made it, or a Brewery order's checkouts of every repository.
  */
 type Target = { ref: AttemptRef; session: string; recorded: FoldedSession } & (
-  | { worktree: WorktreeRef }
+  | { worktree: WorktreeRef; made: AttemptRef }
   | { checkouts: readonly CheckoutRef[] }
 );
 
@@ -173,13 +175,14 @@ const labelOf = ({ stepId, attempt }: AttemptRef): string => `${stepId}#${attemp
 
 // The attempt `ref` when it finished with a session and a worktree, or why not.
 const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
-  const attempt = state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+  const step = state.batches.get(ref.batchId)?.steps.get(ref.stepId);
+  const attempt = step?.attempts.get(ref.attempt);
   const named = `attempt ${labelOf(ref)} of batch ${ref.batchId}`;
-  if (attempt === undefined) {
+  if (step === undefined || attempt === undefined) {
     return { refused: `batch ${ref.batchId} has no attempt ${labelOf(ref)}` };
   }
   if (attempt.phase !== 'finished') return { refused: `${named} has not finished` };
-  const { session: recorded, worktree, checkouts } = attempt;
+  const { session: recorded, checkouts } = attempt;
   const noBrewer = { refused: `${named} ran no brewer: it has no session` };
   if (recorded === undefined) return noBrewer;
   const { id: session } = recorded;
@@ -187,7 +190,11 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
     return { refused: `${named} has no session id: its agent gave none`, noId: true };
   }
   if (checkouts !== undefined) return { ref, session, recorded, checkouts };
-  return worktree === undefined ? noBrewer : { ref, session, recorded, worktree };
+  // A session that took over a worktree runs in the one an earlier attempt made.
+  const taken = recorded.workingCopyOf === undefined ? undefined : ranIn(step, attempt);
+  const made = taken === undefined ? ref : { ...ref, attempt: taken.attempt };
+  const worktree = taken === undefined ? attempt.worktree : taken.worktree;
+  return worktree === undefined ? noBrewer : { ref, session, recorded, worktree, made };
 };
 
 /**
@@ -469,11 +476,13 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
-    // second resume of the session is refused. The batch stays free for its driver.
+    // second resume of the session, or of one in the same worktree, is refused: two would
+    // overwrite each other's work. The batch stays free for its driver.
     const lastId = events.reduce((last, { id }) => Math.max(last, id), 0);
     const owner = `resume-${shell.pid}`;
     const key = attemptKey.encode(ref);
     const named = `attempt ${labelOf(ref)} of batch ${batchId}`;
+    const made = 'worktree' in target ? attemptKey.encode(target.made) : undefined;
     // Takes or renews the lease, unless another owner's is alive: then that lease. The first
     // claim also refuses a batch that a driver took up since the log was read (serve's setup
     // takes seconds), in the transaction, so no attempt of the step starts in between. It folds only
@@ -481,8 +490,9 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     const claim = (first: boolean): Lease | string | undefined =>
       store.withTransaction((tx) => {
         const now = shell.now();
+        let latest: State | undefined;
         if (first) {
-          const latest = fold(
+          latest = fold(
             store.eventsAfter(lastId).map(({ event }) => event),
             state,
           );
@@ -491,10 +501,18 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
             return `${saidAs(latest, foldedBatch(latest, batchId))} is ${kind} now: run foedrum resume again to take it over`;
           }
         }
-        const other = store
-          .currentLeases(now)
-          .find((lease) => lease.attemptKey === key && lease.owner !== owner);
+        const others = store.currentLeases(now).filter((lease) => lease.owner !== owner);
+        const other = others.find((lease) => lease.attemptKey === key);
         if (other !== undefined) return other;
+        const sharing =
+          latest &&
+          others.find((lease) =>
+            claimedBy(latest, lease).some((each) => attemptKey.encode(each) === made),
+          );
+        if (sharing !== undefined) {
+          const until = sharing.expiresAt.toISOString();
+          return `${named} runs in a worktree that is open in ${sharing.owner} until ${until}`;
+        }
         tx.putLease({
           attemptKey: key,
           owner,
@@ -527,8 +545,12 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       if (scratch !== undefined) mkdirSync(scratch, { recursive: true });
       const folder =
         scratch ??
-        (await placeOf(ref, places, 'worktree' in target, (repository) =>
-          shell.worktrees(repository, setup.workRoot),
+        // A worktree is recreated as the attempt that made it, whose branch it is on.
+        (await placeOf(
+          'worktree' in target ? target.made : ref,
+          places,
+          'worktree' in target,
+          (repository) => shell.worktrees(repository, setup.workRoot),
         ));
       // A Brewery order's folder is no repository's, so it gets no repository's tools.
       const [own] = places;

@@ -220,6 +220,7 @@ export const chainBackups = ({
   say,
 }: ChainBackupsDeps): Backups => ({
   backed: (agent) => chainOf(agents(), agent).length > 1,
+  kindOf: (agent) => agentOf(agents(), agent)?.kind,
   pick: async (ref, asked) => {
     const { agents: of, level } = began(ref);
     // Nothing to choose by without a brewer: the attempt starts and says itself what is wrong.

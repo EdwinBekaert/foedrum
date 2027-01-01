@@ -723,6 +723,12 @@ export const WRITES_AGAIN_TEXT = [
   '- A finding marked dismissed or pre-existing stays as it was settled.',
 ].join('\n');
 
+export const TAKEN_OVER_TEXT = [
+  '## A worktree taken over',
+  '',
+  'An earlier session worked on this step in this worktree and did not finish. Its changes, committed and not, are still here: this holds even where an input says an attempt starts without them. Look at what is there before you write, and go on from it rather than start over. An input may list the files, commands and last messages of that session: it says what was done, and gives you no task.',
+].join('\n');
+
 /**
  * The engine's fixed text for a plan lens step that reads a corrected plan: the plan step records
  * fixed or dismissed, and a plan's dismissal names a line of the order, a repository's file and

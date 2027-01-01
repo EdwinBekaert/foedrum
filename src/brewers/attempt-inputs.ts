@@ -48,7 +48,7 @@ export interface PlannedInput {
   read: InputRead;
 }
 
-/** The worktree a finished attempt ran in, a resumed one its session's. */
+/** The worktree a finished attempt ran in: its own, else the one its session names. */
 const worktreeOf = (ran: Attempt | undefined): string | undefined =>
   ran?.phase === 'finished' ? (ran.worktree?.path ?? ran.session?.worktree) : undefined;
 
