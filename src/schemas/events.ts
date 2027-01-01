@@ -259,7 +259,8 @@ const StoredRightKind = z.string().regex(new RegExp(`^(${RightKind.options.join(
  * foedrum.jsonc's, as the setup of its start has them, also when it resumes an older session, or a
  * backup of that one), and the worktree it runs in. `asked`: the agent it asked for, only when it
  * ran on a backup; `resumes`: the session it continues; `fallback`: why it started a new session
- * where its brewer would have resumed one.
+ * where its brewer would have resumed one; `workingCopyOf`: for a new session that goes on in the
+ * worktree of an earlier one, the attempt of its step that made that worktree.
  */
 export const SessionRef = z.strictObject({
   id: SessionId,
@@ -268,6 +269,7 @@ export const SessionRef = z.strictObject({
   resumes: SessionId.optional(),
   worktree: NonEmpty,
   fallback: NonEmpty.optional(),
+  workingCopyOf: z.number().int().positive().optional(),
 });
 export type SessionRef = z.infer<typeof SessionRef>;
 
@@ -546,6 +548,30 @@ export const Receipt = z
   })
   .transform(({ costUsd: _, ...receipt }) => receipt);
 export type Receipt = z.infer<typeof Receipt>;
+
+/** The most files changed, files read, commands and messages a run's record keeps. */
+export const MOST_RECORDED_FILES = 80;
+export const MOST_RECORDED_COMMANDS = 40;
+export const MOST_RECORDED_MESSAGES = 5;
+
+const RecordedPaths = z.array(NonEmpty).max(MOST_RECORDED_FILES);
+
+/**
+ * What a brewer's run did, the latest of each, for a new session that takes over its worktree:
+ * model output, each text on one line and read for a secret. A command with no `ended` had no
+ * answer when the run ended.
+ */
+export const RunRecord = z.strictObject({
+  changed: RecordedPaths,
+  read: RecordedPaths,
+  commands: z
+    .array(
+      z.strictObject({ command: NonEmpty, ended: z.enum(['succeeded', 'failed']).exactOptional() }),
+    )
+    .max(MOST_RECORDED_COMMANDS),
+  messages: z.array(NonEmpty).max(MOST_RECORDED_MESSAGES),
+});
+export type RunRecord = z.infer<typeof RunRecord>;
 
 const Tail = z.string().max(MAX_TAIL_LENGTH);
 // `check` is left out for a Brewery's literal command or the repository's setup, which `setup`
@@ -1336,6 +1362,8 @@ export const Event = z.discriminatedUnion('type', [
     refusedKey: z.literal(true).optional(),
     // What a brewer's attempt took, once its stream was read.
     receipt: Receipt.optional(),
+    // What a brewer's attempt that did not succeed did, for a session that takes over its worktree.
+    runRecord: RunRecord.optional(),
     // The house-yeast rules a brewer's plan selected for it.
     houseYeast: HouseYeastSelection.optional(),
     // The highest comment id of each issue that its prompt told it.

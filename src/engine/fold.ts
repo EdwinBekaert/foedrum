@@ -30,6 +30,7 @@ import type {
   Receipt,
   RecordedFindings,
   ReplacedFile,
+  RunRecord,
   ScheduleRoute,
   StaleMap,
   StartedSession,
@@ -313,6 +314,8 @@ export type Attempt =
       claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
+      /** What a brewer's attempt that did not succeed did. */
+      runRecord?: RunRecord;
       /** The house-yeast rules it was given and those a budget cut, which a learning list reads. */
       houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue its prompt told it. */
@@ -1964,6 +1967,7 @@ function apply(state: State, event: Event): State {
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),
           ...(event.program === undefined ? {} : { claude: event.program }),
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
+          ...(event.runRecord === undefined ? {} : { runRecord: event.runRecord }),
           ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),

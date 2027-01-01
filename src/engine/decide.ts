@@ -40,6 +40,7 @@ import {
   type ReviewComment,
   type RightKind,
   type RoundsOut,
+  type RunRecord,
   type ScheduleRoute,
   SEND_BACK_IDS,
   type StaleMap,
@@ -430,6 +431,8 @@ export type EngineCommand =
       claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
+      /** What a brewer's attempt that did not succeed did. */
+      runRecord?: RunRecord;
       /** The house-yeast rules the attempt's plan gave it. */
       houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue the attempt's plan told it. */
@@ -1814,6 +1817,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     baselines,
     claude,
     receipt,
+    runRecord,
     houseYeast,
     commentsHeard,
     read,
@@ -1931,6 +1935,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       ? {}
       : { unserved: ending.unserved }),
     ...(receipt === undefined ? {} : { receipt }),
+    ...(runRecord === undefined ? {} : { runRecord }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),

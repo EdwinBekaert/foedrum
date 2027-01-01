@@ -147,10 +147,11 @@ const unpushedOf = (state: State): Map<string, string> => {
   return unpushed;
 };
 
-// A leased attempt and every attempt of the sessions it continues, back through `session.resumes`:
-// a resumed attempt runs in the worktree of the attempt that started its session, and has none of
-// its own. A lease covers its attempt's session, so a session that kept its
-// id when resumed claims every attempt it ran in, later ones too: they all run in one worktree.
+// A leased attempt, every attempt of the sessions it continues, back through `session.resumes`,
+// and every attempt whose worktree one of them took over: a resumed attempt runs in the worktree of
+// the session it continues, and has none of its own. A lease covers its attempt's session, so a
+// session that kept its id when resumed claims every attempt it ran in, later ones too: they all
+// run in one worktree.
 const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
   const batch = state.batches.get(ref.batchId);
   if (batch === undefined) return [ref];
@@ -163,16 +164,21 @@ const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
   );
   const claimed = new Map([[attemptKey.encode(ref), ref]]);
   const followed = new Set<string>();
-  const pending = [sessions.find(({ key }) => claimed.has(key))?.session.resumes];
+  const pending: (string | undefined)[] = [];
+  const claim = ({ key, ref: of, session }: (typeof sessions)[number]): void => {
+    claimed.set(key, of);
+    pending.push(session.resumes);
+    if (session.workingCopyOf === undefined) return;
+    const made = { ...of, attempt: session.workingCopyOf };
+    claimed.set(attemptKey.encode(made), made);
+  };
+  const leased = sessions.find(({ key }) => claimed.has(key));
+  if (leased !== undefined) claim(leased);
   while (pending.length > 0) {
     const id = pending.pop();
     if (id === undefined || followed.has(id)) continue;
     followed.add(id);
-    for (const continued of sessions) {
-      if (continued.session.id !== id) continue;
-      claimed.set(continued.key, continued.ref);
-      pending.push(continued.session.resumes);
-    }
+    for (const continued of sessions) if (continued.session.id === id) claim(continued);
   }
   return [...claimed.values()];
 };

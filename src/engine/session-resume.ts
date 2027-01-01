@@ -195,10 +195,15 @@ export function startedBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef
   const ran = step?.attempts.get(ref.attempt);
   // A resumed session goes on under the id it resumes.
   const resumed = ran?.phase === 'finished' ? ran.session?.resumes : undefined;
-  const started =
-    step === undefined || resumed === undefined
-      ? undefined
-      : (worktreeOf(step, resumed) ?? checkoutsOf(step, resumed));
+  if (step === undefined || resumed === undefined) return ref;
+  // A session that took over a worktree began in a later attempt than the one that made it.
+  const took = [...step.attempts.values()].find(
+    (each) =>
+      each.phase !== 'scheduled' &&
+      each.session?.id === resumed &&
+      each.session.workingCopyOf !== undefined,
+  );
+  const started = took ?? worktreeOf(step, resumed) ?? checkoutsOf(step, resumed);
   return { ...ref, attempt: started?.attempt ?? ref.attempt };
 }
 

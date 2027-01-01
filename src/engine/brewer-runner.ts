@@ -14,6 +14,7 @@ import type {
   MutantRecord,
   OutOfTokens,
   Receipt,
+  RunRecord,
   StaleMap,
   UnreportedTests,
   Usage,
@@ -133,6 +134,8 @@ export interface AttemptEnd {
   usage?: Usage;
   /** What the attempt took, when the runner read its stream. */
   receipt?: Receipt;
+  /** What the run did, unless it succeeded: for a session that takes over its worktree. */
+  runRecord?: RunRecord;
   /**
    * What a check step read, one per check; a brewer's attempt, its repository's setup's when it
    * has one.

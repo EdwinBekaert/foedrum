@@ -5,7 +5,7 @@
 import { dirname } from 'node:path';
 import { cannotReachGitHub } from '../github/unreachable.ts';
 import { messageOf } from '../platform/errors.ts';
-import type { CheckoutRef, StartedSession } from '../schemas/events.ts';
+import type { CheckoutRef, StartedSession, WorktreeRef } from '../schemas/events.ts';
 import { checkoutName, type Target } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktree } from '../workspace/attempt-worktrees-git.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -35,6 +35,7 @@ import {
   type Proof,
   proofOf,
   type State,
+  type Step,
 } from './fold.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import { ranIn } from './ran-in.ts';
@@ -47,9 +48,9 @@ import {
   afterMove,
   afterOverrun,
   madeBy,
-  type Resumption,
   resumeOf,
   retriedBy,
+  unresumedOnAnotherAgent,
 } from './session-resume.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import { recordedFiles, type StepFiles } from './step-files.ts';
@@ -82,6 +83,8 @@ export interface AttemptStartsOptions {
   agent: (ref: AttemptRef) => string;
   /** The agent of the backup chain it starts on; without it, the one it asks for. */
   pick?: Backups['pick'] | undefined;
+  /** The kind of an agent; without it no session is taken for another kind's. */
+  kindOf?: Backups['kindOf'] | undefined;
   actions: DriverActions | undefined;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
   /** Whether `ref` is an attempt of an interactive step, a person's session. */
@@ -144,6 +147,27 @@ const overrunUnresumed = (ref: AttemptRef, fallback: string | undefined): Ending
   return { kind: 'failed', retryable: false, reason };
 };
 
+/** Where a session ran: its worktree and the attempt that made it, or its checkouts. */
+type InWorktree = { from: AttemptRef; worktree: WorktreeRef };
+type Place = InWorktree | { from: AttemptRef; checkouts: readonly CheckoutRef[] };
+
+/** How the folder of a session's place is given back; none when it cannot be here. */
+type Back = (place: Place) => (() => Promise<{ path: string; start?: string }>) | undefined;
+
+/** A new session, with why when its brewer would have resumed one. */
+interface Fresh {
+  kind: 'fresh';
+  fallback?: string;
+  /** The worktree it takes over: the attempt that made it, where it is now and where it began. */
+  taken?: { attempt: number; path: string; commit: string };
+}
+
+/** The first attempt of `step` that ran the session `id`: the one that started it. */
+const startOf = (step: Step, id: string) =>
+  [...step.attempts.values()]
+    .flatMap((each) => (each.phase === 'scheduled' ? [] : [each]))
+    .find((each) => each.session?.id === id);
+
 export const createAttemptStarts = (options: AttemptStartsOptions) => {
   const {
     state: currentState,
@@ -162,6 +186,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     sessionId,
     agent,
     pick,
+    kindOf,
     actions,
     attemptOf,
     interactive,
@@ -287,7 +312,11 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       return startInCheckouts(ref, key, started, on);
     }
     let repository: RepositoryWorktrees;
-    let made: AttemptWorktree;
+    let made: Pick<AttemptWorktree, 'path' | 'commit'>;
+    // The worktree this attempt is given: none when it takes over an earlier one.
+    let worktree: WorktreeRef | undefined;
+    let taken: Fresh['taken'];
+    let merges = true;
     let fallback: string | undefined;
     // Whether `create` made the worktree, whose fetch left the base's tip for the merge of the base.
     // After a start at a commit by its sha the merge reads the tip from the remote.
@@ -320,49 +349,59 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
         return mergeBase(ref, key, repository, { path, commit: resumed.start }, false);
       }
       fallback = resumed.fallback;
-      if (afterOverrun(batch, ref)) {
-        return endUnrun(ref, key, started, overrunUnresumed(ref, fallback));
-      }
-      // At the commits of the steps before it, or for the step a red proof proves, at the latest
-      // code, a blocked round's tip included. The recipe the attempt was scheduled
-      // under decides.
-      // A prove attempt starts where its source did, a stocktake's where its batch recorded, and
-      // a claimed pull request's at the head a person approved, which the base never stands in
-      // for: each ends unrun when no clone or remote has that commit.
-      let sha =
-        proof === undefined
-          ? (recordedStocktake(state, ref.batchId)?.commit ?? batch.claimedPullRequest?.head)
-          : sourceStart(state, proof);
-      let revision = repository.base;
-      if (sha === undefined) {
-        const name = attemptRecipeOf(state, ref);
-        const proven =
-          name !== undefined && recipeCalled(ref.batchId, name)?.proven(ref.stepId) === true;
-        revision = attemptStart(batch, ref.stepId, repository, proven);
-        // With no commit of the batch to start at, it starts at its recorded base, not where the
-        // base is now. Fetched all the same: a clone whose base is behind that commit would read
-        // the commits between as the batch's change.
-        if (revision === repository.base && batch.base !== undefined) {
-          await repository.manager.fetch?.();
-          sha = batch.base;
-        }
-      }
-      if (sha === undefined) {
-        made = await repository.manager.create(ref, revision);
-      } else {
+      taken = resumed.taken;
+      if (taken !== undefined) {
+        // With the work in it, which is no fresh start that would run out of the same turns.
+        made = taken;
         fetched = false;
-        const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
-        if (at.kind === 'gone') {
-          const reason = `the commit it starts at, ${sha}, is in no clone and not on the remote`;
-          return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
+        // A worktree taken over keeps its merge of the base: as a resumed one, only a routed fix's.
+        merges = routedStart(batch, ref);
+      } else if (afterOverrun(batch, ref)) {
+        return endUnrun(ref, key, started, overrunUnresumed(ref, fallback));
+      } else {
+        // At the commits of the steps before it, or for the step a red proof proves, at the latest
+        // code, a blocked round's tip included. The recipe the attempt was scheduled
+        // under decides.
+        // A prove attempt starts where its source did, a stocktake's where its batch recorded, and
+        // a claimed pull request's at the head a person approved, which the base never stands in
+        // for: each ends unrun when no clone or remote has that commit.
+        let sha =
+          proof === undefined
+            ? (recordedStocktake(state, ref.batchId)?.commit ?? batch.claimedPullRequest?.head)
+            : sourceStart(state, proof);
+        let revision = repository.base;
+        if (sha === undefined) {
+          const name = attemptRecipeOf(state, ref);
+          const proven =
+            name !== undefined && recipeCalled(ref.batchId, name)?.proven(ref.stepId) === true;
+          revision = attemptStart(batch, ref.stepId, repository, proven);
+          // With no commit of the batch to start at, it starts at its recorded base, not where the
+          // base is now. Fetched all the same: a clone whose base is behind that commit would read
+          // the commits between as the batch's change.
+          if (revision === repository.base && batch.base !== undefined) {
+            await repository.manager.fetch?.();
+            sha = batch.base;
+          }
         }
-        made = at.worktree;
+        let created: AttemptWorktree;
+        if (sha === undefined) {
+          created = await repository.manager.create(ref, revision);
+        } else {
+          fetched = false;
+          const at = (await repository.manager.fromCommit?.(ref, sha)) ?? { kind: 'gone' };
+          if (at.kind === 'gone') {
+            const reason = `the commit it starts at, ${sha}, is in no clone and not on the remote`;
+            return endUnrun(ref, key, started, { kind: 'failed', retryable: false, reason });
+          }
+          created = at.worktree;
+        }
+        made = created;
+        worktree = { repo: repository.repo, ...created };
       }
     } catch (error) {
       const reason = `the attempt could not get its worktree: ${messageOf(error)}`;
       return endUnrun(ref, key, started, unstarted(reason));
     }
-    const worktree = { repo: repository.repo, ...made };
     let bases: Awaited<ReturnType<NonNullable<DriverOptions['basesOf']>>> = [];
     try {
       bases = (await options.basesOf?.(ref)) ?? [];
@@ -370,11 +409,15 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       const reason = `the base of another repository could not be read: ${messageOf(error)}`;
       return endUnrun(ref, key, started, unstarted(reason));
     }
-    const session = brews(ref) ? { session: newSession(on, made.path, fallback) } : {};
+    const over = taken === undefined ? {} : { workingCopyOf: taken.attempt };
+    const session = brews(ref)
+      ? { session: { ...newSession(on, made.path, fallback), ...over } }
+      : {};
     const read = bases.length > 0 ? { bases: [...bases] } : {};
-    const record = { ...started, ...session, worktree, ...read, ...(await filesOf(ref)) };
+    const own = worktree === undefined ? {} : { worktree };
+    const record = { ...started, ...session, ...own, ...read, ...(await filesOf(ref)) };
     if (!recordOrRelease(key, record)) return false;
-    return mergeBase(ref, key, repository, made, fetched);
+    return merges ? mergeBase(ref, key, repository, made, fetched) : true;
   };
 
   /**
@@ -595,21 +638,74 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
   };
 
   /**
+   * The folder of `place`, given back for the session `name` ran in; else why it cannot be, with
+   * which the attempt starts afresh.
+   */
+  const givenBack = async (
+    name: string,
+    place: Place,
+    back: Back,
+  ): Promise<{ path: string; start?: string } | { why: string }> => {
+    const giveBack = back(place);
+    if (giveBack === undefined) return { why: `the worktree of ${name} cannot be recreated here` };
+    try {
+      return await giveBack();
+    } catch (error) {
+      const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;
+      // The session waits for GitHub with the attempt: a fresh start would throw its work away.
+      if (cannotReachGitHub(why)) throw new Error(why);
+      return { why };
+    }
+  };
+
+  /** A fresh start in the worktree of `place`, whose session cannot go on for `reason`. */
+  const takeOver = async (
+    name: string,
+    place: Extract<Place, { worktree: unknown }>,
+    reason: string,
+    back: Back,
+  ): Promise<Fresh> => {
+    const given = await givenBack(name, place, back);
+    if ('why' in given) return { kind: 'fresh', fallback: given.why };
+    const { commit } = place.worktree;
+    const taken = { attempt: place.from.attempt, path: given.path, commit };
+    return { kind: 'fresh', fallback: reason, taken };
+  };
+
+  /** Whether the session `id` of `step` is of another kind of agent than `agent` is. */
+  const ofAnotherKind = (step: Step, id: string, agent: string): boolean => {
+    const ran = startOf(step, id)?.session?.agent;
+    const was = ran === undefined ? undefined : kindOf?.(ran);
+    const is = kindOf?.(agent);
+    // An agent models.jsonc no longer has is of no known kind.
+    return was !== undefined && is !== undefined && was !== is;
+  };
+
+  /**
    * The session a retry of `ref` continues, in the worktree of the attempt that started it, given
-   * back; else a fresh start, with why when its brewer would have resumed one. A start waits for
-   * the lease of the attempt before it anyway.
+   * back; else a fresh start, with why when its brewer would have resumed one. A session that
+   * cannot go on, being of another kind of agent or lost by a backup, leaves its worktree to the
+   * fresh start. A start waits for the lease of the attempt before it anyway.
    */
   const resumption = async (
     batch: Batch,
     ref: AttemptRef,
     on: On,
-    back: (
-      found: Extract<Resumption, { kind: 'resume' }>,
-    ) => (() => Promise<{ path: string; start?: string }>) | undefined,
+    back: Back,
   ): Promise<
-    | { kind: 'resumed'; session: StartedSession; from: AttemptRef; start?: string }
-    | { kind: 'fresh'; fallback?: string }
+    { kind: 'resumed'; session: StartedSession; from: AttemptRef; start?: string } | Fresh
   > => {
+    const step = batch.steps.get(ref.stepId);
+    const before = retriedBy(step, ref.attempt);
+    if (step && before?.phase === 'finished' && unresumedOnAnotherAgent(step, before)) {
+      const ran = ranIn(step, before);
+      // A Brewery order's checkouts hold no work to go on with.
+      if (ran !== undefined) {
+        const name = `${ref.stepId}#${before.attempt}`;
+        const place = { from: { ...ref, attempt: ran.attempt }, worktree: ran.worktree };
+        return takeOver(name, place, `${name} could not resume its session`, back);
+      }
+    }
     // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
     // retryMode: a fresh start would meet the same budget or throw the work done away.
     // So after an answer: the run that asked paused with its work in its worktree, but
@@ -668,21 +764,23 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     const { from, session } = found;
     const name = `${from.stepId}#${from.attempt}`;
-    const giveBack = back(found);
-    if (giveBack === undefined) {
-      return { kind: 'fresh', fallback: `the worktree of ${name} cannot be recreated here` };
+    if (step !== undefined && ofAnotherKind(step, session, on.agent)) {
+      const reason = `${name} ran on another kind of agent`;
+      // Its agent cannot read that session. Checkouts hold no work to go on with.
+      return 'worktree' in found
+        ? takeOver(name, found, reason, back)
+        : { kind: 'fresh', fallback: reason };
     }
-    try {
-      const { path, start } = await giveBack();
-      const resumedIn = { id: session, ...on, resumes: session, worktree: path };
-      const at = start === undefined ? {} : { start };
-      return { kind: 'resumed', session: resumedIn, from, ...at };
-    } catch (error) {
-      const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;
-      // The session waits for GitHub with the attempt: a fresh start would throw its work away.
-      if (cannotReachGitHub(why)) throw new Error(why);
-      return { kind: 'fresh', fallback: why };
-    }
+    const given = await givenBack(name, found, back);
+    if ('why' in given) return { kind: 'fresh', fallback: given.why };
+    const { path, start } = given;
+    const resumedIn = { id: session, ...on, resumes: session, worktree: path };
+    const at = start === undefined ? {} : { start };
+    // What the session holds was read at its start, which for one that took over a worktree is not
+    // the attempt that made it.
+    const first = step && startOf(step, session);
+    const read = first === undefined ? from : { ...ref, attempt: first.attempt };
+    return { kind: 'resumed', session: resumedIn, from: read, ...at };
   };
 
   /**

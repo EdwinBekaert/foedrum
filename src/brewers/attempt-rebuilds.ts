@@ -156,7 +156,8 @@ export function createRebuilds(
     const session = original?.session;
     // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
     const checkouts = original?.checkouts;
-    const own = original?.worktree;
+    // Its own, or the one it took over.
+    const own = original && step ? ranIn(step, original)?.worktree : undefined;
     const worktree =
       own ??
       (checkouts === undefined || session === undefined ? undefined : { path: session.worktree });

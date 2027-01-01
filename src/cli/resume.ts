@@ -164,7 +164,7 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
     return { refused: `batch ${ref.batchId} has no attempt ${labelOf(ref)}` };
   }
   if (attempt.phase !== 'finished') return { refused: `${named} has not finished` };
-  const { session: recorded, worktree, checkouts } = attempt;
+  const { session: recorded, checkouts } = attempt;
   const noBrewer = { refused: `${named} ran no brewer: it has no session` };
   if (recorded === undefined) return noBrewer;
   const { id: session } = recorded;
@@ -172,7 +172,11 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
     return { refused: `${named} has no session id: its agent gave none`, noId: true };
   }
   if (checkouts !== undefined) return { ref, session, recorded, checkouts };
-  return worktree === undefined ? noBrewer : { ref, session, recorded, worktree };
+  // A session that took over a worktree runs in the one an earlier attempt made.
+  const made = { ...ref, attempt: recorded.workingCopyOf ?? ref.attempt };
+  const gave = state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(made.attempt);
+  const worktree = gave?.phase === 'scheduled' ? undefined : gave?.worktree;
+  return worktree === undefined ? noBrewer : { ref: made, session, recorded, worktree };
 };
 
 /**

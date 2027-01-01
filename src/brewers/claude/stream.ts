@@ -19,7 +19,14 @@ import {
   ClaudeToolUse,
   ClaudeUser,
 } from '../../schemas/claude-stream.ts';
-import { MOST_REFUSED, type OutOfTokens, type Receipt, type Usage } from '../../schemas/events.ts';
+import {
+  MOST_REFUSED,
+  type OutOfTokens,
+  type Receipt,
+  type RunRecord,
+  type Usage,
+} from '../../schemas/events.ts';
+import { runRecorder } from '../run-record.ts';
 import { type AskedSession, checkInit, type SessionFacts } from './init.ts';
 import { isAskedModel } from './model.ts';
 
@@ -74,6 +81,8 @@ export interface StreamReader {
   facts(): StreamFacts;
   /** What the attempt took so far: complete once the result was read. */
   receipt(): Receipt;
+  /** What the run did so far; left out by a reader that keeps none. */
+  record?(): RunRecord | undefined;
   /** For the stall watchdog: when the last line of the stream came, and the live line's fields. */
   progress(): AttemptProgress;
 }
@@ -137,15 +146,23 @@ const PATH_KEYS = new Map([
 ]);
 
 /**
- * The one word the live line shows of a file tool's path: the path relative to the
- * worktree with `/` separators, `outside` when it leaves it (a lexical test, no file is read), or
- * `(left out)` when it holds a secret.
+ * A file tool's path relative to the worktree with `/` separators; none when it leaves it (a lexical
+ * test, no file is read).
  */
-const pathWord = (file: string, worktree: string): string => {
+const inTree = (file: string, worktree: string): string | undefined => {
   const shown = relative(worktree, resolve(worktree, file));
   const segments = shown.split(sep);
-  if (segments[0] === '..' || isAbsolute(shown)) return 'outside';
-  const word = segments.join('/') || '.';
+  if (segments[0] === '..' || isAbsolute(shown)) return undefined;
+  return segments.join('/') || '.';
+};
+
+/**
+ * The one word the live line shows of a file tool's path: the path in the worktree, `outside` when
+ * it leaves it, or `(left out)` when it holds a secret.
+ */
+const pathWord = (file: string, worktree: string): string => {
+  const word = inTree(file, worktree);
+  if (word === undefined) return 'outside';
   return findSecrets(word, () => false).length === 0 ? word : '(left out)';
 };
 
@@ -294,7 +311,12 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   const messages = new Set<string>();
   // The receipt: each call's tool and a shell's command prefix, the calls denied, and
   // what the result says the run took.
-  const calls = new Map<string, { name: string; prefix?: string }>();
+  // A call also keeps what the run record needs of its answer.
+  const calls = new Map<
+    string,
+    { name: string; prefix?: string; path?: string; ran?: { ended?: 'succeeded' | 'failed' } }
+  >();
+  const recorded = runRecorder();
   const deniedCalls = new Set<string>();
   const families: Receipt['denied'] = [];
   let edits = 0;
@@ -438,13 +460,31 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
         }
       }
     }
+    // A helper's messages and claude's own are not what the run said last.
+    const said = mainThread && event.message.model !== '<synthetic>';
     for (const block of event.message.content) {
+      if (said && block.type === 'text' && typeof block.text === 'string') {
+        recorded.message(block.text);
+      }
       const use = ClaudeToolUse.safeParse(block);
       if (!use.success) continue;
       const { id, name, input } = use.data;
-      const prefix =
-        SHELLS.has(name) && typeof input.command === 'string' ? prefixOf(input.command) : undefined;
-      calls.set(id, prefix === undefined ? { name } : { name, prefix });
+      const command =
+        SHELLS.has(name) && typeof input.command === 'string' ? input.command : undefined;
+      const prefix = command === undefined ? undefined : prefixOf(command);
+      const ran = command === undefined ? undefined : recorded.command(command);
+      const key = PATH_KEYS.get(name);
+      const file = key === undefined ? undefined : input[key];
+      const path =
+        typeof file === 'string' && asked.worktree !== undefined
+          ? inTree(file, asked.worktree)
+          : undefined;
+      calls.set(id, {
+        name,
+        ...(prefix === undefined ? {} : { prefix }),
+        ...(path === undefined ? {} : { path }),
+        ...(ran === undefined ? {} : { ran }),
+      });
       if (mainThread) {
         lastTool = shownCall(name, input, prefix, asked.worktree);
         denied = false;
@@ -460,12 +500,16 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       if (!result.success) continue;
       const id = result.data.tool_use_id;
       const failed = result.data.is_error === true;
+      const call = calls.get(id);
+      if (call?.ran !== undefined) call.ran.ended = failed ? 'failed' : 'succeeded';
+      if (!failed && call?.path !== undefined) {
+        recorded.file(WRITERS.has(call.name) ? 'changed' : 'read', call.path);
+      }
       // A denied call comes back as an error too: it is counted as a denial.
       if (failed && !deniedCalls.has(id)) {
-        const call = calls.get(id);
         tally(errorFamilies, 'prefixes', call?.name ?? '', call?.prefix);
       }
-      if (!failed && WRITERS.has(calls.get(id)?.name ?? '')) edits += 1;
+      if (!failed && WRITERS.has(call?.name ?? '')) edits += 1;
     }
   };
 
@@ -585,6 +629,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       lines,
     }),
     receipt,
+    record: recorded.record,
     // The stall's sign of life is the last line of any kind, and it judges no turns.
     progress: () => ({
       lastProgressAt: lastLineAt,

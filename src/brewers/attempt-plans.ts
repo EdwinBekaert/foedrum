@@ -91,6 +91,7 @@ import { knowsAccountSwitch } from './claude/command.ts';
 import { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
+import { recordedIn, runRecordInput } from './run-record.ts';
 import { sendBackChecks } from './send-back.ts';
 
 export interface AttemptPlans {
@@ -382,12 +383,17 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
               listed: again?.rules,
             };
       if (listed !== undefined) listedFor.set(attemptKey.encode(ref), { ref, rules: listed });
-      const commentsHeard = heardIn(inputs);
+      // A new session in the worktree of an earlier one is handed what was done there.
+      const taken = session.workingCopyOf;
+      const done =
+        taken === undefined || step === undefined ? undefined : recordedIn(step, taken, attempt);
+      const given = done === undefined ? inputs : [...inputs, runRecordInput(stepId, done)];
+      const commentsHeard = heardIn(given);
       // The line the brewer is told to run is allowed to its shell: a resumed session holds it from
       // its first attempt, which no input of this one carries.
       const testChanged =
         resumes === undefined
-          ? inputs.find(({ source }) => source.kind === 'test-changed')?.text
+          ? given.find(({ source }) => source.kind === 'test-changed')?.text
           : ranIn === undefined
             ? undefined
             : await testChangedFor(batch, ranIn.madeBy, found, ranIn.worktree);
@@ -399,7 +405,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         brewer: found.brewer,
         instructions: found.instructions,
         worktree: scratch ?? worktree.path,
-        inputs,
+        inputs: given,
+        ...(taken === undefined ? {} : { takenOver: true as const }),
         // On a backup, the block of the agent that runs; else the step's.
         models: agentOfStep(
           session.asked === undefined ? found.agent : session.agent,
@@ -457,7 +464,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...(earlier === undefined ? {} : { earlier }),
         ...(houseYeast === undefined ? {} : { houseYeast }),
         ...(commentsHeard === undefined ? {} : { commentsHeard }),
-        read: { ...readsOf(found, inputs), ...(maps === undefined ? {} : { maps }) },
+        read: { ...readsOf(found, given), ...(maps === undefined ? {} : { maps }) },
       };
       // Every attempt's worktree gets its repository's dependencies before the brewer starts: a
       // resumed one too, since the driver may have added its worktree again. Not for a brewer
