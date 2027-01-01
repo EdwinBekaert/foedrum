@@ -58,7 +58,9 @@ const recordLines = (end: ReviewDone, outcome: OutcomeOfProblem): string[] => {
     `${line(each.rule)}, on main: ${marked(each.main, each.mainNotShown)}`,
     `${line(each.rule)}, on the branch: ${marked(each.branch, each.branchNotShown)}`,
   ]);
+  const { ran } = end;
   return [
+    ...(ran === undefined ? [] : [`Ran at model level ${ran.level}, effort ${ran.effort}`]),
     ...section('Earlier problems', [
       ...(end.answers ?? []).map(
         ({ number, answer, evidence }) => `Problem ${number}: ${answer} (${line(evidence)})`,

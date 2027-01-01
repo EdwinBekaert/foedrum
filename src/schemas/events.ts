@@ -5,6 +5,7 @@ import { HouseYeastSelection } from './house-yeast.ts';
 import { PathSafeId, Repo, RepositoryAlias, SessionId } from './ids.ts';
 import { MOST_PROPOSALS } from './learning-list.ts';
 import { ProposalSource } from './lesson.ts';
+import { Effort } from './models.ts';
 import {
   BlockerKind,
   KeptFinding,
@@ -1737,8 +1738,8 @@ export const Event = z.discriminatedUnion('type', [
     at: Timestamp,
   }),
   // A review asked of the `head` of an open pull request: of `files`, of what changed `since` the
-  // commit the last finished review read, or of every changed file. One of every file ends the
-  // verdicts given on that head before it.
+  // commit the last finished review read, or of every changed file, at the `effort` named for it
+  // alone. One of every file ends the verdicts given on that head before it.
   z.strictObject({
     type: z.literal('pull_request.review_asked'),
     batchId: BatchId,
@@ -1746,6 +1747,7 @@ export const Event = z.discriminatedUnion('type', [
     head: CommitSha,
     files: z.array(NonEmpty).min(1).max(MOST_REVIEW_FILES).exactOptional(),
     since: CommitSha.exactOptional(),
+    effort: Effort.exactOptional(),
     by: NonEmpty,
     via: Surface,
     at: Timestamp,

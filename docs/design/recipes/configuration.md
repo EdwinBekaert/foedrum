@@ -173,6 +173,9 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   `foedrum barkeeper` refuses an agent, level or effort that `models.jsonc` does not define with one line, and opens nothing.
   Where the Brewery has the key, `foedrum serve`, `brew`, `resume` and `doctor` check it too, the defaults for what it leaves out included: serve, brew and resume refuse to start, doctor reports it, and [a running serve](#while-serve-runs) takes over no changed file until it is fixed.
   A Brewery whose [`turnedOff`](#turning-a-file-off) names the brewer `barkeeper` gets no session, and `serve`, `brew`, `resume` and `doctor` leave its key unchecked ([ADR 2349b](../../adr/2349b-turning-off-the-brewer-barkeeper-stops-its-session.md), [ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
+- `review`, at the top level, is optional and says what [a review](../humans/commands.md#the-verdict-and-the-review) runs at: `model` (a level) and `effort`, each optional, which the Brewery's `agent` translates in `models.jsonc` ([ADR 2397](../../adr/2397-a-review-s-level-and-effort-are-a-setting-and-its-effort-can-be-named-for-one-review.md)).
+  Left out, `model` is the first of `strong`, `standard` and `light` that the agent names, and `effort` is `moderate` or else `small`.
+  A level or effort named that the agent does not have is one line each: serve, brew and resume refuse to start, doctor reports it, and [a running serve](#while-serve-runs) takes over no changed file until it is fixed.
 - Five settings, all optional, name what fills a role ([ADR 2339](../../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)):
 
   | Setting | Default | Role | What fills it |
@@ -240,7 +243,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
 - `brewery`, `githubApi`, the work root, `keepAwake`, and the repositories (which ones, and each one's `source`, `base`, `alias` and clone) need a restart.
   Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
   A repository taken out goes on with the last good settings it had until that restart.
-- A session of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) takes the `agent`, its `models.jsonc`, and the repository's `setup` and `tools` in force as it starts, and keeps them until it ends; `reviewConcurrency` follows the file too ([ADR 2400b](../../adr/2400b-a-review-session-takes-the-agent-setup-and-tools-in-force-as-it-starts.md)).
+- A session of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) takes the `review` key, the `agent`, its `models.jsonc`, and the repository's `setup` and `tools` in force as it starts, and keeps them until it ends; `reviewConcurrency` follows the file too ([ADR 2400b](../../adr/2400b-a-review-session-takes-the-agent-setup-and-tools-in-force-as-it-starts.md)).
 - The session of a [small fix](../humans/commands.md#a-small-fix) is built from the settings serve started with, so a changed brewer file or recipe level, `agent`, `models.jsonc`, or `setup`, `tools` or checks of a repository reaches fixes only after a restart, again with no line that asks for one.
 - On native Windows, a check step, `setup` or `afterRules` that a change adds is said to run outside an OS sandbox, as at the start (`outsideSandboxLines`, `src/cli/serve-lines.ts`).
 

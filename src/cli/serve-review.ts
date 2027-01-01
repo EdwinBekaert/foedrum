@@ -38,7 +38,10 @@ const MOST_STREAM_BYTES = 64 * 1024 * 1024;
 /** How much of what a failed claude printed its reason keeps, from the end. */
 const MOST_REASON = 600;
 
-/** The level a review runs on: the strongest short of the dearest that the agent names. */
+/**
+ * The level a review runs on where foedrum.jsonc names none: the strongest short of the dearest
+ * that the agent names.
+ */
 const LEVELS = [ModelLevel.enum.strong, ModelLevel.enum.standard, ModelLevel.enum.light];
 
 const Answered = z.looseObject({ type: z.literal('result'), structured_output: ReviewAnswer });
@@ -75,7 +78,18 @@ export const reviewSessionOf = ({
 }: ReviewSessionDeps): ReviewSession => {
   const { workRoot, brewerEnv } = setup;
   return async (
-    { inputs, pullRequest, head, files, followUp, left, rules, settings: asNow },
+    {
+      inputs,
+      pullRequest,
+      head,
+      files,
+      followUp,
+      left,
+      rules,
+      settings: asNow,
+      effort: asked,
+      chose,
+    },
     signal,
   ) => {
     try {
@@ -87,16 +101,22 @@ export const reviewSessionOf = ({
       const { repo, number } = pullRequestOf(pullRequest);
       // Where the repository lives is bound at start; its setup and tools and the agent are not.
       const repository = repositoryIn(setup, repo);
-      const { models, repositories } = asNow ?? setup;
+      const { models, repositories, review } = asNow ?? setup;
       const now = repositories.find((each) => sameRepo(each.repo, repo));
       if (repository === undefined || now === undefined) {
         throw new Error(`${repo} is no repository of this Brewery`);
       }
-      const model = LEVELS.map((level) => models.models[level]).find((each) => each !== undefined);
-      const effort = models.efforts.moderate ?? models.efforts.small;
-      if (model === undefined || effort === undefined) {
-        throw new Error('models.jsonc names no claude model and effort for a review');
+      const level = review?.model ?? LEVELS.find((each) => models.models[each] !== undefined);
+      const named =
+        asked ?? review?.effort ?? (models.efforts.moderate === undefined ? 'small' : 'moderate');
+      const model = level === undefined ? undefined : models.models[level];
+      const effort = models.efforts[named];
+      if (level === undefined || model === undefined || effort === undefined) {
+        throw new Error(
+          `models.jsonc names no claude model and effort for a review at level ${level ?? LEVELS.join(' or ')} and effort ${named}`,
+        );
       }
+      chose?.({ level, effort: named });
       const clone = worktreeClonePath(workRoot, repository);
       const own = ownRemote(workRoot, repository.repo);
       const tip = await openBranchPush({ git, clone, own }).baseTip(

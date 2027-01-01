@@ -262,6 +262,8 @@ export interface ServeSetup {
   barkeeperDecidesReady?: boolean;
   /** How many review sessions and small fixes may run at once; they take no brewing slot. */
   reviewConcurrency?: number;
+  /** The level and effort foedrum.jsonc names for a review. */
+  review?: BreweryConfig['review'];
   /** The changed lines a small fix may have. */
   fixLines?: number;
   /**
@@ -512,17 +514,21 @@ export const barkeeperChoice = ({ agent, barkeeper }: BreweryConfig) => ({
 });
 
 /**
- * The model levels in use on the agent `agent`: those of the recipes' brewer steps, and the
- * Barkeeper's when its session runs on that agent.
+ * The model levels in use on the agent `agent`: those of the recipes' brewer steps, the review's
+ * when foedrum.jsonc names one and this is the Brewery's agent, and the Barkeeper's when its
+ * session runs on that agent.
  */
 export const levelsInUse = (
   stepLevels: readonly ModelLevel[],
   config: BreweryConfig | undefined,
   agent: string,
 ): ModelLevel[] => {
-  if (config === undefined || barkeeperTurnedOff(config)) return [...stepLevels];
+  if (config === undefined) return [...stepLevels];
+  const reviewed = (config.agent ?? DEFAULT_AGENT) === agent ? config.review?.model : undefined;
+  const levels = reviewed === undefined ? [...stepLevels] : [...stepLevels, reviewed];
+  if (barkeeperTurnedOff(config)) return levels;
   const barkeeper = barkeeperChoice(config);
-  return barkeeper.agent === agent ? [...stepLevels, barkeeper.brewer.model] : [...stepLevels];
+  return barkeeper.agent === agent ? [...levels, barkeeper.brewer.model] : levels;
 };
 
 /** The agents in use that models.jsonc defines: the Brewery's, and each a brewer step names. */
@@ -593,13 +599,30 @@ const barkeeperProblems = (
   }
 };
 
+// A review runs on the Brewery's agent. What the key leaves out falls back on what the agent has.
+const reviewProblems = (
+  { review }: BreweryConfig,
+  name: string,
+  agent: Agent,
+  problems: string[],
+): void => {
+  const { model, effort } = review ?? {};
+  const which = `foedrum.jsonc: review: the agent "${name}" in models.jsonc has no`;
+  if (model !== undefined && !Object.hasOwn(agent.models, model)) {
+    problems.push(`${which} model for the level "${model}"`);
+  }
+  if (effort !== undefined && !Object.hasOwn(agent.efforts, effort)) {
+    problems.push(`${which} effort for the effort "${effort}"`);
+  }
+};
+
 /**
  * The Brewery-file checks serve, brew and resume refuse by and `foedrum doctor` reports, with the
  * same line, added to `problems` all at once: models.jsonc, what foedrum.jsonc must
  * name, the default recipe, what it turns off, each step's agent, level and effort and its
- * `barkeeper` key. `config` is foedrum.jsonc as it was read, undefined when it did not pass, which
- * is its reader's problem to say. Returns the agent foedrum.jsonc names with its name, and every
- * agent; undefined when a models file did not pass or none defines that agent.
+ * `barkeeper` and `review` keys. `config` is foedrum.jsonc as it was read, undefined when it did
+ * not pass, which is its reader's problem to say. Returns the agent foedrum.jsonc names with its
+ * name, and every agent; undefined when a models file did not pass or none defines that agent.
  */
 export const breweryFileProblems = (
   config: BreweryConfig | undefined,
@@ -684,6 +707,7 @@ export const breweryFileProblems = (
   if (config?.barkeeper !== undefined && !barkeeperTurnedOff(config) && agents !== undefined) {
     barkeeperProblems(config, agents, name, problems);
   }
+  if (config !== undefined && agent !== undefined) reviewProblems(config, name, agent, problems);
   return agents === undefined || agent === undefined ? undefined : { name, agent, agents };
 };
 
@@ -901,6 +925,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       ...(config.reviewConcurrency === undefined
         ? {}
         : { reviewConcurrency: config.reviewConcurrency }),
+      ...(config.review === undefined ? {} : { review: config.review }),
       ...(config.fixLines === undefined ? {} : { fixLines: config.fixLines }),
       fixBrewer: (name) => {
         const found = shelf.brewer(name);

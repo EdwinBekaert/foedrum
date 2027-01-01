@@ -7232,6 +7232,15 @@
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
         },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "small",
+            "moderate",
+            "larger",
+            "full"
+          ]
+        },
         "by": {
           "type": "string",
           "pattern": "\\S"
@@ -7563,6 +7572,34 @@
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   }
+                },
+                "ran": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "light",
+                        "standard",
+                        "strong",
+                        "extreme"
+                      ]
+                    },
+                    "effort": {
+                      "type": "string",
+                      "enum": [
+                        "small",
+                        "moderate",
+                        "larger",
+                        "full"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "effort"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
