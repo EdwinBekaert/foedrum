@@ -13,6 +13,7 @@ import type { Batch, State, Verdict } from '../../src/engine/fold.ts';
 import { reviewEnd } from '../../src/engine/review-record.ts';
 import type { ReviewRunEvent } from '../../src/engine/review-runs.ts';
 import type { ReviewRequest, ReviewResult } from '../../src/engine/review-session.ts';
+import { finishedReviews } from '../../src/engine/review-follow-up.ts';
 import { reviewShown } from '../../src/engine/review-show.ts';
 import { verdictText } from '../../src/engine/verdict-post.ts';
 import type { GitHubReads } from '../../src/github/reads.ts';
@@ -463,6 +464,27 @@ describe('the record of a review at its edges', () => {
     ];
     const text = verdictText({ headReviews } as unknown as Batch, verdict, () => true);
     assert.match(text, /^- 1 of 1 changed files read\.$/m);
+  });
+
+  it("counts a follow-up's files as those changed since the commit it starts from", () => {
+    const end = done({ changed: ['src/a.js'], read: ['src/a.js'] });
+    const headReviews = [{ ...asked, since: 'c'.repeat(40), end }];
+
+    const text = verdictText({ headReviews } as unknown as Batch, verdict, () => true);
+
+    assert.match(text, /^- 1 of 1 files changed since then read\./m);
+  });
+
+  it('counts no finished review of another pull request as one of this one', () => {
+    const headReviews = [
+      { ...asked, pullRequest: OTHER, end: done({ changed: ['src/other.js'] }) },
+      { ...asked, end: done({ changed: ['src/own.js'] }) },
+    ];
+
+    assert.deepEqual(
+      finishedReviews({ headReviews }, URL_1).map(({ end }) => end.changed),
+      [['src/own.js']],
+    );
   });
 
   it('names as run no command the events of the session do not show', () => {

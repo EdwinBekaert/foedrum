@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { waitingIn } from '../../src/cli/notify.ts';
 import type { CliContext } from '../../src/cli/run.ts';
 import { commandLines } from '../../src/cli/serve-lines.ts';
 import { commentId } from '../../src/engine/claim-effects.ts';
@@ -12,6 +13,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { mergeAfterEffects, recordAwaited, waitPath } from '../../src/engine/merge-after.ts';
+import { mergeWaits } from '../../src/engine/merge-wait.ts';
 import { readyForReviewEffects } from '../../src/engine/ready-for-review.ts';
 import { statusEffects } from '../../src/engine/status-comment.ts';
 import { githubClaimHost } from '../../src/github/claims.ts';
@@ -494,6 +496,73 @@ describe('the parts of a wait', () => {
 
     assert.ok(body.includes(`waits for ${UNNAMED} to merge`), body);
     assert.doesNotMatch(body, VAULT);
+  });
+
+  const THIRD_URL = 'https://github.com/acme/web/pull/91';
+  /** The pull request on tap, which waits for `OTHER_URL` and `THIRD_URL`; `closed` were closed. */
+  const waitsForTwo = (...closed: readonly string[]) =>
+    fold([
+      ...openedOnTap(),
+      ...[OTHER_URL, THIRD_URL].map((other) =>
+        mergeAfterSetEvent({ pullRequest: fixPullRequest, other }),
+      ),
+      ...closed.map((other) =>
+        eventBuilders['pull_request.awaited_read']({
+          pullRequest: fixPullRequest,
+          other,
+          state: 'closed',
+        }),
+      ),
+    ]);
+
+  it('asks for a decision though only a later one of two awaited ones was closed', () => {
+    const state = waitsForTwo(THIRD_URL);
+    const batch = state.batches.get('b1');
+    assert.ok(batch);
+
+    assert.equal(mergeWaits(state, batch).get(fixPullRequest), 'closed');
+  });
+
+  it('tells each of two closed waits of one pull request under a key of its own', () => {
+    const told = waitingIn(waitsForTwo(OTHER_URL, THIRD_URL), {
+      brewery: 'acme/brewery',
+      hostname: 'github.com',
+    }).filter(({ kind }) => kind === 'closed');
+
+    assert.equal(told.length, 2);
+    assert.equal(new Set(told.map(({ key }) => key)).size, 2);
+  });
+
+  it('reads who can see a repository before its comment names the awaited one', async () => {
+    let known = false;
+    let body = '';
+    const { due, target } = mergeAfterEffects({
+      host: {
+        find: async () => undefined,
+        create: async (_repo, _number, text) => {
+          body = text;
+          return 1;
+        },
+      },
+      // Unknown until a read succeeds, as after a first read that failed.
+      visibility: {
+        of: () => (known ? 'public' : undefined),
+        read: async () => {
+          known = true;
+        },
+      },
+    });
+    const other = 'https://github.com/acme/vault/pull/5';
+    const events = [
+      eventBuilders['batch.ordered']({ batchId: '12-1' }),
+      mergeAfterSetEvent({ batchId: '12-1', pullRequest, other }),
+    ];
+    const [key] = due(fold(events), '12-1');
+    assert.ok(key);
+
+    await target.apply(effectKey.encode(key), new AbortController().signal);
+
+    assert.ok(body.includes(`waits for ${other} to merge`), body);
   });
 
   it('serve says who set a wait and who took it back', () => {

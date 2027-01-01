@@ -310,6 +310,38 @@ describe('a pull request that is to merge after another one', () => {
     assert.ok(saysOfOther(await status(), DECISION), await status());
   });
 
+  it('the status comment of a briefed pull request does not call it ready once the other is closed', async () => {
+    const other = await ready();
+    assert.match(w.status(), /is ready to merge/);
+    await waitFor();
+
+    other.closed = true;
+    await w.serve();
+
+    assert.ok(saysOfOther(w.status(), /closed/i), w.status());
+    assert.doesNotMatch(w.status(), /is ready to merge/);
+  });
+
+  it('foedrum status names a pull request that waits only once, where it says what it waits for', async () => {
+    await ready();
+    await waitFor();
+
+    const shown = await status();
+
+    assert.equal(shown.split(urlOf()).length - 1, 1, shown);
+    assert.match(shown, new RegExp(`${urlOf()} waits for `));
+  });
+
+  it('merge-after says whether it set the wait or took it back', async () => {
+    await brewed();
+
+    const set = await mergeAfter([w.target(), OTHER]);
+    const cleared = await mergeAfter([w.target(), OTHER, '--clear']);
+
+    assert.match(set.stdout, / waits for .*it is not ready until/);
+    assert.match(cleared.stdout, / no longer waits for /);
+  });
+
   it('the lane label of a wait on a closed pull request asks for an answer', async () => {
     await closedOther();
 
