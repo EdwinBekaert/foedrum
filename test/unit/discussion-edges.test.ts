@@ -74,6 +74,25 @@ describe('the text of a discussion, form by form', () => {
     assert.equal(harmless(had, had), had);
   });
 
+  it('makes harmless a mention and a reference the old text held only inside code', () => {
+    // GitHub acts on nothing in code, so the ticket never mentioned or linked them.
+    const old = 'Run `npm i @types/node`, see `#7`.';
+    assert.equal(
+      rewritten(`${old} Ask @types/node about #7.`, old, old, undefined),
+      `${old} Ask types/node about no. 7.`,
+    );
+  });
+
+  it('removes a closing keyword the old text held only inside code', () => {
+    const old = 'See #3, and never write `closes #3`.';
+    assert.equal(rewritten('closes #3', old, old, undefined), '#3');
+  });
+
+  it('removes a closing keyword the old text held only before a longer number', () => {
+    const old = 'Closes #12. See #1.';
+    assert.equal(rewritten('Closes #1.', old, old, undefined), '#1.');
+  });
+
   it('names a target only by a first line that is one of the repositories', () => {
     assert.equal(targetNamed('\u{FEFF}acme/web\r\nmore', ['Acme/Web']), 'acme/web');
     assert.equal(targetNamed('evil/other', ['acme/web']), undefined);
