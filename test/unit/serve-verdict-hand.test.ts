@@ -10,6 +10,7 @@ import { type BaseCheckRepository, checkHandHead } from '../../src/engine/base-c
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { recordChecks } from '../../src/engine/pr-checks.ts';
 import { checkedHead } from '../../src/engine/review-verdict.ts';
+import { PushResult } from '../../src/schemas/store.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { openMergeTree } from '../../src/workspace/merge-tree-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -161,18 +162,23 @@ describe('a head pushed by hand that something holds back', () => {
     assert.equal(w.draft(), false, lines());
 
     ok(await w.cli(['send-back', w.target(), 'Name the flag.']));
-    const seen: boolean[] = [];
-    await w.serve(
-      {},
-      {
-        base: true,
-        each: async () => {
-          if (state().batches.get('12-1')?.lane.kind === 'brewing') seen.push(w.draft());
-        },
-      },
-    );
+    await w.serve({}, { base: true });
 
-    assert.ok(seen.includes(true), `${seen}\n${lines()}`);
+    // The fix round can end between two waits, so the record tells the order, not a look at a wait.
+    const events = w.f.store.eventsAfter(0).map(({ event }) => event);
+    const drafted = events.findIndex(
+      (event) =>
+        event.type === 'effect.applied' &&
+        event.key === JSON.stringify(['12-1', 'brief.1.draft.1']),
+    );
+    const moved = events.findIndex(
+      (event) =>
+        event.type === 'effect.applied' &&
+        PushResult.safeParse(event.result).data?.moved === handHead,
+    );
+    assert.ok(drafted >= 0, lines());
+    assert.ok(moved > drafted, `drafted at ${drafted}, moved at ${moved}\n${lines()}`);
+    assert.equal(w.draft(), true, lines());
   });
 
   it('is held by a recorded review that has to start a fix round', async () => {
