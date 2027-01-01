@@ -10,13 +10,13 @@ Once someone else pushed to its branch, a recorded review that asked for changes
 ## Decision
 
 - **A pull request someone else pushed to is read while a recorded review from GitHub waits on it** (`recordReviews`, `src/engine/pr-reviews.ts`): one the batch's ledger opened, that has not ended, while the batch brews or is on tap with it.
-- **The record follows GitHub as for any other**: a review dismissed or approved since leaves it, and one submitted since is recorded.
+- **The record follows GitHub as for any other**: a request for changes dismissed or approved since leaves it, and a review submitted since that asks for changes is recorded.
 - **None of its reviews sends the batch back.**
 - **A `send-back` note alone has nothing read**: it is no review GitHub lists.
 
 ## Consequences
 
-- Dismissing or approving on GitHub clears a recorded review of such a pull request at the next pass.
+- Dismissing or approving on GitHub clears a recorded request for changes of such a pull request at the next pass.
 - A "Comment" review stays on record, since no later state of its reviewer takes it back.
 - A new review recorded there ends the verdicts given on the pull request, as any new request for changes does.
 - Each such pull request costs the conditional review requests of a followed one until no recorded review waits.
