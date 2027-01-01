@@ -5,3 +5,5 @@
 export const longest = 200;
 
 export const code = (id: string): string => `\`${id}\``;
+
+export const shortSha = (sha: string): string => sha.slice(0, 8);

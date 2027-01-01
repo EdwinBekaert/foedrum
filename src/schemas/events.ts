@@ -1175,6 +1175,30 @@ export function hasCycle<K>(
 const Origin = z.enum(['project', 'brewery', 'default']);
 export type Origin = z.infer<typeof Origin>;
 
+/** A recipe, brewer or lens file as an attempt read it when it started. */
+const RecordedFile = z.strictObject({
+  origin: Origin,
+  // Its name without its origin: a recipe's, a brewer's, or a lens's `diff/<name>`.
+  name: NonEmpty,
+  // Its path from the root of its repository, a default's under `defaults/`.
+  path: NonEmpty,
+  // The git blob id of the text read.
+  version: z.string().regex(/^[0-9a-f]{40}$/),
+  // A commit that holds that text, when there is one.
+  commit: CommitSha.exactOptional(),
+  // `owner/name` of the GitHub repository that has `commit`, when one does.
+  repo: Repo.exactOptional(),
+});
+export type RecordedFile = z.infer<typeof RecordedFile>;
+
+/** The files of a brewer's step. */
+const StepFiles = z.strictObject({
+  recipe: RecordedFile,
+  brewer: RecordedFile,
+  lenses: z.array(RecordedFile),
+});
+export type StepFiles = z.infer<typeof StepFiles>;
+
 // A human's choice records who issued it and from where; a label's or the router's has neither.
 const chosen = {
   type: z.literal('batch.recipe_chosen'),
@@ -1286,6 +1310,8 @@ export const Event = z.discriminatedUnion('type', [
       .optional(),
     // An interactive step's: when its session opened, a person's wait.
     interactiveSince: Timestamp.optional(),
+    // A brewer's: the files its session reads, as they were when it was opened.
+    files: StepFiles.exactOptional(),
   }),
   // `readings`: a check step's, one per check it read, in order, or a brewer's, its repository's
   // setup's. `program`: a brewer's, once its agent's session started.

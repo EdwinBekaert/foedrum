@@ -7,6 +7,7 @@ import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { Batch, State } from './fold.ts';
 import type { BrokenProject } from './project-files.ts';
+import type { StepRead } from './step-files.ts';
 import type { StockStep } from './stocktake-record.ts';
 
 /** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
@@ -250,6 +251,8 @@ export interface Recipes {
   broken?(asked: Asked): BrokenProject | undefined;
   /** Whose file the recipe `name` is, as asked. */
   origin?(name: string, asked?: Asked): Origin | undefined;
+  /** The files step `stepId` of the recipe `name` reads; undefined for a step of no brewer. */
+  stepFiles?(name: string, stepId: string, asked?: Asked): StepRead | undefined;
 }
 
 /** Whether the Taster at `stepId` reviews a plan, not a diff: its lenses are plan lenses. */

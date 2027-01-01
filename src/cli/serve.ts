@@ -35,6 +35,7 @@ import { reviewedIssue } from '../engine/reviewed-issue.ts';
 import { createSchedules, learningAsked } from '../engine/schedules.ts';
 import { askedFor, askedOf } from '../engine/shelf.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
+import type { Committed } from '../engine/step-files.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
@@ -225,6 +226,8 @@ export interface ServeShell {
   gh: ExecProcess;
   /** git, for the commits red proofs and the testsUnchanged guard read. */
   git: Git;
+  /** What the commits of the Brewery's checkout and of Foedrum's own hold of a step's files. */
+  committed?: Committed;
   /**
    * One attempt of a measuring step on the tasting comparison of the checkout Foedrum's code runs
    * from; absent, such a step is blocked on its environment.

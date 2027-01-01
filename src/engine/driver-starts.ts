@@ -31,6 +31,7 @@ import {
   type Attempt,
   attemptRecipeOf,
   type Batch,
+  brewerRefOf,
   type Proof,
   proofOf,
   type State,
@@ -50,6 +51,7 @@ import {
   retriedBy,
 } from './session-resume.ts';
 import { askedOf, type Repositories } from './shelf.ts';
+import { recordedFiles, type StepFiles } from './step-files.ts';
 import { recordedStocktake } from './stocktake-record.ts';
 import { attemptStart, sameRepo } from './task-tree.ts';
 
@@ -68,6 +70,8 @@ export interface AttemptStartsOptions {
   repositories?: Repositories | undefined;
   worktrees: readonly RepositoryWorktrees[];
   basesOf?: DriverOptions['basesOf'];
+  recipesOf?: DriverOptions['recipesOf'];
+  committed?: DriverOptions['committed'];
   brews: (attempt: AttemptRef) => boolean;
   reads: (attempt: AttemptRef) => boolean;
   resumes: (attempt: AttemptRef) => boolean;
@@ -146,6 +150,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     openedAt,
     expired,
     recipes,
+    recipesOf = () => recipes,
     worktrees,
     brews,
     reads,
@@ -172,6 +177,28 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
   /** The recipe `name` as the batch `batchId` asks it. */
   const recipeCalled = (batchId: string, name: string) =>
     recipes.find(name, askedOf(currentState(), batchId, options.repositories));
+
+  /**
+   * What the start of attempt `ref` records of the files its brewer reads; nothing for a step with
+   * no brewer. A prove attempt reads those of the attempt it proves.
+   */
+  const filesOf = async (ref: AttemptRef): Promise<{ files?: StepFiles }> => {
+    const state = currentState();
+    const of = brewerRefOf(state, ref);
+    const asked = askedOf(state, of.batchId, options.repositories);
+    const name = attemptRecipeOf(state, of) ?? '';
+    const read = recipesOf(ref).stepFiles?.(name, of.stepId, asked);
+    return read === undefined ? {} : { files: await recordedFiles(read, asked, options.committed) };
+  };
+
+  /**
+   * The record of the attempt `from`, whose session is resumed: that session holds those texts and
+   * reads none again.
+   */
+  const filesHeld = (from: AttemptRef): { files?: StepFiles } => {
+    const files = (attemptOf(currentState(), from) as { files?: StepFiles } | undefined)?.files;
+    return files === undefined ? {} : { files };
+  };
 
   /**
    * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict:
@@ -217,7 +244,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     const since = interactive(ref) ? { interactiveSince: at } : {};
     const started = { type: 'step.started', ...ref, at, ...since } as const;
     if (worktrees.length === 0) {
-      return recordStart(started, (tx) => leaseAttempt(tx, key));
+      const record = { ...started, ...(await filesOf(ref)) };
+      return recordStart(record, (tx) => leaseAttempt(tx, key));
     }
     // The lease first: only the holder of an attempt's lease may make its worktree. Read in the
     // transaction that writes it: another driver that lost the batch to a takeover may have
@@ -260,7 +288,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       );
       if (resumed.kind === 'resumed') {
         // In the worktree of the session it continues, with none of its own.
-        if (!recordOrRelease(key, { ...started, session: resumed.session })) return false;
+        const record = { ...started, session: resumed.session, ...filesHeld(resumed.from) };
+        if (!recordOrRelease(key, record)) return false;
         // A routed fix's merge, kept in that worktree or made again in one recreated without it.
         if (!routedStart(batch, ref) || resumed.start === undefined) return true;
         const { worktree: path } = resumed.session;
@@ -319,7 +348,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     const session = brews(ref) ? { session: newSession(ref, made.path, fallback) } : {};
     const read = bases.length > 0 ? { bases: [...bases] } : {};
-    if (!recordOrRelease(key, { ...started, ...session, worktree, ...read })) return false;
+    const record = { ...started, ...session, worktree, ...read, ...(await filesOf(ref)) };
+    if (!recordOrRelease(key, record)) return false;
     return mergeBase(ref, key, repository, made, fetched);
   };
 
@@ -384,7 +414,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
           : undefined,
       );
       if (resumed.kind === 'resumed') {
-        return recordOrRelease(key, { ...started, session: resumed.session });
+        const held = filesHeld(resumed.from);
+        return recordOrRelease(key, { ...started, session: resumed.session, ...held });
       }
       fallback = resumed.fallback;
       if (afterOverrun(batch, ref)) return fail(overrunUnresumed(ref, fallback));
@@ -394,7 +425,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       return fail(unstarted(reason));
     }
     const session = newSession(ref, made.folder, fallback);
-    return recordOrRelease(key, { ...started, session, checkouts: made.checkouts });
+    const record = { ...started, session, checkouts: made.checkouts, ...(await filesOf(ref)) };
+    return recordOrRelease(key, record);
   };
 
   /**
@@ -549,7 +581,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       found: Extract<Resumption, { kind: 'resume' }>,
     ) => (() => Promise<{ path: string; start?: string }>) | undefined,
   ): Promise<
-    | { kind: 'resumed'; session: StartedSession; start?: string }
+    | { kind: 'resumed'; session: StartedSession; from: AttemptRef; start?: string }
     | { kind: 'fresh'; fallback?: string }
   > => {
     // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
@@ -616,7 +648,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     try {
       const { path, start } = await giveBack();
       const resumedIn = { id: session, agent: agent(ref), resumes: session, worktree: path };
-      return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
+      const at = start === undefined ? {} : { start };
+      return { kind: 'resumed', session: resumedIn, from, ...at };
     } catch (error) {
       const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;
       // The session waits for GitHub with the attempt: a fresh start would throw its work away.

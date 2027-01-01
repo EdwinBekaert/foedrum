@@ -30,6 +30,21 @@ What a run of Pint itself shows and the demo's recipe does not (the acceptance T
 
 `foedrum brew`'s own logic is tested on fakes in `test/unit/brew.test.ts`.
 
+**What a step records of its files, proven by a person.** No test reaches GitHub, so a person proves the [record](../engine/events.md) and the [links](../humans/github.md) with two real orders on a ladder repository with a lens of its own.
+Foedrum runs from a checkout, and the Brewery's checkout and that one are each at a commit that a remote branch of `origin` had at the last fetch, with `origin` on the Brewery's host for the Brewery's and on github.com for Foedrum's.
+
+1. In the ladder repository, commit `.foedrum/lenses/diff/correctness.md`, a copy of `defaults/lenses/diff/correctness.md` with one line of its own, and merge it into the base.
+   Its entry in `foedrum.jsonc` does not set `projectFiles` to `false`.
+2. Order one small change there with the label `recipe:pint`, whose Taster reads that lens, and wait until the batch is on tap.
+3. The first order must show:
+   - in its status comment, under **Recipe, brewers and lenses**, `project/` before the lens, `project/diff/correctness`, linked to the file in the ladder repository at the commit the batch recorded as its base;
+   - in the merge brief of its pull request, `project/diff/correctness` with the same link;
+   - for the recipe and the brewers, `default/` or `brewery/` before each name: in the status comment a default linked under `defaults/` in Foedrum's repository and a Brewery's file into the Brewery, and in the merge brief both named with no link.
+4. Set `projectFiles` to `false` on the repository's entry, leave the file where it is, and restart `foedrum serve`.
+5. Order the same change again, as a new issue with the same label.
+6. The second order must show, in its status comment and in the merge brief, `brewery/` before the lens when the Brewery has a `lenses/diff/correctness.md` of its own, else `default/`, and no `project/` before any name.
+7. Read the first order's status comment and merge brief once more: they still say `project/diff/correctness`.
+
 **Browser end-to-end tests** are not built yet.
 From M8, when the dashboard exists, they are to use Playwright Test as a development dependency, subject to the admission checklist.
 Browsers are to be downloaded by an explicit command, not an install script.
