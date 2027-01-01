@@ -62,6 +62,9 @@ export interface FakeApiComment {
 export const pullNode = (pull: { repo: string; number: number }): string =>
   `PR_${pull.repo}#${pull.number}`;
 
+/** The GraphQL id of the issue comment `id`. */
+const commentNode = (id: number): string => `IC_${id}`;
+
 /** A pull request the fake opened, as `POST /repos/{owner}/{repo}/pulls` asked for it. */
 export interface FakeApiPull {
   repo: string;
@@ -229,9 +232,12 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   // The message of each commit made.
   const messages = new Map<string, string>();
   const comments = new Map<string, FakeApiComment[]>();
+  // The node ids of the comments GraphQL hid as outdated.
+  const minimized = new Set<string>();
   // A comment as GitHub answers it: Foedrum posts with gh's login, so its own read as `OWNER`.
   const asComment = ({ id, author, body, association, created, updated }: FakeApiComment) => ({
     id,
+    node_id: commentNode(id),
     user: { login: author },
     body,
     author_association: association ?? (author === login ? 'OWNER' : 'NONE'),
@@ -387,6 +393,15 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     }
     if (query.includes('repository(')) {
       return json(200, { data: { repository: { id: `R_${variables.owner}/${variables.name}` } } });
+    }
+    // A comment hidden as outdated, and whether one is.
+    if (query.includes('minimizeComment')) {
+      const { subjectId } = (variables as { input: { subjectId: string } }).input;
+      minimized.add(subjectId);
+      return json(200, { data: { minimizeComment: { minimizedComment: { isMinimized: true } } } });
+    }
+    if (query.includes('isMinimized')) {
+      return json(200, { data: { node: { isMinimized: minimized.has(String(variables.id)) } } });
     }
     // A pull request marked ready for review, or turned back into a draft.
     const drafting = /markPullRequestReadyForReview|convertPullRequestToDraft/.exec(query)?.[0];

@@ -141,6 +141,39 @@ describe('a review session of a pull request', () => {
     assert.match(verdict, /\d+ more/);
   });
 
+  it('the message counts the changed files past those a record keeps', async () => {
+    const changed = Array.from({ length: 3_001 }, (_, at) => `docs/page-${at}.md`);
+    await reviewedWith(reviewDone(reviewRecord(), changed));
+
+    assert.match(await verdictOn(), /0 of (the )?3001 changed files/);
+  });
+
+  it('a reason a file was not read that names a private repository is not posted', async () => {
+    const record = reviewRecord({
+      files: [
+        { path: 'src/price.js', read: false, why: 'the order of acme/brewery says so' },
+        { path: 'src/receipt.js', read: false, why: 'only its import' },
+      ],
+    });
+    await reviewedWith(reviewDone(record));
+
+    const verdict = await verdictOn();
+    assert.ok(verdict.includes('only its import'), verdict);
+    assert.doesNotMatch(verdict, /acme\/brewery/i);
+  });
+
+  it('a closing keyword in what a person says was reviewed or left out is posted harmless', async () => {
+    await w.serve();
+    const given = await w.ready({ reviewed: 'the code, fixes #3', leftOut: 'docs, closes #4' });
+    assert.equal(given.exitCode, 0, given.stderr);
+    await w.serve();
+
+    const verdict = w.verdicts().at(-1) ?? assert.fail(lines());
+    assert.match(verdict, /the code,/);
+    assert.match(verdict, /docs,/);
+    assert.doesNotMatch(outsideCode(verdict), /\b(fixes|closes)\b/);
+  });
+
   it('a problem a review found holds nothing back', async () => {
     const record = reviewRecord({
       problems: [

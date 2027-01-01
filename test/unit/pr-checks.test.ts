@@ -404,6 +404,31 @@ describe('recordChecks', () => {
     assert.deepStrictEqual(types(), []);
   });
 
+  it('reads no pull request that ended while hand pushes are followed', async () => {
+    onTap();
+    accept({
+      kind: 'record',
+      event: eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest,
+        state: 'merged',
+      }),
+    });
+    const { reader, calls } = fakeReader({ [head]: [passed('build')] });
+    await recordChecks(
+      {
+        log,
+        reader,
+        clock: () => now,
+        failed: (what, error) => failures.push({ what, error }),
+        followsHandPushes: true,
+      },
+      new AbortController().signal,
+    );
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(types(), []);
+  });
+
   it('reports a read that fails, records nothing, and tries again next pass', async () => {
     onTap();
     const { reader, state } = fakeReader({ [head]: new Error('GitHub answered 502') });
