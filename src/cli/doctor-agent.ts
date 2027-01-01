@@ -57,7 +57,7 @@ export const agentChecks = (
   for (const { level, model } of levels) {
     const first = firstOn.get(model);
     if (first === undefined) firstOn.set(model, level);
-    else lines.push(`${level} runs on ${model}, the same as ${first}`);
+    else lines.push(`The agent ${name} runs ${level} on ${model}, the same as ${first}`);
   }
   for (const { level, model } of levels) {
     const note = program.modelNote?.(model);

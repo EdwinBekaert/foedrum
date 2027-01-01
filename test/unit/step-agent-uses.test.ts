@@ -343,7 +343,35 @@ describe('the checks of the agents in use', () => {
 
     assert.deepStrictEqual(
       checks?.lines.filter((line) => line.includes('the same as')),
-      ['standard runs on a-api, the same as light'],
+      ['The agent claude_api runs standard on a-api, the same as light'],
+    );
+  });
+
+  it('name the agent of each line that says two levels run on one model', () => {
+    const agent = claudeModels({ light: 'a-model', standard: 'a-model' });
+
+    const checks = checksOfAgents(
+      [
+        { name: 'claude_sub', agent },
+        { name: 'claude_api', agent },
+      ],
+      'claude_sub',
+      [
+        { model: 'light' },
+        { model: 'standard' },
+        { model: 'light', agent: 'claude_api' },
+        { model: 'standard', agent: 'claude_api' },
+      ],
+      undefined,
+      linux(),
+    );
+
+    assert.deepStrictEqual(
+      checks?.lines.filter((line) => line.includes('the same as')),
+      [
+        'The agent claude_sub runs standard on a-model, the same as light',
+        'The agent claude_api runs standard on a-model, the same as light',
+      ],
     );
   });
 
