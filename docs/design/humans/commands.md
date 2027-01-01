@@ -407,7 +407,7 @@ It ends no verdict, and a problem still there or not answered holds nothing back
 `foedrum point <pull-request> <number>... (--fix | --leave <why>) [--always]` records what happens to each problem named, by its number on the pull request: it is to be fixed, or it is left, with why.
 It records the outcome, who gave it and from where, and changes nothing else; `send-back --points` is what takes a problem to the brewers.
 A later outcome replaces an earlier one, and the log keeps both.
-`--leave` without a reason, or whose reason has nothing left once its secret lines are out, is refused, as is a number no review of the pull request recorded, and then nothing is recorded.
+`--leave` without a reason, or whose reason has nothing left once its secret lines are out or is then longer than 2,000 characters, is refused, as is a number no review of the pull request recorded, and then nothing is recorded.
 It runs from a terminal and from the Barkeeper, who needs no right and no `--reason` for it, and is refused from the plugin; the Barkeeper is refused it while `barkeeperDecidesReady` is off.
 `foedrum review <pull-request> --show` says each problem's score, and its outcome beside it.
 The message of a [verdict](github.md#the-last-word) names each problem that was left, with why, and each with no outcome that no review answered as solved; neither holds the pull request back.
