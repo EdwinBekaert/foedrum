@@ -1104,6 +1104,20 @@ describe('serveSetup: what the review key of foedrum.jsonc names', () => {
     }
   });
 
+  it('refuses a review level and effort a backup of the chain has no translation for, a line each', () => {
+    const models = agentsFile({
+      claude_sub: { ...all, backup: 'next' },
+      next: { ...all, backup: 'last' },
+      last: steps,
+    });
+    const files = { ...inputs().files, config: config({ review }), models };
+    const problems = refused(inputs({ files }));
+    assert.equal(problems.length, 2, problems.join('\n'));
+    for (const named of [/\bextreme\b/, /\bfull\b/]) {
+      assertLine(problems, /^foedrum\.jsonc: /, /\breview\b/, /"last"/, named);
+    }
+  });
+
   it("is ready where the Brewery's agent has the level and effort the review key names", () => {
     assert.equal(ready(given({ review })).agent, 'claude_sub');
   });

@@ -19,7 +19,7 @@ import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import { type Agent, ModelLevel } from '../schemas/models.ts';
+import { type Agent, effortsOf, ModelLevel } from '../schemas/models.ts';
 import { ReviewAnswer } from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import { ownRemote } from '../workspace/attempt-worktrees.ts';
@@ -117,11 +117,15 @@ export const reviewSessionOf = ({
         const on = levelOn(each);
         return on === undefined ? undefined : each.models[on];
       };
-      const models = await defaultAgentFor(choose, current, modelOn);
+      const wanted = asked ?? review?.effort;
+      const noEffort = (each: Agent) =>
+        wanted === undefined || each.efforts[wanted] !== undefined
+          ? undefined
+          : `it has no effort "${wanted}": it has ${effortsOf(each)}`;
+      const models = await defaultAgentFor(choose, current, modelOn, noEffort);
       const level = levelOn(models);
       const model = modelOn(models);
-      const named =
-        asked ?? review?.effort ?? (models.efforts.moderate === undefined ? 'small' : 'moderate');
+      const named = wanted ?? (models.efforts.moderate === undefined ? 'small' : 'moderate');
       const effort = models.efforts[named];
       if (level === undefined || model === undefined || effort === undefined) {
         throw new Error(

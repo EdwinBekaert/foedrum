@@ -7,10 +7,13 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { type Choose, createAgentChain } from '../../src/cli/agent-chain.ts';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
-import type { ReviewRequest } from '../../src/engine/review-session.ts';
+import type { ReviewRequest, ReviewSettings } from '../../src/engine/review-session.ts';
+import type { Agent } from '../../src/schemas/models.ts';
+import { AUTH, answered } from '../helpers/agent-checks.ts';
 import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
-import { agentsFile, CLAUDE_EFFORTS } from '../helpers/models.ts';
+import { agentsFile, CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { reviewRecord, reviewStream, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
 
 const H1 = '1a2b3c4d'.repeat(5);
@@ -46,7 +49,7 @@ describe('the model level and effort of a review', () => {
   type Started = { model: string; effort: string };
 
   /** The review session on the present setup, noting in `started` what each claude was given. */
-  const sessionNoting = (started: Started[]) => {
+  const sessionNoting = (started: Started[], choose?: Choose) => {
     const { git } = fakeGit((cwd, args) => {
       if (args.includes('diff')) return ok('src/price.js\0');
       if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
@@ -58,6 +61,7 @@ describe('the model level and effort of a review', () => {
       setup: w.f.setup,
       git,
       platform: 'linux',
+      choose,
       setupExec: async () => assert.fail('the repository has no setup'),
       exec: async (_file, args) => {
         const after = (option: string): string => args[args.indexOf(option) + 1] ?? '';
@@ -194,6 +198,81 @@ describe('the model level and effort of a review', () => {
 
     assert.deepEqual(await run(), []);
     assert.match(await w.show(), /It failed: .*\blarger\b/);
+  });
+
+  describe("while the Brewery's agent is logged out", () => {
+    /** A backup with a login of its own, whose models are named after it. */
+    const backup = (name: string, over: Partial<Agent> = {}): Agent => ({
+      ...claudeModels({ strong: `${name}-strong`, light: `${name}-light` }),
+      settings: { apiKeyHelper: '/home/ann/bin/key-helper' },
+      ...over,
+    });
+
+    /** One review on a logged out agent whose backups are `first`, then `second`. */
+    const onChain = async (
+      { first, second }: { first: Agent; second: Agent },
+      { review, effort }: Pick<ReviewSettings, 'review'> & Pick<ReviewRequest, 'effort'>,
+    ) => {
+      brewery();
+      const { setup } = w.f;
+      const main: Agent = { ...claudeModels(MODELS), backup: 'first' };
+      const choose = createAgentChain({
+        setup,
+        exec: async (_file, args) =>
+          args[0] === 'auth' ? AUTH.loggedOut : answered(0, '2.1.350 (Claude Code)\n'),
+        clock: () => new Date('2027-01-04T10:00:00Z'),
+        events: () => [],
+      });
+      const started: Started[] = [];
+      const settings: ReviewSettings = {
+        agent: 'main',
+        agents: { main, first: { ...first, backup: 'second' }, second },
+        models: main,
+        repositories: setup.repositories,
+        ...(review === undefined ? {} : { review }),
+      };
+      const request = { ...REQUEST, settings, ...(effort === undefined ? {} : { effort }) };
+      const result = await sessionNoting(started, choose)(request, new AbortController().signal);
+      return { result, started };
+    };
+    const few: Agent['efforts'] = { small: 'low', moderate: 'medium' };
+
+    it('a backup without the level the review key names is skipped and the next one is used', async () => {
+      const first = backup('first', { models: { strong: 'first-strong' } });
+      const { started } = await onChain(
+        { first, second: backup('second') },
+        { review: { model: 'light' } },
+      );
+      assert.deepEqual(started, [{ model: 'second-light', effort: 'medium' }]);
+    });
+
+    for (const [by, named] of [
+      ['the review key', { review: { effort: 'larger' } }],
+      ['--effort', { effort: 'larger' }],
+    ] as const) {
+      it(`a backup without the effort ${by} names is skipped and the next one is used`, async () => {
+        const first = backup('first', { efforts: few });
+        const { started } = await onChain({ first, second: backup('second') }, named);
+        assert.deepEqual(started, [{ model: 'second-strong', effort: 'high' }]);
+      });
+    }
+
+    it('a first backup without the moderate effort is used when no effort is named', async () => {
+      const first = backup('first', { efforts: { small: 'low' } });
+      const { started } = await onChain({ first, second: backup('second') }, {});
+      assert.deepEqual(started, [{ model: 'first-strong', effort: 'low' }]);
+    });
+
+    it('a review whose effort every backup lacks fails naming the efforts each has', async () => {
+      const first = backup('first', { efforts: few });
+      const second = backup('second', { efforts: { full: 'max' } });
+      const { result, started } = await onChain({ first, second }, { effort: 'larger' });
+      assert.deepEqual(started, []);
+      const reason = result.kind === 'failed' ? result.reason : assert.fail(result.kind);
+      assert.match(reason, /agent main cannot serve: claude is not logged in/);
+      assert.match(reason, /agent first cannot serve: .*"larger".*\bsmall, moderate\b/);
+      assert.match(reason, /agent second cannot serve: .*"larger".*\bfull\b/);
+    });
   });
 
   it('the record of a review names the level and effort it ran at', async () => {

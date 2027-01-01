@@ -383,7 +383,7 @@ The session runs on the Brewery's agent (`agent` of foedrum.jsonc) at the model 
 Without the key it takes the first of the levels `strong`, `standard` and `light` that the agent names in `models.jsonc`, at effort `moderate` or else `small`.
 `--effort` (`small`, `moderate`, `larger` or `full`) sets the effort of that one review; one the agent does not have is refused with the ones it has, and nothing is asked for ([ADR 2397](../../adr/2397-a-review-s-level-and-effort-are-a-setting-and-its-effort-can-be-named-for-one-review.md)).
 Serve takes the key, the agent, its models and the repository's `setup` and `tools` [as they are when the review starts](../recipes/configuration.md#while-serve-runs).
-While that agent cannot serve, the review runs on [its backup](../engine/usage-window.md#the-backup-chain), on the same choice of level and effort: a backup with no model for the level is passed over, and a review that starts on an agent without the effort fails.
+While that agent cannot serve, the review runs on [its backup](../engine/usage-window.md#the-backup-chain), on the same choice of level and effort: an agent without the level, or without the effort the key or `--effort` names, is passed over, and the review fails when no agent of the chain can serve.
 
 The session works in a working copy of its own at the head, the base's files beside it in `.foedrum-base/`, after the repository's `setup`; [the security model](../security.md#a-review-session) says what it can reach.
 Its record holds the commit, the model level and effort it ran at, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.

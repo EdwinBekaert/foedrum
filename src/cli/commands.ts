@@ -186,7 +186,13 @@ import {
   RightKind,
   type Surface,
 } from '../schemas/events.ts';
-import { agentOf, DEFAULT_AGENT, Effort, undefinedAgent } from '../schemas/models.ts';
+import {
+  agentOf,
+  DEFAULT_AGENT,
+  type Effort,
+  effortsOf,
+  undefinedAgent,
+} from '../schemas/models.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
@@ -1077,8 +1083,7 @@ const effortRefusal = (
   const agent = agentOf(agents, name);
   if (agent === undefined) return undefinedAgent(agents, name);
   if (Object.hasOwn(agent.efforts, effort)) return undefined;
-  const has = Effort.options.filter((each) => Object.hasOwn(agent.efforts, each));
-  return `the agent "${name}" in models.jsonc has no effort "${effort}": it has ${has.join(', ') || 'none'}`;
+  return `the agent "${name}" in models.jsonc has no effort "${effort}": it has ${effortsOf(agent)}`;
 };
 
 /** `foedrum review`: asks for a review of the present head, or shows the reviews of it. */

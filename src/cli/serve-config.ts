@@ -607,8 +607,8 @@ export const checksOfAgents = (
 export const barkeeperTurnedOff = ({ turnedOff }: BreweryConfig): boolean =>
   turnedOff?.brewers?.includes('barkeeper') === true;
 
-// One line for each of the level and effort the `key` of foedrum.jsonc runs at that its agent,
-// `name`, does not have.
+// One line for each of the level and effort the `key` of foedrum.jsonc runs at that `name`, an
+// agent it runs on, does not have.
 const keyProblems = (
   key: 'barkeeper' | 'review',
   name: string,
@@ -733,9 +733,12 @@ export const breweryFileProblems = (
   if (config?.barkeeper !== undefined && !barkeeperTurnedOff(config) && agents !== undefined) {
     barkeeperProblems(config, agents, name, problems);
   }
-  // A review runs on the Brewery's agent. What the key leaves out falls back on what the agent has.
-  if (config !== undefined && agent !== undefined) {
-    keyProblems('review', name, agent, config.review ?? {}, problems);
+  // A review runs on the Brewery's agent or a backup of it, each held to what the key names. What
+  // the key leaves out falls back on what the agent has.
+  if (config !== undefined && agents !== undefined && agent !== undefined) {
+    for (const each of chainOf(agents, name)) {
+      keyProblems('review', each, agentOf(agents, each) as Agent, config.review ?? {}, problems);
+    }
   }
   return agents === undefined || agent === undefined ? undefined : { name, agent, agents };
 };

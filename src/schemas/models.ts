@@ -81,6 +81,10 @@ export type Agents = Readonly<Record<string, Agent>>;
 export const agentOf = (agents: Agents, name: string): Agent | undefined =>
   Object.hasOwn(agents, name) ? agents[name] : undefined;
 
+/** The efforts `agent` translates, as a message lists them. */
+export const effortsOf = ({ efforts }: Agent): string =>
+  Effort.options.filter((each) => Object.hasOwn(efforts, each)).join(', ') || 'none';
+
 /** What is said of an agent that none of the merged `agents` is. */
 export const undefinedAgent = (agents: Agents, name: string): string => {
   const defined = Object.keys(agents).sort().join(', ');
