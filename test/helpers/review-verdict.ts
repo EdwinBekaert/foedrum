@@ -217,11 +217,16 @@ export const verdictBrewery = () => {
       remote = head;
       sync();
     },
-    /** Routes another order to stout, which serve then brews into its own pull request. */
-    order: (issue: number): void => {
+    now: clock,
+    /**
+     * Routes another order to stout, which serve then brews into its own pull request: of the
+     * Brewery, or with `claimed` an issue of acme/web.
+     */
+    order: (issue: number, claimed = false): void => {
       const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
-      const batchId = `${issue}-1`;
-      log.issue({ kind: 'order', batchId, order: { issue } }, clock());
+      const batchId = claimed ? `web-${issue}` : `${issue}-1`;
+      const order = { issue, ...(claimed ? { repo: 'acme/web' } : {}) };
+      log.issue({ kind: 'order', batchId, order }, clock());
       const routed = log.issue(
         { kind: 'route', batchId, recipe: 'stout', reason: 'label', source: 'label' },
         clock(),

@@ -16,6 +16,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';
+import { createOrderCheck, type OrderActivity } from '../../src/engine/order-changes.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { resumeOf } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -1355,5 +1356,121 @@ describe("a label-approved order's comments are those made before its approval (
       { brewers: loadedWith('resume') },
     );
     assert.deepEqual((await textsOf(plans, 2)).slice(1), ['THE-STRANGER-BEFORE']);
+  });
+});
+
+describe("a claimed order's body reaches the brewer only as it was approved", () => {
+  const labelledAt = '2026-11-05T10:00:00Z';
+  const after = '2026-11-05T10:30:00Z';
+  const claimed = [...orderedAs('web-7', { issue: 7, repo: 'acme/web' }), ...attempt('web-7', 1)];
+  /** Plans whose issue the order check reads as `activity` says, and each read in its order. */
+  const plansWith = (
+    activity: Partial<OrderActivity> | Error,
+    events: readonly Event[] = claimed,
+  ) => {
+    const reads: string[] = [];
+    const plans = plansOf(
+      () => events,
+      async () => [],
+      {
+        orderText: async () => {
+          reads.push('body');
+          return 'THE-BODY';
+        },
+        orderCheck: createOrderCheck({
+          activity: async (repo, issue) => {
+            reads.push(`activity of ${repo}#${issue}`);
+            if (activity instanceof Error) throw activity;
+            return {
+              labelled: [{ label: 'foedrum', by: 'ada', at: labelledAt }],
+              renamed: [],
+              edited: [],
+              comments: [],
+              ...activity,
+            };
+          },
+          users: ['ada'],
+          login: 'brewery-login',
+          filterOf: () => ({ labels: ['foedrum'] }),
+        }),
+      },
+    );
+    return { plans, reads };
+  };
+  const refusal =
+    'the input "order" was not read: the issue changed after it was approved, before the brewer read it';
+
+  it('refuses a body edited after the approval', async () => {
+    const { plans } = plansWith({ edited: [{ by: 'mallory', at: after }] });
+    await assert.rejects(plans.plan(startOf('web-7')), { message: refusal });
+  });
+
+  it('refuses an issue renamed after the approval, though its body stands', async () => {
+    const { plans } = plansWith({ renamed: [{ by: 'mallory', at: after }] });
+    await assert.rejects(plans.plan(startOf('web-7')), { message: refusal });
+  });
+
+  it('fails when the issue cannot be checked for changes, instead of giving the body unchecked', async () => {
+    const { plans } = plansWith(new Error('GitHub answered 502 to the events of acme/web#7'));
+    await assert.rejects(plans.plan(startOf('web-7')), {
+      message: 'GitHub answered 502 to the events of acme/web#7',
+    });
+  });
+
+  it('gives a body last edited before the approval, and looks for edits only once it has the text', async () => {
+    const { plans, reads } = plansWith({ edited: [{ by: 'mallory', at: '2026-11-05T09:00:00Z' }] });
+    const { prompt } = await plans.plan(startOf('web-7'));
+    assert.deepEqual(
+      inputsIn(prompt).map(({ text }) => text),
+      ['THE-BODY'],
+    );
+    assert.deepEqual(reads, ['body', 'activity of acme/web#7']);
+  });
+
+  it('gives a body edited up to what a continue approved', async () => {
+    const [ordered, chosen, ...started] = claimed;
+    assert.ok(ordered !== undefined && chosen !== undefined);
+    const approved = eventBuilders['order.approved']({ batchId: 'web-7', upTo: after });
+    const { plans } = plansWith({ edited: [{ by: 'mallory', at: after }] }, [
+      ordered,
+      chosen,
+      approved,
+      ...started,
+    ]);
+    const { prompt } = await plans.plan(startOf('web-7'));
+    assert.deepEqual(
+      inputsIn(prompt).map(({ text }) => text),
+      ['THE-BODY'],
+    );
+  });
+
+  it('is not refused for a comment made after the approval', async () => {
+    const { plans } = plansWith({
+      comments: [
+        {
+          id: 701,
+          by: 'mallory',
+          association: 'NONE',
+          created: after,
+          updated: after,
+          body: 'THE-LATE-COMMENT',
+        },
+      ],
+    });
+    const { prompt } = await plans.plan(startOf('web-7'));
+    assert.deepEqual(
+      inputsIn(prompt).map(({ text }) => text),
+      ['THE-BODY'],
+    );
+  });
+
+  it('a Brewery order is never refused: its activity is not read', async () => {
+    const { plans, reads } = plansWith({ edited: [{ by: 'mallory', at: after }] }, brewery);
+    const { prompt } = await plans.plan(startOf('12-1'));
+    assert.deepEqual(
+      inputsIn(prompt).map(({ text }) => text),
+      ['THE-BODY'],
+    );
+    assert.deepEqual(reads, ['body']);
   });
 });

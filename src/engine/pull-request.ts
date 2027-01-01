@@ -1040,7 +1040,7 @@ const draftLine = (reports: readonly StepReport[], awaitsVerdict: boolean): stri
  * outside a fence, so mentions, closing keywords and numeric character references are taken out of
  * them, outside a code span (`unlinked`). What the review left is quoted in a fenced block, where
  * GitHub links no issue, mentions nobody and reads no closing keyword. A text that looks like a
- * secret is left out.
+ * secret is left out; in place of such a title stands the order's reference.
  */
 export const pullRequestText = ({
   title,
@@ -1060,6 +1060,8 @@ export const pullRequestText = ({
 }: PullRequestTextInput): PullRequestText => {
   const order = closes === undefined ? undefined : `${closes.repo}#${closes.issue}`;
   const oneLine = title.replace(/\s+/g, ' ').trim();
+  // Read whole: the cut can leave the start of a secret that no pattern finds any more.
+  const safeTitle = withoutSecrets(oneLine, '', isCommit) === oneLine ? oneLine : '';
   const written = reports.findLast(({ sections }) => sections !== undefined);
   const polish = reports.findLast(({ removed }) => removed !== undefined);
   const nipped = reports.findLast(({ unfixed }) => unfixed !== undefined);
@@ -1172,7 +1174,7 @@ export const pullRequestText = ({
     lines.length === 0 ? [] : [`## What the review left\n\n${fence}text\n${quoted}\n${fence}`];
   const body = [head, ...leftovers, ...closing].join('\n\n');
   return {
-    title: oneLine === '' ? (order ?? 'Brewed by Foedrum') : oneLine.slice(0, MAX_TITLE),
+    title: safeTitle === '' ? (order ?? 'Brewed by Foedrum') : safeTitle.slice(0, MAX_TITLE),
     body: key === undefined ? body : markedBody(key, body),
     draft: true,
   };

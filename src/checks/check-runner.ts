@@ -171,8 +171,16 @@ export interface CheckRunnerOptions {
     manifests?: ReadManifestFreshness;
     /** The paths among some globs that a range of commits changed, read in the clone; default git's. */
     touched?: ReturnType<typeof touchedPaths>;
-    /** A module's coverage report in a worktree. Default the file system's. */
-    coverage?: (format: CoverageFormat, path: string, root: string) => ReadCoverage;
+    /**
+     * A module's coverage report in a worktree, with the folders its tests may have run in.
+     * Default the file system's.
+     */
+    coverage?: (
+      format: CoverageFormat,
+      path: string,
+      root: string,
+      folders: readonly string[],
+    ) => ReadCoverage;
     /** A worktree's real path, where a sandboxed run writes its absolute paths. Default the file system's. */
     realPath?: (path: string) => string;
     /** Whether a report path is a folder. Default the file system's. */

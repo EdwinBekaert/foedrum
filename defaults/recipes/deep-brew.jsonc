@@ -1,8 +1,6 @@
 // Deep-brew: the build stage of the full recipe, for a change that can reach a lot, whatever its
-// size. Pint's steps to green, then Brett's mutants, the docs step and one Taster through every
-// diff lens; Brett comes first, so a survivor round, which with test-first on writes the code again
-// from the red proof's tip, never throws away a Taster's fixes. docs/design/recipes/defaults.md
-// owns its steps.
+// size. Pint's steps to green, then the docs step, and Brett's mutants beside one Taster through
+// every diff lens. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-brew",
@@ -98,40 +96,51 @@
       "onFail": { "goto": "implement", "maxRounds": 2 },
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
-    {
-      // A survivor round starts at the task tree, the latest code: it adds or strengthens the tests
-      // that catch the survivors, and Cellarman takes the code on from the red proof's tip. With
-      // test-first off there is no Gauger: the round goes to implement, and the step's next attempt
-      // runs the survivors again. One round back in the batch's life: the survivors left after it
-      // go to a follow-up issue and the batch goes on.
-      "id": "mutants",
-      "brewer": "brett",
-      "houseYeast": "everywhere",
-      "model": "standard",
-      "effort": "moderate",
-      "blocking": true,
-      "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }
-    },
-    // The docs are written before the final review, which reads them with the code.
+    // The docs are written before the reviews, whose Taster reads them with the code. A survivor
+    // round that changed only tests passes over this step.
     { "id": "docs", "brewer": "scrivener-docs", "model": "standard", "effort": "moderate" },
     {
-      // At small effort one Taster of all seven lenses finds as many known defects as at moderate:
-      // docs/design/claude-5-6.md. A finding that names a test the tests guard keeps from
-      // Cellarman goes to the Gauger first.
-      "id": "taste",
-      "brewer": "taster",
-      "effort": "small",
-      "model": "strong",
-      "lenses": [
-        "diff/correctness",
-        "diff/acceptance",
-        "diff/security",
-        "diff/design-conformance",
-        "diff/test-design",
-        "diff/necessity",
-        "diff/cross-platform"
-      ],
-      "onFindings": { "goto": "implement", "maxRounds": 3 }
+      // Brett and the Taster judge the same tree side by side, and a round answers what both found:
+      // the survivors go to the Gauger first, whose tests pass on the code as it is, and then the
+      // Taster's findings go on, before the Finer and green run once for both. After a round for
+      // survivors alone the Taster runs again only when the Taster of the tests found something in
+      // it, another brewer committed or green merged a base that moved.
+      "id": "review",
+      "onFindings": { "goto": "implement", "maxRounds": 3 },
+      "parallel": [
+        {
+          // A survivor round starts at the task tree, the latest code: it adds or strengthens the
+          // tests that catch the survivors. With test-first off there is no Gauger: the round goes
+          // to implement, and the step's next attempt runs the survivors again. One round back in
+          // the batch's life: the survivors left after it go to a follow-up issue and the batch
+          // goes on.
+          "id": "mutants",
+          "brewer": "brett",
+          "houseYeast": "everywhere",
+          "model": "standard",
+          "effort": "moderate",
+          "blocking": true,
+          "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }
+        },
+        {
+          // At small effort one Taster of all seven lenses finds as many known defects as at
+          // moderate: docs/design/claude-5-6.md. A finding that names a test the tests guard keeps
+          // from Cellarman goes to the Gauger first.
+          "id": "taste",
+          "brewer": "taster",
+          "effort": "small",
+          "model": "strong",
+          "lenses": [
+            "diff/correctness",
+            "diff/acceptance",
+            "diff/security",
+            "diff/design-conformance",
+            "diff/test-design",
+            "diff/necessity",
+            "diff/cross-platform"
+          ]
+        }
+      ]
     },
     // The fix of a check that fails on the pull request's head is pushed to the same pull request.
     {

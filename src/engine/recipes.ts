@@ -105,6 +105,11 @@ export interface Recipe {
    * run side by side; `undefined` for any other step.
    */
   children(stepId: string): readonly string[] | undefined;
+  /**
+   * The Brett step and the Taster's step that the parallel group `groupId` runs side by side, each
+   * with its own route back; `undefined` for any other group or step.
+   */
+  reviews(groupId: string): { brett: string; taster: string } | undefined;
   /** The parallel group `stepId` is a child of, or `undefined` when it is none's. */
   group(stepId: string): string | undefined;
   /**
@@ -160,6 +165,8 @@ export interface Recipe {
    * success starts where that success ended, before the later steps' commits.
    */
   proven(stepId: string): boolean;
+  /** The red proof that proves the tests of `stepId`, or `undefined` when no red proof does. */
+  proofOf(stepId: string): string | undefined;
   /**
    * The red proof a Taster on its own comes right after, and the step it proves: that Taster reads
    * the new tests alone. `undefined` for any other step.

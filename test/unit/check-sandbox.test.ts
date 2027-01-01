@@ -10,6 +10,7 @@ import { describe, it } from 'node:test';
 import {
   borrowedStores,
   insideFolders,
+  lentStores,
   type NetworkStackTool,
   namesDnsHost,
   pastaResolverGap,
@@ -1894,6 +1895,110 @@ describe('sandboxedChecks for a repository that borrows an object store', () => 
     assert.doesNotMatch(seatbeltProfile(0), /BORROWED/);
     assert.match(seatbeltProfile(0, { borrowed: 2 }), /\(param "BORROWED_1"\)/);
   });
+});
+
+// A managed clone made with --reference keeps part of its history only in the user's clone.
+describe('sandboxedChecks for a managed clone that borrows the user’s clone', () => {
+  const managed = '/home/ada/.foedrum/acme/acme.api/clone.git';
+  const user = '/home/ada/code/api/.git/objects';
+  const own = '/home/ada/.foedrum/acme/acme.api/git-dirs/0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d.git';
+  const alternates: Record<string, string[]> = {
+    [managed]: [user],
+    [own]: [`${managed}/objects`],
+  };
+  const lending = (repository: string): Partial<SandboxedChecksOptions> => ({
+    gitDirOf: () => repository,
+    borrowedOf: (from) => alternates[from] ?? [],
+    borrowsFrom: (from) => from === own,
+    lentTo: (to) => (to === managed ? user : undefined),
+  });
+  /** Each folder bwrap binds read-only from the home folder, in order. */
+  const boundIn = async (more: Partial<SandboxedChecksOptions>): Promise<string[]> => {
+    const { calls, exec } = fake();
+    await sandboxedChecks(options(exec, { platform: 'linux', ...more }))(line, [], call);
+    const args = calls[0]?.args ?? [];
+    return args.filter((arg, n) => args[n - 1] === '--ro-bind' && arg.startsWith(`${home}/`));
+  };
+
+  it("binds the user's store read-only for an attempt's worktree of the managed clone", async () => {
+    assert.deepEqual(await boundIn(lending(managed)), [managed, user]);
+  });
+
+  it("binds it for a merged tree too, whose own git directory borrows the managed clone's objects", async () => {
+    assert.deepEqual(await boundIn(lending(own)), [own, `${managed}/objects`, user]);
+  });
+
+  it('lets a check read it under Seatbelt', async () => {
+    const { calls, exec } = fake();
+    const temp = { make: () => '/private/var/folders/x/T/foedrum-check-1', remove: async () => {} };
+    await sandboxedChecks(options(exec, { platform: 'darwin', temp, ...lending(managed) }))(
+      line,
+      [],
+      call,
+    );
+    assert.ok(calls[0]?.args.includes(`BORROWED_0=${user}`));
+  });
+
+  it('binds no other store the managed clone names, nor one the configuration lends and it does not name', async () => {
+    const planted = { ...lending(managed), borrowedOf: () => ['/home/ada/.ssh', user] };
+    assert.deepEqual(await boundIn(planted), [managed, user]);
+    assert.deepEqual(await boundIn({ ...lending(managed), borrowedOf: () => [] }), [managed]);
+  });
+
+  it('binds none for a repository the configuration lends nothing', async () => {
+    const other = '/home/ada/.foedrum/acme/acme.web/clone.git';
+    assert.deepEqual(await boundIn({ ...lending(other), borrowedOf: () => [user] }), [other]);
+  });
+});
+
+describe('lentStores', () => {
+  const withClones = (test: (dir: string) => void) => {
+    const dir = makeTempDir('lent');
+    try {
+      test(dir.path);
+    } finally {
+      dir.remove();
+    }
+  };
+  const same = (path: string) => path;
+
+  it("names the objects of the user's clone for the managed clone alone", () =>
+    withClones((dir) => {
+      const [repository, clone] = [join(dir, 'clone.git'), join(dir, 'app')];
+      mkdirSync(join(clone, '.git'), { recursive: true });
+      const lentTo = lentStores([{ repository, clone }], same);
+      assert.equal(lentTo(repository), join(clone, '.git', 'objects'));
+      assert.equal(lentTo(join(dir, 'other', 'clone.git')), undefined);
+    }));
+
+  it('names those of a bare clone, and of one whose .git file names its git directory', () =>
+    withClones((dir) => {
+      const [repository, bare, split] = ['clone.git', 'bare.git', 'split'].map((name) =>
+        join(dir, name),
+      ) as [string, string, string];
+      mkdirSync(bare);
+      mkdirSync(split);
+      writeFileSync(join(split, '.git'), 'gitdir: ../elsewhere\n');
+      assert.equal(
+        lentStores([{ repository, clone: bare }], same)(repository),
+        join(bare, 'objects'),
+      );
+      assert.equal(
+        lentStores([{ repository, clone: split }], same)(repository),
+        join(dir, 'elsewhere', 'objects'),
+      );
+    }));
+
+  it('compares and answers real paths, as git writes them in the alternates', () =>
+    withClones((dir) => {
+      const linked = (path: string) => path.replace(dir, '/var/real');
+      const [repository, clone] = [join(dir, 'clone.git'), join(dir, 'bare.git')];
+      mkdirSync(clone);
+      assert.equal(
+        lentStores([{ repository, clone }], linked)(linked(repository)),
+        linked(join(clone, 'objects')),
+      );
+    }));
 });
 
 describe('insideFolders', () => {

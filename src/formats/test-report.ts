@@ -32,6 +32,11 @@ export interface ReportedTest {
    * does.
    */
   ownAssertion?: true;
+  /**
+   * Set, and only on a failed JUnit test, when it is no test but node's failure of a whole file none
+   * of whose tests the report holds: the file never loaded, and node leaves its output out.
+   */
+  unloadedFile?: true;
 }
 
 /** A test as far as its name and the groups a report gives it say which it is. */
@@ -60,7 +65,11 @@ export const testLocation = (
 
 export interface TestReport {
   tests: readonly ReportedTest[];
-  /** What the report holds outside any test: TAP comments and other lines, JUnit system output. */
+  /**
+   * What the report holds outside any test: TAP comments and other lines, JUnit system output. What
+   * only tests that loaded can have printed is left out, where the report shows it: the text may
+   * hold why a test file did not load.
+   */
   other: string;
   /** Why the run stopped early, when the report says so (TAP's `Bail out!`). */
   bailedOut?: string;

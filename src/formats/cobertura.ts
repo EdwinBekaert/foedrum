@@ -8,6 +8,7 @@ import {
   linesOf,
   type ReadCoverage,
   reportPath,
+  type WrittenFrom,
 } from './coverage-report.ts';
 import { type Element, elements, NotXml, readXml, textOf } from './xml.ts';
 
@@ -21,30 +22,41 @@ const COUNT = /^\d+$/;
 // `50% (1/2)`: the branches taken of the line's branches.
 const CONDITIONS = /\((\d+)\/(\d+)\)$/;
 
+/** A class's filename under each of the `<source>`s, or as it is when it is whole or there is none. */
+const underSources = (filename: string, sources: readonly string[]): string[] =>
+  sources.length === 0 || isAbsolutePath(filename)
+    ? [filename]
+    : sources.map((source) => `${source}/${filename}`);
+
 /**
  * A class's file relative to `root`, or undefined outside it. Its filename is relative to one of
  * the `<source>`s. With several (coverlet adds `C:\` when it also measures the test assembly), a
  * filename may land inside `root` under more than one, so the one whose file `exists` there wins.
- * A filename some writers give whole, from a root or a drive, is under none.
+ * A filename some writers give whole, from a root or a drive, is under none. A relative path is
+ * under `folder`.
  */
 function fileOf(
   filename: string,
   sources: readonly string[],
   root: string,
+  folder: string,
   exists: (file: string) => boolean,
 ): string | undefined {
-  if (sources.length === 0 || isAbsolutePath(filename)) return reportPath(filename, root);
-  const inside = sources
-    .map((source) => reportPath(`${source}/${filename}`, root))
+  const inside = underSources(filename, sources)
+    .map((path) => reportPath(path, root, folder))
     .filter((file) => file !== undefined);
-  return sources.length === 1 ? inside[0] : inside.find(exists);
+  return sources.length <= 1 || isAbsolutePath(filename) ? inside[0] : inside.find(exists);
 }
 
-/** The lines of a Cobertura report, its paths relative to `root`, or why it is not one. */
+/**
+ * The lines of a Cobertura report, its paths relative to `root`, or why it is not one. A relative
+ * path is under the folder `writtenFrom` gives.
+ */
 export function parseCobertura(
   text: string,
   root: string,
   exists: (file: string) => boolean = () => true,
+  writtenFrom: WrittenFrom = () => '',
 ): ReadCoverage {
   let coverage: Element;
   try {
@@ -63,11 +75,16 @@ export function parseCobertura(
   const sources = descendants(coverage, 'source')
     .map((source) => textOf(source).trim())
     .filter((source) => source !== '');
+  const classes = descendants(coverage, 'class');
+  const folder = writtenFrom(
+    classes.flatMap(({ attributes }) => underSources(attributes.get('filename') ?? '', sources)),
+  );
   const files = new Map<string, Map<number, CoveredLine>>();
   // A file in several classes (partial, nested, compiler-made) takes the most hits per line.
-  for (const element of descendants(coverage, 'class')) {
+  for (const element of classes) {
     const filename = element.attributes.get('filename');
-    const file = filename === undefined ? undefined : fileOf(filename, sources, root, exists);
+    const file =
+      filename === undefined ? undefined : fileOf(filename, sources, root, folder, exists);
     if (file === undefined) continue;
     const lines = linesOf(files, file);
     for (const line of descendants(element, 'line')) {

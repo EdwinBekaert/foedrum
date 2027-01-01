@@ -307,6 +307,7 @@ A line that looks like a secret is left out of what they post, and of the note `
 - `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
   Run again with the same title and text, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
+  It takes each label without the white space around it, as GitHub does when it makes one.
   It refuses a label that looks like a secret, a pull request and a deleted issue.
 - `foedrum close <issue>` closes an open issue.
   A person's `close` posts nothing to be found by, so one that stopped after closing the issue is refused as closed already when run again.
@@ -382,6 +383,7 @@ The score holds nothing back and sends nothing to the brewers.
 A problem is something that goes wrong, an issue item that is not met or a text that is untrue, never a matter of taste or style no rule asks for; the session also gets [the kept house-yeast rules](../house-yeast.md) for the changed files, follows them and reports nothing a rule settles.
 A file or command the session's own events do not show is marked `not shown`; beside the record stand how the head merges with the base and with the other open pull requests, `not checked` where no check has looked.
 The record holds nothing back by itself.
+A claimed issue whose title or body changed since its approval reaches the session as a line that says so, in place of its text (`reviewedIssue`, `src/engine/reviewed-issue.ts`, [ADR 2425](../../adr/2425-an-order-s-approval-is-checked-where-its-text-is-read.md)).
 A review that fails is recorded with its reason and not started again, among them one whose `setup` failed, one whose pull request merged or closed before it ran and one that serve stopped under, by Ctrl+C or at the end of a wind-down; one whose head moved keeps the commit it read and counts for no later head.
 
 #### A follow-up review

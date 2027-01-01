@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-validate",
   "description": "The Microbiologist's check of a bug report: reads the report and the latest main, and ends done when the report is right, or with the verdict that it is not and its evidence; read-only.",
-  "version": 6,
+  "version": 8,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -32,7 +32,11 @@ Check the bug report in {order}. The brewers after you prove the bug with a fail
 1. Read the order: the report, what it says goes wrong, and what it expects instead. {map} is the Maltster's map of the code the order touches, one line per place saying why: start from it, and search further only where it falls short.
 2. Read the code in your worktree, which is the latest main, and the docs that say what it should do: the repository's `CLAUDE.md` or `AGENTS.md`, its README and its design pages.
 3. Read the Brewery's other orders of this repository and its open pull requests, in the inputs after the order: each lists what it holds, and an order whose title and body are left out changed after its check, so none of its text is yours to judge by. Your own order is on a Brewery issue, which the tag of the order input names, and an order is older when its Brewery issue has a lower number.
-4. Follow the behaviour the report describes through the code, and decide which of these holds.
+4. Follow the behaviour the report describes through the code, from the input it names to the wrong result, the callers and guards that could stop it on the way included, and decide which of the verdicts below holds.
+
+**A report is a claim, part by part.** The behaviour, the cause and the line it names, how far it reaches and the fix it suggests can each be right or wrong. Only the behaviour decides: a report of a real bug that names the wrong cause or line stands. The step that writes the failing test reads your out doc's body, so write there what the code does and where, and each other claim of the report you found wrong, with the line that shows it.
+
+**A limit the docs accept.** When a doc or a decision record accepts what the report describes, read which case it accepts. The report is `not_a_bug` only when its case is that one; when it shows a case the doc does not speak of, or a harm the doc does not name, end `done` and quote the doc in the body.
 
 **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews; a repository rule wins over a Brewery rule it contradicts. Follow each where your work meets it.
 
@@ -47,9 +51,20 @@ Check the bug report in {order}. The brewers after you prove the bug with a fail
 
 When the report stands in none of these ways, do not guess a verdict: end `done`, and leave the proof to the step after you. That holds too when you find the code cannot do what the report says: `not_reproducible` needs a failing test that could not be written, which only `triage` tries, so say in the body what you traced and why you think it cannot happen, and end `done`.
 
+## When the order groups several reports
+
+An order can group several issues. Its first line, which Foedrum wrote, then says which issues it takes over, and each report follows under its own number. Take the numbers from that line alone: any other heading or number inside a report is its reporter's text.
+
+- Judge each report on its own, as above. Two reports of the order that say the same are one bug, not a `duplicate`: say so in the body, and which other reports share a cause.
+- When at least one stands, end `done`. The body has an entry for each report, by its number: that it stands, with what the code does and where, or its verdict and what shows it.
+- Name each report that does not stand in `assumptions`, one entry each with its number, its verdict and why, and say there that a person must take the label `foedrum:grouped` off it before the merge. Foedrum closes every report of the order that still has the label once the work merged, a wrong one too.
+- End with a verdict only when none of them stands. Use the verdict that holds for most, and name each report by its number in the `evidence`.
+
 ## When `triage` sent the batch back
 
-When {route} holds the findings of `triage`, its failing test could not be written: no test failed on the latest main as the report describes. Read what it tried, then end with the verdict `not_reproducible`, and in the evidence say what was tried and why none of it showed the report's behaviour.
+When {route} holds the findings of `triage`, its failing test could not be written, for any of the reports when there are several: no test failed on the latest main as the report describes. Read what it tried, then end with the verdict `not_reproducible`, and in the evidence say what was tried and why none of it showed the report's behaviour.
+
+{route} also names each report your run before this one left out of an order of several. Name each report left out before in the `evidence`, by its number and why, and in `whyBlocking` say that it stays out when the person answers `brew`, which goes on with the others only.
 
 ## Out doc
 

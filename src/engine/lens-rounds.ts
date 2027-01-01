@@ -230,7 +230,7 @@ export const codeFindingsOf = (ran: LensRound['ran']): readonly KeptFinding[] =>
 
 /**
  * What ran since the round of `step` (`stepId`) before the one attempt `attempt` is in: the steps
- * whose findings rounds a code round answered, latest first, and whether an attempt named a doc.
+ * whose findings sent a round back, latest first, and whether an attempt named a doc.
  * A round a person's fix answer sent back ends the walk, since the findings they marked went to
  * that round and they ignored the others.
  */
@@ -252,6 +252,8 @@ export function findingsSince(
     if (ran?.route?.why === 'findings') {
       if (inFixRound(batch, ref.stepId, ref.attempt)) break;
       froms.push(ran.route.from);
+      // The Taster beside Brett: its findings about docs wait for the docs step in this round too.
+      if (ran.route.beside !== undefined) froms.push(ran.route.beside);
     }
     named ||= ran?.phase === 'finished' && ran.findings?.ofDocs !== undefined;
   }

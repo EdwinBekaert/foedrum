@@ -1639,7 +1639,11 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
         parseJsonc(readFileSync(join(root, 'defaults', 'recipes', `${name}.jsonc`), 'utf8')),
       );
     const stepOf = (recipe: Recipe, id: string) =>
-      recipe.steps.find((step) => 'id' in step && step.id === id) ?? assert.fail(`no step ${id}`);
+      recipe.steps
+        .flatMap<Recipe['steps'][number]>((step) =>
+          'parallel' in step ? [step, ...step.parallel] : [step],
+        )
+        .find((step) => 'id' in step && step.id === id) ?? assert.fail(`no step ${id}`);
     const back = { goto: 'implement', maxRounds: 1 };
 
     it("the nip setup tastes through nip's taste group as it ships, its findings sent back once", () => {

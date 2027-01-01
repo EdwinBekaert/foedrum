@@ -68,7 +68,7 @@ import {
 import { mergeAfterEffects } from '../engine/merge-after.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { mutantsCapEffects } from '../engine/mutants-cap.ts';
-import { createOrderCheck } from '../engine/order-changes.ts';
+import { createOrderCheck, type OrderCheck } from '../engine/order-changes.ts';
 import { createOrderSecretGate, type OrderSanitizer } from '../engine/order-secrets.ts';
 import { scoutSkipOf } from '../engine/outside-questions.ts';
 import { pilotActions, pilotTrialOf } from '../engine/pilot-actions.ts';
@@ -101,10 +101,14 @@ import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
 import { githubIssueMarks } from '../github/marks.ts';
 import { githubOpenPullRequests } from '../github/open-pull-requests.ts';
-import { githubOrderActivity, githubOrderApproval } from '../github/order-activity.ts';
+import {
+  githubOrderActivity,
+  githubOrderApproval,
+  githubOrderTitle,
+} from '../github/order-activity.ts';
 import { githubOrderEdit } from '../github/order-edit.ts';
 import { githubOrderParts } from '../github/order-parts.ts';
-import { githubOrderComments, githubOrderText, githubOrderTitle } from '../github/order-text.ts';
+import { githubOrderComments, githubOrderText } from '../github/order-text.ts';
 import {
   githubBumpReads,
   githubPullRequestDrafts,
@@ -368,6 +372,8 @@ export interface Wired {
   pushes: readonly PullRequestRepository[];
   /** The checks of a tree as the check runner reads a check step's. */
   checkTree: CheckTree;
+  /** What changed on a claimed order's issue since it was approved, as the driver asks it. */
+  orderCheck: OrderCheck;
   /** The recipes of the setup of the moment, which the state machine decides by. */
   recipes: Recipes;
 }
@@ -762,7 +768,7 @@ export const wireDriver = async (
       brewery: setup.brewery,
       repositories: pushes,
       host: pullRequests,
-      orderTitle: githubOrderTitle(reads, setup.brewery),
+      orderTitle: githubOrderTitle(reads, setup.brewery, approvers),
       visibility: visibilities.of,
       login,
       recipes: setup.recipes,
@@ -854,6 +860,13 @@ export const wireDriver = async (
             }),
             repositories,
           );
+    // What changed on a claimed order's issue since someone in users approved it: before each
+    // attempt anything asks the engineer, and a plan refuses a body changed since.
+    const orderCheck = createOrderCheck({
+      activity: githubOrderActivity(reads, client),
+      login,
+      ...approvers,
+    });
     const plans = createAttemptPlans({
       state,
       brewers: setup.brewers,
@@ -892,6 +905,7 @@ export const wireDriver = async (
       workRoot: setup.workRoot,
       env: setup.brewerEnv,
       orderText,
+      orderCheck,
       orderComments: githubOrderComments(reads, setup.brewery, login, setup.intake.users),
       // A claimed order's comments are those its approval approved, read as the order check reads it.
       approval: githubOrderApproval(reads, approvers),
@@ -1127,13 +1141,7 @@ export const wireDriver = async (
         ),
         repositories,
       ),
-      // Before each attempt of a claimed order, what changed on its issue since someone in users
-      // approved it: anything asks the engineer.
-      orderCheck: createOrderCheck({
-        activity: githubOrderActivity(reads, client),
-        login,
-        ...approvers,
-      }),
+      orderCheck,
       // The documentation step, the one whose brewer keeps to the docs, runs only with a doc to judge.
       docsSkip: createDocsSkip({
         state,
@@ -1177,6 +1185,7 @@ export const wireDriver = async (
   const effectOwners = keyOwners();
   const actionOwners = keyOwners();
   let unlooked = false;
+  const orderCheck: OrderCheck = (...args) => built.current().orderCheck(...args);
   const inner = await openDriver({
     store,
     // Each out doc read is kept for the state branch before its step.finished.
@@ -1287,7 +1296,7 @@ export const wireDriver = async (
       ending: (state, ref) => built.of(ref).actions.ending(state, ref),
       target: actionOwners.target,
     },
-    orderCheck: (...args) => built.current().orderCheck(...args),
+    orderCheck,
     // Before any attempt of a pull request a person claimed, whether it is still at the head they
     // approved.
     headCheck: createPullRequestHeadCheck({ reads: githubPullRequestReads(reads) }),
@@ -1323,6 +1332,7 @@ export const wireDriver = async (
     projects,
     pushes: first.pushes,
     checkTree,
+    orderCheck,
     recipes,
   };
 };

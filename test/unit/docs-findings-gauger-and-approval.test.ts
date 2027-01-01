@@ -85,6 +85,7 @@ const deepBrewTasting: Event[] = [
   ...head('deep-brew'),
   ...ran('implement', 1),
   ...ran('docs', 1),
+  ...ran('mutants', 1),
   ...running('taste'),
 ];
 

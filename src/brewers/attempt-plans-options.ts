@@ -5,7 +5,7 @@ import type { ReadTestMapAt } from '../checks/test-map.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import type { OpenPullRequest } from '../engine/open-pull-requests-input.ts';
-import type { Approval } from '../engine/order-changes.ts';
+import type { Approval, OrderCheck } from '../engine/order-changes.ts';
 import type { OrderPartText } from '../engine/order-secrets.ts';
 import type { StepBrewers } from '../engine/recipe-files.ts';
 import type { Asked, Recipes } from '../engine/recipes.ts';
@@ -117,6 +117,12 @@ export interface AttemptPlansOptions {
   platform?: NodeJS.Platform;
   /** The text of an order's issue, untrusted. */
   orderText: (order: Extract<InputRead, { kind: 'order' }>) => Promise<string>;
+  /**
+   * What changed on an order's issue since its approval, asked once its body was read, of the title
+   * and the body alone: any change fails the plan, so no text written after the approval reaches a
+   * brewer. Without it, the body is read as it is.
+   */
+  orderCheck?: OrderCheck;
   /** The comments on an order's issues that reach its brewers, oldest first, untrusted. */
   orderComments: (issues: readonly OrderIssue[]) => Promise<readonly OrderComment[]>;
   /**

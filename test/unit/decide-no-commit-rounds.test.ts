@@ -69,7 +69,7 @@ const finedAndGreen: Event[] = [
   succeeded('green', 1, undefined, true),
 ];
 
-/** Brett and the Taster after it, whose findings send the batch back to the Cellarman. */
+/** Brett and the Taster beside it, whose findings send the batch back to the Cellarman. */
 const tasted: Event[] = [
   ...finedAndGreen,
   scheduled('mutants', 1),
@@ -151,9 +151,9 @@ describe('the step after a Finer that committed nothing (ADR 0514)', () => {
     started('fine', 2, commit),
   ];
 
-  it('skips green when green passed on the same commit, and goes on to Brett', () => {
+  it('skips green when green passed on the same commit, and goes on to the docs step', () => {
     const events = finishing('fine', 2, FIRST, refining(FIRST));
-    assert.deepStrictEqual(scheduledBy(events), ['mutants#2']);
+    assert.deepStrictEqual(scheduledBy(events), ['docs#1']);
   });
 
   it('runs green when it has not run yet (regression test)', () => {

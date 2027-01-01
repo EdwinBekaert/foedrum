@@ -35,3 +35,9 @@ export function ranIn(
   if (worktree !== undefined) return { attempt: attempt.attempt, worktree };
   return session?.resumes === undefined ? undefined : worktreeOf(step, session.resumes);
 }
+
+/** Whether `attempt` of `step` ended with a commit of its own: a tip past where it started. */
+export const committed = (step: Step, attempt: Attempt): boolean =>
+  attempt.phase === 'finished' &&
+  attempt.tip !== undefined &&
+  attempt.tip !== ranIn(step, attempt)?.worktree.commit;

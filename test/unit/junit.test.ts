@@ -53,7 +53,7 @@ describe('parseJunit', () => {
     assert.match(report.tests[1]?.detail ?? '', /NotImplementedError/);
     assert.match(report.tests[1]?.detail ?? '', /<in a stub>/);
     assert.match(report.tests[4]?.detail ?? '', /collection failure/);
-    assert.equal(report.other.trim(), "warning: 'slow' & 'old'");
+    assert.equal(report.other, '');
   });
 
   it('reads a testsuite root, nested suites, comments and a testcase without a name', () => {
@@ -70,7 +70,7 @@ describe('parseJunit', () => {
       ['', 'passed', true],
     ]);
     assert.match(report.tests[0]?.detail ?? '', /AssertionFailedError/);
-    assert.equal(report.other.trim(), 'started');
+    assert.equal(report.other, '');
   });
 
   it("counts a testsuite root's name among the groups of its tests", () => {
@@ -92,6 +92,25 @@ describe('parseJunit', () => {
 <testsuites><testcase name="adds"><failure message="boom"/><system-err>ImportError: no add</system-err></testcase></testsuites>`);
     assert.match(report.tests[0]?.detail ?? '', /ImportError: no add/);
     assert.equal(report.other, '');
+  });
+
+  it("keeps a suite's output unless a test of the suite passed or failed on an assertion", () => {
+    const suite = (testcase: string) =>
+      read(`<testsuites><testsuite name="s">${testcase}<system-out>said &amp; done</system-out>
+<system-err><![CDATA[at <init>]]></system-err></testsuite><testsuite name="t"><testcase name="passes"/></testsuite></testsuites>`)
+        .other;
+    const failure = (attributes: string) =>
+      `<testcase name="a"><failure ${attributes}/></testcase>`;
+    assert.equal(suite('<testcase name="a"/>'), '');
+    assert.equal(suite(failure('type="AssertionError"')), '');
+    assert.equal(suite(failure('message="assert 0 == 3"')), '');
+    for (const testcase of [
+      '',
+      '<testcase name="a"><skipped/></testcase>',
+      failure('type="java.lang.IllegalStateException"'),
+    ]) {
+      assert.equal(suite(testcase), 'said & done\nat <init>', testcase);
+    }
   });
 
   it('refuses a DOCTYPE with an internal subset, which could define entities', () => {
@@ -196,14 +215,14 @@ describe('parseJunit', () => {
           passed('test_old'),
           failed('tests.test_broken', "collection failure\nImportError: cannot import name 'nope'"),
         ],
-        "warning: 'slow' & 'old'",
+        '',
       ),
       tests(
         [
           { ...failed('addsTwoNumbers()', 'org.opentest4j.AssertionFailedError'), assertion: true },
           passed(''),
         ],
-        'started',
+        '',
       ),
       tests([passed('a')], ''),
       tests([failed('adds', 'boom\nImportError: no add')], ''),

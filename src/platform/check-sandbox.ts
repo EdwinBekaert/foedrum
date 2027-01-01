@@ -3,7 +3,7 @@
 // the worktree and a temporary folder; a repository's setup keeps the network. A process runner
 // that wraps another, so the deadline, the stop and the output limit stay the process runner's.
 
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, resolve } from 'node:path';
@@ -25,7 +25,7 @@ export interface CheckSandboxPaths {
   gitDir: string | undefined;
   /**
    * The object stores that repository borrows through its alternates, read-only: the clone's, for a
-   * worktree of Foedrum's own git directory.
+   * worktree of Foedrum's own git directory, and the user's clone's, for a managed clone.
    */
   borrowed?: readonly string[];
 }
@@ -303,6 +303,32 @@ export const insideFolders =
     basename(realRepository).endsWith('.git') &&
     roots.some((root) => samePath(dirname(realRepository), realPath(root)));
 
+/** The git directory of a user's clone: its `.git`, the folder its `.git` file names, or a bare one. */
+const gitDirOfClone = (clone: string): string => {
+  const dotGit = join(clone, '.git');
+  if (!existsSync(dotGit)) return clone;
+  if (statSync(dotGit).isDirectory()) return dotGit;
+  const named = /^gitdir: (.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
+  return named === undefined ? dotGit : resolve(clone, named);
+};
+
+/** A repository made with `git clone --reference`, and the user's clone it borrows from. */
+export interface LentClone {
+  repository: string;
+  clone: string;
+}
+
+/**
+ * The object store the configuration lets a repository, named by its real path, borrow: its user's
+ * clone's, for `lentTo`; undefined for any other.
+ */
+export const lentStores =
+  (lent: readonly LentClone[], realPath: (path: string) => string) =>
+  (realRepository: string): string | undefined => {
+    const found = lent.find(({ repository }) => samePath(realPath(repository), realRepository));
+    return found === undefined ? undefined : realPath(join(gitDirOfClone(found.clone), 'objects'));
+  };
+
 export interface SandboxedChecksOptions {
   /** The process runner the sandbox is started through. */
   exec: ExecProcess;
@@ -327,6 +353,11 @@ export interface SandboxedChecksOptions {
    * Foedrum alone writes. Default none.
    */
   borrowsFrom?: (realRepository: string) => boolean;
+  /**
+   * The real path of the object store the configuration lets the repository at this real path
+   * borrow, bound when that repository names it. Default none.
+   */
+  lentTo?: (realRepository: string) => string | undefined;
   /** Default folders under `os.tmpdir()`. */
   temp?: TempFolders;
   /** Whether the sandbox keeps the network, as a repository's setup needs. */
@@ -675,6 +706,14 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
   const { exec, platform = process.platform, realPath = realPathOf } = options;
   const { gitDirOf = worktreeGitDir, temp = systemTemp, network = false } = options;
   const { borrowedOf = borrowedStores, borrowsFrom = () => false } = options;
+  const { lentTo = () => undefined } = options;
+  const storesOf = (repository: string) => borrowedOf(repository).map((store) => realPath(store));
+  // The store the configuration lends a repository, where that repository names it: a managed clone
+  // made before the configuration named the user's clone does not.
+  const lentStore = (repository: string): string[] => {
+    const lent = lentTo(repository);
+    return lent === undefined ? [] : storesOf(repository).filter((store) => samePath(store, lent));
+  };
   const findBwrap = options.findBwrap ?? (() => resolveExecutable('bwrap', { platform }));
   const findStackTool =
     options.findStackTool ?? ((tool: NetworkStackTool) => resolveExecutable(tool, { platform }));
@@ -696,11 +735,14 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       // check writes its worktree, and could plant a record and an alternates file there or in a
       // sibling attempt's.
       const borrows = repository !== undefined && borrowsFrom(repository);
+      const own = borrows ? storesOf(repository) : [];
+      // A merged tree's git directory borrows from the managed clone, which borrows in turn.
+      const lenders = repository === undefined ? [] : [repository, ...own.map(dirname)];
       paths = {
         home: realPath(options.home ?? homedir()),
         worktree,
         gitDir: repository,
-        borrowed: borrows ? borrowedOf(repository).map((store) => realPath(store)) : [],
+        borrowed: [...own, ...lenders.flatMap(lentStore)],
       };
     } catch (error) {
       return unstarted(`the check's sandbox cannot be set up: ${messageOf(error)}`);

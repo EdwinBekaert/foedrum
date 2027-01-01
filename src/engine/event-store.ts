@@ -149,7 +149,7 @@ export interface EventStore {
    * transaction: the one exception to append-only, for rack's archive.
    */
   forget(batchIds: readonly string[]): void;
-  /** How many forgets this connection made, so a fold of its events knows to start again. */
+  /** How many forgets any connection made, so a fold of the events knows to start again. */
   forgotten(): number;
   /** The recorded result of a side effect, or `undefined` when it was never applied. */
   findEffect(key: EffectKey): { result: unknown } | undefined;

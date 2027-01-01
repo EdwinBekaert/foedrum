@@ -97,14 +97,15 @@ export const GitHubBlocker = GitHubIssue.pick({ number: true, state: true }).ext
 
 /**
  * One item of `GET /repos/{owner}/{repo}/issues/{n}/events`: what the intake reads of it, and when
- * it happened, which the order check reads. A `labeled` event names its label; its actor is null
- * for an account deleted since.
+ * it happened, which the order check reads. A `labeled` event names its label, a `renamed` one the
+ * title before it; its actor is null for an account deleted since.
  */
 export const GitHubIssueEvent = z.object({
   id: z.number().int().positive(),
   event: z.string(),
   actor: Account.nullable().optional(),
   label: z.object({ name: z.string() }).optional(),
+  rename: z.object({ from: z.string() }).optional(),
   created_at: z.iso.datetime({ offset: true }).optional(),
 });
 
@@ -282,6 +283,24 @@ export const GitHubCheckRun = z.object({
   status: z.string(),
   conclusion: z.string().nullable().optional(),
   html_url: z.string().nullable().optional(),
+  /** For a check run of GitHub Actions, one per workflow run. */
+  check_suite: z.object({ id: z.number() }).nullable().optional(),
+});
+
+/**
+ * One item of `GET /repos/{owner}/{repo}/actions/runs`: the check suite its jobs are in, and its
+ * place among the runs of its workflow, which a rerun keeps. `pull_requests` names every open pull
+ * request of its head branch and commit, and none of a fork's.
+ */
+export const GitHubWorkflowRun = z.object({
+  check_suite_id: z.number().optional(),
+  workflow_id: z.number(),
+  event: z.string(),
+  run_number: z.number(),
+  pull_requests: z
+    .array(z.object({ number: z.number() }))
+    .nullable()
+    .optional(),
 });
 
 /** `GET /repos/{owner}/{repo}/actions/jobs/{job_id}`: the steps of an Actions job, `conclusion` null until one ends. */
