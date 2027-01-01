@@ -104,7 +104,7 @@ export type MarkedComment = string & { readonly [marked]: true };
 export const markedComment = (text: string, key: string, gap = '\n\n'): MarkedComment =>
   `${text}${gap}${effectMarker(key)}` as MarkedComment;
 
-const isMarkerLine = (line: string): boolean =>
+export const isMarkerLine = (line: string): boolean =>
   line.startsWith(MARKER_OPENS) && line.endsWith(MARKER_CLOSES);
 
 /** Whether `body` ends as `markedComment` ends a comment, whoever wrote it. */

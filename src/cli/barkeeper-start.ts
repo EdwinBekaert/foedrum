@@ -1,7 +1,6 @@
 // The start text of the Barkeeper's session: what the event log holds and the held tickets of
 // GitHub as the session opens (docs/design/humans/barkeeper.md).
 
-import { randomBytes } from 'node:crypto';
 import type { StoredEvent } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import { decisionLine, formatNotes, NO_DECISIONS, NO_NOTES } from './commands.ts';
@@ -14,6 +13,7 @@ import {
 } from './overview.ts';
 import { oneLine, printable } from './printable.ts';
 import { formatStuck, markedFailing } from './stuck.ts';
+import { dataTag, type Named, type Talks } from './talk-commands.ts';
 
 /** `items` as a list, or `none` in their place. */
 const listed = (items: readonly string[], none: string): string =>
@@ -47,20 +47,51 @@ const heldLines = ({ held, unread }: HeldRead): string =>
     .map((line) => oneLine(printable(line)))
     .join('\n');
 
+const namedLines = (named: readonly Named[]): string =>
+  named
+    .map(({ name, title }) => `- ${name}${title === undefined ? '' : ` ${short(title)}`}`)
+    .join('\n');
+
+/** The talks to suggest and the not nows that hold, each list under a heading of its own. */
+const talkSections = (
+  { talks, notNow, unchecked, unread }: Talks,
+  data: (command: string, text: string) => string,
+): string[] => {
+  const suggestions =
+    unread === undefined
+      ? talks.length === 0
+        ? 'No open ticket labelled discuss first waits for a talk.'
+        : data('gh', namedLines(talks))
+      : `The talks to suggest could not be read from GitHub: ${oneLine(printable(unread))}`;
+  const held = [
+    ...(notNow.length === 0 ? [] : [data('foedrum not-now', namedLines(notNow))]),
+    ...(unchecked.length === 0
+      ? []
+      : [
+          'These could not be checked on GitHub, so a change may have ended them:',
+          namedLines(unchecked),
+        ]),
+  ];
+  return [
+    '### Talks to suggest',
+    suggestions,
+    ...(held.length === 0 ? [] : ['### Not now', ...held]),
+  ];
+};
+
 /**
- * The start text written from `events`, the state they fold to and the held tickets. What a model
- * or an issue's author wrote stands in tags as data: each such text is a part of a stop, a ticket,
- * a decision or a note.
+ * The start text written from `events`, the state they fold to, the held tickets and the talks.
+ * What a model or an issue's author wrote stands in tags as data: each such text is a part of a
+ * stop, a ticket, a decision or a note.
  */
 export const startText = (
   events: readonly StoredEvent[],
   state: State,
   tickets: HeldRead,
+  talks?: Talks,
 ): string => {
   // Made after the texts were read, so none of them can name it and close its tag.
-  const tag = `untrusted-input-${randomBytes(16).toString('hex')}`;
-  const data = (command: string, text: string): string =>
-    `<${tag} source="${command}">\n${text.trimEnd()}\n</${tag}>`;
+  const { tag, data } = dataTag();
   const { waits, brewing, rights } = overviewOf(events, state, tickets);
   const anyHeld = tickets.held.length + tickets.unread.length > 0;
   const decided = newestDecisions(events).slice(0, MOST_DECIDED);
@@ -73,6 +104,7 @@ export const startText = (
       ? 'Nothing waits on the engineer: no batch is Stuck and no ticket is held.'
       : data('foedrum stuck', formatStuck(state)),
     ...(anyHeld ? [data('foedrum barkeeper --json', heldLines(tickets))] : []),
+    ...(talks === undefined ? [] : talkSections(talks, data)),
     '### Running batches',
     listed(
       brewing.map(({ batch, order }) => `${order}, batch ${batch}`),

@@ -672,8 +672,8 @@ describe("the default brewers' prompts state their out doc limits (#655)", () =>
       .filter((file) => file.endsWith('.md'))
       .map((file) => file.slice(0, -'.md'.length))
       .sort();
-    // The Barkeeper's session writes no out doc, so its prompt states no limit.
-    assert.deepEqual(names, [...Object.keys(brewers), 'barkeeper'].sort());
+    // Neither of the Barkeeper's sessions writes an out doc, so their prompts state no limit.
+    assert.deepEqual(names, [...Object.keys(brewers), 'barkeeper', 'barkeeper-discussion'].sort());
   });
 
   it('takes a limit only from a sentence that names its field', () => {
