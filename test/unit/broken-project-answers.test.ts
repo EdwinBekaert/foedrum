@@ -515,8 +515,8 @@ const house: BreweryFiles = {
   lenses: [lensFile('diff/malt', 'The Brewery minds the malt.\n')],
 };
 
-const loaded = (files: Parameters<typeof ownFiles>[0]): BrokenProject => {
-  const broken = brokenProject(house, 'acme/web', ownFiles(files), { unsandboxed: false });
+const loaded = (files: Parameters<typeof ownFiles>[0], brewery = house): BrokenProject => {
+  const broken = brokenProject(brewery, 'acme/web', ownFiles(files), { unsandboxed: false });
   assert.ok(broken !== undefined);
   return broken;
 };
@@ -534,6 +534,22 @@ describe("what a repository's broken files are named as", () => {
 
     assert.equal(broken.files.length, MOST_BROKEN_FILES);
     assert.equal(broken.more, 2);
+  });
+
+  it('counts the problems of no file of its own past the most that are named', () => {
+    // A Taster's file that writes breaks every recipe of the Brewery that tastes.
+    const recipes = Array.from({ length: MOST_BROKEN_FILES + 3 }, (_, at) =>
+      tastedRecipe(`pale-${at}`, 'brewmaster', 'diff/malt'),
+    );
+    const own = ownFiles({ brewers: [writerFile('taster')] });
+    const load = loadProject({ ...house, recipes }, 'acme/web', own, { unsandboxed: false });
+    assert.ok(!load.valid);
+
+    const broken = loaded({ brewers: [writerFile('taster')] }, { ...house, recipes });
+
+    assert.deepEqual(broken.files, []);
+    assert.equal(broken.rest?.length, MOST_BROKEN_FILES);
+    assert.equal(broken.more, load.problems.length - MOST_BROKEN_FILES);
   });
 
   it('cuts what is wrong with a file at the length the log keeps', () => {
