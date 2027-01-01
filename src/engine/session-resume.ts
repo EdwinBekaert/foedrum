@@ -30,14 +30,18 @@ export type Resumption =
     }
   | { kind: 'fresh'; why: string };
 
+/** Whether `attempt` never ran because GitHub could not be reached. */
+export const lackedGitHub = (attempt: Attempt | undefined): boolean =>
+  attempt?.phase === 'finished' &&
+  attempt.outcome.kind === 'failed' &&
+  attempt.outcome.unreachable === true;
+
 /**
  * Whether `attempt` never ran: GitHub could not be reached, or no agent of its backup chain could
  * serve.
  */
 export const unreached = (attempt: Attempt | undefined): boolean =>
-  attempt?.phase === 'finished' &&
-  (attempt.unserved === true ||
-    (attempt.outcome.kind === 'failed' && attempt.outcome.unreachable === true));
+  lackedGitHub(attempt) || (attempt?.phase === 'finished' && attempt.unserved === true);
 
 /**
  * The attempt that attempt `n` of `step` starts as: `n` itself, or, for the retry of an attempt
@@ -244,7 +248,9 @@ export function afterMove(batch: Batch, ref: AttemptRef): boolean {
 /**
  * The agents of the attempts that moved on right before attempt `n` of `step` and ended within
  * `withinMs` of `now`: a limit can be met on a model the step does not ask for, so what is
- * remembered alone may not keep the step off such an agent, and each move costs no try.
+ * remembered alone may not keep the step off such an agent, and each move costs no try. A resume
+ * another agent lost and a try that reached no GitHub cost none either, so the moves before them
+ * still count; an attempt no agent could serve ends them, so a person's retry asks each agent again.
  */
 export function agentsJustMet(
   step: Step | undefined,
@@ -254,35 +260,31 @@ export function agentsJustMet(
 ): Set<string> {
   const met = new Set<string>();
   let before = step && attemptBefore(step, n);
-  while (step && before?.phase === 'finished' && before.movedOn === true) {
-    const agent = before.session?.agent;
-    if (agent !== undefined && now.getTime() - Date.parse(before.finishedAt) < withinMs) {
-      met.add(agent);
-    }
+  while (step && before?.phase === 'finished') {
+    if (before.movedOn === true) {
+      const agent = before.session?.agent;
+      if (agent !== undefined && now.getTime() - Date.parse(before.finishedAt) < withinMs) {
+        met.add(agent);
+      }
+    } else if (!lackedGitHub(before) && !unresumedOnAnotherAgent(step, before)) break;
     before = attemptBefore(step, before.attempt);
   }
   return met;
 }
 
 /**
- * The latest earlier attempt of the session `attempt` of `step` resumes: the agent it ran on, and
- * the program's version when it reported one. None when `attempt` resumes no session.
+ * The agent that last ran the session `attempt` of `step` resumes; none when it resumes no session.
  */
-export function resumedRun(
+export function resumedAgent(
   step: Step,
   attempt: Exclude<Attempt, { phase: 'scheduled' }>,
-): { agent: string; version: string | undefined } | undefined {
+): string | undefined {
   const id = attempt.session?.resumes;
   if (id === undefined) return undefined;
   return [...step.attempts.values()]
     .flatMap((each) =>
       each.attempt < attempt.attempt && each.phase !== 'scheduled' && each.session?.id === id
-        ? [
-            {
-              agent: each.session.agent,
-              version: each.phase === 'finished' ? each.claude?.version : undefined,
-            },
-          ]
+        ? [each.session.agent]
         : [],
     )
     .at(-1);
@@ -297,8 +299,8 @@ export function unresumedOnAnotherAgent(
   attempt: Extract<Attempt, { phase: 'finished' }>,
 ): boolean {
   if (attempt.outcome.kind !== 'failed' || attempt.outcome.lostSession !== true) return false;
-  const before = resumedRun(step, attempt);
-  return before !== undefined && before.agent !== attempt.session?.agent;
+  const before = resumedAgent(step, attempt);
+  return before !== undefined && before !== attempt.session?.agent;
 }
 
 // How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a

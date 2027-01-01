@@ -34,7 +34,7 @@ import {
   heardKey,
   lostSessionFolder,
   mapsReadIn,
-  resumedRun,
+  resumedAgent,
   startsAs,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
@@ -435,13 +435,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           ? undefined
           : lostSessionFolder(step, attempt);
       // claude refuses to resume a session of another login: allowed only from one agent of a backup
-      // chain to another, which naming the backup consented to.
-      const before = step && started && resumedRun(step, started);
+      // chain to another, which naming the backup consented to. The claude that takes the flag is
+      // the one asked now: a run that was cut off reported no version.
+      const before = step && started && resumedAgent(step, started);
       const switches =
         before !== undefined &&
-        before.agent !== session.agent &&
-        knowsAccountSwitch(before.version) &&
-        chainOf(options.agents ?? {}, session.asked ?? session.agent).includes(before.agent);
+        before !== session.agent &&
+        chainOf(options.agents ?? {}, session.asked ?? session.agent).includes(before) &&
+        knowsAccountSwitch(await options.claudeVersion?.());
       // The rules it was given go with its end onto its step.finished.
       const plan = {
         ...planned,

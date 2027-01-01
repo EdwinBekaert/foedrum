@@ -896,6 +896,7 @@ export const wireDriver = async (
       recipes: setup.recipes,
       models: setup.models,
       agents: setup.agents,
+      claudeVersion: choose.claudeVersion,
       repoTools: (repo) =>
         setup.repositories
           .filter((repository) => sameRepo(repository.repo, repo))

@@ -54,7 +54,7 @@ import { stopsNow } from './pauses.ts';
 import { knownCommits } from './pull-request.ts';
 import type { PullRequestHeadCheck } from './pull-request-claims.ts';
 import type { Recipes } from './recipes.ts';
-import { unreached } from './session-resume.ts';
+import { lackedGitHub } from './session-resume.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { Committed } from './step-files.ts';
@@ -974,7 +974,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (attempt?.phase !== 'finished') return;
     const { batchId } = ref;
     const { outcome } = attempt;
-    if (outcome.kind === 'failed' && unreached(attempt)) waitForGitHub(batchId, outcome.reason);
+    if (outcome.kind === 'failed' && lackedGitHub(attempt)) waitForGitHub(batchId, outcome.reason);
     else if (outcome.kind !== 'cancelled' && waits.isTry(batchId, attemptKey.encode(ref))) {
       waits.over(batchId);
     }

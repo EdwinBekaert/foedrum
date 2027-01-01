@@ -14,6 +14,7 @@ import type { Step } from '../engine/fold.ts';
 import { agentsJustMet } from '../engine/session-resume.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
+import { printedVersion } from '../platform/tool-versions.ts';
 import type { Event } from '../schemas/events.ts';
 import { type Agent, type Agents, agentOf, chainOf, type ModelLevel } from '../schemas/models.ts';
 import type { ServeSetup } from './serve-config.ts';
@@ -50,6 +51,11 @@ export interface Asked {
 
 export type Choose = (asked: Asked) => Promise<Choice>;
 
+export type AgentChain = Choose & {
+  /** The version claude reports, kept as the chain's other answers are. */
+  claudeVersion: () => Promise<string | undefined>;
+};
+
 export interface AgentChainDeps {
   setup: Pick<ServeSetup, 'claude' | 'brewerEnv' | 'workRoot'>;
   /** Runs claude's version and login asks, outside any sandbox: one would hide the login. */
@@ -59,7 +65,7 @@ export interface AgentChainDeps {
   events: (after: number) => readonly { id: number; event: Event }[];
 }
 
-export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps): Choose => {
+export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps): AgentChain => {
   const memory = createChainMemory(events);
   const kept = new Map<string, { at: number; answer: Promise<ExecResult> }>();
   const ask = (args: readonly string[]): Promise<ExecResult> => {
@@ -85,7 +91,7 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     };
   };
 
-  return async ({ asked, agents, model, batchId, met }) => {
+  const choose: Choose = async ({ asked, agents, model, batchId, met }) => {
     const chain = chainOf(agents, asked);
     // No backup, no chain: the attempt starts and says itself what is wrong.
     if (chain.length === 1) return { agent: asked, passed: [] };
@@ -117,6 +123,9 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     }
     return { agent: undefined, passed };
   };
+  return Object.assign(choose, {
+    claudeVersion: async () => printedVersion(await ask(['--version'])),
+  });
 };
 
 /** What serve says of an agent passed over, on one line. */
