@@ -16,6 +16,7 @@ import { type Batch, fold } from '../../src/engine/fold.ts';
 import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { verdictAt } from '../../src/engine/stuck-text.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
@@ -224,6 +225,152 @@ describe("the Microbiologist's two brewers", () => {
     assert.match(instructions, /root cause/i);
     assert.match(instructions, /"blockerKind": "findings"/);
     assert.match(instructions, /tried/i);
+  });
+});
+
+describe("the reproducing Microbiologist reads the validating one's out doc", () => {
+  const at = '2026-11-11T12:00:00.000Z';
+  const ref = { batchId: '12-1', stepId: 'validate' };
+  const worktree = {
+    repo: 'acme/api',
+    path: '/work/validate',
+    branch: 'foedrum/validate',
+    commit: 'a'.repeat(40),
+  };
+  /** What `triage` is given of `validate`, whose one attempt ended with `outcome`. */
+  const planned = (outcome: StepOutcome) => {
+    const batch =
+      fold([
+        eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+        eventBuilders['step.started']({ ...ref, at, worktree }),
+        eventBuilders['step.finished']({ ...ref, at, outcome }),
+      ]).batches.get('12-1') ?? assert.fail('no batch');
+    const recipe = recipeOf();
+    return inputsOf({
+      inputs: stepOf('triage').brewer.inputs.filter(({ from }) => from === 'step:validate'),
+      batch,
+      stepBrewer: (id) => stepOf(id),
+      worktree: 'worktree',
+      recipeHas: (id) => recipe.has(id),
+    });
+  };
+
+  it('is given it once validate ended done, and its prompt names the input', () => {
+    assert.deepEqual(planned({ kind: 'succeeded', output: null }), [
+      {
+        name: 'validated',
+        source: { kind: 'out-doc', step: 'validate' },
+        read: { kind: 'file', path: join(worktree.path, 'validate.md'), root: worktree.path },
+      },
+    ]);
+    assert.match(stepOf('triage').instructions, /\{validated\}/);
+  });
+
+  it('is given none when validate ended at a verdict a person answers with brew: regression test', () => {
+    const question = {
+      q: 'Close the report as a duplicate, or brew it anyway?',
+      options: ['close', 'brew'],
+      recommended: 'close',
+      whyBlocking: 'Closing comments on the report in public',
+      verdict: 'duplicate' as const,
+      evidence: ['The older order #9 says the same'],
+    };
+    assert.deepEqual(planned({ kind: 'needs_input', questions: [question] }), []);
+  });
+});
+
+describe('an order that groups several reports (ADR 2228)', () => {
+  const triagedBatch = () => {
+    const at = '2026-11-11T12:00:00.000Z';
+    const ref = { batchId: '12-1', stepId: 'triage' };
+    const worktree = {
+      repo: 'acme/api',
+      path: '/work/triage',
+      branch: 'foedrum/triage',
+      commit: 'a'.repeat(40),
+    };
+    return (
+      fold([
+        eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+        eventBuilders['step.started']({ ...ref, at, worktree }),
+        eventBuilders['step.finished']({
+          ...ref,
+          at,
+          outcome: { kind: 'succeeded', output: null },
+        }),
+      ]).batches.get('12-1') ?? assert.fail('no batch')
+    );
+  };
+  const said = (step: string) => stepOf(step).instructions;
+
+  it('has validate judge each report on its own, and stop at a verdict only when none stands', () => {
+    assert.match(said('validate'), /## When the order groups several reports/);
+    assert.match(said('validate'), /Judge each report on its own/);
+    assert.match(said('validate'), /only when none of them stands/);
+  });
+
+  it('has triage prove each report that stands, and end blocked only when no report has a failing test', () => {
+    assert.match(said('triage'), /## When the order groups several reports/);
+    assert.match(said('triage'), /only when no report has a failing test/);
+  });
+
+  // Foedrum closes every grouped report once the work merged, a wrong one too.
+  it('has both name a report left out in assumptions, which the status comment shows a person', () => {
+    for (const step of ['validate', 'triage']) {
+      assert.match(said(step), /in `assumptions`[^.]*`foedrum:grouped`/, step);
+    }
+  });
+
+  it('has both take the reports from the line Foedrum wrote, never from a heading in a report', () => {
+    for (const step of ['validate', 'triage']) assert.match(said(step), /takes over/, step);
+  });
+
+  it('has the Cellarman leave such a report unfixed and name it in the pull request', () => {
+    assert.match(said('implement'), /left out is not yours to fix: name it in `howItWorks`/);
+  });
+
+  // A dismissal whose evidence the Taster cannot read is held wrong, which costs a round.
+  it("gives each Taster triage's out doc, which the Cellarman quotes to dismiss a finding", () => {
+    const pint = recipeOf('pint');
+    for (const step of ['acceptance', 'correctness', 'security', 'design-conformance']) {
+      const { brewer, instructions } = stepOf(step);
+      const inputs = brewer.inputs.filter(({ from }) => from === 'step:triage');
+      const planned = (recipeHas: (id: string) => boolean) =>
+        inputsOf({
+          inputs,
+          batch: triagedBatch(),
+          stepBrewer: (id) => stepOf(id),
+          worktree: 'worktree',
+          recipeHas,
+        });
+      const recipe = recipeOf();
+      assert.deepEqual(
+        planned((id) => recipe.has(id)),
+        [
+          {
+            name: 'triage',
+            source: { kind: 'out-doc', step: 'triage' },
+            read: { kind: 'file', path: join('/work/triage', 'triage.md'), root: '/work/triage' },
+          },
+        ],
+        step,
+      );
+      assert.deepEqual(
+        planned((id) => pint.has(id)),
+        [],
+        step,
+      );
+      assert.match(instructions, /\{triage\}[^.]*left out/, step);
+      assert.match(instructions, /its missing fix is no finding/, step);
+    }
+  });
+
+  it('is offered for such an order by its guidance', () => {
+    const offered = stepOf('innkeep', 'mash-in').choices ?? [];
+    const found = offered.find(({ name }) => name === 'infection-check');
+    assert.match(found?.guidance.bestUsed ?? '', /groups a few/);
   });
 });
 
