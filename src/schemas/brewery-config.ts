@@ -482,6 +482,15 @@ export const BreweryConfig = z
       })
       .optional()
       .describe('What the session of foedrum barkeeper runs as'),
+    review: z
+      .strictObject({
+        model: ModelLevel.optional().describe(
+          'The model level; default the first of strong, standard and light the agent names',
+        ),
+        effort: Effort.optional().describe('The effort; default moderate, else small'),
+      })
+      .optional()
+      .describe("The model level and effort of a review, on the Brewery's agent"),
     openOrders: z
       .int()
       .min(1)

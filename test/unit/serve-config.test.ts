@@ -1084,6 +1084,54 @@ describe('serveSetup: what the barkeeper key of foedrum.jsonc names', () => {
   });
 });
 
+// The `review` key of foedrum.jsonc names the level and effort of a review, on the Brewery's agent.
+describe('serveSetup: what the review key of foedrum.jsonc names', () => {
+  const steps = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  const all = {
+    models: { light: 'claude-haiku-5-5', extreme: 'claude-opus-5-6' },
+    efforts: { small: 'low', full: 'max' },
+  };
+  const agents = agentsFile({ claude_sub: all, team: steps });
+  const review = { model: 'extreme', effort: 'full' };
+  const given = (fields: Record<string, unknown>) =>
+    inputs({ files: { ...inputs().files, config: config(fields), models: agents } });
+
+  it("refuses a review level and effort the Brewery's agent has no translation for, a line each", () => {
+    const problems = refused(given({ agent: 'team', review }));
+    assert.equal(problems.length, 2, problems.join('\n'));
+    for (const named of [/\bextreme\b/, /\bfull\b/]) {
+      assertLine(problems, /^foedrum\.jsonc: /, /\breview\b/, /\bteam\b/, named);
+    }
+  });
+
+  it('refuses a review level and effort a backup of the chain has no translation for, a line each', () => {
+    const models = agentsFile({
+      claude_sub: { ...all, backup: 'next' },
+      next: { ...all, backup: 'last' },
+      last: steps,
+    });
+    const files = { ...inputs().files, config: config({ review }), models };
+    const problems = refused(inputs({ files }));
+    assert.equal(problems.length, 2, problems.join('\n'));
+    for (const named of [/\bextreme\b/, /\bfull\b/]) {
+      assertLine(problems, /^foedrum\.jsonc: /, /\breview\b/, /"last"/, named);
+    }
+  });
+
+  it("is ready where the Brewery's agent has the level and effort the review key names", () => {
+    assert.equal(ready(given({ review })).agent, 'claude_sub');
+  });
+
+  // The agent has no strong level and no moderate effort, which a left-out half must not ask of it.
+  it('is ready where the review key names a level alone', () => {
+    assert.equal(ready(given({ review: { model: 'extreme' } })).agent, 'claude_sub');
+  });
+
+  it('is ready where the review key names an effort alone', () => {
+    assert.equal(ready(given({ review: { effort: 'full' } })).agent, 'claude_sub');
+  });
+});
+
 describe('serveSetup: the notify command (#1062)', () => {
   const given = (machine: Record<string, unknown>, more: Partial<ServeInputs> = {}) =>
     inputs({ ...more, files: { ...inputs().files, local: local(machine) } });

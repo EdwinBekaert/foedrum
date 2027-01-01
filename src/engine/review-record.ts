@@ -10,6 +10,7 @@ import {
   type ReviewAnswer,
   type ReviewDone,
   type ReviewEnd,
+  type ReviewRan,
 } from '../schemas/review.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import type { ReviewResult } from './review-session.ts';
@@ -48,13 +49,15 @@ const answersTo = (
 
 /**
  * How a review ended, as the log keeps it. `files`: those it was asked for, all without them.
- * `asked`: the numbers of the earlier problems a follow-up was given.
+ * `asked`: the numbers of the earlier problems a follow-up was given. `ran`: the level and effort
+ * the session named.
  */
 export const reviewEnd = (
   result: ReviewResult,
   files: readonly string[] | undefined,
   isCommit: IsCommit,
   asked?: readonly number[],
+  ran?: ReviewRan,
 ): ReviewEnd => {
   const kept = (text: string) => keptText(text, isCommit);
   if (result.kind === 'failed') return { kind: 'failed', reason: kept(result.reason) };
@@ -106,5 +109,6 @@ export const reviewEnd = (
       ...unless(shown.ran.has(branch.trim()), 'branchNotShown'),
     })),
     ...(asked === undefined ? {} : answersTo(asked, record.answers ?? [], kept)),
+    ...(ran === undefined ? {} : { ran }),
   };
 };

@@ -45,6 +45,7 @@ import type {
 import { FixEnd } from '../schemas/fix.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
+import type { Effort } from '../schemas/models.ts';
 import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
 import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
@@ -1138,6 +1139,8 @@ export interface HeadReview {
   files?: readonly string[];
   /** A follow-up, of what changed after this commit. */
   since?: string;
+  /** The effort asked for this one review. */
+  effort?: Effort;
   /** Serve started its session, which is never started again. */
   started?: true;
   end?: ReviewEnd;
@@ -2463,12 +2466,13 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'pull_request.review_asked': {
-      const { batchId, pullRequest, head, files, since } = event;
+      const { batchId, pullRequest, head, files, since, effort } = event;
       const asked: HeadReview = {
         pullRequest,
         head,
         ...(files === undefined ? {} : { files }),
         ...(since === undefined ? {} : { since }),
+        ...(effort === undefined ? {} : { effort }),
       };
       return updateBatch(state, batchId, (batch) => ({
         ...batch,

@@ -377,16 +377,19 @@ A head no push of the batch made is the present one only once serve has read che
 What has to be fixed goes back to the brewers with `send-back`, or when it is small with [`fix`](#a-small-fix).
 A new note, or a new review on GitHub that asks for changes, ends the verdicts given on the pull request before it, also when its round leaves the head as it was.
 
-`foedrum review <pull-request> [--files <paths>...] [--follow-up]` asks for a review of the present head, of the files named, of [what changed since the last one](#a-follow-up-review) or of every changed file, also while the checks run and after a verdict; a review of every changed file ends the verdicts on that head.
+`foedrum review <pull-request> [--files <paths>...] [--follow-up] [--effort <effort>]` asks for a review of the present head, of the files named, of [what changed since the last one](#a-follow-up-review) or of every changed file, also while the checks run and after a verdict; a review of every changed file ends the verdicts on that head.
 Foedrum starts none by itself.
 It is refused for a pull request the Brewery did not open or that ended, and where no OS sandbox is available, since a review runs the pull request's code; `--show` still prints the reviews of one that ended.
 `foedrum serve` runs each in a fresh claude session, at most `reviewConcurrency` at once and none while the Brewery winds down; `foedrum review <pull-request> --show` prints the reviews of the head last asked about.
 A review runs on `claude` alone: where the agent it would run on, the Brewery's or its backup, is of another kind, it is recorded as failed with that reason, and nothing is fetched or started ([ADR 2052a](../../adr/2052a-every-run-session-and-check-takes-the-object-of-the-agent-s-kind.md)).
-The session runs on the first of the model levels `strong`, `standard` and `light` that the Brewery's agent (`agent` of foedrum.jsonc) names in `models.jsonc`, at effort `moderate` or else `small`, and is stopped after 30 minutes or 300 turns; serve takes the agent, its models and the repository's `setup` and `tools` [as they are when the review starts](../recipes/configuration.md#while-serve-runs).
-While that agent cannot serve, the review runs on [its backup](../engine/usage-window.md#the-backup-chain), on the same choice of level and effort.
+The session runs on the Brewery's agent (`agent` of foedrum.jsonc) at the model level and effort of the [`review` key](../recipes/configuration.md), and is stopped after 30 minutes or 300 turns.
+Without the key it takes the first of the levels `strong`, `standard` and `light` that the agent names in `models.jsonc`, at effort `moderate` or else `small`.
+`--effort` (`small`, `moderate`, `larger` or `full`) sets the effort of that one review; one the agent does not have is refused with the ones it has, and nothing is asked for ([ADR 2397](../../adr/2397-a-review-s-level-and-effort-are-a-setting-and-its-effort-can-be-named-for-one-review.md)).
+Serve takes the key, the agent, its models and the repository's `setup` and `tools` [as they are when the review starts](../recipes/configuration.md#while-serve-runs).
+While that agent cannot serve, the review runs on [its backup](../engine/usage-window.md#the-backup-chain), on the same choice of level and effort: an agent without the level, or without the effort the key or `--effort` names, is passed over, and the review fails when no agent of the chain can serve.
 
 The session works in a working copy of its own at the head, the base's files beside it in `.foedrum-base/`, after the repository's `setup`; [the security model](../security.md#a-review-session) says what it can reach.
-Its record holds the commit, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.
+Its record holds the commit, the model level and effort it ran at, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.
 Each problem also says how sure the review is of it, from 0 to 1, and whether its case was run or only read, with the command when run; a command the session's events do not show is marked `not shown`, and the problem is kept.
 The score holds nothing back and sends nothing to the brewers.
 A problem is something that goes wrong, an issue item that is not met or a text that is untrue, never a matter of taste or style no rule asks for; the session also gets [the kept house-yeast rules](../house-yeast.md) for the changed files, follows them and reports nothing a rule settles.
