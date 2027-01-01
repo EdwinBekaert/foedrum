@@ -77,6 +77,23 @@ describe('the comments a review reads, together', () => {
     );
   });
 
+  it('gives the merge brief none of the 50 comment places', async () => {
+    const said = Array.from({ length: 50 }, (_, at) => comment(at + 1, 100 + at));
+    const brief = comment(51, 300);
+    const reads = {
+      get: async () => ({ status: 200, body: { title: 'T', body: 'B' }, headers: new Headers() }),
+      pages: async () => [...said, brief],
+    } as unknown as GitHubReads;
+
+    const inputs = await githubReviewInputs(reads)(URL, 'the issue', brief.id);
+
+    assert.equal(inputs.brief, `ann: ${brief.body}`);
+    assert.deepEqual(
+      inputs.comments,
+      said.map(({ body }) => `ann: ${body}`),
+    );
+  });
+
   it('says nothing of what it left out when it left nothing out', async () => {
     const found = await commentsOf([comment(1, 100)]);
     assert.deepEqual(found, [`ann: ${'x'.repeat(95)}`]);

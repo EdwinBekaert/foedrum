@@ -3,12 +3,14 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { markedComment } from '../../src/engine/claim-effects.ts';
 import { githubCheckReader } from '../../src/github/checks.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubPullRequests } from '../../src/github/pull-requests.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import { githubReleaseReader } from '../../src/github/releases.ts';
 import { repositoryVisibilities } from '../../src/github/repository-visibility.ts';
+import { githubStatusComments } from '../../src/github/status-comments.ts';
 import { githubTargetTracker } from '../../src/github/tracker.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import {
@@ -69,6 +71,19 @@ describe('the fake GitHub API', () => {
     const reader = githubCheckReader(reads, client);
     const head = await reader.head(url);
     assert.deepStrictEqual(await reader.checks(url, head), []);
+  });
+
+  it('hides one of two comments as outdated by its node id, as serve hides a merge brief', async () => {
+    const { number, reads, client } = await opened();
+    const comments = githubStatusComments({ client, reads, login: 'ann' });
+    const older = await comments.create('acme/web', number, markedComment('Older head.', 'one'));
+    const newer = await comments.create('acme/web', number, markedComment('Present head.', 'two'));
+    assert.equal(await comments.hidden('acme/web', older), 'shown');
+
+    assert.equal(await comments.hide('acme/web', older), 'hidden');
+
+    assert.equal(await comments.hidden('acme/web', older), 'hidden');
+    assert.equal(await comments.hidden('acme/web', newer), 'shown');
   });
 
   it('heads each pull request it opens on a commit no other pull request heads', () => {

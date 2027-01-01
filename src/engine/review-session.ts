@@ -2,6 +2,8 @@
 // answers with what the session recorded and the stream of what the session did.
 
 import type { FollowUp, ReviewPromptInput } from '../brewers/review-session.ts';
+import type { RepositorySetup } from '../schemas/brewery-config.ts';
+import type { Agent, Agents } from '../schemas/models.ts';
 import type { ReviewAnswer } from '../schemas/review.ts';
 import type { BreweryFile } from './recipe-files.ts';
 
@@ -9,6 +11,15 @@ import type { BreweryFile } from './recipe-files.ts';
 export interface ReviewRules {
   files: readonly BreweryFile[];
   keptIn: 'repo' | 'brewery';
+}
+
+/** The Brewery's agent and those its backups are found in, and each repository's setup and tools. */
+export interface ReviewSettings {
+  /** The name of the agent a review asks for, and its block. */
+  agent: string;
+  models: Agent;
+  agents: Agents;
+  repositories: readonly { repo: string; tools: readonly string[]; setup?: RepositorySetup }[];
 }
 
 export interface ReviewRequest {
@@ -25,6 +36,8 @@ export interface ReviewRequest {
   left?: ReviewPromptInput['left'];
   /** The rules as they are when the review starts; without them, those serve started with. */
   rules?: ReviewRules;
+  /** The settings as they are when the review starts; without them, those serve started with. */
+  settings?: ReviewSettings;
 }
 
 /** What the session says it did; only what its events show is taken as shown. */

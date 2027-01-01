@@ -256,16 +256,24 @@ export const openedDraftless = (state: State, batchId: string): boolean =>
 
 /**
  * The pull request of `batch` that its ledger opened, while the batch brews or is on tap with it,
- * whatever its latest push did; `undefined` once it ended or someone else pushed to its branch.
+ * whoever pushed to its branch; `undefined` once it ended.
  */
-export const ownPullRequestOf = (state: State, batch: Batch): string | undefined => {
+export const unendedPullRequestOf = (state: State, batch: Batch): string | undefined => {
   const { lane } = batch;
   const url = openedPullRequest(state, batch.id);
   if (url === undefined) return undefined;
   const waits = lane.kind === 'on_tap' && lane.pullRequests.includes(url);
   if (!waits && lane.kind !== 'brewing') return undefined;
-  if (batch.pullRequestEnds?.[url] !== undefined) return undefined;
-  return someoneElsePushed(state, batch, url) ? undefined : url;
+  return batch.pullRequestEnds?.[url] === undefined ? url : undefined;
+};
+
+/**
+ * `unendedPullRequestOf`, whatever its latest push did; `undefined` also once someone else pushed
+ * to its branch.
+ */
+export const ownPullRequestOf = (state: State, batch: Batch): string | undefined => {
+  const url = unendedPullRequestOf(state, batch);
+  return url === undefined || someoneElsePushed(state, batch, url) ? undefined : url;
 };
 
 /**

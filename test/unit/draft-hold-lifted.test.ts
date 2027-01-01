@@ -142,6 +142,20 @@ describe("lifting a person's hold of a pull request", () => {
     assert.deepStrictEqual(due(), [{ batchId: 'b1', effect: 'brief.1.draft.1' }]);
   });
 
+  it('marks no draft of an ended pull request whose latest brief waits for a verdict', () => {
+    const passed = [...openedOnTap(), checksFinished('b1', firstHead, [passedCheck])];
+    const { due } = logOf([
+      ...briefed(passed, { awaitsVerdict: true }),
+      briefMarked('ready', { ready: true }),
+      eventBuilders['pull_request.ended']({
+        batchId: 'b1',
+        pullRequest: fixPullRequest,
+        state: 'merged',
+      }),
+    ]);
+    assert.deepStrictEqual(due(), []);
+  });
+
   it('marks a draft once a push moves the head after an empty one: regression test', () => {
     const { due } = logOf([
       ...readyOnTap(),

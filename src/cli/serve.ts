@@ -751,6 +751,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
               files: live.setup().houseYeast ?? [],
               keptIn: repositoryIn(live.setup(), repo)?.houseYeast ?? 'repo',
             }),
+            settings: () => live.setup(),
             limit: () => atOnce() - (fixing?.sessions() ?? 0),
             signal: runs,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),

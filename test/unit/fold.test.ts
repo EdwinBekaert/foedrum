@@ -1894,6 +1894,30 @@ describe('the batch a caller knows is in the fold', () => {
   });
 });
 
+describe('fold: a verdict a new request for changes ends', () => {
+  it('ends it for a request with a lower id than one recorded before', () => {
+    const read = (...ids: number[]): Event =>
+      eventBuilders['pull_request.reviews_read']({
+        batchId: 'b1',
+        pullRequest,
+        reviews: ids.map((id) => ({ id, by: 'ada', body: 'Rename it.', comments: [] })),
+      });
+    const state = fold([
+      ordered,
+      read(100),
+      eventBuilders['pull_request.verdict_given']({
+        batchId: 'b1',
+        pullRequest,
+        head: 'c'.repeat(40),
+      }),
+      // A review of GitHub's own may be numbered below a send-back's note.
+      read(50, 100),
+    ]);
+
+    assert.equal(batch(state).verdicts?.[0]?.ended, true);
+  });
+});
+
 describe('fold: the Barkeeper’s rights', () => {
   const at = '2026-10-15T12:00:00.000Z';
 

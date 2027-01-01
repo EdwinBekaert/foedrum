@@ -7,14 +7,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
-import type { ServeSetup } from '../../src/cli/serve-config.ts';
+import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { serveShell } from '../../src/cli/serve-shell.ts';
 import type { ReviewRecord, ReviewRequest } from '../../src/engine/review-session.ts';
 import { pathInside } from '../../src/platform/paths.ts';
 import type { ExecOptions, ExecResult } from '../../src/platform/processes.ts';
+import { AUTH, answered as claudeSays } from '../helpers/agent-checks.ts';
 import { fakeGit, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
-import { handHead, reviewStream, webSetup } from '../helpers/review-verdict.ts';
-import { agentSetup, home } from '../helpers/serve-brewery.ts';
+import { fakeSettings } from '../helpers/fake-settings.ts';
+import { agentsFile } from '../helpers/models.ts';
+import { handHead, reviewStream, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
+import { agentSetup, clone, config, home, serveInputs } from '../helpers/serve-brewery.ts';
 
 // What git lists as changed. The record names all but the last, so the two can be told apart.
 const CHANGED = ['src/price.js', 'src/receipt.js', 'src/total.js'];
@@ -98,6 +101,7 @@ interface ClaudeRun {
       enabled?: boolean;
       failIfUnavailable?: boolean;
       credentials?: { envVars?: { name: string; mode: string }[] };
+      filesystem?: { allowRead?: string[] };
     };
     permissions?: { blockReadsOutsideWorkingDirectories?: boolean };
   };
@@ -290,5 +294,197 @@ describe('serveShell: the session of a review of a pull request', () => {
     });
     assert.equal(result.kind, 'failed', JSON.stringify(result));
     assert.match(result.kind === 'failed' ? result.reason : '', /record/i);
+  });
+
+  it('is failed when claude ends with a failing exit code, though it printed a record', async () => {
+    const { result } = await reviewed(request(), (cwd) => ({ ...answered(cwd), exitCode: 1 }));
+    assert.equal(result.kind, 'failed', JSON.stringify(result));
+    assert.match(result.kind === 'failed' ? result.reason : '', /exit code 1/);
+  });
+
+  it('runs a review on the strongest model short of the dearest that the agent names', async () => {
+    const claude = {
+      models: {
+        light: 'the-light',
+        extreme: 'the-extreme',
+        strong: 'the-strong',
+        standard: 'the-standard',
+      },
+      efforts: { small: 'low' },
+    };
+    const inputs = serveInputs();
+    const read = serveSetup({
+      ...inputs,
+      files: { ...inputs.files, models: agentsFile({ claude_sub: claude }) },
+    });
+    assert.equal(read.kind, 'ready', JSON.stringify(read));
+    if (read.kind === 'ready') setup = { ...setup, models: read.setup.models };
+
+    const { run } = await reviewed();
+
+    assert.equal(optionValue(run.args, '--model'), 'the-strong');
+  });
+
+  it("allows the tools of the pull request's own repository, not of another one", async () => {
+    const [web] = setup.repositories;
+    assert.ok(web, 'the setup names no repository');
+    // The other one comes first, so taking whichever is named first gives the wrong tools.
+    const api = { ...web, repo: 'acme/api', tools: ['run(npm run api-tool*)'] };
+    setup = { ...setup, repositories: [api, web] };
+
+    const { run } = await reviewed();
+
+    const given = `${run.args.join(' ')} ${JSON.stringify(run.settings)}`;
+    assert.match(given, /npm test/);
+    assert.doesNotMatch(given, /api-tool/);
+  });
+
+  // The folders are named to claude's sandbox as POSIX paths; native Windows runs no review.
+  it("lets the sandbox read the git folders behind the review's working copy", {
+    skip: process.platform === 'win32',
+  }, async () => {
+    const { run } = await reviewed();
+
+    const allowed = run.settings.sandbox?.filesystem?.allowRead ?? [];
+    assert.ok(allowed.includes(join(clone, '.git', 'objects')), JSON.stringify(allowed));
+  });
+});
+
+describe('serveShell: a review in a running serve whose settings changed', () => {
+  const w = verdictBrewery();
+
+  /**
+   * Serve with the review session of `serveShell`, started on the settings of `w.f.setup`; the
+   * files are then `changed`, and a review is asked for once serve has read them. Gives the
+   * command line and settings of its claude, which is not logged in, and every command its setup's
+   * sandbox ran.
+   */
+  const reviewedAfter = async (changed: Partial<ServeInputs['files']>) => {
+    await w.serve();
+    const started = w.f.setup;
+    const watched = fakeSettings(started.files);
+    const claudes: { args: readonly string[]; settings: string }[] = [];
+    const ran: string[] = [];
+    const shell = serveShell(started, {
+      root: 'brewery',
+      git: fakeGit((cwd, args) => {
+        if (args.includes('-z')) return ok('src/price.js\0');
+        if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
+        if (args.includes('merge-base') || args.includes('rev-parse')) return ok(`${handHead}\n`);
+        return undefined;
+      }).git,
+      out: () => {},
+      listen: () => {},
+      checkout: () => undefined,
+      gh: async () => ({ exitCode: 1, stdout: '', stderr: 'no GitHub here', output: '' }),
+      checks: {
+        exec: async (file, args) => {
+          if (args[0] === '--version') return claudeSays(0, '2.1.350 (Claude Code)\n');
+          if (args[0] === 'auth') return AUTH.loggedOut;
+          ran.push([file, ...args].join(' '));
+          return { exitCode: 0, stdout: '', stderr: '', output: '' };
+        },
+        platform: 'linux',
+        findBwrap: () => '/usr/bin/bwrap',
+        // The setup's user-mode network stack, never looked up on this machine.
+        findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
+        // Never the host's resolver files: behind a stub, pasta would be asked its help first.
+        readResolvConf: () => 'nameserver 192.168.1.1\n',
+        readSystemdResolvConf: () => undefined,
+        realPath: (path: string) => path,
+        gitDirOf: () => undefined,
+        home: '/home/brewer',
+      },
+      review: async (_file, args, options) => {
+        const settingsFile = optionValue(args, '--settings') ?? assert.fail('no --settings');
+        claudes.push({ args, settings: readFileSync(settingsFile, 'utf8') });
+        return answered(options.cwd);
+      },
+    });
+    const reviewSession = shell.reviewSession ?? assert.fail('serveShell gives no review session');
+    const recorded = (type: string): boolean =>
+      w.f.store.eventsAfter(0).some(({ event }) => event.type === type);
+    let tick = 0;
+    await w.serve(
+      { reviewSession, settings: watched.settings },
+      {
+        each: async () => {
+          tick += 1;
+          if (tick === 1) watched.write(changed);
+          if (tick === 5) await w.review();
+          // The review does real file work beside the passes, which the fake clock does not wait
+          // for: a slow disk would let serve stop before claude. So no pass goes on while it runs.
+          while (
+            recorded('pull_request.review_started') &&
+            !recorded('pull_request.review_ended')
+          ) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+        },
+      },
+    );
+    const [claude] = claudes;
+    assert.ok(claude, w.f.lines.join('\n'));
+    return { ...claude, ran: ran.join('\n') };
+  };
+
+  /** foedrum.jsonc whose repository has `fields` over what serve started with. */
+  const configWith = (fields: Record<string, unknown>): Partial<ServeInputs['files']> => ({
+    config: config({}, { alias: 'web', ...fields }),
+  });
+
+  it('runs on the model models.jsonc names now', async () => {
+    const { args } = await reviewedAfter({
+      models: agentsFile({
+        claude_sub: { models: { light: 'the-new-model' }, efforts: { small: 'low' } },
+      }),
+    });
+
+    assert.equal(optionValue(args, '--model'), 'the-new-model');
+  });
+
+  it('runs on the backup models.jsonc gives its agent now, while that agent is logged out', async () => {
+    const apiKeyHelper = '/home/ann/bin/backup-key-helper';
+    const efforts = { small: 'low' };
+    const { args, settings } = await reviewedAfter({
+      models: agentsFile({
+        claude_sub: { models: { light: 'the-first-model' }, efforts, backup: 'claude_api' },
+        claude_api: { models: { light: 'the-backup-model' }, efforts, settings: { apiKeyHelper } },
+      }),
+    });
+
+    assert.equal(optionValue(args, '--model'), 'the-backup-model');
+    assert.equal((JSON.parse(settings) as ClaudeRun['settings']).apiKeyHelper, apiKeyHelper);
+  });
+
+  it("gives claude the agent's own settings as models.jsonc holds them now", async () => {
+    const apiKeyHelper = '/home/ann/bin/new-key-helper';
+    const { settings } = await reviewedAfter({
+      models: agentsFile({
+        claude_sub: {
+          models: { light: 'claude-haiku-5-5' },
+          efforts: { small: 'low' },
+          settings: { apiKeyHelper },
+        },
+      }),
+    });
+
+    assert.equal((JSON.parse(settings) as ClaudeRun['settings']).apiKeyHelper, apiKeyHelper);
+  });
+
+  it('allows the commands the repository names as its tools now', async () => {
+    const { args, settings } = await reviewedAfter(
+      configWith({ tools: ['run(npm run new-tool*)'] }),
+    );
+
+    assert.match(`${args.join(' ')} ${settings}`, /npm run new-tool/);
+  });
+
+  it('runs the setup the repository names now', async () => {
+    const { ran } = await reviewedAfter(
+      configWith({ setup: { command: 'npm run new-setup', timeout: '10m' } }),
+    );
+
+    assert.match(ran, /npm run new-setup/);
   });
 });
