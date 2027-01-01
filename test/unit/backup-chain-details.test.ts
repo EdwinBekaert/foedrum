@@ -21,7 +21,7 @@ import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import { agentsJustMet } from '../../src/engine/session-resume.ts';
+import { agentsJustMet, resumeOf } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -46,7 +46,15 @@ import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { claudeOnDisk } from '../helpers/session-agent.ts';
-import { batchOf, crashed, id, plan, scheduled, worktree } from '../helpers/session-events.ts';
+import {
+  batchOf,
+  crashed,
+  fresh,
+  id,
+  plan,
+  scheduled,
+  worktree,
+} from '../helpers/session-events.ts';
 
 /** A moment of the first week of January 2027 in this machine's time zone; the 4th is a Monday. */
 const local = (day: number, hour: number, minute = 0) => new Date(2027, 0, day, hour, minute);
@@ -414,6 +422,20 @@ describe('the agents a step just met', () => {
     assert.deepEqual(met(14), ['api', 'sub']);
     assert.deepEqual(met(15), []);
     assert.deepEqual([...agentsJustMet(undefined, 3, local(4, 10), RETRY_MS)], []);
+  });
+});
+
+describe('a session an agent could not resume', () => {
+  // An agent may report its program and still have lost the session.
+  it('is not resumed again, though its run reported its program', () => {
+    const next = (outcome: typeof crashed) =>
+      resumeOf(batchOf([...fresh(1, outcome), scheduled(2)]), plan(2));
+
+    assert.equal(next(crashed)?.kind, 'resume');
+    assert.deepEqual(next({ ...crashed, lostSession: true }), {
+      kind: 'fresh',
+      why: 'plan#1 could not resume its session',
+    });
   });
 });
 
