@@ -101,6 +101,10 @@ export interface BarkeeperRun {
   barkeeper?: Partial<BarkeeperShell>;
 }
 
+/** Why a session has no work root for its folder. */
+export const NO_WORK_ROOT = 'name the Brewery in foedrum.jsonc and check .foedrum/local.jsonc';
+export const NO_CLAUDE = 'claude is not on the PATH';
+
 /** What Claude Code may ask as a session of `foedrum <command>` opens. */
 export const trust = (command: string): string =>
   `foedrum ${command}: Claude Code may ask whether you trust this folder, your Brewery; answering No ends the session`;
@@ -317,11 +321,9 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   }
   const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
   const workRoot = workRootOfFiles(files, shell.home);
-  if (workRoot === undefined) {
-    return ends(1, 'name the Brewery in foedrum.jsonc and check .foedrum/local.jsonc');
-  }
+  if (workRoot === undefined) return ends(1, NO_WORK_ROOT);
   const claude = resolve('claude');
-  if (claude === undefined) return ends(1, 'claude is not on the PATH');
+  if (claude === undefined) return ends(1, NO_CLAUDE);
   const env = barkeeperEnv(run.env, shell.platform);
   const instructions = instructionsOf(cwd, 'barkeeper');
   const sources = repositorySources(config, files, shell.home);

@@ -4,6 +4,7 @@
 
 import { OrderRef } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
+import type { OrderActivity } from './order-changes.ts';
 
 const RewriteEdit = z.strictObject({
   what: z.enum(['title', 'body']),
@@ -25,3 +26,13 @@ export const notRewrites =
   (edits: readonly RewriteEdit[] = [], what: RewriteEdit['what']) =>
   ({ by, at }: { by: string | undefined; at: string }): boolean =>
     !edits.some((edit) => edit.what === what && edit.by === by && edit.at === at);
+
+/** `activity` without the changes of the title and body that a rewrite among `edits` made. */
+export const withoutRewrites = <T extends Pick<OrderActivity, 'renamed' | 'edited'>>(
+  activity: T,
+  edits: readonly RewriteEdit[] | undefined,
+): T => ({
+  ...activity,
+  renamed: activity.renamed.filter(notRewrites(edits, 'title')),
+  edited: activity.edited.filter(notRewrites(edits, 'body')),
+});

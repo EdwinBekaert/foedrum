@@ -112,7 +112,7 @@ import {
 import { batchOf } from '../engine/state-branch.ts';
 import { shortSha } from '../engine/status-comment.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
-import { notRewrites } from '../engine/talk-rewrites.ts';
+import { withoutRewrites } from '../engine/talk-rewrites.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { LONGEST_SAID } from '../engine/verdict-post.ts';
@@ -1844,12 +1844,7 @@ const orderNip = async (
   }
   if (found === undefined) return { refused: `${name} is not ordered: nothing here reads GitHub` };
   // A rewrite a discussion made is the engineer's own text.
-  const rewrites = log.state().rewrites?.get(orderKey(order));
-  const read = {
-    ...found,
-    renamed: found.renamed.filter(notRewrites(rewrites, 'title')),
-    edited: found.edited.filter(notRewrites(rewrites, 'body')),
-  };
+  const read = withoutRewrites(found, log.state().rewrites?.get(orderKey(order)));
   const why = nipRefusal(name, read, {
     users: config.users ?? [],
     everyComment: claim !== undefined,

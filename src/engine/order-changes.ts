@@ -10,7 +10,7 @@ import { type HeardComments, MOST_ORDER_CHANGES, type OrderChange } from '../sch
 import { isMarkedComment } from './claim-effects.ts';
 import type { Batch } from './fold.ts';
 import { type IntakeFilter, same } from './issue-claims.ts';
-import { notRewrites } from './talk-rewrites.ts';
+import { withoutRewrites } from './talk-rewrites.ts';
 import { utcMinute } from './wall-clock.ts';
 
 export type { OrderChange };
@@ -258,11 +258,7 @@ export const createOrderCheck =
     if (repo === undefined) return undefined;
     const told = await activity(repo, issue, signal);
     // A discussion's rewrite is the engineer's own text, whatever approval it came after.
-    const read = {
-      ...told,
-      renamed: told.renamed.filter(notRewrites(batch.approvedEdits, 'title')),
-      edited: told.edited.filter(notRewrites(batch.approvedEdits, 'body')),
-    };
+    const read = withoutRewrites(told, batch.approvedEdits);
     const approval = approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo);
     // A proof's brewer reads only the comments its source heard: a later one reaches no brewer.
     const heard =

@@ -83,12 +83,15 @@ export const ticketText = (name: string, ticket: TalkTicket): string => {
 
 const NO_GITHUB = 'nothing here reaches GitHub';
 
+/** A ledger key of its own each time, since the ledger keeps one result for each. */
+const newKey = (kind: string, order: OrderRef): string =>
+  effectKey.encode(issueKey(kind, order, randomUUID()));
+
 const recorded = (context: CliContext, kind: string, order: OrderRef, result: unknown) => ({
   kind: 'record' as const,
   event: {
     type: 'effect.applied' as const,
-    // A key of its own each time, since the ledger keeps one result for each.
-    key: effectKey.encode(issueKey(kind, order, randomUUID())),
+    key: newKey(kind, order),
     result,
     by: context.user(),
     via: context.surface,
@@ -282,8 +285,7 @@ export const recordEnded = (path: string, ended: readonly NotNow[]): void => {
   try {
     store.withTransaction((tx) => {
       for (const result of ended) {
-        const key = effectKey.encode(issueKey('not-now', result.order, randomUUID()));
-        tx.append({ type: 'effect.applied', key, result });
+        tx.append({ type: 'effect.applied', key: newKey('not-now', result.order), result });
       }
     });
   } finally {

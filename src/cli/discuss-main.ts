@@ -23,6 +23,8 @@ import {
   instructionsOf,
   logOf,
   modelAndEffort,
+  NO_CLAUDE,
+  NO_WORK_ROOT,
   noTerminal,
   openWindow,
   repositorySources,
@@ -68,9 +70,7 @@ export const discussFromCheckout = async (
   const config = readBreweryConfig(files.config, cwd);
   const { brewery } = config;
   const workRoot = workRootOfFiles(files, shell.home);
-  if (brewery === undefined || workRoot === undefined) {
-    return ends(1, 'name the Brewery in foedrum.jsonc and check .foedrum/local.jsonc');
-  }
+  if (brewery === undefined || workRoot === undefined) return ends(1, NO_WORK_ROOT);
   // The session is denied this folder by a path rule, which must name it and no checkout.
   if (/[*?[{]/.test(cwd) || pathInside(cwd, join(workRoot, 'discuss')) !== undefined) {
     return ends(
@@ -89,7 +89,7 @@ export const discussFromCheckout = async (
   const name = ticketName(order, config);
   const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
   const claude = resolve('claude');
-  if (claude === undefined) return ends(1, 'claude is not on the PATH');
+  if (claude === undefined) return ends(1, NO_CLAUDE);
   const env = barkeeperEnv(run.env, shell.platform);
   const sources = [
     { repo: brewery, clone: cwd, base: 'HEAD', asIs: true },

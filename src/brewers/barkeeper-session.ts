@@ -64,45 +64,56 @@ export interface SessionSettingsInput {
   agentSettings: Readonly<Record<string, unknown>> | undefined;
 }
 
-const hooks = () => ({
-  PreToolUse: [
-    {
-      matcher: HOOKED_TOOL,
-      hooks: [
+/** What the settings files of both sessions hold, around what is each one's own. */
+const sessionSettings = (
+  agentSettings: SessionSettingsInput['agentSettings'],
+  env: Readonly<Record<string, string>>,
+  rules: ReturnType<typeof barkeeperRules>,
+  directories: readonly string[],
+) => {
+  const login = AgentSettings.parse(agentSettings ?? {});
+  return {
+    ...login,
+    env: { ...login.env, ...env },
+    permissions: {
+      ...rules,
+      // A read outside the working directories is refused, not asked about.
+      blockReadsOutsideWorkingDirectories: true,
+      additionalDirectories: [...directories],
+    },
+    hooks: {
+      PreToolUse: [
         {
-          type: 'command',
-          command: process.execPath,
-          args: [script('barkeeper-hook-main')],
-          timeout: HOOK_TIMEOUT_S,
-          // Without it claude runs the call when the hook does not start or ends otherwise.
-          onFailure: 'block',
+          matcher: HOOKED_TOOL,
+          hooks: [
+            {
+              type: 'command',
+              command: process.execPath,
+              args: [script('barkeeper-hook-main')],
+              timeout: HOOK_TIMEOUT_S,
+              // Without it claude runs the call when the hook does not start or ends otherwise.
+              onFailure: 'block',
+            },
+          ],
         },
       ],
     },
-  ],
-});
+    disableBundledSkills: true,
+  };
+};
 
 /** claude's settings file of the session. */
 export const barkeeperSettings = ({
   webAccess,
   checkouts,
   agentSettings,
-}: SessionSettingsInput) => {
-  const login = AgentSettings.parse(agentSettings ?? {});
-  return {
-    ...login,
-    env: { ...login.env, ...FORCED },
-    permissions: {
-      ...barkeeperRules(webAccess),
-      // A read outside the working directories is refused, not asked about.
-      blockReadsOutsideWorkingDirectories: true,
-      additionalDirectories: [...checkouts, SHIPPED_DOCS],
-    },
-    hooks: hooks(),
-    statusLine: { type: 'command', command: statusLineCommand() },
-    disableBundledSkills: true,
-  };
-};
+}: SessionSettingsInput) => ({
+  ...sessionSettings(agentSettings, FORCED, barkeeperRules(webAccess), [
+    ...checkouts,
+    SHIPPED_DOCS,
+  ]),
+  statusLine: { type: 'command', command: statusLineCommand() },
+});
 
 // A discussion is the Barkeeper's session but for its surface, which its commands are bound by.
 const DISCUSSION = { FOEDRUM_SURFACE: 'discussion' };
@@ -121,17 +132,10 @@ export const discussionSettings = ({
   checkouts,
   agentSettings,
   ...rules
-}: DiscussionRules & Pick<SessionSettingsInput, 'checkouts' | 'agentSettings'>) => {
-  const login = AgentSettings.parse(agentSettings ?? {});
-  return {
-    ...login,
-    env: { ...login.env, ...BARKEEPER_VARIABLES, ...DISCUSSION },
-    permissions: {
-      ...discussionRules(rules),
-      blockReadsOutsideWorkingDirectories: true,
-      additionalDirectories: [...checkouts],
-    },
-    hooks: hooks(),
-    disableBundledSkills: true,
-  };
-};
+}: DiscussionRules & Pick<SessionSettingsInput, 'checkouts' | 'agentSettings'>) =>
+  sessionSettings(
+    agentSettings,
+    { ...BARKEEPER_VARIABLES, ...DISCUSSION },
+    discussionRules(rules),
+    checkouts,
+  );

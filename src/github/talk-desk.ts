@@ -1,8 +1,6 @@
 // What a discussion, `foedrum not-now` and the Barkeeper's start text read and write of tickets on
 // GitHub, through gh's own login (docs/design/humans/barkeeper.md). Everything read is untrusted.
 
-import type { MarkedComment } from '../engine/claim-effects.ts';
-import type { OrderActivity } from '../engine/order-changes.ts';
 import type { Visibility } from '../engine/sibling-pull-requests.ts';
 import { TALK_LABEL } from '../engine/talk.ts';
 import { GitHubIssue } from '../schemas/github.ts';
@@ -54,11 +52,7 @@ export const githubTalkDesk = (client: GitHubClient) => {
         ({ pullRequest }) => !pullRequest,
       ),
     /** Who made each change of its title and text, and when. */
-    changes: async (
-      repo: string,
-      issue: number,
-    ): Promise<Pick<OrderActivity, 'renamed' | 'edited'>> =>
-      githubOrderActivity(reads, client)(repo, issue),
+    changes: githubOrderActivity(reads, client),
     login: () => githubLogin(client),
     edit: async (
       repo: string,
@@ -68,9 +62,8 @@ export const githubTalkDesk = (client: GitHubClient) => {
       const answer = await client.rest('PATCH', issuePath(repo, issue), change);
       expect(answer, 200, `rewriting ${repo}#${issue}`);
     },
-    comment: (repo: string, issue: number, body: MarkedComment) => marks.comment(repo, issue, body),
-    removeLabel: (repo: string, issue: number, label: string) =>
-      marks.removeLabel(repo, issue, label),
+    comment: marks.comment,
+    removeLabel: marks.removeLabel,
     visibility: async (repo: string, signal?: AbortSignal): Promise<Visibility> => {
       const visibilities = repositoryVisibilities(client, [repo]);
       await visibilities.read(signal);
