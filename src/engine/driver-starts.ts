@@ -761,7 +761,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       session: { agent: string };
     };
     if (ofAnotherKind(first.session.agent, on.agent)) {
-      const reason = `${name} ran on another kind of agent`;
+      // Not the attempt that made the worktree, which may have run on the kind this one starts on.
+      const reason = `${ref.stepId}#${first.attempt} ran on another kind of agent`;
       // Its agent cannot read that session. Checkouts hold no work to go on with.
       return 'worktree' in found
         ? takeOver(name, found, reason, back)
