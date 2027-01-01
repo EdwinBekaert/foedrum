@@ -1,5 +1,5 @@
 // What serve's shell says the checkouts' commits hold of a step's files, on a fake git. Its
-// answers are written by hand in the form `rev-parse`, `ls-tree -z`, `branch -r --contains` and
+// answers are written by hand in the form `rev-parse`, `ls-tree -z`, `for-each-ref --contains` and
 // `remote get-url` print them; no process starts.
 
 import assert from 'node:assert/strict';
@@ -59,13 +59,15 @@ const committedOver = (
       return ok(blob === undefined ? '' : `100644 blob ${blob}${size}\t${path}\0`);
     }
     if (has('branch') || has('for-each-ref')) {
-      // Only the remote branches that hold HEAD say that someone pushed it.
+      // Only origin's branches that hold HEAD say that the linked repository has it: another
+      // remote, such as a fork, may hold a commit that origin does not.
       const holdsHead =
         has(`--contains=${at.head}`) || args[args.indexOf('--contains') + 1] === at.head;
-      const remote = args.some(
-        (arg) => arg === '-r' || arg === '--remotes' || arg.startsWith('refs/remotes'),
-      );
-      return holdsHead && remote ? ok(at.branches) : undefined;
+      const ofOrigin =
+        has('refs/remotes/origin/') ||
+        has('refs/remotes/origin') ||
+        ((has('-r') || has('--remotes')) && has('origin/*'));
+      return holdsHead && ofOrigin ? ok(at.branches) : undefined;
     }
     if (has('get-url') || has('remote.origin.url')) return ok(at.origin);
     return undefined;
