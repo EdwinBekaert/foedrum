@@ -25,19 +25,19 @@ export const ASK_KEPT_MS = 60_000;
 const ASK_TIMEOUT_MS = 10_000;
 
 /** An agent of a chain that an attempt does not start on, why, and when it is tried again. */
-export interface Passed {
+interface Passed {
   name: string;
   why: string;
   until?: number;
 }
 
 /** The agent to start on, none when no agent of the chain can serve, and those passed over. */
-export interface Choice {
+interface Choice {
   agent: string | undefined;
   passed: readonly Passed[];
 }
 
-export interface Asked {
+interface Asked {
   /** The agent the attempt asks for. */
   asked: string;
   agents: Agents;
@@ -51,12 +51,12 @@ export interface Asked {
 
 export type Choose = (asked: Asked) => Promise<Choice>;
 
-export type AgentChain = Choose & {
+type AgentChain = Choose & {
   /** The version claude reports, kept as the chain's other answers are. */
   claudeVersion: () => Promise<string | undefined>;
 };
 
-export interface AgentChainDeps {
+interface AgentChainDeps {
   setup: Pick<ServeSetup, 'claude' | 'brewerEnv' | 'workRoot'>;
   /** Runs claude's version and login asks, outside any sandbox: one would hide the login. */
   exec: ExecProcess;
@@ -144,7 +144,7 @@ export const noneServes = (asked: string, passed: readonly Passed[]): string =>
     ...passed.map((each) => `- ${passedLine(each)}`),
   ].join('\n');
 
-export interface ChainBackupsDeps {
+interface ChainBackupsDeps {
   choose: Choose;
   /** The agents of the moment. */
   agents: () => Agents;

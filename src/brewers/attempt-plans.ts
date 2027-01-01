@@ -323,7 +323,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
                 : found.interactive !== undefined && afterRefusedOutDoc(batch, ref)
                   ? 'refused'
                   : 'retry';
-      // So does a retry after a deadline, a hung process or a stopped driver, which killed the run.
+      // So does a retry after a deadline, a hung process or a stopped driver, which killed the run,
+      // and one after a move to a backup.
       const cutOff =
         afterLimitStop(batch, ref) || afterMove(batch, ref) || afterDriverStop(batch, ref);
       const outDocFrom =
