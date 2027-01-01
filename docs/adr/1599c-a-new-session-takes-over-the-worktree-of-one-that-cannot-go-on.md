@@ -1,6 +1,6 @@
 # 1599c. A new session takes over the worktree of one that cannot go on, with a record of its run
 
-Date: 2027-01-01 · Status: Accepted · Amends [0029](0029-attempt-worktrees-layout-claims-and-repair.md) (a lease also claims a worktree its attempt's session took over), [0117](0117-a-retry-resumes-the-session-of-the-attempt-before-it-in-that-attempt-s-worktree.md) (a session of another kind of agent is not resumed, and the fresh start is in its worktree), [1599b](1599b-a-step-runs-on-the-first-agent-of-its-backup-chain-that-can-serve.md) (the fresh session after a resume that found none on another agent stays in the worktree), [0175](0175-a-turn-overrun-is-retried-by-resuming-its-session-and-keeps-its-out-doc.md) (an overrun whose worktree is taken over does not fail for its lost session), [0248](0248-a-retry-is-told-why-the-attempt-before-it-failed.md) (the run record comes after a fresh retry's input) and [0505](0505-the-stop-text-cuts-by-code-points-names-the-failed-checks-and-fills-the-next-line-and-a-retry-after-a-resumed-answer-says-so.md) (a fresh attempt that takes over a worktree is not told it starts again)
+Date: 2027-01-01 · Status: Accepted · Amends [0029](0029-attempt-worktrees-layout-claims-and-repair.md) (a lease also claims a worktree its attempt's session took over), [0066](0066-the-task-tree-continues-from-the-latest-succeeded-attempt.md) (the success of an attempt that took a worktree over moves the task tree to that worktree's branch), [0126](0126-foedrum-resume-opens-a-finished-attempt-s-session-in-its-worktree.md) (a session that took a worktree over opens in that one), [0117](0117-a-retry-resumes-the-session-of-the-attempt-before-it-in-that-attempt-s-worktree.md) (a session of another kind of agent is not resumed, and the fresh start is in its worktree), [1599b](1599b-a-step-runs-on-the-first-agent-of-its-backup-chain-that-can-serve.md) (the fresh session after a resume that found none on another agent stays in the worktree), [0175](0175-a-turn-overrun-is-retried-by-resuming-its-session-and-keeps-its-out-doc.md) (an overrun whose worktree is taken over does not fail for its lost session), [0248](0248-a-retry-is-told-why-the-attempt-before-it-failed.md) (the run record comes after a fresh retry's input) and [0505](0505-the-stop-text-cuts-by-code-points-names-the-failed-checks-and-fills-the-next-line-and-a-retry-after-a-resumed-answer-says-so.md) (a fresh attempt that takes over a worktree is not told it starts again)
 
 ## Context
 A backup may be another kind of agent, which cannot read the first one's session, and a resume on another login may find no session (ADR 1599b).
@@ -24,6 +24,8 @@ The fresh attempt that followed got a worktree of its own, so the uncommitted wo
 - The runner removes the out doc left there before the new session starts.
 - The prompt is a fresh one with a fixed section that says the worktree was taken over.
 - An overrun taken over this way does not fail as not retryable: the work is there.
+- A success moves the task tree to the branch of the worktree taken over.
+- `foedrum resume` opens the new session in that worktree, recreated as the attempt that made it, with the settings and the lease of the session's own attempt.
 
 ### The run record
 - The reader of an agent's output may keep a record of the run: the files it changed and read, its commands with how each ended, and its last messages.
@@ -38,7 +40,7 @@ The fresh attempt that followed got a worktree of its own, so the uncommitted wo
 - An existing Brewery need do nothing.
 - The earlier agent's messages, commands and file names reach the login of the agent that takes over, and the event log, also where no backup is named.
 - What a shell command changed is not among the files changed: the worktree itself holds it.
-- An attempt whose end the runner did not give, such as one lost with its driver, has no record.
+- An attempt lost with its driver has no record, nor has an interactive one or one stopped while its result was read.
 - `claude` is the only kind, so today a worktree is taken over only after a session that could not be resumed.
 - The out doc's `handover` ([ADR 0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)) is another thing and still reaches no later prompt.
 
