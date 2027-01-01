@@ -17,6 +17,22 @@ export const OpenedTicket = z.strictObject({
 /** What a label or a close keeps: the issue. */
 export const OnIssue = z.strictObject({ order: OrderRef });
 
+/** What `ticket size` and `ticket milestone` keep: the old value and the new. */
+export const TicketChange = z.strictObject({
+  change: z.enum(['size', 'milestone']),
+  order: OrderRef,
+  was: z.string().nullable(),
+  now: z.string(),
+});
+export type TicketChange = z.infer<typeof TicketChange>;
+
+/** What `milestone close` keeps: the milestone, and each repository it was closed in. */
+export const MilestoneClose = z.strictObject({
+  close: z.string(),
+  repositories: z.array(z.string()),
+});
+export type MilestoneClose = z.infer<typeof MilestoneClose>;
+
 /** The key of a `kind` command on what `of` names, so the same command finds what it did. */
 export const issueKey = (kind: string, ...of: readonly unknown[]): BatchEffectKey => ({
   batchId: ISSUE_LEDGER,

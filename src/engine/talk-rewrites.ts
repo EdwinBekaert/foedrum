@@ -1,6 +1,6 @@
-// The changes of a ticket's title and text that a discussion's rewrite made, which the engineer
-// approved in the permission prompt. gh's login makes them, so only their times tell them from
-// another change under that login. Pure, and apart from talk.ts so the fold can read it.
+// The changes of a ticket's title and text that `talk rewrite` or `ticket rewrite` made, which the
+// engineer approved in the permission prompt. gh's login makes them, so only their times tell them
+// from another change under that login. Pure, and apart from talk.ts so the fold can read it.
 
 import { OrderRef } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';

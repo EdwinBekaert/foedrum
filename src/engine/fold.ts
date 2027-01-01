@@ -915,7 +915,7 @@ export interface Batch {
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
-  /** The changes of its issue a discussion's rewrites made, which the engineer approved. */
+  /** The changes of its issue `talk rewrite` or `ticket rewrite` made, which the engineer approved. */
   approvedEdits?: readonly RewriteEdit[];
   /**
    * The parts of its claimed issue the secret scan passed or a person kept, each as it stood at its
@@ -1392,7 +1392,7 @@ export interface State {
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
   /** The rights the Barkeeper holds, by kind; absent before the first. */
   rights?: ReadonlyMap<string, Right>;
-  /** By `orderKey`, the changes a discussion's rewrites made; absent before one. */
+  /** By `orderKey`, the changes `talk rewrite` or `ticket rewrite` made; absent before one. */
   rewrites?: ReadonlyMap<string, readonly RewriteEdit[]>;
   /** The refusals recorded since a right last changed, by `refusalKey`; absent while none is. */
   refusals?: ReadonlyMap<string, true>;

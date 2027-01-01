@@ -198,6 +198,7 @@ export const TicketCommand = z.discriminatedUnion('action', [
     command: z.literal('ticket'),
     action: z.literal('list'),
     milestone: MilestoneName,
+    part: Whole.optional(),
   }),
   z.strictObject({
     command: z.literal('ticket'),

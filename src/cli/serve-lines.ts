@@ -7,13 +7,14 @@ import type { DriverNotice } from '../engine/driver.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import { type Batch, fold, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
-import { OnIssue, OpenedTicket } from '../engine/issue-ledger.ts';
+import { MilestoneClose, OnIssue, OpenedTicket, TicketChange } from '../engine/issue-ledger.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { claimedPullRequestOf } from '../engine/pull-request-claims.ts';
 import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
 import { issueNumbers } from '../engine/status-comment.ts';
 import { notedSurvivors } from '../engine/survivors.ts';
+import { Rewrite } from '../engine/talk-rewrites.ts';
 import { decider, typedByBarkeeper } from '../engine/typed-by.ts';
 import { messageOf } from '../platform/errors.ts';
 import {
@@ -440,19 +441,33 @@ const commandLine = (
       return ofBatch(event.batchId, `${marked} by ${by}${after(plain(event.why))}`);
     }
     case 'effect.applied': {
-      // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
+      // Only a command's record names a giver, and the Barkeeper's is said by its decision.
       const { by, via, key, result } = event;
       if (by === undefined || typedByBarkeeper(via)) return undefined;
-      // A small fix's record is said by the command that made it.
-      if (effectKey.decode(key).effect.startsWith('fix.')) return undefined;
       const opened = OpenedTicket.safeParse(result);
       if (opened.success) {
         const { ticket, originals } = opened.data;
         const took = issueNumbers(originals);
         return ofOrder(took === '' ? 'filed' : `takes over ${took}`, ticket, who({ by, via }));
       }
-      const closed = effectKey.decode(key).effect.startsWith('close.');
-      return ofOrder(closed ? 'closed' : 'labelled', OnIssue.parse(result).order, who({ by, via }));
+      // The key names the command. A record of any other has no line: a read of it as one of these
+      // would throw, and end serve.
+      const { effect } = effectKey.decode(key);
+      const of = (command: string): boolean => effect.startsWith(`${command}.`);
+      const said = (verb: string, order: OrderRef) => ofOrder(verb, order, who({ by, via }));
+      if (of('label')) return said('labelled', OnIssue.parse(result).order);
+      if (of('close')) return said('closed', OnIssue.parse(result).order);
+      if (of('ticket.size')) return said('sized', TicketChange.parse(result).order);
+      if (of('ticket.milestone')) {
+        const { order, now } = TicketChange.parse(result);
+        return said(`put in the milestone ${cutOneLine(now)}`, order);
+      }
+      if (of('ticket.rewrite')) return said('rewritten', Rewrite.parse(result).order);
+      if (of('milestone.close')) {
+        const { close } = MilestoneClose.parse(result);
+        return `milestone ${cutOneLine(close)} closed${who({ by, via })}`;
+      }
+      return undefined;
     }
     // What the engine, serve or a brewer wrote, a refused command, which did nothing, or what a
     // command's other event already said, as a pick's comparison does.

@@ -8,14 +8,16 @@ import { dirname, join } from 'node:path';
 import type { FoldingCommandLog } from '../engine/command-log.ts';
 import type { IssueCommand } from '../engine/decide.ts';
 import type { State } from '../engine/fold.ts';
+import { brewedIn } from '../engine/intake.ts';
 import { passesFilter } from '../engine/issue-claims.ts';
 import { barred, type IssueOutcome, kept, orderIn } from '../engine/issue-commands.ts';
-import { issueKey } from '../engine/issue-ledger.ts';
+import { issueKey, type MilestoneClose, type TicketChange } from '../engine/issue-ledger.ts';
 import { DEFAULT_OPEN_ORDERS, waitsForOpenSlot } from '../engine/limits.ts';
 import { withoutSecretLines } from '../engine/out-doc-text.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
 import { isOrdered, readMark, runningBatch, waitsItsTurn } from '../engine/talk.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { parseJson } from '../formats/json.ts';
 import type { TalkDesk, TalkTicket, TicketIssue } from '../github/talk-desk.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -23,6 +25,7 @@ import type { MilestoneCommand, OrderTarget, TicketCommand } from '../schemas/co
 import type { OrderRef } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
 import { done, failed, placeOf, writeBrewery } from './command-parts.ts';
+import { printable } from './printable.ts';
 import type { CliContext, CliResult } from './run.ts';
 import { readIfThere } from './setup-files.ts';
 import {
@@ -49,12 +52,14 @@ interface Ticket {
 // A character is about a fourth of a token, and a command's output is cut at 30,000 characters.
 const PART_ROOM = 25_000;
 const PIECE_ROOM = 20_000;
-/** What the tags around a piece add to it, at most. */
-const TAGS_ROOM = 200;
 
 /** `text` in pieces of at most `PIECE_ROOM`, cut between lines, within one only when it is longer. */
 const piecesOf = (text: string): string[] => {
-  const within = new RegExp(`[\\s\\S]{1,${PIECE_ROOM}}`, 'gu');
+  // Counted in units of two bytes, as the output is cut, and never between the two of a pair.
+  const within = new RegExp(
+    `[\\s\\S]{1,${PIECE_ROOM}}(?!(?<=[\\uD800-\\uDBFF])[\\uDC00-\\uDFFF])`,
+    'g',
+  );
   const pieces: string[] = [];
   let piece = '';
   for (const line of text.split(/(?<=\n)/).flatMap((whole) => whole.match(within) ?? [])) {
@@ -66,6 +71,28 @@ const piecesOf = (text: string): string[] => {
   }
   return [...pieces, piece];
 };
+
+/** `entries` in as many parts as it takes for one print to hold each. */
+const packed = (entries: readonly string[]): string[][] => {
+  const parts: string[][] = [[]];
+  let room = PART_ROOM;
+  for (const entry of entries) {
+    if (entry.length > room) {
+      parts.push([]);
+      room = PART_ROOM;
+    }
+    parts.at(-1)?.push(entry);
+    room -= entry.length;
+  }
+  return parts;
+};
+
+/** Which of `parts` a heading says it is; nothing where there is one. */
+const ofParts = (at: number, parts: readonly unknown[]): string =>
+  parts.length > 1 ? `, part ${at + 1} of ${parts.length}` : '';
+
+const noPart = (what: string, part: number, parts: readonly unknown[]): string =>
+  `${what} has no part ${part}: its last part is ${parts.length}`;
 
 /** The ticket as it is printed, in as many parts as it takes. */
 const partsOf = ({ name, typed }: Ticket, ticket: TalkTicket): string[] => {
@@ -79,24 +106,19 @@ const partsOf = ({ name, typed }: Ticket, ticket: TalkTicket): string[] => {
     ['milestone', milestone],
     ...comments.map((comment): [string, string] => [`comment ${comment.id}`, commentText(comment)]),
   ];
-  const parts: string[][] = [[]];
-  let room = PART_ROOM;
-  for (const [source, text] of blocks) {
-    piecesOf(text.replaceAll('\r\n', '\n')).forEach((piece, at) => {
-      if (piece.length + TAGS_ROOM > room) {
-        parts.push([]);
-        room = PART_ROOM;
-      }
-      parts.at(-1)?.push(data(at === 0 ? source : `${source}, continued`, piece));
-      room -= piece.length + TAGS_ROOM;
-    });
-  }
-  const many = parts.length > 1;
+  // Cut as it is printed, since an escaped control character takes more room than it had.
+  const parts = packed(
+    blocks.flatMap(([source, text]) =>
+      piecesOf(printable(text.replaceAll('\r\n', '\n'))).map((piece, at) =>
+        data(at === 0 ? source : `${source}, continued`, piece),
+      ),
+    ),
+  );
   return parts.map((entries, at) =>
     [
-      `Ticket ${name}, ${state}${many ? `, part ${at + 1} of ${parts.length}` : ''}.`,
+      `Ticket ${name}, ${state}${ofParts(at, parts)}.`,
       dataNotice(tag),
-      ...(many
+      ...(parts.length > 1
         ? [`It is read whole once every part was: foedrum ticket read ${typed} --part <n>.`]
         : []),
       ...entries,
@@ -122,10 +144,9 @@ const readFileOf = (context: CliContext, { host, order }: Ticket): string =>
     `${order.issue}.json`,
   );
 
-const readSoFar = (file: string): ReadSoFar | undefined => {
-  const text = readIfThere(file);
-  return text === undefined ? undefined : ReadSoFar.parse(JSON.parse(text));
-};
+// A record that does not parse, as a write cut short leaves it, counts as none: a read makes it anew.
+const readSoFar = (file: string): ReadSoFar | undefined =>
+  ReadSoFar.safeParse(parseJson(readIfThere(file) ?? '')).data;
 
 const keepRead = (file: string, read: ReadSoFar): void => {
   mkdirSync(dirname(file), { recursive: true });
@@ -137,9 +158,7 @@ const read = async (at: Ticket, part: number, context: CliContext): Promise<CliR
   if (ticket === undefined || ticket.pullRequest) return failed('ticket', noTicket(at.name));
   const parts = partsOf(at, ticket);
   const text = parts[part - 1];
-  if (text === undefined) {
-    return failed('ticket', `${at.name} has no part ${part}: its last part is ${parts.length}`);
-  }
+  if (text === undefined) return failed('ticket', noPart(at.name, part, parts));
   const file = readFileOf(context, at);
   const mark = readMark(ticket.title, ticket.body);
   const before = readSoFar(file);
@@ -193,7 +212,12 @@ const milestonesNamed = async (config: BreweryConfig, desk: TalkDesk, name: stri
 const noMilestone = (name: string): string =>
   `no repository of the Brewery has the milestone ${name}`;
 
-const list = async (name: string, config: BreweryConfig, desk: TalkDesk): Promise<CliResult> => {
+const list = async (
+  name: string,
+  part: number,
+  config: BreweryConfig,
+  desk: TalkDesk,
+): Promise<CliResult> => {
   const named = await milestonesNamed(config, desk, name);
   if (named.length === 0) return failed('ticket', noMilestone(name));
   const { brewery = '' } = config;
@@ -215,8 +239,16 @@ const list = async (name: string, config: BreweryConfig, desk: TalkDesk): Promis
     }
   }
   if (tickets.length === 0) return done(`no open issue is in the milestone ${name}\n`);
-  const head = `The open issues of the milestone ${name}. ${dataNotice(tag)}`;
-  return done(`${[head, ...tickets].join('\n\n')}\n`);
+  const parts = packed(tickets);
+  const entries = parts[part - 1];
+  if (entries === undefined) {
+    return failed('ticket', noPart(`the list of the milestone ${name}`, part, parts));
+  }
+  const head = [
+    `The open issues of the milestone ${name}${ofParts(part - 1, parts)}. ${dataNotice(tag)}`,
+    ...(parts.length > 1 ? ['Each other part: the same command with --part <n>.'] : []),
+  ];
+  return done(`${[...head, ...entries].join('\n\n')}\n`);
 };
 
 /**
@@ -226,7 +258,7 @@ const list = async (name: string, config: BreweryConfig, desk: TalkDesk): Promis
 const asksBecause = (
   state: State,
   { config, host, order }: Ticket,
-  { labels, milestone: had }: TicketIssue,
+  { labels, milestone: had, state: open }: TicketIssue,
   milestone: string | undefined,
 ): string | undefined => {
   const intake = Object.entries(config.repositories).find(([repo]) => sameRepo(repo, host))?.[1]
@@ -238,8 +270,15 @@ const asksBecause = (
   if (waitsItsTurn(state, order, labels, config.brewery ?? '')) {
     return 'it waits for another sub-order';
   }
+  // The next poll orders only an open issue with no batch of it yet.
+  const unbrewed =
+    order.repo === undefined
+      ? !state.orders.get(order.issue)?.batchIds.length
+      : !brewedIn(state, host).has(order.issue);
   const byRecipe = order.repo === undefined && recipeLabels(labels).length > 0;
-  return byRecipe || taken(had) ? 'its labels order it at the next poll' : undefined;
+  return open === 'open' && unbrewed && (byRecipe || taken(had))
+    ? 'its labels order it at the next poll'
+    : undefined;
 };
 
 /** The longest an old size line is kept in the log. */
@@ -327,10 +366,8 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     } catch (error) {
       if (input.action !== 'milestone' || !barkeeper) throw error;
       const said = firstLineOf(messageOf(error));
-      return failed(
-        'ticket',
-        forOnce(`GitHub did not say the labels of ${name}, so the change may order it (${said})`),
-      );
+      const why = `GitHub did not say the labels of ${name}, so the change may order it (${said})`;
+      return failed('ticket', `${forOnce(why)}, and may fail until GitHub answers`);
     }
     if (ticket === undefined || ticket.pullRequest) return failed('ticket', noTicket(name));
     const plan = await planned(input, at, ticket);
@@ -339,7 +376,7 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     const because = barkeeper ? asksBecause(log.state(), at, ticket, to) : undefined;
     if (because !== undefined) return failed('ticket', forOnce(`${name}: ${because}`));
     await plan.write();
-    const result = { change: input.action, order, ...plan.result };
+    const result: TicketChange = { change: input.action, order, ...plan.result };
     const key = issueKey(`ticket.${input.action}`, order, randomUUID());
     return answered('ticket', kept(asked, command, { key, result }, plan.said));
   });
@@ -364,7 +401,7 @@ export const runTicket = async (input: TicketCommand, context: CliContext): Prom
   const config = context.config();
   const desk = context.talkDesk?.(config);
   if (desk === undefined) return failed('ticket', NO_GITHUB);
-  if (input.action === 'list') return list(input.milestone, config, desk);
+  if (input.action === 'list') return list(input.milestone, input.part ?? 1, config, desk);
   const at = ticketAt(input.issue, config, desk);
   if ('refused' in at) return failed('ticket', at.refused);
   switch (input.action) {
@@ -411,7 +448,7 @@ export const runMilestone = async (
     }
     for (const { host, milestone } of named) await desk.closeMilestone(host, milestone.number);
     const key = issueKey('milestone.close', name, randomUUID());
-    const result = { close: name, repositories: named.map(({ host }) => host) };
+    const result: MilestoneClose = { close: name, repositories: named.map(({ host }) => host) };
     const said = `closed the milestone ${name}`;
     return answered('milestone', kept(asked, command, { key, result }, said));
   });

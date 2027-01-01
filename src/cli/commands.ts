@@ -1745,7 +1745,7 @@ const orderNip = async (
     };
   }
   if (found === undefined) return { refused: `${name} is not ordered: nothing here reads GitHub` };
-  // A rewrite a discussion made is the engineer's own text.
+  // What `talk rewrite` or `ticket rewrite` wrote is the engineer's own text.
   const read = withoutRewrites(found, log.state().rewrites?.get(orderKey(order)));
   const why = nipRefusal(name, read, {
     users: config.users ?? [],
