@@ -1935,7 +1935,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       ? {}
       : { unserved: ending.unserved }),
     ...(receipt === undefined ? {} : { receipt }),
-    ...(runRecord === undefined ? {} : { runRecord }),
+    // No session takes over from an attempt that succeeded, so the log keeps none of what it did.
+    ...(runRecord === undefined || outcome.kind === 'succeeded' ? {} : { runRecord }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),

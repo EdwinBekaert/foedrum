@@ -13,6 +13,9 @@ import {
   runRecorder,
   runRecordInput,
 } from '../../src/brewers/run-record.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import {
   assistantLine,
   calls,
@@ -24,6 +27,7 @@ import {
   toolUse,
 } from '../helpers/claude-stream-lines.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { attempt, clean, plan, runnerOf, sendBack } from '../helpers/played-runner.ts';
 import {
   batchOf,
@@ -340,6 +344,52 @@ describe('an attempt that succeeded', () => {
 
     assert.equal(end.ending.kind, 'succeeded');
     assert.equal(end.runRecord, undefined);
+  });
+});
+
+describe('the record of a run that ended done', () => {
+  const record = { changed: ['a.ts'], read: [], commands: [], messages: [] };
+
+  it("is on the runner's end, since the driver may still fail the attempt", async () => {
+    const lines = [
+      initLine(['Read']),
+      assistantLine('m1', [{ type: 'text', text: 'the run says' }]),
+      resultLine(),
+    ];
+    const { runner } = runnerOf(claudeAgent, plan(), [{ lines, result: clean }]);
+
+    const end = await runner.start(attempt).ended;
+
+    assert.deepStrictEqual(end.runRecord?.messages, ['the run says']);
+  });
+
+  it('is kept on step.finished when the attempt is not recorded as succeeded', (t) => {
+    const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan'], maxAttempts: 3 }) });
+    const done = {
+      kind: 'succeeded' as const,
+      output: { status: 'done', summary: 'Planned', assumptions: [] },
+    };
+    const failed = { kind: 'failed', retryable: true, reason: 'the merge is open' } as const;
+    const recorded = (ending: typeof done | typeof failed) => {
+      const store = openSqliteEventStore(':memory:');
+      t.after(() => store.close());
+      const log = createCommandLog({ store, recipes });
+      for (const command of [
+        { kind: 'order', batchId: 'b1', order: { issue: 1 } },
+        { kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' },
+        { kind: 'record', event: fresh(1)[1] as Extract<Event, { type: 'step.started' }> },
+        { kind: 'finish', ...planRef(1), ending, runRecord: record },
+      ] as const) {
+        assert.equal(log.issue(command, new Date(0)).kind, 'accepted', command.kind);
+      }
+      const events = store.eventsAfter(0).map(({ event }) => event);
+      const finished = events.find((event) => event.type === 'step.finished');
+      assert.ok(finished, 'the attempt did not finish');
+      return finished.runRecord;
+    };
+
+    assert.deepStrictEqual(recorded(failed), record);
+    assert.equal(recorded(done), undefined);
   });
 });
 
