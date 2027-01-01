@@ -76,7 +76,7 @@ export const runnerOf = (
   agent: AgentProgram,
   planned: AttemptPlan,
   plays: readonly Play[],
-  options: { failingCheck?: boolean } = {},
+  options: { failingCheck?: boolean; programOf?: RunnerDeps['programOf'] } = {},
 ) => {
   const log: string[] = [];
   const starts: { file: string; args: readonly string[]; options: StreamOptions }[] = [];
@@ -93,6 +93,7 @@ export const runnerOf = (
   });
   const deps: RunnerDeps = {
     agent,
+    programOf: options.programOf,
     program: '/opt/agent/bin/agent',
     plan: async () => planned,
     stream: async (file, args, streamOptions) => {

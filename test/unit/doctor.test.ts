@@ -2328,6 +2328,15 @@ describe("formatDiagnosis: each brewer step's agent", () => {
     assert.match(line ?? '', /^Agent: claude_sub\b/);
     assert.doesNotMatch(line ?? '', /every brewer step runs on it/);
   });
+
+  it('says every brewer step runs on the default agent when the steps that name one name it', () => {
+    const line = report('claude_api', 'claude_api').find((each) => each.startsWith('Agent:'));
+
+    assert.equal(
+      line,
+      'Agent: claude_api (every brewer step runs on it; its tasted list is the one below)',
+    );
+  });
 });
 
 // The Agent line ends with the agent of the last run the event log holds: its session's agent, never

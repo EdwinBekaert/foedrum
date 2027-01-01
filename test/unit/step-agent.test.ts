@@ -196,6 +196,26 @@ describe("a repository's own recipe that names an agent", () => {
     assert.match(files[0]?.problem ?? '', /step "draft".*"strong".*"claude_api"/);
   });
 
+  it("holds the levels of a step against an agent only when the step names one, the default's too", () => {
+    /** The repository's own `stout` at the effort `full`, which the default agent does not map. */
+    const atFull = (fields: { agent?: string }) => ({
+      ...ownStout('claude_sub'),
+      recipe: recipeFile(
+        'stout',
+        [
+          brewerStep('draft', 'drafter', { ...LIGHT, effort: 'full', ...fields }),
+          { action: 'openPullRequest' },
+        ],
+        { testFirst: false },
+      ),
+    });
+
+    const named = brokenBy(atFull({ agent: 'claude_sub' }))?.files ?? [];
+
+    assert.match(named[0]?.problem ?? '', /step "draft".*"full".*"claude_sub"/);
+    assert.equal(brokenBy(atFull({})), undefined);
+  });
+
   it("runs the step on a defined agent it names, with that agent's login settings", async () => {
     const cellar = cellarOf('claude_api');
 

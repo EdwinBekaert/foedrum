@@ -5,9 +5,14 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { AttemptPlan } from '../../src/brewers/agent.ts';
+import type { AgentProgram, AttemptPlan } from '../../src/brewers/agent.ts';
 import { programFor, programOf } from '../../src/brewers/agents.ts';
-import { headlessRunner, interactiveBrewerRunner } from '../../src/brewers/interactive-runner.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import {
+  headlessRunner,
+  interactiveBrewerRunner,
+  interactiveBrewerRunnerWith,
+} from '../../src/brewers/interactive-runner.ts';
 import { agentAsksLogin } from '../../src/cli/agent-in-use.ts';
 import { type DoctorFacts, diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { type ResumeSetup, runResume } from '../../src/cli/resume.ts';
@@ -21,9 +26,10 @@ import { recipeFile } from '../helpers/brewery-files.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { LATE_ID, lateIdAgent, sessionLine } from '../helpers/late-id-agent.ts';
 import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile, claudeModels } from '../helpers/models.ts';
-import { attempt, plan } from '../helpers/played-runner.ts';
+import { attempt, clean, plan, report, runnerOf } from '../helpers/played-runner.ts';
 import { planned, plansOver, SESSION, startedOn } from '../helpers/project-plans.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
@@ -86,6 +92,62 @@ describe("the program of a step's agent", () => {
       'reason' in ending ? ending.reason : ending.kind,
       /no session of the second agent/,
     );
+  });
+
+  /** The second agent's program for its kind, and no program for any other. */
+  const pickOther = (other: AgentProgram) => (kind: string) =>
+    kind === 'other' ? other : undefined;
+
+  it("reads a headless run's output with the program of the plan's kind", async () => {
+    const recorded: string[] = [];
+    const { runner } = runnerOf(
+      claudeAgent,
+      otherPlan('new', { call: { ...plan().call, session: { kind: 'new', id: '' } } }),
+      [{ lines: [sessionLine(LATE_ID)], result: clean }],
+      { programOf: pickOther(lateIdAgent().agent) },
+    );
+
+    await runner.start({ ...attempt, recordSession: (id) => recorded.push(id) }).ended;
+
+    assert.deepStrictEqual(recorded, [LATE_ID]);
+  });
+
+  it("asks the program of the plan's kind for the id of a session it opened", async () => {
+    const recorded: string[] = [];
+    const other = { ...lateIdAgent().agent, sessionId: () => LATE_ID };
+    const runner = interactiveBrewerRunnerWith({
+      claude: '/opt/other/bin/other',
+      agent: claudeAgent,
+      programOf: pickOther(other),
+      plan: async () =>
+        otherPlan('new', {
+          call: { ...plan().call, session: { kind: 'new', id: '' } },
+          interactive: { file: '/work/attempt/prompt.md', firstMessage: 'Read it.' },
+        }),
+      headless: () => assert.fail('no attempt runs headless'),
+      foreground: async () => 0,
+      terminalEnv: {},
+      platform: 'linux',
+      files: {
+        writeSettings: () => {},
+        writeSystemPrompt: () => {},
+        writePrompt: () => {},
+        readOutDoc: () => ({ kind: 'text', text: report }),
+        clearOutDoc: () => {},
+        restoreOutDoc: () => {},
+      },
+      commits: async () => ({ kind: 'counted', count: 1 }),
+      scan: async () => ({ kind: 'scanned', findings: [] }),
+      touches: async (_clone, _commit, paths) => ({ kind: 'read', present: new Set(paths) }),
+      now: () => new Date('2026-10-16T12:00:00.000Z'),
+      say: () => {},
+      // No timed ask: the one when the session closes is enough.
+      wait: () => new Promise(() => {}),
+    });
+
+    await runner.start({ ...attempt, recordSession: (id) => recorded.push(id) }).ended;
+
+    assert.deepStrictEqual(recorded, [LATE_ID]);
   });
 
   it('is the one the runner was given for a kind Foedrum does not know', () => {
@@ -260,6 +322,31 @@ describe("the program's own login, where a step names an agent", () => {
 });
 
 describe('the checks of the agents in use', () => {
+  it("count the level of a step that names no agent for the Brewery's agent alone", () => {
+    const oneModel = (model: string) =>
+      claudeModels({ light: model, standard: model, strong: model });
+
+    const checks = checksOfAgents(
+      [
+        { name: 'claude_sub', agent: oneModel('a-sub') },
+        { name: 'claude_api', agent: oneModel('a-api') },
+      ],
+      'claude_sub',
+      [
+        { model: 'light', agent: 'claude_api' },
+        { model: 'standard', agent: 'claude_api' },
+        { model: 'strong' },
+      ],
+      undefined,
+      linux(),
+    );
+
+    assert.deepStrictEqual(
+      checks?.lines.filter((line) => line.includes('the same as')),
+      ['standard runs on a-api, the same as light'],
+    );
+  });
+
   it('say nothing of an agent of a kind Foedrum lacks', () => {
     const agent = { ...claudeModels({}), kind: 'no-such-kind' } as unknown as Agent;
 
