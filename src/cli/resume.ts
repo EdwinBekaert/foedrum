@@ -144,11 +144,11 @@ export const terminalEnv = (
 };
 
 /**
- * The attempt resume opens: its session's id, the session as recorded and the worktree it ran in,
- * or a Brewery order's checkouts of every repository.
+ * The attempt resume opens: its session's id, the session as recorded and the worktree it ran in
+ * with the attempt that made it, or a Brewery order's checkouts of every repository.
  */
 type Target = { ref: AttemptRef; session: string; recorded: FoldedSession } & (
-  | { worktree: WorktreeRef }
+  | { worktree: WorktreeRef; made: AttemptRef }
   | { checkouts: readonly CheckoutRef[] }
 );
 
@@ -178,7 +178,7 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
   const taken = recorded.workingCopyOf === undefined ? undefined : ranIn(step, attempt);
   const made = taken === undefined ? ref : { ...ref, attempt: taken.attempt };
   const worktree = taken === undefined ? attempt.worktree : taken.worktree;
-  return worktree === undefined ? noBrewer : { ref: made, session, recorded, worktree };
+  return worktree === undefined ? noBrewer : { ref, session, recorded, worktree, made };
 };
 
 /**
@@ -497,8 +497,12 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       if (scratch !== undefined) mkdirSync(scratch, { recursive: true });
       const folder =
         scratch ??
-        (await placeOf(ref, places, 'worktree' in target, (repository) =>
-          shell.worktrees(repository, setup.workRoot),
+        // A worktree is recreated as the attempt that made it, whose branch it is on.
+        (await placeOf(
+          'worktree' in target ? target.made : ref,
+          places,
+          'worktree' in target,
+          (repository) => shell.worktrees(repository, setup.workRoot),
         ));
       // A Brewery order's folder is no repository's, so it gets no repository's tools.
       const [own] = places;

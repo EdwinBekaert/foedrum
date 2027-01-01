@@ -1,12 +1,14 @@
 // `foedrum resume` of an attempt whose session took over the worktree of an earlier attempt: that
-// worktree is recreated and the session opens in it. An in-memory event store, a fake worktree
-// manager and a fake claude. No process starts.
+// worktree is recreated, and the session opens in it as its own attempt ran it, on the backup that
+// holds its login. An in-memory event store, a fake worktree manager and a fake claude. No process
+// starts.
 
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it, type TestContext } from 'node:test';
 import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/resume.ts';
 import type { ServeRepository } from '../../src/cli/serve-config.ts';
+import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -46,86 +48,112 @@ const repository = {
   clone: join(sep, 'clones', 'api'),
   tools: [],
 } as unknown as ServeRepository;
+const apiHelper = '/home/ann/bin/api-key-helper';
 const setup: ResumeSetup = {
   workRoot,
   repositories: [repository],
-  models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+  models: {
+    ...claudeModels({ standard: 'sub-model' }),
+    settings: { apiKeyHelper: '/home/ann/bin/sub-key-helper' },
+  },
+  agents: {
+    claude_api: {
+      ...claudeModels({ standard: 'api-model' }),
+      settings: { apiKeyHelper: apiHelper },
+    },
+  },
   brewers: loaded.brewers,
   claude: join(sep, 'bin', 'claude'),
   sandbox: true,
   brewerEnv: { base: { PATH: '/bin' }, forced: {} },
 };
 
+/**
+ * A cancelled batch whose attempt 2 ran on a backup, in a new session in the worktree of attempt 1,
+ * and `foedrum resume` of it over fakes, with what that did.
+ */
+const takenOver = (t: TestContext, env: Record<string, string>) => {
+  const store = openSqliteEventStore(':memory:');
+  t.after(() => store.close());
+  const log = createCommandLog({ store, recipes });
+  log.issue({ kind: 'order', batchId: '21-1', order: { issue: 21 } }, t0);
+  log.issue(
+    { kind: 'route', batchId: '21-1', recipe: 'pint', reason: 'label', source: 'label' },
+    t0,
+  );
+  const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
+  for (const event of [
+    eventBuilders['step.started']({
+      ...first,
+      session: { id: S1, agent: 'claude_sub', worktree: pathOf(first) },
+      worktree: {
+        repo: 'acme/api',
+        path: pathOf(first),
+        branch: 'foedrum/21-1/plan/1',
+        commit: '1'.repeat(40),
+      },
+    }),
+    eventBuilders['step.finished']({ ...first, outcome: failed, movedOn: true }),
+    eventBuilders['step.scheduled']({
+      ...second,
+      deadlineAt: '2026-10-22T13:00:00.000Z',
+      retry: true,
+    }),
+    eventBuilders['step.started']({
+      ...second,
+      session: {
+        id: S2,
+        agent: 'claude_api',
+        asked: 'claude_sub',
+        worktree: pathOf(first),
+        workingCopyOf: 1,
+      },
+    }),
+    eventBuilders['step.finished']({ ...second, outcome: failed }),
+  ]) {
+    store.withTransaction((tx) => tx.append(event));
+  }
+  log.issue({ kind: 'cancel', batchId: '21-1', by: 'ada', via: 'terminal' }, t0);
+
+  const recreated: AttemptRef[] = [];
+  const opened: { args: readonly string[]; cwd: string; leased: string[] }[] = [];
+  const written: { file: string; settings: object }[] = [];
+  const shell: ResumeShell = {
+    cwd: join(sep, 'brewery'),
+    running: () => assert.fail('no running batch is taken over'),
+    openStore: () => ({ ...store, close: () => {} }),
+    setup: async () => ({ kind: 'ready', setup }),
+    worktrees: async () => ({
+      recreate: async (ref, commit) => {
+        recreated.push(ref);
+        return { path: pathOf(ref), branch: 'foedrum/21-1/plan/1', commit };
+      },
+      checkout: () => assert.fail('no Brewery order is resumed here'),
+    }),
+    ...claudeOnDisk,
+    writeSettings: (file, settings) => {
+      written.push({ file, settings });
+    },
+    writeSystemPrompt: () => {},
+    terminal: { tty: true },
+    env: { TERM: 'xterm-256color', ...env },
+    platform: 'linux',
+    claude: async (_program, args, cwd) => {
+      const leased = store.currentLeases(t0).map((lease) => lease.attemptKey);
+      opened.push({ args, cwd, leased });
+      return 0;
+    },
+    now: () => t0,
+    heartbeat: () => () => {},
+    say: () => {},
+    pid: 4242,
+  };
+  return { shell, recreated, opened, written };
+};
+
 describe('foedrum resume of a session that took over a worktree', () => {
   it('opens it in that worktree, recreated as the attempt that made it', async (t) => {
-    const store = openSqliteEventStore(':memory:');
-    t.after(() => store.close());
-    const log = createCommandLog({ store, recipes });
-    log.issue({ kind: 'order', batchId: '21-1', order: { issue: 21 } }, t0);
-    log.issue(
-      { kind: 'route', batchId: '21-1', recipe: 'pint', reason: 'label', source: 'label' },
-      t0,
-    );
-    const session = (attempt: AttemptRef, id: string, more: object) =>
-      eventBuilders['step.started']({
-        ...attempt,
-        session: { id, agent: 'claude_sub', worktree: pathOf(first), ...more },
-        ...(attempt === first
-          ? {
-              worktree: {
-                repo: 'acme/api',
-                path: pathOf(first),
-                branch: 'foedrum/21-1/plan/1',
-                commit: '1'.repeat(40),
-              },
-            }
-          : {}),
-      });
-    const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
-    for (const event of [
-      session(first, S1, {}),
-      eventBuilders['step.finished']({ ...first, outcome: failed, movedOn: true }),
-      eventBuilders['step.scheduled']({
-        ...second,
-        deadlineAt: '2026-10-22T13:00:00.000Z',
-        retry: true,
-      }),
-      session(second, S2, { workingCopyOf: 1 }),
-      eventBuilders['step.finished']({ ...second, outcome: failed }),
-    ]) {
-      store.withTransaction((tx) => tx.append(event));
-    }
-    log.issue({ kind: 'cancel', batchId: '21-1', by: 'ada', via: 'terminal' }, t0);
-
-    const recreated: AttemptRef[] = [];
-    const opened: { args: readonly string[]; cwd: string }[] = [];
-    const shell: ResumeShell = {
-      cwd: join(sep, 'brewery'),
-      running: () => assert.fail('no running batch is taken over'),
-      openStore: () => ({ ...store, close: () => {} }),
-      setup: async () => ({ kind: 'ready', setup }),
-      worktrees: async () => ({
-        recreate: async (ref, commit) => {
-          recreated.push(ref);
-          return { path: pathOf(ref), branch: 'foedrum/21-1/plan/1', commit };
-        },
-        checkout: () => assert.fail('no Brewery order is resumed here'),
-      }),
-      ...claudeOnDisk,
-      writeSettings: () => {},
-      writeSystemPrompt: () => {},
-      terminal: { tty: true },
-      env: { TERM: 'xterm-256color' },
-      platform: 'linux',
-      claude: async (_program, args, cwd) => {
-        opened.push({ args, cwd });
-        return 0;
-      },
-      now: () => t0,
-      heartbeat: () => () => {},
-      say: () => {},
-      pid: 4242,
-    };
+    const { shell, recreated, opened } = takenOver(t, {});
 
     const result = await runResume({ batch: '21-1' }, shell);
 
@@ -135,5 +163,29 @@ describe('foedrum resume of a session that took over a worktree', () => {
       opened.map(({ cwd, args }) => [cwd, args.includes(S2)]),
       [[pathOf(first), true]],
     );
+  });
+
+  it('opens it with the model, the login settings and the claim of its own attempt', async (t) => {
+    const { shell, opened, written } = takenOver(t, {});
+
+    const result = await runResume({ batch: '21-1', step: 'plan#2' }, shell);
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    const args = opened[0]?.args ?? [];
+    assert.equal(args[args.indexOf('--model') + 1], 'api-model');
+    assert.deepStrictEqual(opened[0]?.leased, [attemptKey.encode(second)]);
+    const [settings] = written;
+    assert.equal(settings?.file, join(workRoot, 'attempt-settings', '21-1', 'plan', '2.json'));
+    const login = settings?.settings as { apiKeyHelper?: string } | undefined;
+    assert.equal(login?.apiKeyHelper, apiHelper);
+  });
+
+  it('names that attempt in the line to run outside a Claude Code session', async (t) => {
+    const { shell, opened } = takenOver(t, { CLAUDE_CODE_CHILD_SESSION: '1' });
+
+    const result = await runResume({ batch: '21-1' }, shell);
+
+    assert.match(result.stdout, /foedrum resume 21 plan#2\n$/);
+    assert.deepStrictEqual(opened, []);
   });
 });
