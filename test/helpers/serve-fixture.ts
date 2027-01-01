@@ -134,7 +134,7 @@ export const serveFixture = (): ServeFixture => {
             const output = { status: 'done', summary: 'Brewed', assumptions: [] };
             return { ending: { kind: 'succeeded', output } };
           },
-          // As the real runner ends it, a brief GitHub error retryable (ADR 2131).
+          // As the real runner ends it: a brief GitHub error ends as one a retry can pass.
           ({ message }: Error) => ({
             ending: settleAttempt(
               {
