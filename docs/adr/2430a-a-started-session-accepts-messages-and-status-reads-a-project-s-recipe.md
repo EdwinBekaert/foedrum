@@ -9,7 +9,7 @@ With `crossSessionInbound` unset, Claude Code decides for each message of anothe
 
 ## Decision
 - The settings file of a headless, resumed, interactive and review session holds `crossSessionInbound: "accept"`. The settings schema takes no other value.
-- `foedrum status` reads the own files of the first Brewing batch of each recipe version, from the clone and fetching nothing, before it prints the limit lines. A repository whose files cannot be read gets one line saying why, above the board.
+- `foedrum status` reads the own files of the first Brewing batch of each recipe version, from the clone and fetching nothing, before it prints the limit lines. Files that cannot be read get one line for each repository and commit, saying why, above the board.
 
 ## Consequences
 - Text of any local program or session that reaches a session's inbox is delivered to that session's model, also where `claude` would have held it. It cannot approve a prompt or run a slash command, and the session's permissions and sandbox still apply.
