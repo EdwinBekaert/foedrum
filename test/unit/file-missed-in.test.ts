@@ -5,10 +5,11 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { CliResult } from '../../src/cli/run.ts';
-import { grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { append, BARKEEPER, grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { githubWith, issueDesk } from '../helpers/barkeeper-issues.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
 import { removeBreweries, seed, talkBrewery } from '../helpers/discussion.ts';
-import { reviewDone, verdictBrewery } from '../helpers/review-verdict.ts';
+import { reviewDone, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
 
 afterEach(removeBreweries);
 
@@ -35,25 +36,43 @@ describe('a ticket filed for a problem a review missed', () => {
 
   it('a filed ticket names the pull request its problem was missed in, and counts as a miss', async () => {
     await w.reviewedWith(reviewDone());
-    const made = filing();
+    // From here on gh's login, which the ticket is filed under, is not in `users`.
+    w.fields = { users: ['carol'] };
+    w.f.setup = webSetup(w.f.dir.path, { users: ['carol'] });
+    append(w.f.store, grantsOf(['file']));
+    const github = githubWith('acme/web', [89]);
 
-    ok(await file(made, '--repo', 'web', '--missed-in', `web#${w.number()}`));
+    ok(
+      await w.cli(
+        [
+          'file',
+          'It broke',
+          'The price is wrong.',
+          ...['--repo', 'web', '--missed-in', `web#${w.number()}`, '--reason', REASON],
+        ],
+        {
+          surface: BARKEEPER,
+          claims: () => github.host,
+          issueMarks: () => ({ ...issueDesk(github), ...github.marks('ann') }),
+        },
+      ),
+    );
 
-    const [issue, ...others] = filed(made, 'acme/web');
+    const [issue, ...others] = github.opened('acme/web');
     assert.deepEqual(others, []);
     assert.equal(issue?.title, 'It broke');
-    assert.deepEqual(issue?.labels, []);
+    assert.deepEqual(github.issue('acme/web', issue?.number ?? 0).labels, []);
     const body = issue?.body ?? '';
     assert.ok(body.includes('The price is wrong.'), body);
     assert.ok(body.split('\n').includes(`Missed in acme/web#${w.number()}`), body);
 
-    // The filed ticket, as the Brewery that reviewed the pull request reads it.
+    // The filed ticket, as serve reads it on GitHub.
     const web = w.f.api.issues['acme/web'] ?? [];
     w.f.api.issues['acme/web'] = web;
     web.push({
-      number: 90,
+      number: issue?.number ?? 0,
       labels: [],
-      author: issue?.author ?? '',
+      author: 'ann',
       title: issue?.title ?? '',
       body,
       created: '2026-10-18T00:00:00.000Z',

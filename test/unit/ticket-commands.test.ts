@@ -21,7 +21,7 @@ import {
   talkBrewery,
   ticket,
 } from '../helpers/discussion.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 
 afterEach(removeBreweries);
@@ -41,9 +41,11 @@ interface Setup {
   /** Issues of acme/web, whose intake takes the label foedrum in the milestone Next quarter. */
   web?: FakeApiIssue[];
   instead?: NonNullable<Parameters<typeof talkBrewery>[0]>['instead'];
+  /** The Brewery's open-order limit. */
+  openOrders?: number;
 }
 
-const made = ({ brewery = [], web = [], instead }: Setup = {}): BarkeeperSession =>
+const made = ({ brewery = [], web = [], instead, openOrders }: Setup = {}): BarkeeperSession =>
   talkBrewery(
     {
       issues: brewery,
@@ -55,6 +57,7 @@ const made = ({ brewery = [], web = [], instead }: Setup = {}): BarkeeperSession
       ...(instead === undefined ? {} : { instead }),
     },
     {
+      ...(openOrders === undefined ? {} : { openOrders }),
       repositories: {
         'acme/web': repositoryConfig({
           alias: 'web',
@@ -231,11 +234,12 @@ describe('foedrum ticket read and list', () => {
       brewery: [
         ticket(8),
         ticket(9, { state: 'closed' }),
-        ticket(12, { milestone: NEXT, blockedBy: [8, 9] }),
+        ticket(12, { title: 'Mail is lost', milestone: NEXT, blockedBy: [8, 9] }),
         ticket(13, { milestone: NEXT, state: 'closed' }),
         ticket(14, { milestone: THIS }),
         ticket(15, { milestone: NEXT }),
       ],
+      web: [ticket(31, { title: 'Web prints twice', milestone: NEXT })],
     });
 
     const { stdout } = ok(await run(session, 'ticket', 'list', '--milestone', NEXT.title));
@@ -246,6 +250,11 @@ describe('foedrum ticket read and list', () => {
     assert.match(lineOf(15), /#15\b/);
     assert.doesNotMatch(lineOf(15), /#8\b/);
     assert.doesNotMatch(stdout, /#(9|13|14)\b/);
+    assert.match(lineOf(31), /\bweb#31\b/);
+    const own = outsideTags(stdout);
+    for (const title of ['Mail is lost', 'Web prints twice']) {
+      assert.ok(!own.includes(title), `outside the tags: ${title}\n${stdout}`);
+    }
     assert.deepEqual(writes(session), []);
   });
 
@@ -305,9 +314,12 @@ describe('foedrum ticket rewrite', () => {
     refused(await rewrite(), /ticket read/);
     const { parts } = await firstPart(session);
     refused(await rewrite(), /ticket read/);
+    assert.ok(parts > 2, `no middle part in ${parts} parts`);
+    await readPart(session, parts);
+    refused(await rewrite(), /ticket read/);
     assert.equal(bodyOf(session), old);
 
-    for (let part = 2; part <= parts; part += 1) await readPart(session, part);
+    for (let part = 2; part < parts; part += 1) await readPart(session, part);
     inBrewery(session, 12).body = `${old}\nSomeone else added this.`;
     refused(await rewrite(), /ticket read/);
 
@@ -328,6 +340,18 @@ describe('foedrum ticket rewrite', () => {
     assert.equal(bodyOf(session), changed);
   });
 
+  it('a rewrite is refused when the title of the ticket changed since it was read', async () => {
+    const session = made({ brewery: [ticket(12, { body: 'Old text.' })] });
+    ok(await run(session, 'ticket', 'read', '12'));
+    inBrewery(session, 12).title = 'Someone else renamed this';
+
+    const result = await say(session, 'ticket', 'rewrite', '12', 'New text.', '--title', 'Mine');
+
+    refused(result, /ticket read/);
+    assert.equal(inBrewery(session, 12).title, 'Someone else renamed this');
+    assert.equal(bodyOf(session), 'Old text.');
+  });
+
   it('a rewrite is refused while an order of the ticket runs', async () => {
     const session = made({
       brewery: [ticket(12, { body: 'Old text.' }), ticket(8, { body: 'Old text.' })],
@@ -336,6 +360,7 @@ describe('foedrum ticket rewrite', () => {
     for (const number of ['12', '8']) ok(await run(session, 'ticket', 'read', number));
 
     refused(await say(session, 'ticket', 'rewrite', '12', 'New text.'), /\bruns\b/);
+    refused(await say(session, 'once', 'ticket', 'rewrite', '12', 'New text.'), /\bruns\b/);
     assert.equal(bodyOf(session), 'Old text.');
 
     ok(await say(session, 'ticket', 'rewrite', '8', 'New text.'));
@@ -511,6 +536,17 @@ describe('the rights of size and milestone', () => {
     assert.equal(inBrewery(session, 12).milestone?.title, NEXT.title);
     assert.match(said(session, beforeMilestone), /This quarter/);
     assert.match(said(session, beforeMilestone), /Next quarter/);
+
+    // A right that was handed over is worth no prompt.
+    const ask = await askRules(session);
+    for (const command of [
+      'foedrum ticket size 12 963',
+      "foedrum ticket size 12 963 --reason 'why'",
+      "foedrum ticket milestone 12 'Next quarter'",
+      "foedrum ticket milestone 12 'Next quarter' --reason 'why'",
+    ]) {
+      assert.ok(!ruled(ask, command), `asks: ${command}`);
+    }
   });
 
   /** A ticket that is ordered, and what a size and a milestone of it then do. */
@@ -583,16 +619,28 @@ describe('the rights of size and milestone', () => {
     });
   }
 
-  it('a milestone of a ticket that waits for a slot asks the engineer also with the right', async () => {
-    const session = made({ brewery: [ticket(12)] });
+  it('a size and a milestone of a ticket that waits for a slot ask the engineer also with the right', async () => {
+    const session = made({ brewery: [ticket(12, { body: SIZED })], openOrders: 1 });
+    // #13 holds the one slot; #12 continued after a pause, with nothing of it started.
     seed(session, [
-      ...grantsOf(['milestone']),
+      ...grantsOf(['size', 'milestone']),
+      eventBuilders['batch.ordered']({ batchId: '13-1', order: { issue: 13 }, routeBy: at }),
       eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
+      eventBuilders['order.paused']({ order: { issue: 12 } }),
+      eventBuilders['order.continued']({ order: { issue: 12 } }),
     ]);
+    const status = ok(await session.command(['status'], environment(session)));
+    assert.match(status.stdout, /#12\b.*\bwaits for a slot\b/);
 
+    refused(await say(session, 'ticket', 'size', '12', '900'), /foedrum once\b/);
     refused(await say(session, 'ticket', 'milestone', '12', THIS.title), /foedrum once\b/);
+    assert.equal(bodyOf(session), SIZED);
     assert.equal(inBrewery(session, 12).milestone, undefined);
+
+    ok(await say(session, 'once', 'ticket', 'size', '12', '900'));
     ok(await say(session, 'once', 'ticket', 'milestone', '12', THIS.title));
+    assert.match(bodyOf(session), /^Size: .*\b900\b/m);
     assert.equal(inBrewery(session, 12).milestone?.title, THIS.title);
   });
 
@@ -660,11 +708,12 @@ describe('foedrum milestone close', () => {
   it('a milestone is closed only after a yes and with no open issue', async () => {
     const session = made({
       brewery: [ticket(20, { milestone: DONE, state: 'closed' }), ticket(21, { milestone: NEXT })],
+      web: [ticket(31, { milestone: THIS })],
     });
     seed(session, grantsOf(ALL_KINDS));
-    const stateOf = async (title: string) => {
+    const stateOf = async (title: string, repo = 'acme/brewery') => {
       const answer = await session.github.fetch(
-        'https://api.github.com/repos/acme/brewery/milestones?state=all',
+        `https://api.github.com/repos/${repo}/milestones?state=all`,
       );
       const listed = (await answer.json()) as { title: string; state: string }[];
       return listed.find((each) => each.title === title)?.state;
@@ -681,6 +730,15 @@ describe('foedrum milestone close', () => {
     refused((await close(NEXT.title)).result, /\bopen\b/i);
     assert.equal(await stateOf(NEXT.title), 'open');
     assert.deepEqual(writes(session), []);
+    // The Brewery has no issue in This quarter; acme/web has an open one.
+    refused((await close(THIS.title)).result, /\bopen\b/i);
+    assert.equal(await stateOf(THIS.title), 'open');
+    assert.equal(await stateOf(THIS.title, 'acme/web'), 'open');
+    assert.deepEqual(writes(session), []);
+    inWeb(session, 31).state = 'closed';
+    ok((await close(THIS.title)).result);
+    assert.equal(await stateOf(THIS.title), 'closed');
+    assert.equal(await stateOf(THIS.title, 'acme/web'), 'closed');
 
     const events = recorded(session).length;
     const done = await close(DONE.title);
