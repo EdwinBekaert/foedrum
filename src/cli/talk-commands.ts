@@ -9,7 +9,6 @@ import { same } from '../engine/issue-claims.ts';
 import { postTalkComment } from '../engine/issue-commands.ts';
 import { issueKey } from '../engine/issue-ledger.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
-import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import {
   isTalkComment,
   type NotNow,
@@ -278,21 +277,6 @@ const checkedNotNows = async (
   };
 };
 
-/** Records the not nows a session's start found ended, so no later one reads their tickets again. */
-export const recordEnded = (path: string, ended: readonly NotNow[]): void => {
-  if (ended.length === 0) return;
-  const store = openSqliteEventStore(path);
-  try {
-    store.withTransaction((tx) => {
-      for (const result of ended) {
-        tx.append({ type: 'effect.applied', key: newKey('not-now', result.order), result });
-      }
-    });
-  } finally {
-    store.close();
-  }
-};
-
 /** A ticket of the talks to suggest, or of a not now: its name, and its title where it was read. */
 export interface Named {
   name: string;
@@ -307,8 +291,6 @@ export interface Talks {
   unchecked: Named[];
   /** Why the tickets that wait for a talk could not be read. */
   unread?: string;
-  /** The not nows whose ticket changed, which the session's start records. */
-  ended: NotNow[];
 }
 
 /** Reads the talks of every repository of the Brewery, without those a not now holds back. */
@@ -320,7 +302,7 @@ export const readTalks = async (
 ): Promise<Talks> => {
   const { brewery = '' } = config;
   const repos = [undefined, ...Object.keys(config.repositories)];
-  const { held, ended, unread } = await checkedNotNows(state, desk, brewery, signal);
+  const { held, unread } = await checkedNotNows(state, desk, brewery, signal);
   const heldBack = new Set([...held.map(({ order }) => order), ...unread].map(orderKey));
   const named = (order: OrderRef, title?: string): Named => ({
     name: ticketName(order, config),
@@ -341,9 +323,9 @@ export const readTalks = async (
       .flat()
       .filter(({ order }) => !heldBack.has(orderKey(order)))
       .map(({ order, title }) => named(order, title));
-    return { talks, notNow, unchecked, ended };
+    return { talks, notNow, unchecked };
   } catch (error) {
-    return { talks: [], notNow, unchecked, ended, unread: firstLineOf(messageOf(error)) };
+    return { talks: [], notNow, unchecked, unread: firstLineOf(messageOf(error)) };
   }
 };
 
@@ -380,6 +362,11 @@ export const runNotNow = async (
   }
   if (ticket.state === 'closed') return failed('not-now', `${name} is closed`);
   return writeBrewery('not-now', context, async (log) => {
+    // Recorded here, since a session's start writes nothing: no later one reads their tickets.
+    const { ended } = await checkedNotNows(log.state(), desk, brewery);
+    for (const old of ended) {
+      log.issue(recorded(context, 'not-now', old.order, old), context.now());
+    }
     const result: NotNow = { talk: 'not-now', order, mark: notNowMark(ticket) };
     log.issue(recorded(context, 'not-now', order, result), context.now());
     return done(

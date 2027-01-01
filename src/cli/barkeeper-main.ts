@@ -57,7 +57,7 @@ import {
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';
-import { readTalks, recordEnded } from './talk-commands.ts';
+import { readTalks } from './talk-commands.ts';
 import { readFolded } from './wait-mark.ts';
 
 /** What of this machine the Barkeeper's session opens on, where a test gives fakes. */
@@ -362,7 +362,6 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       // read for them is not in the start text.
       const { events, state } = await logOf(cwd);
       const talks = await readTalks(state, githubTalkDesk(client), config);
-      recordEnded(storePath(cwd), talks.ended);
       const sections = [
         instructions,
         guide.trim(),

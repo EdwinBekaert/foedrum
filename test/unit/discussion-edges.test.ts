@@ -7,6 +7,7 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { barkeeperHook } from '../../src/brewers/barkeeper-hook.ts';
+import { logOf } from '../../src/cli/barkeeper-main.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { type CliContext, runCli } from '../../src/cli/run.ts';
 import { readTalks, ticketText, writeBinding } from '../../src/cli/talk-commands.ts';
@@ -81,6 +82,39 @@ describe('the text of a discussion, form by form', () => {
       rewritten(`${old} Ask @types/node about #7.`, old, old, undefined),
       `${old} Ask types/node about no. 7.`,
     );
+  });
+
+  it('takes an indented line for code only after a blank line and outside a list item', () => {
+    const old = 'Run `@types/node`.';
+    // Each of these is paragraph text to GitHub, so the name the ticket held in code must lose its @.
+    for (const text of [
+      'Ask\n    @types/node',
+      'Ask\n\t@types/node',
+      '- Ask\n\n    @types/node',
+      '1. Ask\n\n   more\n\n    @types/node',
+      '- Ask\nlazy\n\n    @types/node',
+      '[^1]: a note\n\n    @types/node',
+      '\\`\n    @types/node \\`',
+      // An escaped backtick opens no span, and an escaped backslash escapes none.
+      'x \\` @types/node \\` y',
+      '\\\\`a` @types/node `b`',
+    ]) {
+      assert.equal(
+        rewritten(text, old, old, undefined),
+        text.replace('@types', 'types'),
+        JSON.stringify(text),
+      );
+    }
+    for (const text of [
+      '    @types/node',
+      'Ask:\n\n    @types/node',
+      'Ask:\n\n\t@types/node\n    @types/node\n\n    @types/node',
+      '- one\n\nAsk:\n\n    @types/node',
+      // The two backticks pair with nothing, so neither of them alone does.
+      '``x` @types/node `',
+    ]) {
+      assert.equal(rewritten(text, old, old, undefined), text, JSON.stringify(text));
+    }
   });
 
   it('removes a closing keyword the old text held only inside code', () => {
@@ -417,10 +451,10 @@ describe('the not nows a session checks', () => {
     assert.equal(talks.notNow.length + talks.unchecked.length, 0);
   });
 
-  it('is read no more once a session found it ended, also when the ticket changes back', async () => {
+  it('is read no more once a later not-now found it ended, also when the ticket changes back', async () => {
     let reads = 0;
     const made = talkBrewery({
-      issues: [ticket(12)],
+      issues: [ticket(12), ticket(13)],
       instead: (method, url) => {
         if (method === 'GET' && url.pathname.endsWith('/issues/12')) reads += 1;
         return undefined;
@@ -428,12 +462,22 @@ describe('the not nows a session checks', () => {
     });
     assert.equal((await onMachine(made, ['not-now', '12'])).exitCode, 0);
     issueOf(made, 'acme/brewery', 12).body = 'A new question.';
-    await made.open();
+    assert.equal((await onMachine(made, ['not-now', '13'])).exitCode, 0);
     assert.equal(reads, 2);
     issueOf(made, 'acme/brewery', 12).body = 'The text of ticket 12.';
     await made.open();
     assert.equal(reads, 2);
-    assert.equal((await onMachine(made, ['not-now'])).stdout, 'no not now holds\n');
+    assert.equal((await onMachine(made, ['not-now'])).stdout, '#13\n');
+  });
+
+  it('is not recorded as ended by the start of a session, which appends nothing', async () => {
+    const made = talkBrewery({ issues: [ticket(12)] });
+    assert.equal((await onMachine(made, ['not-now', '12'])).exitCode, 0);
+    issueOf(made, 'acme/brewery', 12).body = 'A new question.';
+    const logged = async () => (await logOf(made.brewery)).events.length;
+    const before = await logged();
+    await made.open();
+    assert.equal(await logged(), before);
   });
 });
 

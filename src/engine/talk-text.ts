@@ -37,10 +37,45 @@ const harmlessForm: Readonly<Record<string, (found: string) => string>> = {
   entity: (found) => `&amp;${found.slice(1)}`,
 };
 
-// What GitHub may act on nothing in: a fenced block, in a list or a quote too, a hidden comment,
-// an indented line, and a run of backticks with the next one as long in its paragraph.
+// What GitHub may act on nothing in: a fenced block, in a list or a quote too, a hidden comment, a
+// line of indented code, which `markCode` marks, and a run of backticks with the next one as long
+// in its paragraph. An escaped backtick or backslash, and a run with no partner, are matched as
+// `LITERAL` so that none of them opens a run.
 const QUIET =
-  /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?<fence>`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^[ \t>]*\k<fence>[`~]*[ \t\r]*$|(?![\s\S]))|^ {0,3}<!--[\s\S]*?(?:-->|(?![\s\S]))|^(?: {4}|\t).*|(?<!`)(?<run>`+)(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?(?<!`)\k<run>(?!`)/gm;
+  /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(?<fence>`{3,}(?=[^`\n]*$)|~{3,})[\s\S]*?(?:^[ \t>]*\k<fence>[`~]*[ \t\r]*$|(?![\s\S]))|^ {0,3}<!--[\s\S]*?(?:-->|(?![\s\S]))|^\0.*|\\[\\`]|(?<run>`+)(?!`)(?:(?!\n[ \t\r]*\n)[\s\S])*?(?<!`)\k<run>(?!`)|`+/gm;
+const LITERAL = /^(?:\\|`+$)/;
+
+// A list item or a footnote, whose indented lines are its text.
+const ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)]|\[\^[^\]\n]*\]:)(?:[ \t]|$)/;
+
+/**
+ * `text` with a NUL, which no text holds, before each line of indented code: one after a blank line
+ * and outside a list item. Where this cannot tell, the line stays text.
+ */
+const markCode = (text: string): string => {
+  let blank = true;
+  let listed = false;
+  let code = false;
+  return text
+    .split('\n')
+    .map((line) => {
+      const empty = /^[ \t\r]*$/.test(line);
+      if (!empty) {
+        code = /^(?: {4}|\t)/.test(line) && !listed && (code || blank);
+        if (ITEM.test(line)) listed = true;
+        else if (blank && /^\S/.test(line)) listed = false;
+      }
+      blank = empty;
+      return code && !empty ? `\0${line}` : line;
+    })
+    .join('\n');
+};
+
+/** `text` with each piece GitHub may act on nothing in replaced by what `put` gives for it. */
+const setAside = (text: string, put: (piece: string) => string): string =>
+  markCode(text).replace(QUIET, (piece: string) =>
+    LITERAL.test(piece) ? piece : put(piece.replaceAll('\0', '')),
+  );
 
 /** `text` with what GitHub would act on outside its code spans made harmless, but for `had`'s. */
 const defused = (text: string, had: string): string => {
@@ -88,8 +123,11 @@ export const harmless = (text: string, had = ''): string => {
   const quiet: string[] = [];
   // First in place, where the lines around say what is code, then with the quiet pieces stood
   // aside. No argument of a command holds a NUL, so no text can pose as a piece's place.
-  const apart = defused(text, had).replace(QUIET, (piece) => `\0${quiet.push(piece) - 1}\0`);
-  return defused(apart, had.replace(QUIET, ' '))
+  const apart = setAside(defused(text, had), (piece) => `\0${quiet.push(piece) - 1}\0`);
+  return defused(
+    apart,
+    setAside(had, () => ' '),
+  )
     .split('\0')
     .map((part, at) => (at % 2 === 1 ? quiet[Number(part)] : part))
     .join('');

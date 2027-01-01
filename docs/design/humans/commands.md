@@ -512,6 +512,7 @@ A blank note, one over 300 characters and one with a secret-shaped word are refu
 `foedrum not-now <issue>` records that the engineer answered not now to a [suggested talk](barkeeper.md#suggesting-a-talk) about an open issue of the Brewery or a configured repository.
 It needs no right and takes no `--reason`, and the terminal and the Barkeeper run it.
 It holds until the issue's title, text, labels or comments change.
+Recording one also records each earlier one found ended, so no later session's start reads that ticket; the start itself records nothing.
 A closed issue, a pull request, a number with no issue and an unknown alias record nothing, and recording one needs an event store.
 Without an issue it prints those that hold and records nothing; one GitHub could not tell of is printed with a line saying so.
 
