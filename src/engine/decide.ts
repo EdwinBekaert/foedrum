@@ -132,6 +132,7 @@ import { innkeeperSources, provable, readAccepted, withProofMarks } from './lear
 import { changesPlan } from './lens-rounds.ts';
 import { holdText, limitsOf, routeHold } from './limits.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
+import { dismissedSurvivorsOf } from './mutant-rounds.ts';
 import {
   ORDER_CHANGED_QUESTION,
   type OrderChanges,
@@ -193,7 +194,7 @@ import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 import { succeededIn } from './succeeded-attempt.ts';
 import { codeStands, onlyTestsSince, tasterWaiting, testsTasterOf } from './survivor-round.ts';
-import { survivorsOf } from './survivors.ts';
+import { editOf, survivorsOf } from './survivors.ts';
 import { ranAfter } from './task-tree.ts';
 import { typedByBarkeeper } from './typed-by.ts';
 
@@ -4462,13 +4463,18 @@ function stickOnFindings(draft: Draft, batchId: string, stepId: string): boolean
 
 /**
  * Where the survivors the Brett step `brett` ended on go back to; none when it has none, only noted
- * them, has no round left, or a person skipped them or has to answer them.
+ * them, a round dismissed each of them, it has no round left, or a person skipped them or has to
+ * answer them.
  */
 function survivorsBack(batch: Batch, recipe: Recipe, brett: string): string | undefined {
   const attempt = openFindings(batch, recipe, brett);
-  return attempt === undefined || allForPerson(attempt)
-    ? undefined
-    : recipe.loopBack(batch, brett, 'findings');
+  if (attempt === undefined || allForPerson(attempt)) return undefined;
+  const survivors = survivorsOf(attempt.mutants);
+  const dismissed = new Set(dismissedSurvivorsOf(batch, brett).map(editOf));
+  if (survivors.length > 0 && survivors.every((each) => dismissed.has(editOf(each)))) {
+    return undefined;
+  }
+  return recipe.loopBack(batch, brett, 'findings');
 }
 
 /**

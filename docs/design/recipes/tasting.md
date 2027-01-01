@@ -155,7 +155,7 @@ The findings follow along the Taster's own route where the batch comes to the Ce
 When all of them name a doc, no code round is sent: the batch goes on and the docs step reads them.
 With test-first off, the survivors go to the Cellarman, and the findings follow in his next round.
 With no survivor to send back, the Taster's findings go back at once.
-A `skip` of a Stuck child skips that child alone: the other runs when the stop ended it early, and what it found goes back along its own route.
+A `skip` of a Stuck child skips that child alone: the other runs when the stop ended it early, and what it found goes back along its own route, but for survivors a round already dismissed.
 Neither the docs step nor the Taster runs again after a round for survivors alone that changed only tests, one in which no brewer but the Gauger committed, no other route sent the batch back and green merged no moved base.
 The Taster alone runs again all the same when the Taster of the tests (`taste-tests`) found something in that round.
 Brett's step runs again, on the mutants of what the round changed, and the merge brief says which commit the Taster read.

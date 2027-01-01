@@ -16,6 +16,7 @@ Survivors go to the Gauger and a Taster's findings to the Cellarman, so one shar
 
 A parallel group may hold one Brett step and one Taster's step, and nothing else.
 Each keeps its own route and its own count of rounds.
+This changes [ADR 0168](0168-a-parallel-group-runs-its-lens-steps-side-by-side.md)'s "a skip of a child skips its group" for Brett and the Taster: a skip of one skips nothing of the other.
 Two Tasters beside Brett are refused: no recipe needs them, and their shared route would be a third to order.
 
 Deep-brew's steps after green are the docs step, then the group `review` of `mutants` and `taste`, then the pull request.
