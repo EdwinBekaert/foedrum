@@ -32,6 +32,13 @@ export interface ProgramPick {
 export const programFor = (kind: string | undefined, pick: ProgramPick): AgentProgram =>
   (kind === undefined ? undefined : pick.programOf?.(kind)) ?? pick.agent;
 
+/**
+ * The object an attempt's fixed rules take their tool names from: none for claude, whose names are
+ * the rules' own, so its permissions are asked for the brewer's rights alone.
+ */
+export const toolNamesOf = (agent: AgentProgram): AgentProgram | undefined =>
+  agent === claudeAgent ? undefined : agent;
+
 /** What finds the program a picked object is started as. */
 export interface ProgramFiles {
   /** The file of the program of the object `agent` of the pick. */

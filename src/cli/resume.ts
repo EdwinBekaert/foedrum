@@ -11,6 +11,7 @@ import {
   programFileFor,
   programFor,
   programOf,
+  toolNamesOf,
 } from '../brewers/agents.ts';
 import {
   attemptPermissions,
@@ -20,7 +21,6 @@ import {
   scoutFolderOf,
   settingsFileOf,
 } from '../brewers/attempt-session.ts';
-import { claudeAgent } from '../brewers/claude/agent.ts';
 import { writeRunFiles } from '../brewers/runner.ts';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs } from '../engine/batch-leases.ts';
@@ -530,14 +530,17 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         ...(found.held === undefined ? {} : { held: true as const }),
       };
       const settingsFile = settingsFileOf(setup.workRoot, ref);
-      // claude's tool names are the rules' own: only another agent's object names other ones.
-      const names = agent === claudeAgent ? undefined : agent;
       const opened = agent.openSession({
         cwd: folder,
         model: modelOf(models, found.brewer),
         effort: effortOf(models, found.brewer),
         rights: permissions,
-        rules: attemptSystemPrompt(found.brewer, permissions.allow, settingsFile, names),
+        rules: attemptSystemPrompt(
+          found.brewer,
+          permissions.allow,
+          settingsFile,
+          toolNamesOf(agent),
+        ),
         session: { kind: 'resume', id: session },
         settingsFile,
         // The attempt's environment, its forced variables included, with the terminal's own.

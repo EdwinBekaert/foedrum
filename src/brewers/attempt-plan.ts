@@ -11,7 +11,7 @@ import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import type { Surface } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import type { AttemptPlan } from './agent.ts';
-import { programFor, programOf } from './agents.ts';
+import { programFor, programOf, toolNamesOf } from './agents.ts';
 import {
   earlierFindingsText,
   type LaterRound,
@@ -199,7 +199,7 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
     permissions,
     settingsFile: facts.settingsFile,
     // A resumed session has them recorded until it is compacted; then claude reads the file again.
-    systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile, agent),
+    systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile, toolNamesOf(agent)),
     ...(outDocFrom === undefined ? {} : { outDocFrom }),
     ...(promptFile === undefined
       ? {}
