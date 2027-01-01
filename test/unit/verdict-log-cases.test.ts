@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { admit } from '../../src/engine/admit.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
+import { fixKey } from '../../src/engine/fixes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { verdictOn } from '../../src/engine/review-verdict.ts';
 import { verdictEffects } from '../../src/engine/verdict-post.ts';
@@ -126,6 +127,47 @@ describe('the log of a verdict and a review', () => {
     const replaced = fold([verdictOf(w.head())], log().state());
 
     assert.deepEqual(effects.due(replaced, '12-1'), [{ batchId: '12-1', effect: 'verdict.2' }]);
+  });
+
+  it('names in a message no small fix of another pull request of the batch', async () => {
+    await w.serve();
+    ok(await w.ready());
+    // The log's latest push stays the head the verdict was given on.
+    const commit = w.head();
+    const recorded = (what: string | undefined, result: unknown): Event =>
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(fixKey('12-1', 1, what)),
+        result,
+      });
+    const elsewhere = fold(
+      [
+        recorded(undefined, {
+          pullRequest: 'https://github.com/acme/api/pull/99',
+          head: w.head(),
+          brewer: 'nipper',
+          order: 'one sentence of another pull request',
+        }),
+        recorded('change.1', { commit, patch: '+a word' }),
+        recorded('answer.1', { commit }),
+        recorded('end', { kind: 'pushed', repo: 'acme/api', round: 1, commit }),
+      ],
+      log().state(),
+    );
+    const bodies: string[] = [];
+    const effects = verdictEffects({
+      host: {
+        find: async () => undefined,
+        create: async (_repo, _number, body) => bodies.push(body),
+      },
+      recipes: w.f.setup.recipes,
+      visibility: { of: () => 'private', read: async () => {} },
+      named: [],
+    });
+    const [key = assert.fail('nothing due')] = effects.due(elsewhere, '12-1');
+    await effects.target.apply(effectKey.encode(key));
+
+    assert.match(bodies[0] ?? '', /ready to merge/);
+    assert.doesNotMatch(bodies[0] ?? '', /Fixed:/);
   });
 
   it('looks for no message it never said was due', async () => {

@@ -7,10 +7,23 @@ import type { ServeShell } from '../../src/cli/serve.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fixChangeRefusal } from '../../src/engine/fix-change.ts';
 import { fixKey } from '../../src/engine/fixes.ts';
-import type { Batch, State } from '../../src/engine/fold.ts';
+import { type Batch, fold, type State } from '../../src/engine/fold.ts';
 import { outdatedBriefs } from '../../src/engine/merge-brief.ts';
+import { mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
 import { someoneElsePushed } from '../../src/engine/pull-request.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FIX, fixBrewery, SECOND_FIX, WHAT } from '../helpers/fix-fixture.ts';
+import {
+  checksFinished,
+  firstHead,
+  fixPullRequest,
+  fixRound,
+  openedOnTap,
+  passedCheck,
+  secondHead,
+} from '../helpers/open-pull-request.ts';
 
 const URL = 'https://github.com/acme/web/pull/1';
 const OPENED = '12'.repeat(20);
@@ -55,6 +68,66 @@ describe('the merge brief after a small fix', () => {
     );
     assert.doesNotMatch(text, /- Nothing\./);
     assert.match(text, /src\/price\.js/);
+  });
+});
+
+describe('the small fixes the merge brief lists under what changed', () => {
+  /** The records of `count` small fixes pushed on the push of `round`. */
+  const fixes = (round: number, count: number): Event[] =>
+    Array.from({ length: count }, (_, at) => {
+      const commit = at.toString(16).padStart(40, '1');
+      const recorded = (what: string | undefined, result: unknown): Event =>
+        eventBuilders['effect.applied']({
+          key: effectKey.encode(fixKey('b1', at + 1, what)),
+          result,
+        });
+      return [
+        recorded(undefined, {
+          pullRequest: fixPullRequest,
+          head: secondHead,
+          brewer: 'nipper',
+          order: `word ${at + 1}`,
+        }),
+        recorded('change.1', { commit, patch: '+a word' }),
+        recorded('answer.1', { commit }),
+        recorded('end', { kind: 'pushed', repo: 'acme/api', round, commit }),
+      ];
+    }).flat();
+
+  /** The brief of `events`, once the checks of `head` passed. */
+  const briefOf = async (events: readonly Event[], head: string): Promise<string> => {
+    const bodies: string[] = [];
+    const effects = mergeBriefEffects({
+      host: {
+        find: async () => undefined,
+        create: async (_repo, _number, body) => bodies.push(body),
+        title: async () => 'Add a --json flag',
+        hidden: async () => 'gone',
+        hide: async () => 'gone',
+      },
+      recipes: fakeRecipes({ ale: fakeRecipe({ steps: ['plan'] }) }),
+      redProof: () => undefined,
+    });
+    const state = fold([...events, checksFinished('b1', head, [passedCheck])]);
+    for (const key of effects.due(state, 'b1')) {
+      await effects.target.apply(effectKey.encode(key));
+    }
+    return bodies[0] ?? assert.fail('no brief');
+  };
+
+  it('stand under the round whose push they were pushed on', async () => {
+    const events = [...openedOnTap(), ...fixRound('b1', firstHead, secondHead), ...fixes(2, 1)];
+
+    const text = await briefOf(events, '0'.padStart(40, '1'));
+
+    assert.match(text, /\n- Round 2: [^\n]*\n- A small fix, by nipper: word 1: /);
+  });
+
+  it('are counted past the thirtieth line', async () => {
+    const text = await briefOf([...openedOnTap(), ...fixes(1, 31)], '1e'.padStart(40, '1'));
+
+    assert.match(text, /: word 30: [^\n]*\n- and 1 more\n/);
+    assert.doesNotMatch(text, /word 31/);
   });
 });
 

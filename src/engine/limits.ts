@@ -359,9 +359,14 @@ export const holdText = (hold: Hold): string => {
   }
 };
 
+/** The batch whose files say each version's limit in `limitLines`: the first Brewing on it. */
+export const askingBatches = (state: State, limits: Limits): string[] =>
+  [...brewingByRecipe(state, limits).values()].flatMap(({ ids }) => ids.slice(0, 1));
+
 /**
- * The lines `foedrum status` prints above the board: each limit that holds now, from the store
- * alone. A recipe counts only its batches Brewing, since its Ordered ones' labels are on GitHub.
+ * The lines `foedrum status` prints above the board: each limit that holds now, by the store and the
+ * recipes, fetching nothing. A recipe counts only its batches Brewing, since its Ordered ones'
+ * labels are on GitHub.
  */
 export const limitLines = (state: State, limits: Limits): string[] => {
   const lines: string[] = [];

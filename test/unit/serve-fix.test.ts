@@ -166,6 +166,53 @@ describe('the session of a small fix that does not end done', () => {
     assert.deepEqual(read.slice(-3), [commit, `^${HEAD}`, '--']);
   });
 
+  it("stops the running brewer when serve's stop asks for it", async () => {
+    const stop = new AbortController();
+    let stops = 0;
+    let end: () => void = () => assert.fail('no attempt started');
+    let running: () => void = () => {};
+    const begun = new Promise<void>((resolve) => {
+      running = resolve;
+    });
+    const result = fixSessionOf({
+      setup,
+      git: async () => ok(`${HEAD}\n`),
+      platform: 'linux',
+      worktrees: async () =>
+        ({
+          create: async () => ({ path: setup.workRoot, branch: 'foedrum/12-1/small-fix/1' }),
+        }) as unknown as AttemptWorktrees,
+      runner: () => ({
+        start: () => ({
+          ended: new Promise<{ ending: Ending }>((resolve) => {
+            end = () => resolve({ ending: { kind: 'cancelled' } });
+            running();
+          }),
+          stop: () => {
+            stops += 1;
+          },
+        }),
+        progress: () => undefined,
+      }),
+    })(request(), stop.signal);
+    await begun;
+    stop.abort();
+    const stopped = stops;
+    end();
+    await result;
+
+    assert.equal(stopped, 1);
+  });
+
+  it('reads no mistake in the code from a gauger that its environment blocked', async () => {
+    const result = await run(
+      { kind: 'blocked', blockerKind: 'environment', summary: 'npm is not there' },
+      request({ brewer: 'gauger' }),
+    );
+
+    assert.deepEqual(result, { kind: 'failed', reason: 'npm is not there' });
+  });
+
   it('refuses a brewer the Brewery has no file of', async () => {
     await assert.rejects(run(failed, request({ brewer: 'nobody' })), /no brewer file nobody/);
   });

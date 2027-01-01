@@ -18,7 +18,11 @@ describe('the change of a small fix', () => {
     ['a recipe', ['defaults/recipes/pint.jsonc', '.foedrum/recipes/pint.jsonc']],
   ] as const) {
     it(`is refused when it holds ${kind}`, () => {
-      for (const path of paths) assert.match(refusalOf(path) ?? '', /send-back/, path);
+      for (const path of paths) {
+        const refused = refusalOf(path) ?? '';
+        assert.match(refused, /send-back/, path);
+        assert.ok(refused.includes(`(${path})`), refused);
+      }
     });
   }
 
@@ -47,6 +51,6 @@ describe('the change of a small fix', () => {
       { path: 'src/price.js', lines: 30 },
       { path: 'test/price.test.js', lines: 21 },
     ];
-    assert.match(fixChangeRefusal(changed, LIMIT) ?? '', /send-back/);
+    assert.match(fixChangeRefusal(changed, LIMIT) ?? '', /changes 51 lines.*send-back/);
   });
 });
