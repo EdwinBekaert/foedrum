@@ -186,9 +186,8 @@ export function commentsReadBefore(batch: Batch, ref: AttemptRef): number | unde
 }
 
 /**
- * The attempt that started the session the finished attempt `ref` of `batch` resumes, by the
- * worktree or, for a Brewery order, the checkouts it made; `ref` itself when it resumes none or
- * `batch` holds none for it.
+ * The attempt that started the session the finished attempt `ref` of `batch` resumes; `ref` itself
+ * when it resumes none or `batch` holds none for it.
  */
 export function startedBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
   const step = batch?.steps.get(ref.stepId);
@@ -196,16 +195,14 @@ export function startedBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef
   // A resumed session goes on under the id it resumes.
   const resumed = ran?.phase === 'finished' ? ran.session?.resumes : undefined;
   if (step === undefined || resumed === undefined) return ref;
-  // A session that took over a worktree began in a later attempt than the one that made it.
-  const took = [...step.attempts.values()].find(
-    (each) =>
-      each.phase !== 'scheduled' &&
-      each.session?.id === resumed &&
-      each.session.workingCopyOf !== undefined,
-  );
-  const started = took ?? worktreeOf(step, resumed) ?? checkoutsOf(step, resumed);
+  // Not by the worktree: a session that took one over began in a later attempt than made it.
+  const started = startOf(step, resumed);
   return { ...ref, attempt: started?.attempt ?? ref.attempt };
 }
+
+/** The first attempt of `step` that ran the session `id`: the one that started it. */
+export const startOf = (step: Step, id: string): Attempt | undefined =>
+  [...step.attempts.values()].find((each) => each.phase !== 'scheduled' && each.session?.id === id);
 
 /**
  * The attempt whose worktree and branch `ref` ran in: its own, or for a resumed attempt the one

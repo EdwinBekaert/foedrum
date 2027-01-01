@@ -35,7 +35,6 @@ import {
   type Proof,
   proofOf,
   type State,
-  type Step,
 } from './fold.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import { ranIn } from './ran-in.ts';
@@ -50,6 +49,7 @@ import {
   madeBy,
   resumeOf,
   retriedBy,
+  startOf,
   unresumedOnAnotherAgent,
 } from './session-resume.ts';
 import { askedOf, type Repositories } from './shelf.ts';
@@ -161,15 +161,6 @@ interface Fresh {
   /** The worktree it takes over: the attempt that made it, where it is now and where it began. */
   taken?: { attempt: number; path: string; commit: string };
 }
-
-/**
- * The first attempt of `step` that ran the session `id`, which one of them recorded: the one that
- * started it.
- */
-const startOf = (step: Step, id: string) =>
-  [...step.attempts.values()].find(
-    (each) => each.phase !== 'scheduled' && each.session?.id === id,
-  ) as Exclude<Attempt, { phase: 'scheduled' }> & { session: { agent: string } };
 
 export const createAttemptStarts = (options: AttemptStartsOptions) => {
   const {
@@ -664,7 +655,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
   /** A fresh start in the worktree of `place`, whose session cannot go on for `reason`. */
   const takeOver = async (
     name: string,
-    place: Extract<Place, { worktree: unknown }>,
+    place: InWorktree,
     reason: string,
     back: Back,
   ): Promise<Fresh> => {
@@ -698,12 +689,12 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     { kind: 'resumed'; session: StartedSession; from: AttemptRef; start?: string } | Fresh
   > => {
     const step = batch.steps.get(ref.stepId);
-    const before = retriedBy(step, ref.attempt);
-    if (step && before?.phase === 'finished' && unresumedOnAnotherAgent(step, before)) {
-      const ran = ranIn(step, before);
+    const stopped = retriedBy(step, ref.attempt);
+    if (step && stopped?.phase === 'finished' && unresumedOnAnotherAgent(step, stopped)) {
+      const ran = ranIn(step, stopped);
       // A Brewery order's checkouts hold no work to go on with.
       if (ran !== undefined) {
-        const name = `${ref.stepId}#${before.attempt}`;
+        const name = `${ref.stepId}#${stopped.attempt}`;
         const place = { from: { ...ref, attempt: ran.attempt }, worktree: ran.worktree };
         return takeOver(name, place, `${name} could not resume its session`, back);
       }
@@ -727,7 +718,6 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
     // of another driver, or of an earlier process, may still go on in its worktree, and so may a
     // run of this one that no tick stopped yet.
-    const stopped = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
     const keyOf = (attempt: { attempt: number }) =>
       attemptKey.encode({ ...ref, attempt: attempt.attempt });
     // A lost attempt resumes only where its lease was this owner's and its run died with an earlier
@@ -766,7 +756,10 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     const { from, session } = found;
     const name = `${from.stepId}#${from.attempt}`;
-    const first = startOf(step, session);
+    // One of the step's attempts recorded the session it continues.
+    const first = startOf(step, session) as Extract<Attempt, { phase: 'started' | 'finished' }> & {
+      session: { agent: string };
+    };
     if (ofAnotherKind(first.session.agent, on.agent)) {
       const reason = `${name} ran on another kind of agent`;
       // Its agent cannot read that session. Checkouts hold no work to go on with.
