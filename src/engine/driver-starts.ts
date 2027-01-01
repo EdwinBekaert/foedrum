@@ -162,11 +162,14 @@ interface Fresh {
   taken?: { attempt: number; path: string; commit: string };
 }
 
-/** The first attempt of `step` that ran the session `id`: the one that started it. */
+/**
+ * The first attempt of `step` that ran the session `id`, which one of them recorded: the one that
+ * started it.
+ */
 const startOf = (step: Step, id: string) =>
-  [...step.attempts.values()]
-    .flatMap((each) => (each.phase === 'scheduled' ? [] : [each]))
-    .find((each) => each.session?.id === id);
+  [...step.attempts.values()].find(
+    (each) => each.phase !== 'scheduled' && each.session?.id === id,
+  ) as Exclude<Attempt, { phase: 'scheduled' }> & { session: { agent: string } };
 
 export const createAttemptStarts = (options: AttemptStartsOptions) => {
   const {
@@ -672,10 +675,9 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     return { kind: 'fresh', fallback: reason, taken };
   };
 
-  /** Whether the session `id` of `step` is of another kind of agent than `agent` is. */
-  const ofAnotherKind = (step: Step, id: string, agent: string): boolean => {
-    const ran = startOf(step, id)?.session?.agent;
-    const was = ran === undefined ? undefined : kindOf?.(ran);
+  /** Whether `ran` is an agent of another kind than `agent`. */
+  const ofAnotherKind = (ran: string, agent: string): boolean => {
+    const was = kindOf?.(ran);
     const is = kindOf?.(agent);
     // An agent models.jsonc no longer has is of no known kind.
     return was !== undefined && is !== undefined && was !== is;
@@ -720,7 +722,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
         afterDriverStop(batch, ref))
         ? resumeOf(batch, ref)
         : undefined;
-    if (found === undefined) return { kind: 'fresh' };
+    if (step === undefined || found === undefined) return { kind: 'fresh' };
     if (found.kind === 'fresh') return { kind: 'fresh', fallback: found.why };
     // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
     // of another driver, or of an earlier process, may still go on in its worktree, and so may a
@@ -764,7 +766,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     const { from, session } = found;
     const name = `${from.stepId}#${from.attempt}`;
-    if (step !== undefined && ofAnotherKind(step, session, on.agent)) {
+    const first = startOf(step, session);
+    if (ofAnotherKind(first.session.agent, on.agent)) {
       const reason = `${name} ran on another kind of agent`;
       // Its agent cannot read that session. Checkouts hold no work to go on with.
       return 'worktree' in found
@@ -778,8 +781,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     const at = start === undefined ? {} : { start };
     // What the session holds was read at its start, which for one that took over a worktree is not
     // the attempt that made it.
-    const first = step && startOf(step, session);
-    const read = first === undefined ? from : { ...ref, attempt: first.attempt };
+    const read = { ...ref, attempt: first.attempt };
     return { kind: 'resumed', session: resumedIn, from: read, ...at };
   };
 

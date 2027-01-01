@@ -31,6 +31,7 @@ import {
   runningAttempt,
   type State,
 } from '../engine/fold.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import { resumeOf } from '../engine/session-resume.ts';
 import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
@@ -158,9 +159,10 @@ const labelOf = ({ stepId, attempt }: AttemptRef): string => `${stepId}#${attemp
 
 // The attempt `ref` when it finished with a session and a worktree, or why not.
 const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
-  const attempt = state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+  const step = state.batches.get(ref.batchId)?.steps.get(ref.stepId);
+  const attempt = step?.attempts.get(ref.attempt);
   const named = `attempt ${labelOf(ref)} of batch ${ref.batchId}`;
-  if (attempt === undefined) {
+  if (step === undefined || attempt === undefined) {
     return { refused: `batch ${ref.batchId} has no attempt ${labelOf(ref)}` };
   }
   if (attempt.phase !== 'finished') return { refused: `${named} has not finished` };
@@ -173,9 +175,9 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
   }
   if (checkouts !== undefined) return { ref, session, recorded, checkouts };
   // A session that took over a worktree runs in the one an earlier attempt made.
-  const made = { ...ref, attempt: recorded.workingCopyOf ?? ref.attempt };
-  const gave = state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(made.attempt);
-  const worktree = gave?.phase === 'scheduled' ? undefined : gave?.worktree;
+  const taken = recorded.workingCopyOf === undefined ? undefined : ranIn(step, attempt);
+  const made = taken === undefined ? ref : { ...ref, attempt: taken.attempt };
+  const worktree = taken === undefined ? attempt.worktree : taken.worktree;
   return worktree === undefined ? noBrewer : { ref: made, session, recorded, worktree };
 };
 

@@ -35,7 +35,7 @@ const held = (text: string, limit: number): string => {
   const bytes = Buffer.from(line);
   if (bytes.length <= limit) return line;
   let end = limit - Buffer.byteLength('…');
-  while (((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
+  while ((bytes.readUInt8(end) & 0xc0) === 0x80) end--;
   return `${bytes.subarray(0, end).toString()}…`;
 };
 
