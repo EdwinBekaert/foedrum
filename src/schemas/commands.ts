@@ -177,14 +177,18 @@ export const TalkCommand = z.discriminatedUnion('action', [
 ]);
 export type TalkCommand = z.infer<typeof TalkCommand>;
 
-/** A part of a long ticket, or the lines a change is said to take: a whole number. */
-const Whole = z
-  .string()
-  .regex(/^[1-9]\d{0,8}$/, 'Must be a whole number from 1')
-  .transform(Number);
+/** A whole number from 1, as it is typed; `says` what is wrong with anything else. */
+const wholeNumber = (says: string) =>
+  z
+    .string()
+    .regex(/^[1-9]\d{0,8}$/, says)
+    .transform(Number);
 
-/** The name of a milestone, as long as GitHub takes a title. */
-const MilestoneName = NonEmpty.max(256);
+/** A part of a long ticket, or the lines a change is said to take. */
+const Whole = wholeNumber('Must be a whole number from 1');
+
+/** The title of an issue or the name of a milestone, as long as GitHub takes one. */
+const GitHubTitle = NonEmpty.max(256);
 
 /** `foedrum ticket <action>`: any ticket of the Brewery's repositories. */
 export const TicketCommand = z.discriminatedUnion('action', [
@@ -197,7 +201,7 @@ export const TicketCommand = z.discriminatedUnion('action', [
   z.strictObject({
     command: z.literal('ticket'),
     action: z.literal('list'),
-    milestone: MilestoneName,
+    milestone: GitHubTitle,
     part: Whole.optional(),
   }),
   z.strictObject({
@@ -217,7 +221,7 @@ export const TicketCommand = z.discriminatedUnion('action', [
     command: z.literal('ticket'),
     action: z.literal('milestone'),
     issue: IssueTarget,
-    value: MilestoneName,
+    value: GitHubTitle,
   }),
 ]);
 export type TicketCommand = z.infer<typeof TicketCommand>;
@@ -226,7 +230,7 @@ export type TicketCommand = z.infer<typeof TicketCommand>;
 export const MilestoneCommand = z.strictObject({
   command: z.literal('milestone'),
   action: z.literal('close'),
-  name: MilestoneName,
+  name: GitHubTitle,
 });
 export type MilestoneCommand = z.infer<typeof MilestoneCommand>;
 
@@ -534,13 +538,10 @@ export const RevokeCommand = z.strictObject({
 });
 export type RevokeCommand = z.infer<typeof RevokeCommand>;
 
-/** The title of an issue, as long as GitHub takes one. */
-const IssueTitle = NonEmpty.max(256);
-
 /** `foedrum group <title> <issues>...`: one ticket from several issues of one repository. */
 export const GroupCommand = z.strictObject({
   command: z.literal('group'),
-  title: IssueTitle,
+  title: GitHubTitle,
   issues: z.array(IssueTarget),
 });
 export type GroupCommand = z.infer<typeof GroupCommand>;
@@ -559,7 +560,7 @@ const NamedPullRequest = z
  */
 export const FileCommand = z.strictObject({
   command: z.literal('file'),
-  title: IssueTitle,
+  title: GitHubTitle,
   body: NonEmpty,
   repo: RepositoryAlias.optional(),
   'missed-in': NamedPullRequest.optional(),
@@ -580,10 +581,7 @@ export const CloseCommand = z.strictObject({ command: z.literal('close'), issue:
 export type CloseCommand = z.infer<typeof CloseCommand>;
 
 /** A problem of a review, by the number `foedrum review --show` gives it. */
-const ProblemNumber = z
-  .string()
-  .regex(/^[1-9]\d{0,8}$/, 'Give each problem by its number')
-  .transform(Number);
+const ProblemNumber = wholeNumber('Give each problem by its number');
 
 /**
  * `foedrum send-back <pull-request> <note>`: sends a pull request the Brewery opened, `<alias>#<n>`,

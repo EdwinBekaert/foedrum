@@ -199,11 +199,15 @@ const repositoriesIn = ({ brewery = '', repositories }: BreweryConfig) => [
     .map((repo) => ({ host: repo, repo })),
 ];
 
+/** The milestone of `host` with that name, if it has one. */
+const milestoneNamed = async (desk: TalkDesk, host: string, name: string) =>
+  (await desk.milestones(host)).find(({ title }) => title === name);
+
 /** Each repository with a milestone of that name, and the milestone. */
 const milestonesNamed = async (config: BreweryConfig, desk: TalkDesk, name: string) => {
   const found = [];
   for (const { host, repo } of repositoriesIn(config)) {
-    const milestone = (await desk.milestones(host)).find(({ title }) => title === name);
+    const milestone = await milestoneNamed(desk, host, name);
     if (milestone !== undefined) found.push({ host, repo, milestone });
   }
   return found;
@@ -318,7 +322,7 @@ const planned = async (
       said: `sized ${name}: ${now}`,
     };
   }
-  const to = (await desk.milestones(host)).find(({ title }) => title === input.value);
+  const to = await milestoneNamed(desk, host, input.value);
   if (to === undefined) return { refused: `${host} has no milestone ${input.value}` };
   return {
     write: () => desk.setMilestone(host, order.issue, to.number),
