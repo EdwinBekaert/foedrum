@@ -368,7 +368,7 @@ export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
 export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
   if (answeredAttemptOf(batch, ref)?.answered !== true) return false;
   const step = batch.steps.get(ref.stepId);
-  // A try that could not reach GitHub never ran: the first after it, in its place, is judged.
+  // A try that never ran is passed over: the first after it, in its place, is judged.
   let ran = step?.attempts.get(ref.attempt);
   let attempt = ran;
   while (step !== undefined && attempt?.retry === true) {

@@ -5011,7 +5011,7 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
   let lossesInARow = 0;
   // Nor does one a Stuck abandoned before it started, a wait for a session's too.
   const attempts = [...step.attempts].filter(([, attempt]) => {
-    // Before the losses are counted: an attempt that never reached GitHub ends no run of them.
+    // Before the losses are counted: an attempt that never ran ends no run of them.
     if (unreached(attempt)) return false;
     const lost = attempt.phase === 'finished' && lostToStoppedDriver(attempt.outcome);
     lossesInARow = lost ? lossesInARow + 1 : 0;
