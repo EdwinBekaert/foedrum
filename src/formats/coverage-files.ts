@@ -8,8 +8,10 @@ import { parseCobertura } from './cobertura.ts';
 import {
   type CoverageFormat,
   type CoverageReport,
+  isAbsolutePath,
   mergeReports,
   type ReadCoverage,
+  reportPath,
 } from './coverage-report.ts';
 import { parseLcov } from './lcov.ts';
 import { MAX_REPORT_BYTES } from './test-report.ts';
@@ -57,8 +59,17 @@ export function readSource(path: string, root: string): string | undefined {
   return read.kind === 'text' ? read.text : undefined;
 }
 
-/** The coverage at `path`, a file or a folder pattern relative to `root`, or why it is not read. */
-export function readCoverage(format: CoverageFormat, path: string, root: string): ReadCoverage {
+/**
+ * The coverage at `path`, a file or a folder pattern relative to `root`, or why it is not read. The
+ * relative paths of a report are read from the one folder most of them are there under: the
+ * report's own, one of `folders`, where its tests may have run, or the root, the first of equals.
+ */
+export function readCoverage(
+  format: CoverageFormat,
+  path: string,
+  root: string,
+  folders: readonly string[] = [],
+): ReadCoverage {
   const one = (file: string, parse: (text: string) => ReadCoverage): ReadCoverage | undefined => {
     const text = readOutDocFile(join(root, ...file.split('/')), MAX_REPORT_BYTES, root);
     switch (text.kind) {
@@ -80,10 +91,26 @@ export function readCoverage(format: CoverageFormat, path: string, root: string)
   };
   // Which of several sources a Cobertura filename is under: the one where the file is.
   const there = (file: string): boolean => existsSync(join(root, ...file.split('/')));
+  const writtenFrom =
+    (file: string) =>
+    (paths: readonly string[]): string => {
+      const relative = new Set(paths.filter((each) => !isAbsolutePath(each)));
+      const own = posix.dirname(file);
+      let best = { folder: '', held: 0 };
+      for (const folder of new Set([own === '.' ? '' : own, ...folders, ''])) {
+        let held = 0;
+        for (const each of relative) {
+          const at = reportPath(each, root, folder);
+          if (at !== undefined && there(at)) held += 1;
+        }
+        if (held > best.held) best = { folder, held };
+      }
+      return best.folder;
+    };
   switch (format) {
     case 'lcov':
       return (
-        one(path, (text) => parseLcov(text, root)) ?? {
+        one(path, (text) => parseLcov(text, root, writtenFrom(path))) ?? {
           readable: false,
           reason: `no LCOV report at ${shown(path)}`,
         }
@@ -91,7 +118,7 @@ export function readCoverage(format: CoverageFormat, path: string, root: string)
     case 'cobertura': {
       const reports: CoverageReport[] = [];
       for (const file of coberturaFiles(root, path)) {
-        const parsed = one(file, (text) => parseCobertura(text, root, there));
+        const parsed = one(file, (text) => parseCobertura(text, root, there, writtenFrom(file)));
         // A file gone since the walk is no report of this run.
         if (parsed === undefined) continue;
         if (!parsed.readable) return parsed;

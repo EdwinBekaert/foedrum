@@ -131,7 +131,7 @@ describe("the openPullRequest action: the signal of the step's deadline", () => 
           body: async () => '',
           update: async () => {},
         },
-        orderTitle: (_order, signal) => answer('orderTitle', signal, 'Improve the Cellarman'),
+        orderTitle: (_batch, signal) => answer('orderTitle', signal, 'Improve the Cellarman'),
         visibility: () => 'public',
         ...(evaluated
           ? { evaluation: { run: async () => ({ issue: 31 }), open: async () => false } }

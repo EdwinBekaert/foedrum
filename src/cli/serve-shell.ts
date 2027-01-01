@@ -12,6 +12,7 @@ import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { openStateBranch } from '../engine/state-branch-git.ts';
 import {
   insideFolders,
+  lentStores,
   type SandboxedChecksOptions,
   sandboxedChecks,
 } from '../platform/check-sandbox.ts';
@@ -25,7 +26,7 @@ import {
   stopOnSignals,
 } from '../platform/processes.ts';
 import { realPath } from '../platform/real-path.ts';
-import { ownGitDirsRoot, ownRemote } from '../workspace/attempt-worktrees.ts';
+import { managedClonePath, ownGitDirsRoot, ownRemote } from '../workspace/attempt-worktrees.ts';
 import {
   ensureManagedClone,
   openAttemptWorktrees,
@@ -146,12 +147,20 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   } = options;
   const { workRoot } = setup;
   const code = checkout();
-  // A check reads the clone's objects only through a worktree of Foedrum's own git directories,
-  // which Foedrum alone writes.
+  // A check reads a clone's objects only through a worktree of Foedrum's own git directories, which
+  // Foedrum alone writes, and those of the user's clone a managed one borrows by the configuration.
   const sandbox = {
     ...checks,
     borrowsFrom: insideFolders(
       setup.repositories.map(({ repo }) => ownGitDirsRoot(workRoot, repo)),
+      realPath,
+    ),
+    lentTo: lentStores(
+      setup.repositories.flatMap(({ repo, source, clone }) =>
+        source === 'managed' && clone !== undefined
+          ? [{ repository: managedClonePath(workRoot, repo), clone }]
+          : [],
+      ),
       realPath,
     ),
   };

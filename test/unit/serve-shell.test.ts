@@ -12,6 +12,7 @@ import { listenWhileServing, serveShell } from '../../src/cli/serve-shell.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import { realPath } from '../../src/platform/real-path.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { worktreeClonePath } from '../../src/workspace/attempt-worktrees-git.ts';
 import { fakeGit, suiteFolders } from '../helpers/attempt-worktrees.ts';
@@ -140,6 +141,45 @@ describe('serveShell', () => {
     await shellWith(attempt).exec('npm test', [], { cwd: workRoot, shell: true });
     assert.deepStrictEqual(
       started.map((args) => args.includes(store)),
+      [true, true, false],
+    );
+  });
+
+  // A managed clone made with --reference keeps part of its history only in the user's clone.
+  it("binds the objects of the user's clone a managed clone borrows, and never those of a local one", async () => {
+    const user = join(workRoot, 'code', 'web');
+    mkdirSync(join(user, '.git', 'objects'), { recursive: true });
+    const started: string[][] = [];
+    const shellOf = (source: ServeRepository['source']) =>
+      serveShell(
+        { ...setup, repositories: [web({ source, clone: user })] },
+        {
+          root: 'brewery',
+          git: fakeGit().git,
+          out: () => {},
+          listen: () => {},
+          checks: {
+            exec: async (file: string, args: readonly string[]) => {
+              started.push([file, ...args]);
+              return { exitCode: 0, stdout: '', stderr: '', output: '' };
+            },
+            platform: 'linux' as const,
+            findBwrap: () => '/usr/bin/bwrap',
+            findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
+            readResolvConf: () => 'nameserver 192.168.1.1\n',
+            readSystemdResolvConf: () => undefined,
+            gitDirOf: () => managed(),
+            borrowedOf: () => [join(user, '.git', 'objects')],
+            home: '/home/brewer',
+          },
+        },
+      );
+    const call = { cwd: workRoot, shell: true };
+    await shellOf('managed').exec('git status', [], call);
+    await shellOf('managed').setup('npm ci', [], call);
+    await shellOf('local').exec('git status', [], call);
+    assert.deepStrictEqual(
+      started.map((args) => args.includes(realPath(join(user, '.git', 'objects')))),
       [true, true, false],
     );
   });

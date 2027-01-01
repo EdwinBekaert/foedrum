@@ -24,13 +24,24 @@ flowchart TD
 ```
 
 - **`validate`** is the Microbiologist, read-only, on the latest main in its worktree.
-  It ends `done` when the report is right about what the code does.
+  It ends `done` when the report is right about what the code does, and its out doc's body says where, and which of the report's other claims (its cause, its line, its fix) are wrong.
   Otherwise it ends with a verdict and its evidence: `not_a_bug` (the code does what its docs say), `fixed_on_main` (the file and line on main that handles it), `duplicate` (of an older order, never a newer one, named in the evidence), `fixed_in_pull_request` (an open pull request fixes it, its patch read) or `not_reproducible`.
   It judges a duplicate and a fix in an open pull request from two lists the engine gives it, the Brewery's other orders of the repository and the repository's open pull requests opened by a login in `users`, never from the repository's other issues; a duplicate across two Breweries is an accepted gap ([ADR 1733](../../adr/1733-a-brewer-reads-the-breweries-other-orders-and-the-open-pull-requests-of-the-orders-repository.md)).
 - **`triage`** is the Microbiologist again, writing the test that fails on the latest main as the report describes and naming the root cause at its file and line; it writes no fix.
+  It reads the out doc of `validate`'s latest run that ended `done`; when none did, after a verdict answered `brew`, it works from the report alone.
   When no test fails it ends blocked with findings that say what it tried, and the batch goes back to `validate` once, which then asks `not_reproducible` with what was tried.
 - **`red`** proves the test fails, `taste-tests` reads it before any code, and `implement`, the Cellarman, makes it pass with the smallest change, never a refactor.
   Then the Finer, green, the four Tasters and the pull request follow as in Pint, and the pull request closes the report.
+
+**Several reports in one batch.** `foedrum group` opens one ticket from several issues of one repository ([commands](../humans/commands.md)), and the infection check brews that ticket as one batch with one pull request ([ADR 2418](../../adr/2418-the-infection-check-hands-on-what-validate-found-and-takes-a-ticket-of-several-reports.md)).
+`validate` judges each report on its own and goes on when at least one stands, so its verdict stop is only for a ticket none of whose reports stands.
+`triage` writes at least one failing test for each report that stands, and ends blocked only when no report has one.
+A report left out is named in the two steps' assumptions, and in the pull request's "How it works".
+The status comment shows each such assumption first, never under its "and N more": it knows one by the label `foedrum:grouped` in it.
+When `triage` then finds no failing test for the others and a person answers `brew`, the report stays out, which the verdict's evidence and question say.
+Every Taster reads the out doc of `triage` as the input `triage`, so it does not ask for that report's fix and can check a dismissal that quotes the doc.
+A person takes the label `foedrum:grouped` off it before the merge: Foedrum closes every original that still has the label once the work merged, a wrong one too, since the engine keeps no verdict per report.
+`foedrum answer <n> close` on a claimed ticket closes the ticket alone, and leaves its originals open and labelled.
 
 The recipe has two stops.
 A verdict stops the batch at `validate` with its evidence, and nothing is public without a person: `foedrum answer <n> close` comments the verdict and its evidence on the report, closes it and its Brewery issue, and puts the batch on tap with no pull request; `foedrum answer <n> brew` goes on to `triage` ([ADR 1730](../../adr/1730-a-check-of-a-bug-report-that-says-no-stops-with-its-evidence-and-a-person-closes-the-report-or-brews-it-anyway.md)).

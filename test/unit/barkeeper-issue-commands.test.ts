@@ -97,6 +97,30 @@ describe('a command of the Barkeeper on an issue', () => {
     assert.deepEqual([github.issue(BREWERY, 3).labels, github.issue(WEB, 3).labels], [[], []]);
   });
 
+  // GitHub trims a label's name when it makes the label, so a padded one arrives as the trimmed one.
+  it('gives no issue a label that would order it once GitHub trims it', async () => {
+    const github = githubWith(BREWERY, [3]);
+    github.issue(WEB, 3);
+    const store = storeWithRights(['label']);
+    for (const [issue, label] of [
+      ['3', ' recipe:pint'],
+      ['3', '\trecipe:default/pint'],
+      ['web#3', ' foedrum:brew'],
+      ['web#3', 'foedrum:brew '],
+    ] as const) {
+      refused(await typed(store, github, ['label', issue, label]), /would order the issue/);
+    }
+    assert.deepEqual([github.issue(BREWERY, 3).labels, github.issue(WEB, 3).labels], [[], []]);
+  });
+
+  it('adds a padded label that orders nothing by its trimmed name', async () => {
+    const github = githubWith(BREWERY, [3]);
+    const store = storeWithRights(['label']);
+    succeeds(await typed(store, github, ['label', '3', ' bug ']));
+    assert.deepEqual(github.issue(BREWERY, 3).labels, ['bug']);
+    assert.match((await typed(store, github, ['label', '3', 'bug'])).stdout, /carries bug already/);
+  });
+
   it('closes an issue and posts why', async () => {
     const github = githubWith(BREWERY, [3]);
     Object.assign(github.issue(WEB, 3), { title: 'Report 3', body: 'x' });

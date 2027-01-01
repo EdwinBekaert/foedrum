@@ -38,6 +38,7 @@ import {
   GitHubUser,
   GitHubValidationError,
   GitHubValidationErrors,
+  GitHubWorkflowRun,
   GitHubWrappedPage,
   GitRef,
   MarkedReady,
@@ -659,6 +660,8 @@ describeSchema(
       { ...checkRun, status: 'in_progress', conclusion: null, html_url: null },
     ],
     ['a check run of no app', { ...checkRun, app: null }],
+    ['a check run of a suite', { ...checkRun, check_suite: { id: 7 } }],
+    ['a check run of no suite', { ...checkRun, check_suite: null }],
     ['a check run of an app without a slug', { ...checkRun, app: { slug: null } }],
     ['a check run of an app of no slug key', { ...checkRun, app: {} }],
   ],
@@ -669,6 +672,34 @@ describeSchema(
     ['a slug that is a number', { ...checkRun, app: { slug: 7 } }, ['app', 'slug']],
     ['a conclusion that is a number', { ...checkRun, conclusion: 1 }, ['conclusion']],
     ['an html_url that is a number', { ...checkRun, html_url: 1 }, ['html_url']],
+    [
+      'a suite whose id is a string',
+      { ...checkRun, check_suite: { id: '7' } },
+      ['check_suite', 'id'],
+    ],
+  ],
+);
+
+const workflowRun = { check_suite_id: 7, workflow_id: 5, event: 'pull_request', run_number: 12 };
+
+describeSchema(
+  'GitHubWorkflowRun',
+  GitHubWorkflowRun,
+  [
+    ['a run of a suite, a workflow, an event and a number', workflowRun],
+    ['a run without a suite', without(workflowRun, 'check_suite_id')],
+    ['a run of a pull request', { ...workflowRun, pull_requests: [{ number: 12 }] }],
+  ],
+  [
+    ['a suite that is a string', { ...workflowRun, check_suite_id: '7' }, ['check_suite_id']],
+    ['a missing workflow', without(workflowRun, 'workflow_id'), ['workflow_id']],
+    ['a missing event', without(workflowRun, 'event'), ['event']],
+    ['a missing number', without(workflowRun, 'run_number'), ['run_number']],
+    [
+      'a pull request without a number',
+      { ...workflowRun, pull_requests: [{}] },
+      ['pull_requests', 0, 'number'],
+    ],
   ],
 );
 

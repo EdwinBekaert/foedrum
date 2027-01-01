@@ -1305,11 +1305,11 @@ describe('what the batch does after the red proof of a survivor round (ADR 2127)
     const red = { stepId: 'red', attempt: 1 };
     let events = await pass(ended(refusedRound, red, refusedEnd));
     assert.deepEqual(scheduledIn(events), ['taste-tests#1']);
-    for (const stepId of ['taste-tests', 'implement', 'fine', 'green']) {
+    for (const stepId of ['taste-tests', 'implement', 'fine', 'green', 'docs']) {
       events = await pass(ran(events, stepId, succeeded));
     }
     events = await pass(ran(events, 'mutants', secondRun));
-    for (const stepId of ['docs', 'taste']) events = await pass(ran(events, stepId, succeeded));
+    events = await pass(ran(events, 'taste', succeeded));
     await pass(merged(events));
     return bodies();
   };

@@ -27,6 +27,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import {
   attemptReadEvent,
   eventBuilders,
+  proofApprovedEvent,
   proofChosenEvent,
   recipeChosenBy,
 } from '../helpers/events.ts';
@@ -365,6 +366,7 @@ const proving = (attempt = 1): Event[] => {
 interface Wiring {
   kept?: Record<string, OutDocRead>;
   comments?: OrderComment[];
+  orderCheck?: OrderCheck;
   testLine?: string;
 }
 
@@ -381,6 +383,7 @@ const plansFor = (events: Event[], loaded = loadedWith(), wiring: Wiring = {}) =
     platform: 'linux',
     orderText: async () => body,
     orderComments: async () => wiring.comments ?? [comment(4), comment(5), comment(6)],
+    ...(wiring.orderCheck === undefined ? {} : { orderCheck: wiring.orderCheck }),
     ...(wiring.testLine === undefined ? {} : { repoTestLine: () => wiring.testLine }),
     files: {
       read: (file) => (wiring.kept ?? bothDrafts)[file] ?? { kind: 'missing' },
@@ -541,6 +544,51 @@ describe('a proof runs with the inputs it can make, and its rule names each inpu
 
   it('fails the plan only for a source the store does not hold: regression test', async () => {
     await assert.rejects(planOf([...sourceOf(), ...proving(9)]), /note#9/);
+  });
+});
+
+describe("a proof reads its source's body only as it was approved", () => {
+  const approvedUpTo = '2026-10-15T16:30:00.000Z';
+  /** The events of a proof held for its source and continued up to `approvedUpTo`, or never held. */
+  const eventsOf = (held: boolean): Event[] => {
+    const all = proving();
+    const started = all.pop();
+    assert.ok(started !== undefined);
+    const approved = held ? [proofApprovedEvent({ ...proveRef, upTo: approvedUpTo })] : [];
+    return [...sourceOf(), ...all, ...approved, started];
+  };
+
+  for (const [name, held, upTo] of [
+    [
+      "asks about the source up to the proof's own approval, and for no comment",
+      true,
+      approvedUpTo,
+    ],
+    ['asks about the source with no approval of its own when none was given', false, undefined],
+  ] as const) {
+    it(name, async () => {
+      const asked: unknown[] = [];
+      await planOf(eventsOf(held), loadedWith(), {
+        orderCheck: async ({ id }, _signal, proof) => {
+          asked.push({ id, proof });
+          return undefined;
+        },
+      });
+      assert.deepEqual(asked, [{ id: '12-1', proof: { heardUpTo: 0, approvedUpTo: upTo } }]);
+    });
+  }
+
+  it('is refused when the source changed since', async () => {
+    const at = hour(16);
+    const orderCheck: OrderCheck = async () => ({
+      changes: [{ what: 'body', by: 'mallory', at }],
+      more: 0,
+      upTo: at,
+    });
+    await assert.rejects(planOf(eventsOf(false), loadedWith(), { orderCheck }), {
+      message:
+        'the input "order" was not read: the issue changed after it was approved, before the brewer read it',
+    });
   });
 });
 

@@ -1,8 +1,10 @@
 // What changed on a claimed issue after someone in `users` approved it: its title, its
 // body or a comment, after the latest adding of its intake label, or after the engineer's latest
 // "continue". The driver checks it before each attempt of a claimed order that reads the issue
-// starts, and asks the engineer when anything did; it never goes on by itself. A prove attempt
-// reads the issue of its source the same way.
+// starts, and asks the engineer when anything did; it never goes on by itself. The attempt's plan
+// checks the title and the body again once it has read the body, and fails when either changed. A
+// prove attempt reads the issue of its source the same way, and a review goes on without a text
+// that changed.
 
 import { type HeardComments, MOST_ORDER_CHANGES, type OrderChange } from '../schemas/events.ts';
 import { isMarkedComment } from './claim-effects.ts';
@@ -103,7 +105,8 @@ export const heardUpTo = (
  * What a prove attempt reads of its source's issue: the comments up to id `heardUpTo`, the highest
  * its source attempt heard (none when 0), those made by `heardBefore` (ms since the epoch) when the
  * session began with a limit stop, and the issue as a person's continue approved it for that proof
- * alone, up to `approvedUpTo`.
+ * alone, up to `approvedUpTo`. A plan, or a review, asks the same way of the body it just read,
+ * with no comment.
  */
 export interface ProofReads {
   heardUpTo: number;
@@ -229,11 +232,11 @@ export const changesSince = (
 };
 
 /**
- * What decides whether the check asks about `batch`'s issue: a change since its approval, but for a
- * claimed pull request, until a person's continue, one since the moment it was ordered, by a person
- * or by serve, whatever its labels.
+ * What decides whether the check asks about `batch`'s issue, and which of its titles its pull
+ * request takes: a change since its approval, but for a claimed pull request, until a person's
+ * continue, one since the moment it was ordered, by a person or by serve, whatever its labels.
  */
-const asksSince = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
+export const asksSince = (batch: Batch, approval: Approval | undefined): Approval | undefined => {
   const { claimedPullRequest, orderedAt } = batch;
   if (claimedPullRequest === undefined || orderedAt === undefined) return approval;
   if (approval?.continued === true) return approval;
@@ -242,9 +245,10 @@ const asksSince = (batch: Batch, approval: Approval | undefined): Approval | und
 
 /**
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
- * brewer's or an action's: it reads the issue's activity and gives what changed since its
- * approval. A Brewery order is never checked: no label approves it, and the Brewery is its users'
- * own repository.
+ * brewer's or an action's, and the attempt's plan, or a review of the batch's pull request, runs
+ * again once it has read the body: it reads the issue's activity and gives what changed since its
+ * approval. A Brewery order is never checked:
+ * no label approves it, and the Brewery is its users' own repository.
  */
 export const createOrderCheck =
   ({ activity, users, login, filterOf }: OrderCheckOptions): OrderCheck =>

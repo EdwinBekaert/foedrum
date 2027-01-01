@@ -1092,6 +1092,22 @@ describe('pullRequestText', () => {
     assert.equal(text.body.split('\n').at(-1), 'Closes acme/brewery#12');
   });
 
+  it('names the order in place of a title that looks like a secret, also one the cut would shorten', () => {
+    const cut = `${'x'.repeat(240)} ${token}`;
+    for (const title of [`Rotate ${token}`, 'Set password\n = hunter2hunter2', cut]) {
+      const text = pullRequestText({ title, closes, reports: [] });
+      assert.equal(text.title, 'acme/brewery#12');
+      assert.equal(pullRequestText({ title, reports: [] }).title, 'Brewed by Foedrum');
+    }
+  });
+
+  it('keeps a title that names a commit of the batch (regression test)', () => {
+    const commit = '1a2b3c4d'.repeat(5);
+    const title = `Revert ${commit}`;
+    const isCommit = (word: string) => word === commit;
+    assert.equal(pullRequestText({ title, closes, reports: [], isCommit }).title, title);
+  });
+
   it('titles a pull request with nothing to close and no title of its own "Brewed by Foedrum" (ADR 0296)', () => {
     const text = pullRequestText({ title: ' ', reports: [] });
     assert.equal(text.title, 'Brewed by Foedrum');

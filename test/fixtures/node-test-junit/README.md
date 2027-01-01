@@ -112,3 +112,43 @@ test('throws an error whose assertion code is the last property printed', () => 
   throw Object.assign(new Error('the sum broke'), { code: 'ERR_ASSERTION' });
 });
 ```
+
+`unloaded.xml` and `loaded.xml` are what Node v24.24.0 wrote for files that failed as a whole, run by hand once in a folder holding the three files below, written as `/work/app/` afterwards: `test/unloaded.test.mjs`, which never loads, so node reports the file and none of its tests; `test/loaded.test.mjs`, whose test passed before the file ended with exit code 3; and `test/thrown.test.mjs`, whose test throws the text node gives a failed file.
+
+```bash
+node --test --test-reporter=junit --test-reporter-destination=unloaded.xml test/unloaded.test.mjs
+```
+
+```bash
+node --test --test-reporter=junit --test-reporter-destination=loaded.xml test/loaded.test.mjs test/thrown.test.mjs
+```
+
+```js
+// test/unloaded.test.mjs
+import { test } from 'node:test';
+import { add } from './missing.mjs';
+
+test('adds two numbers', () => {
+  add(1, 2);
+});
+```
+
+```js
+// test/loaded.test.mjs
+import { test } from 'node:test';
+
+test('passes before its file fails', () => {});
+
+process.on('exit', () => {
+  process.exitCode = 3;
+});
+```
+
+```js
+// test/thrown.test.mjs
+import { test } from 'node:test';
+
+test('throws the text of a failed file', () => {
+  throw 'test failed';
+});
+```

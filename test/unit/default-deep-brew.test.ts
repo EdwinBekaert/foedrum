@@ -1,6 +1,6 @@
 // Deep-brew, the build stage of the full recipe: Pint's steps from the survey to the pull
-// request, a blocking Brett step whose survivors go back to the Gauger, and one Taster on the
-// strong level through all seven diff lenses together. No test can show a Taster finds anything:
+// request, and side by side a blocking Brett step whose survivors go back to the Gauger and one
+// Taster on the strong level through all seven diff lenses together. No test can show a Taster finds anything:
 // these pin the recipe's shape, and walk a survivor round through the driver.
 
 import assert from 'node:assert/strict';
@@ -83,7 +83,7 @@ const startedIn = (events: readonly Event[]): string[] =>
 
 /** The Gauger's round with the steps that follow it up to the Cellarman. */
 const TO_CELLARMAN = ['gauge', 'red', 'taste-tests', 'implement'];
-const FROM_FINER = ['fine', 'green', 'mutants', 'docs', 'taste', 'open-pull-request'];
+const FROM_FINER = ['fine', 'green', 'docs', 'mutants', 'taste', 'open-pull-request'];
 
 describe('the default deep-brew', () => {
   it("deep-brew loads with type brew and pint's steps from survey to the pull request", () => {
@@ -102,8 +102,8 @@ describe('the default deep-brew', () => {
       'fine',
       'blend',
       'green',
-      'mutants',
       'docs',
+      'mutants',
       'taste',
       'open-pull-request',
     ]);
@@ -460,8 +460,8 @@ describe('the default deep-brew', () => {
           'implement',
           'fine',
           'green',
-          'mutants',
           'docs',
+          'mutants',
           'taste',
           'open-pull-request',
         ],
@@ -529,8 +529,8 @@ describe('the default deep-brew', () => {
     assert.equal(mutants.blocking, true);
     assert.equal(deep.routesTo('mutants', 'findings'), 'gauge');
     assert.equal(deep.maxRounds('mutants', 'findings'), 1);
-    // Brett before the Taster: a survivor round writes the code again, never past a Taster's fixes.
-    assert.ok(deep.steps.indexOf('mutants') < deep.steps.indexOf('taste'));
+    assert.deepEqual(deep.children('review'), ['mutants', 'taste']);
+    assert.deepEqual(deep.reviews('review'), { brett: 'mutants', taster: 'taste' });
   });
 
   it("starts the Gauger a survivor sent back on the code, and Cellarman's again at the red proof's tip (ADR 1798d)", async () => {
@@ -569,8 +569,8 @@ describe('the default deep-brew', () => {
       fine: twice(),
       green: twice(),
       mutants: [survived, done],
-      docs: [done],
-      taste: [done],
+      docs: twice(),
+      taste: twice(),
       'open-pull-request': [done],
     };
     const clock = () => new Date('2026-11-10T12:00:00.000Z');
@@ -597,24 +597,26 @@ describe('the default deep-brew', () => {
     const creates = manager.calls.flatMap((call) =>
       call.kind === 'create' ? [`${call.ref.stepId}#${call.ref.attempt} ${call.base}`] : [],
     );
-    // On the code Brett tested, never at the Gauger's own success before it: the tests that catch
-    // the survivor are written on the tree the survivor is in: Brett's own branch, whose blocked end
-    // recorded a tip, and not the task tree (green/1) a start without that rule would take.
-    assert.equal(creates[10], 'gauge#2 refs/heads/foedrum/b1/mutants/1', creates.join('\n'));
+    // The Gauger's round starts on the code Brett and the Taster judged, never at the Gauger's own
+    // success before it: the tests that catch the survivor are written on the tree it is in.
     assert.deepEqual(
-      [...creates.slice(9, 10), ...creates.slice(11)],
+      creates.slice(9),
       [
-        'mutants#1 refs/heads/foedrum/b1/green/1',
+        'docs#1 refs/heads/foedrum/b1/green/1',
+        'mutants#1 refs/heads/foedrum/b1/docs/1',
+        'taste#1 refs/heads/foedrum/b1/docs/1',
+        'gauge#2 refs/heads/foedrum/b1/taste/1',
         'red#2 refs/heads/foedrum/b1/gauge/2',
         // The Taster of the new tests reads them again before the code is written.
         'taste-tests#2 refs/heads/foedrum/b1/red/2',
         'implement#2 refs/heads/foedrum/b1/taste-tests/2',
         'fine#2 refs/heads/foedrum/b1/implement/2',
         'green#2 refs/heads/foedrum/b1/fine/2',
-        'mutants#2 refs/heads/foedrum/b1/green/2',
-        'docs#1 refs/heads/foedrum/b1/mutants/2',
-        'taste#1 refs/heads/foedrum/b1/docs/1',
+        'docs#2 refs/heads/foedrum/b1/green/2',
+        'mutants#2 refs/heads/foedrum/b1/docs/2',
+        'taste#2 refs/heads/foedrum/b1/docs/2',
       ],
+      creates.join('\n'),
     );
     const events = store.eventsAfter(0).map(({ event }) => event);
     const started = events.flatMap((event) =>

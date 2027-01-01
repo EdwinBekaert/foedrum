@@ -3,6 +3,7 @@
 // to use, and a failed assertion that only quotes such a text is no load error.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { judgeMapped } from '../../src/checks/red-proof.ts';
 import type { EffectiveModule } from '../../src/checks/test-map.ts';
@@ -10,6 +11,7 @@ import { parseJunit } from '../../src/formats/junit.ts';
 import { parseTap } from '../../src/formats/tap.ts';
 import type { ReadReport, TestReport } from '../../src/formats/test-report.ts';
 import type { DiffFile } from '../../src/formats/unified-diff.ts';
+import { recordedTap } from '../helpers/node-test-tap.ts';
 
 const readable = (parsed: ReadReport): TestReport => {
   assert.ok(parsed.readable, parsed.readable ? '' : parsed.reason);
@@ -72,11 +74,11 @@ const assertionFailing = (n: number, name: string, message: string, expected: st
   '  ...',
 ];
 
-const judge = (report: TestReport) =>
+const judge = (report: TestReport, diff: DiffFile[] = gauged) =>
   judgeMapped({
     reports: [report],
     unreported: [],
-    diff: gauged,
+    diff,
     modules,
     root: '/work/app',
     foldCase: false,
@@ -222,10 +224,42 @@ describe('the red proof refuses a load failure that is no failed assertion (regr
   });
 });
 
+const adding = (path: string): DiffFile[] => [
+  { newPath: path, added: ["test('adds two numbers', () => {"], addedAt: [1], removed: [] },
+];
+
+describe("the red proof reads a file that never loaded in node's JUnit report (#2414)", () => {
+  const recorded = (name: string): TestReport =>
+    junit(readFileSync(`test/fixtures/node-test-junit/${name}.xml`, 'utf8'));
+
+  it('refuses a file that failed as a whole with none of its tests reported', () => {
+    assert.deepEqual(judge(recorded('unloaded'), adding('test/unloaded.test.mjs')), {
+      proven: false,
+      why: 'the run has a load, compile, import or collection error: test/unloaded.test.mjs failed with none of its tests reported, and the report does not say why',
+    });
+  });
+
+  it('takes no file that failed after a test of it ran for one, nor a test that throws the same text (regression test)', () => {
+    const report = recorded('loaded');
+    assert.deepEqual(
+      report.tests.map(({ name, result }) => [name, result]),
+      [
+        ['passes before its file fails', 'passed'],
+        ['test/loaded.test.mjs', 'failed'],
+        ['throws the text of a failed file', 'failed'],
+      ],
+    );
+    for (const path of ['test/loaded.test.mjs', 'test/thrown.test.mjs']) {
+      assert.deepEqual(judge(report, adding(path)), { proven: true }, path);
+    }
+  });
+});
+
 // These tests compare only the verdict's flag, never the verdict: while the rule is missing, the
 // verdict's `why` quotes the text this suite's reports hold, and a failure that printed it would
 // itself read as a load error to the red proof. The names say the case without the text.
-const provenRed = (report: TestReport): boolean => judge(report).proven;
+const provenRed = (report: TestReport, diff: DiffFile[] = gauged): boolean =>
+  judge(report, diff).proven;
 
 describe('the red proof takes no failed assertion for a load error', () => {
   it('proves red a failed assert.match whose message names the reasons a run may not start', () => {
@@ -266,6 +300,63 @@ describe('the red proof takes no failed assertion for a load error', () => {
       <testcase classname="test/add.test.mjs" name="reports a failed load"><failure message="expected 'not implemented' to be 'ImportError: cannot import name add'" type="AssertionError">AssertionError: expected 'not implemented' to be 'ImportError: cannot import name add'</failure></testcase>
     </testsuite>`);
     assert.equal(provenRed(report), true, 'a failed assertion should prove the run red');
+  });
+});
+
+describe('the red proof takes no output of tests that ran for a load error (#2415)', () => {
+  const logs = recordedTap('logs');
+  const logged = '# ignoring bad config: SyntaxError: ';
+
+  it("proves red node's TAP in which an older passing test logged the error it handled", () => {
+    assert.ok(logs.includes(logged));
+    assert.equal(provenRed(tap(logs), adding('test/red.test.mjs')), true);
+  });
+
+  it("refuses node's TAP of a file that did not load, beside such a test (regression test)", () => {
+    const report = tap(recordedTap('logs-and-load-error'));
+    assert.equal(provenRed(report, adding('test/unloaded.test.mjs')), false);
+  });
+
+  it('refuses the text of a TAP report that node did not write whole (regression test)', () => {
+    // Another runner's comments may be its own, so one point node did not write keeps the text.
+    const report = tap(logs, 'ok 3 - a point of another runner');
+    assert.equal(provenRed(report, adding('test/red.test.mjs')), false);
+  });
+
+  const lost = 'java.lang.ClassNotFoundException: Plugin';
+  const redSuite =
+    '<testsuite name="AddTest"><testcase name="adds two numbers"><failure type="AssertionFailedError"/></testcase></testsuite>';
+
+  it('proves red a JUnit report in which a suite of passing tests logged one', () => {
+    const report = junit(
+      `<testsuites>${redSuite}<testsuite name="PluginTest"><testcase name="falls back"/><system-err>${lost}</system-err></testsuite></testsuites>`,
+    );
+    assert.equal(provenRed(report), true);
+  });
+
+  it('refuses the output of a JUnit suite no test ran in (regression test)', () => {
+    const report = junit(
+      `<testsuites>${redSuite}<testsuite name="PluginTest"><system-err>${lost}</system-err></testsuite></testsuites>`,
+    );
+    assert.equal(provenRed(report), false);
+  });
+
+  // The adapter logs what it could not load beside what the tests of the other classes print.
+  const xunit = (line: string): TestReport =>
+    junit(`<testsuites><testsuite name="Calc.dll"><testcase name="adds two numbers"><failure type="failure" message="Assert.Equal() Failure"/></testcase><testcase name="falls back"/><system-out>
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 9.0.23)
+${line}
+</system-out></testsuite></testsuites>`);
+  const unloadable = 'System.IO.FileLoadException: Could not load file or assembly';
+
+  it('proves red an xUnit suite whose test printed one', () => {
+    assert.equal(provenRed(xunit(unloadable)), true);
+  });
+
+  it("refuses one in a line of xUnit's own adapter (regression test)", () => {
+    for (const start of ['[xUnit.net 00:00:00.49]     ', 'Error - [xUnit.net 00:00:00.49]     ']) {
+      assert.equal(provenRed(xunit(`${start}${unloadable}`)), false, start);
+    }
   });
 });
 

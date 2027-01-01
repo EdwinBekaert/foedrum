@@ -125,6 +125,22 @@ describe('the gate of a claimed issue: what the sanitizer is asked', () => {
     assert.deepStrictEqual(edits, []);
   });
 
+  for (const [what, now] of [
+    ['got another text in the second it had', commentText(501, 'Edited meanwhile.', minute(5))],
+    ['was edited and put back', commentText(501, 'Me too.', minute(20))],
+    ['is gone', undefined],
+  ] as const) {
+    it(`fails when a part that ${what} while the sanitizer ran was left unchanged by it`, async () => {
+      const issue = issueText('Title\nBody.', minute(1));
+      const { gate, sanitized, edits } = gateOver([issue, commentText(501, 'Me too.', minute(5))], {
+        later: [issue, ...(now === undefined ? [] : [now])],
+      });
+      await assert.rejects(gate(batch, []), /comment 501 changed while the sanitizer ran/);
+      assert.equal(sanitized.length, 1);
+      assert.deepStrictEqual(edits, []);
+    });
+  }
+
   it('does not run the sanitizer when every part was checked at its last change (regression test)', async () => {
     const { gate, sanitized, edits } = gateOver([issueText('Title\nBody.', minute(1))]);
     assert.deepStrictEqual(await gate(batch, [checkedAt(issuePart, minute(1))]), {
@@ -347,6 +363,20 @@ describe('the gate of a claimed issue: a sanitizer answer it cannot trust', () =
     const scan = await gate(batch, []);
     assert.equal(scan.kind, 'cleaned');
     assert.deepStrictEqual(edits, [{ batchId: 'app-7', part: commentPart(501), text: CLEANED }]);
+  });
+
+  it('edits a part though another changed while the sanitizer ran, which passes only as it was read', async () => {
+    const { gate, edits } = gateOver(two, {
+      answer: cleaning({ 501: CLEANED }),
+      later: [two[0] as OrderPartText, commentText(502, 'Edited meanwhile.', minute(20))],
+    });
+    const scan = await gate(batch, []);
+    assert.ok(scan.kind === 'cleaned');
+    assert.deepStrictEqual(edits, [{ batchId: 'app-7', part: commentPart(501), text: CLEANED }]);
+    assert.deepStrictEqual(scan.checked, [
+      checkedAt(commentPart(501), EDITED_AT),
+      checkedAt(commentPart(502), minute(6)),
+    ]);
   });
 
   it('fails when the sanitizer fails, so no attempt is spent, and edits nothing', async () => {

@@ -116,11 +116,12 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     const ref = start(stepId, commit);
     accept({ kind: 'finish', ...ref, ending, ...(mutants === undefined ? {} : { mutants }) });
   };
-  /** Runs each scheduled step to a success until `stepId` is the one scheduled. */
+  /** Runs each scheduled step to a success until `stepId` is among those scheduled. */
   const until = (stepId: string): void => {
     for (let ran = 0; ran < 20; ran++) {
-      const [next = ''] = scheduled();
-      if (next.startsWith(`${stepId}#`)) return;
+      const waiting = scheduled();
+      if (waiting.some((each) => each.startsWith(`${stepId}#`))) return;
+      const [next = ''] = waiting;
       run(next.slice(0, next.indexOf('#')), done());
     }
     assert.fail(`the batch never reached ${stepId}: ${JSON.stringify(batch()?.lane)}`);
@@ -133,6 +134,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
   const survivorRound = (): void => {
     until('mutants');
     run('mutants', lived, [survivor]);
+    run('taste', done());
     assert.deepStrictEqual(routeOfLatest('gauge'), { from: 'mutants', why: 'findings' });
     run('gauge', done());
     run('red', done());
@@ -218,6 +220,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     ordered();
     until('mutants');
     run('mutants', lived, [survivor]);
+    run('taste', done());
     run('gauge', done());
     run('red', {
       kind: 'failed',
@@ -236,6 +239,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
     ordered();
     until('mutants');
     run('mutants', lived, [survivor]);
+    run('taste', done());
     run('gauge', done());
     const quoted =
       'the red proof of step gauge failed: no new test fails on a surviving mutant: clamp';
@@ -265,8 +269,10 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
   it("sends taste-tests' findings back to the Gauger in a round that follows the survivor round: regression test", () => {
     ordered();
     survivorRound();
-    run('taste-tests', done());
-    // The survivor round is built, the mutants are gone, and the final Taster sends a test back.
+    run('taste-tests', weakTest);
+    wentOn();
+    // The survivor round is built, the mutants are gone, and the final Taster, which reads again
+    // after those findings, sends a test back.
     until('mutants');
     run('mutants', done());
     until('taste');
@@ -318,6 +324,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       orderedTestFirstOff();
       until('mutants');
       run('mutants', blockedBy(...survivors), survivors);
+      run('taste', done());
     };
 
     it('sends a survivor to implement, the first step after the skipped gauge that ran, by the route from mutants', () => {
@@ -326,11 +333,12 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       assert.deepStrictEqual(routeOfLatest('implement'), { from: 'mutants', why: 'findings' });
     });
 
-    it('notes a survivor left after that one round and goes on to docs', () => {
+    it('notes a survivor left after that one round and goes on', () => {
       sentBack(survivor);
       until('mutants');
       run('mutants', blockedBy(survivor), [survivor]);
-      brewingOn('docs#1');
+      run('taste', done());
+      brewingOn('open-pull-request#1');
       assert.equal(attemptOf('mutants', 2)?.survivorsNoted, true);
     });
 
@@ -534,7 +542,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
         ],
       );
       accept({ kind: 'finish', ...ref, ...end });
-      brewingOn('docs#1');
+      brewingOn('taste#2');
       assert.equal(attemptOf('mutants', 2)?.survivorsNoted, true);
     });
 
@@ -546,7 +554,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
         [[1, 'killed']],
       );
       accept({ kind: 'finish', ...ref, ...end });
-      brewingOn('docs#1');
+      brewingOn('taste#2');
     });
 
     it('records a sent-back survivor Brett proposes again once', async () => {
@@ -579,6 +587,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       orderedTestFirstOff();
       until('mutants');
       run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      run('taste', done(), undefined, TESTED);
       run('implement', done(), undefined, TESTED);
       until('mutants');
       const { records } = await mutantsRun({ commit: BUILT, source: `// The sum.\n${code}` });
@@ -601,6 +610,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       orderedTestFirstOff();
       until('mutants');
       run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      run('taste', done(), undefined, TESTED);
       const dismissal = done([
         { file: 'src/add.mjs', line: 1, disposition: 'dismissed', why: 'the sum is the same' },
       ]);
@@ -632,9 +642,9 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       orderedTestFirstOff();
       until('mutants');
       run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
+      run('taste', done(), undefined, TESTED);
       until('mutants');
       run('mutants', blockedBy(survivedAdd), [survivedAdd], TESTED);
-      until('taste');
       run('taste', blockedOn('src/add.mjs', 1, 'The sum needs a comment'));
       until('mutants');
       const { records } = await mutantsRun({ commit: BUILT, source: `// The sum.\n${code}` });
@@ -683,13 +693,13 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       });
       assert.deepStrictEqual(survivedAt(records), []);
       accept({ kind: 'finish', ...ref, ...end });
-      brewingOn('docs#1');
+      brewingOn('taste#2');
     });
 
     it("runs the sent-back survivors again in a retry of Brett's attempt after the round", async () => {
       roundBuilt(done(), survivedAdd);
       run('mutants', { kind: 'failed', retryable: true, reason: 'the session ended early' });
-      brewingOn('mutants#3');
+      brewingOn('mutants#3', 'taste#2');
       const { records } = await mutantsRun();
       assert.deepStrictEqual(survivedAt(records), [1]);
     });
@@ -698,6 +708,7 @@ describe('the round the mutants step sent back (ADR 2127)', () => {
       ordered();
       until('mutants');
       run('mutants', blockedBy(survivedAdd), [survivedAdd]);
+      run('taste', done());
       brewingOn('gauge#2');
       until('mutants');
       const { end } = await mutantsRun();

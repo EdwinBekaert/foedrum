@@ -53,11 +53,12 @@ const stepsOf = (name: string) => {
 };
 
 describe('the docs step in the shipped recipes', () => {
-  it('deep-brew runs the docs step after the mutants and before the final review', () => {
+  it('deep-brew runs the docs step after green and before Brett and the final Taster', () => {
     const { steps } = stepsOf('deep-brew');
-    assert.deepEqual(steps.slice(steps.indexOf('mutants'), steps.indexOf('mutants') + 3), [
-      'mutants',
+    assert.deepEqual(steps.slice(steps.indexOf('green'), steps.indexOf('green') + 4), [
+      'green',
       'docs',
+      'mutants',
       'taste',
     ]);
   });
@@ -420,7 +421,7 @@ describe('the pull request after the docs step', () => {
       const started = brewing
         .events()
         .flatMap((event) => (event.type === 'step.started' ? [event.stepId] : []));
-      assert.deepEqual(started.slice(-4), ['mutants', 'docs', 'taste', 'open-pull-request']);
+      assert.deepEqual(started.slice(-4), ['docs', 'mutants', 'taste', 'open-pull-request']);
       const { body } = pullRequestText({
         title: 'Read the docs part',
         reports: stepReports(brewing.batch('b1')),

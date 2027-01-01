@@ -135,7 +135,9 @@ export const fakeRecipe = ({
     const goto = routes[stepId]?.[why];
     if (goto === undefined) return undefined;
     const group = groupOf(stepId);
-    const from = why === 'findings' && group !== undefined ? (groups[group] ?? []) : [stepId];
+    const siblings = group === undefined ? [stepId] : (groups[group] ?? []);
+    const apart = why !== 'findings' || siblings.some((id) => blockingBrett.includes(id));
+    const from = apart ? [stepId] : siblings;
     const life = why === 'findings' && blockingBrett.includes(stepId);
     const route = {
       why,
@@ -152,6 +154,12 @@ export const fakeRecipe = ({
     steps: line,
     has: (stepId) => steps.includes(stepId) || groupOf(stepId) !== undefined,
     children: (stepId) => groups[stepId],
+    reviews: (groupId) => {
+      const children = groups[groupId] ?? [];
+      const brett = children.find((id) => blockingBrett.includes(id));
+      const taster = children.find((id) => id !== brett);
+      return brett === undefined || taster === undefined ? undefined : { brett, taster };
+    },
     group: groupOf,
     lenses: (stepId) => lenses[stepId] ?? [],
     everyRound: (stepId) => everyRound.includes(stepId),
@@ -166,6 +174,10 @@ export const fakeRecipe = ({
     olderThan: (stepId) => olderThan[stepId],
     mergesBase: (stepId) => merges.includes(stepId),
     proven: (stepId) => stepId === proven,
+    proofOf: (stepId) =>
+      stepId === proven
+        ? steps.slice(steps.indexOf(stepId) + 1).find((id) => checks.includes(id))
+        : undefined,
     // Its steps have no brewer, so none is a Taster that reads a red proof's tests.
     proofBefore: () => undefined,
     // As the loaded recipe does, a parallel group has no deadline: only its children are scheduled.
