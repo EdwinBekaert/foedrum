@@ -34,12 +34,12 @@ import {
 import { resumeOf } from '../engine/session-resume.ts';
 import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
+import { agentOfStep } from '../engine/step-agents.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
-import { agentOf, undefinedAgent } from '../schemas/models.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import { type Git, runGit } from '../workspace/git.ts';
@@ -417,17 +417,12 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     }
     const found = setup.brewers.find(recipe, of.stepId, asked);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
-    // The settings of the step's agent, as its attempts get them: a named one never falls back to
-    // another login.
-    let { models } = setup;
-    if (found.agent !== undefined) {
-      const agents = setup.agents ?? {};
-      const named = agentOf(agents, found.agent);
-      if (named === undefined) {
-        const why = undefinedAgent(agents, found.agent);
-        return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${why}`);
-      }
-      models = named;
+    // The settings of the step's agent, as its attempts get them.
+    let models: typeof setup.models;
+    try {
+      models = agentOfStep(found.agent, setup.models, setup.agents);
+    } catch (error) {
+      return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${messageOf(error)}`);
     }
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch

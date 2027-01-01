@@ -45,7 +45,7 @@ import { agentEnv } from '../schemas/attempt-settings.ts';
 import { BreweryConfig, type TurnedOff } from '../schemas/brewery-config.ts';
 import { type Agents, agentOf, type ModelLevel } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { agentInUse } from './agent-in-use.ts';
+import { readAgents } from './agent-in-use.ts';
 import { columns } from './columns.ts';
 import type { DoctorHouseYeast } from './doctor-house-yeast.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
@@ -869,12 +869,18 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       ? recipes.notices
       : [...(recipes.notices ?? []), ...houseYeast.notices];
   const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
-  const { name: agent, agent: inUse } = agentInUse(
+  // Every agent, when the files read whole: with one unread, which login a step gets is unknown.
+  const {
+    settings,
+    name: agent,
+    agents,
+  } = readAgents(
     facts.config,
     facts.models,
     facts.brewery?.defaults?.models,
     facts.modelsUnreadable,
   );
+  const inUse = agentOf(agents ?? {}, agent);
   // The level is the program's to say; with no agent known, claude's, the one kind models.jsonc takes.
   const program = inUse === undefined ? claudeAgent : programOf(inUse.kind);
   const { isolation, advice: levelAdvice, problems: sandboxProblems } = isolationOf(program, facts);
@@ -882,12 +888,6 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     facts.platform === 'linux' && facts.restrictsUserns === true
       ? [...levelAdvice, USERNS_ADVICE]
       : levelAdvice;
-  const settings = read?.valid ? read.value : undefined;
-  // Every agent, when the files read whole: with one unread, which login a step gets is unknown.
-  const agents =
-    settings === undefined || facts.modelsUnreadable !== undefined
-      ? undefined
-      : mergedModels(facts.models, facts.brewery?.defaults?.models, []);
   const stepLevels = recipes.stepLevels ?? [];
   const used = agentsInUse(agents ?? {}, agent, stepLevels);
   const checks = checksOfAgents(used, agent, stepLevels, settings, facts);

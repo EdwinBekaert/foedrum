@@ -37,6 +37,7 @@ import {
   usageRecordedOn,
 } from '../engine/session-resume.ts';
 import { askedOf } from '../engine/shelf.ts';
+import { agentOfStep } from '../engine/step-agents.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkedFindings } from '../engine/stocktake-decisions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -44,7 +45,6 @@ import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
-import { type Agent, agentOf, undefinedAgent } from '../schemas/models.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
 import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { type RecipesOf, STOCKTAKE_PLAN } from '../schemas/plan.ts';
@@ -203,15 +203,6 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
-
-  // The agent a step that names `named` runs on: a named one never falls back to another login.
-  const modelsOf = (named: string | undefined): Agent => {
-    if (named === undefined) return options.models;
-    const agents = options.agents ?? {};
-    const agent = agentOf(agents, named);
-    if (agent === undefined) throw new Error(undefinedAgent(agents, named));
-    return agent;
-  };
 
   const stateRoot = stateWorktreePath(workRoot);
 
@@ -401,7 +392,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         instructions: found.instructions,
         worktree: scratch ?? worktree.path,
         inputs,
-        models: modelsOf(found.agent),
+        models: agentOfStep(found.agent, options.models, options.agents),
         repoTools: own === undefined ? [] : options.repoTools(own.repo),
         sandbox: options.sandbox,
         settingsFile,

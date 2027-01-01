@@ -5,12 +5,12 @@ import { hasOwnLogin } from '../brewers/claude/kind.ts';
 import { type BreweryFile, type BreweryFiles, loadRecipes } from '../engine/recipe-files.ts';
 import { rolesOf } from '../engine/roles.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
-import { type Agent, agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
+import { agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { agentsInUse, mergedModels } from './serve-config.ts';
 
 /** foedrum.jsonc, the agent it names and, when the files were read whole, every agent. */
-const readAgents = (
+export const readAgents = (
   config: string | undefined,
   models: string | undefined,
   defaults: BreweryFile | undefined,
@@ -23,18 +23,7 @@ const readAgents = (
     settings !== undefined && modelsUnreadable === undefined
       ? mergedModels(models, defaults, [])
       : undefined;
-  return { settings, name: settings?.agent ?? DEFAULT_AGENT, agents: agents ?? {} };
-};
-
-/** The agent foedrum.jsonc names, and its block when its files were read whole. */
-export const agentInUse = (
-  config: string | undefined,
-  models: string | undefined,
-  defaults: BreweryFile | undefined,
-  modelsUnreadable?: string,
-): { name: string; agent: Agent | undefined } => {
-  const { name, agents } = readAgents(config, models, defaults, modelsUnreadable);
-  return { name, agent: agentOf(agents, name) };
+  return { settings, name: settings?.agent ?? DEFAULT_AGENT, agents };
 };
 
 /**
@@ -50,7 +39,7 @@ export const agentAsksLogin = (
 ): boolean => {
   const defaults = brewery?.defaults?.models;
   const { settings, name, agents } = readAgents(config, models, defaults, modelsUnreadable);
-  if (agentOf(agents, name) === undefined) return false;
+  if (agents === undefined || agentOf(agents, name) === undefined) return false;
   const loaded = brewery && loadRecipes(brewery, settings?.turnedOff, rolesOf(settings));
   const steps = loaded?.valid ? loaded.catalog.stepLevels : [];
   return agentsInUse(agents, name, steps).some((used) => !hasOwnLogin(used.agent.settings));
