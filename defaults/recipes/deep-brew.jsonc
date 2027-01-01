@@ -104,7 +104,7 @@
       // the survivors go to the Gauger first, whose tests pass on the code as it is, and then the
       // Taster's findings go on, before the Finer and green run once for both. After a round for
       // survivors alone the Taster runs again only when the Taster of the tests found something in
-      // it or another brewer committed.
+      // it, another brewer committed or green merged a base that moved.
       "id": "review",
       "onFindings": { "goto": "implement", "maxRounds": 3 },
       "parallel": [

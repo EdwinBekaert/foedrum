@@ -141,7 +141,7 @@ A route counts its rounds from the attempts that any child of the group sent bac
 When every finding of every child that was blocked names a doc, and each is recorded whole, the round goes to the docs step instead, recorded as from the same first child, and counts as one of the route's rounds ([ADR 2107](../../adr/2107-a-person-s-answers-are-the-batch-s-decisions-and-a-round-of-docs-findings-goes-to-the-docs-step.md)).
 The findings of a child that approved do not decide this: one that names no doc is asked of no brewer in that round.
 A partial pass is a round like a whole one, and a kept child's step line and pull request report say the round its approval is from.
-A `retry` or `answer` of a child also schedules every child of its group that has not ended, a `skip` of a child skips the rest of its group, and a `rewind` to a child runs the whole group again; a rewind or a route back to the group itself is refused, and so is a child's route back to a sibling.
+A `retry` or `answer` of a child also schedules every child of its group that has not ended, a `skip` of a child skips the rest of its group (but not beside Brett, below), and a `rewind` to a child runs the whole group again; a rewind or a route back to the group itself is refused, and so is a child's route back to a sibling.
 The batch leaves a group only while no attempt of it runs.
 A group whose recipe file gained a child while the batch was in it makes the batch Stuck on a divergence, naming that child.
 A kill mid-group retries only the children that had not ended: the supervisor loses one attempt of a batch per tick and keeps the expired leases of the others for the ticks after.
@@ -155,7 +155,8 @@ The findings follow along the Taster's own route where the batch comes to the Ce
 When all of them name a doc, no code round is sent: the batch goes on and the docs step reads them.
 With test-first off, the survivors go to the Cellarman, and the findings follow in his next round.
 With no survivor to send back, the Taster's findings go back at once.
-Neither the docs step nor the Taster runs again after a round for survivors alone that changed only tests, one in which no brewer but the Gauger committed and no other route sent the batch back.
+A `skip` of a Stuck child skips that child alone: the other runs when the stop ended it early, and what it found goes back along its own route.
+Neither the docs step nor the Taster runs again after a round for survivors alone that changed only tests, one in which no brewer but the Gauger committed, no other route sent the batch back and green merged no moved base.
 The Taster alone runs again all the same when the Taster of the tests (`taste-tests`) found something in that round.
 Brett's step runs again, on the mutants of what the round changed, and the merge brief says which commit the Taster read.
 A round of the Taster's findings that commits nothing runs only the Taster again, when Brett has nothing to send back.
@@ -284,7 +285,7 @@ No other default recipe runs Brett: a Brewery opts in with a step `{ "id": "muta
 
 **Code, group round back:** `routeOf`/`groupRoundOf`/`withGroup` in `src/brewers/attempt-routes.ts`, dispositions by step in `src/engine/lens-rounds.ts` ([ADR 0349](../../adr/0349-a-group-s-round-back-carries-every-finding-of-the-round.md)); the group's `onFindings` route and which children run again, `settle` and `keptChildren` in `src/engine/decide.ts`, a kept approval's round `keptRound` in `src/engine/lens-rounds.ts` ([ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md), [ADR 0357](../../adr/0357-after-a-round-back-a-group-runs-again-only-its-every-round-children-and-those-with-findings.md))
 
-**Code, brett beside a taster:** `Recipe.reviews` and `ungrouped` in `src/engine/recipe-files.ts`; `settleReviews`, `sendSurvivors`, `sendTaster`, `sendWaitingTaster` and `keptChildren` in `src/engine/decide.ts`; `tasterWaiting` and `onlyTestsSince` in `src/engine/survivor-round.ts`; the route's `beside` in `src/schemas/events.ts` ([ADR 2422](../../adr/2422-brett-and-the-final-taster-judge-one-tree-and-one-round-answers-both.md))
+**Code, brett beside a taster:** `Recipe.reviews` and `ungrouped` in `src/engine/recipe-files.ts`; `settleReviews`, `skipBeside`, `sendSurvivors`, `sendTaster`, `sendWaitingTaster` and `keptChildren` in `src/engine/decide.ts`; `tasterWaiting` and `onlyTestsSince` in `src/engine/survivor-round.ts`; the route's `beside` in `src/schemas/events.ts` ([ADR 2422](../../adr/2422-brett-and-the-final-taster-judge-one-tree-and-one-round-answers-both.md))
 
 **Code, docs round:** `markDocsFindings` in `src/checks/docs-findings.ts`, `docsStepFor` in `src/engine/decide.ts`, `findingsSince` in `src/engine/lens-rounds.ts`, which the docs step's skip (`src/engine/docs-step.ts`) and its route input (`routeOf`, `src/brewers/attempt-routes.ts`) read ([ADR 2107](../../adr/2107-a-person-s-answers-are-the-batch-s-decisions-and-a-round-of-docs-findings-goes-to-the-docs-step.md))
 

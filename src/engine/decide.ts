@@ -1528,17 +1528,21 @@ function run(draft: Draft, command: Command): Event[] {
       }
       draft.push({ type: 'batch.resumed', batchId, by, via, action: 'skip' });
       const batch = draft.batch(batchId);
-      // Only a blocked stop says where its skip goes (`skipsTo`): the other stops go on in recipe order.
       const recipe = recipeOf(draft, batch);
-      const sender =
-        reason.kind === 'blocked' ? skipSender(recipe, batch, reason.stepId) : undefined;
-      const from = sender ?? reason.stepId;
       // The findings of the Taster beside Brett still wait for the round of survivors it skips.
-      const waiting = sender === undefined ? undefined : besideRound(batch, reason.stepId);
-      if (waiting !== undefined) {
+      const waiting = besideRound(batch, reason.stepId);
+      // Only a blocked stop says where its skip goes (`skipsTo`): the other stops go on in recipe
+      // order, but for a round that findings wait for.
+      const sender =
+        reason.kind === 'blocked' || waiting !== undefined
+          ? skipSender(recipe, batch, reason.stepId)
+          : undefined;
+      if (sender !== undefined && waiting !== undefined) {
         sendTaster(draft, batchId, waiting);
         break;
       }
+      const from = sender ?? reason.stepId;
+      if (skipBeside(draft, batchId, reason.stepId, from)) break;
       // A skipped prove attempt leaves its rule unproved: the list is still asked.
       const listed = listProvedBy(recipe, from);
       if (listed !== undefined) {
@@ -2455,6 +2459,10 @@ function besideRound(batch: Batch, stepId: string): string | undefined {
 function skipsTo(recipe: Recipe, batch: Batch, stepId: string): string | undefined {
   const sender = skipSender(recipe, batch, stepId);
   if (sender === undefined || besideRound(batch, stepId) !== undefined) return undefined;
+  const beside = reviewsOf(recipe, sender);
+  if (beside?.taster === sender && survivorsBack(batch, recipe, beside.brett) !== undefined) {
+    return undefined;
+  }
   const next = recipe.after(batch, recipe.group(sender) ?? sender);
   return next.kind === 'step' ? next.stepId : undefined;
 }
@@ -3510,12 +3518,10 @@ function answerFindings(
     goBack(draft, batchId, first, { from: stepId, why: 'findings' });
     return;
   }
-  // The survivors found beside a Taster whose findings were ignored still have their round.
-  const group = recipe.group(stepId);
-  const beside = group === undefined ? undefined : recipe.reviews(group);
-  if (beside?.taster === stepId && sendSurvivors(draft, batchId, beside.brett)) return;
+  // What was found beside a step whose findings were ignored still has its round.
+  if (skipBeside(draft, batchId, stepId, stepId)) return;
   // A skip of a child skips the rest of its group, and so does an ignore of its findings.
-  continueAfter(draft, batchId, group ?? stepId);
+  continueAfter(draft, batchId, recipe.group(stepId) ?? stepId);
 }
 
 /** The answers to the questions that made the batch Stuck resume the step that asked them. */
@@ -3984,7 +3990,7 @@ function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string
     // A parallel group schedules every child at once, but those it leaves out after a round back
     // for findings.
     const children = recipe.children(stepId) ?? [stepId];
-    const kept = keptChildren(batch, recipe, children);
+    const kept = keptChildren(draft.state, batch, recipe, children);
     for (const child of children) if (!kept.has(child)) schedule(draft, batchId, child);
     // Every plan lens left is kept when the one that sent the plan back is no longer in the recipe.
     if (kept.size === children.length) settle(draft, batchId, stepId);
@@ -4108,7 +4114,7 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
       }
       const when =
         codeStands(recipe, batch, next.stepId) ??
-        (next.stepId === recipe.docs && onlyTestsSince(recipe, batch, next.stepId)
+        (next.stepId === recipe.docs && onlyTestsSince(draft.state, recipe, batch, next.stepId)
           ? 'only tests changed since'
           : undefined);
       if (when !== undefined) {
@@ -4222,7 +4228,12 @@ function blockedChild(
  * Beside Brett, the Taster alone is kept: after a round for survivors that changed only tests, which
  * the Taster of the tests read and found nothing in. That round answered none of its findings.
  */
-function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
+function keptChildren(
+  state: State,
+  batch: Batch,
+  recipe: Recipe,
+  children: readonly string[],
+): Set<string> {
   if (children.some((child) => reviewsPlan(recipe, child))) {
     if (plannedAfresh(batch, recipe, children)) return new Set();
     return new Set(
@@ -4230,13 +4241,12 @@ function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[])
     );
   }
   const [first] = children;
-  const group = first === undefined ? undefined : recipe.group(first);
-  const beside = group === undefined ? undefined : recipe.reviews(group);
+  const beside = first === undefined ? undefined : reviewsOf(recipe, first);
   if (beside !== undefined) {
     const { taster } = beside;
     const tests = testsTasterOf(recipe);
     const read = tests !== undefined && foundNothing(batch, tests);
-    const kept = read && !recipe.everyRound(taster) && onlyTestsSince(recipe, batch, taster);
+    const kept = read && !recipe.everyRound(taster) && onlyTestsSince(state, recipe, batch, taster);
     return new Set(kept ? [taster] : []);
   }
   const path = batch.path ?? [];
@@ -4283,8 +4293,8 @@ function succeeded(batch: Batch, stepId: string): boolean {
 /**
  * Whether the child `stepId` of a parallel group has ended: its latest attempt succeeded, or it
  * was blocked by findings it has a route for, whatever rounds are left, which its group decides
- * once every child ended, or by survivors the batch only noted. Every other ending retries the
- * child or makes the batch Stuck.
+ * once every child ended, or by survivors the batch only noted, or a person skipped it. Every other
+ * ending retries the child or makes the batch Stuck.
  */
 function ended(batch: Batch, recipe: Recipe, stepId: string): boolean {
   const step = batch.steps.get(stepId);
@@ -4292,8 +4302,16 @@ function ended(batch: Batch, recipe: Recipe, stepId: string): boolean {
   return (
     succeeded(batch, stepId) ||
     blockedChild(batch, recipe, stepId) !== undefined ||
-    (latest?.phase === 'finished' && latest.survivorsNoted === true)
+    (latest?.phase === 'finished' && latest.survivorsNoted === true) ||
+    personDecided(batch, stepId)
   );
+}
+
+/** Whether a person skipped the stop of the latest attempt of `stepId`, or answered its findings. */
+function personDecided(batch: Batch, stepId: string): boolean {
+  const decided = batch.decided?.get(stepId);
+  const step = batch.steps.get(stepId);
+  return decided !== undefined && step !== undefined && latestAttempt(step)?.attempt === decided;
 }
 
 /**
@@ -4404,6 +4422,16 @@ const summaryOf = ({ outcome }: Extract<Attempt, { phase: 'finished' }>): string
 const allForPerson = ({ findings }: Extract<Attempt, { phase: 'finished' }>): boolean =>
   findings?.more === 0 && allInClaudeFolder(findings.kept);
 
+/** Brett and the Taster of the parallel group that `stepId` is a child of, when it runs the two. */
+function reviewsOf(recipe: Recipe, stepId: string): ReturnType<Recipe['reviews']> {
+  const group = recipe.group(stepId);
+  return group === undefined ? undefined : recipe.reviews(group);
+}
+
+/** The latest attempt of `stepId`, Brett or the Taster beside Brett, whose findings are open. */
+const openFindings = (batch: Batch, recipe: Recipe, stepId: string) =>
+  personDecided(batch, stepId) ? undefined : blockedChild(batch, recipe, stepId);
+
 /**
  * Makes the batch Stuck on the findings of `stepId`, a child beside Brett or Brett itself, when no
  * round can answer them: its rounds are used up, or a person has to. Whether it did.
@@ -4411,7 +4439,7 @@ const allForPerson = ({ findings }: Extract<Attempt, { phase: 'finished' }>): bo
 function stickOnFindings(draft: Draft, batchId: string, stepId: string): boolean {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
-  const attempt = blockedChild(batch, recipe, stepId);
+  const attempt = openFindings(batch, recipe, stepId);
   if (attempt === undefined) return false;
   const forPerson = allForPerson(attempt);
   if (!forPerson && recipe.loopBack(batch, stepId, 'findings') !== undefined) return false;
@@ -4433,16 +4461,25 @@ function stickOnFindings(draft: Draft, batchId: string, stepId: string): boolean
 }
 
 /**
+ * Where the survivors the Brett step `brett` ended on go back to; none when it has none, only noted
+ * them, has no round left, or a person skipped them or has to answer them.
+ */
+function survivorsBack(batch: Batch, recipe: Recipe, brett: string): string | undefined {
+  const attempt = openFindings(batch, recipe, brett);
+  return attempt === undefined || allForPerson(attempt)
+    ? undefined
+    : recipe.loopBack(batch, brett, 'findings');
+}
+
+/**
  * Sends the survivors the Brett step `brett` ended on back along its route, with the Taster `beside`
- * it whose findings wait for that round, if any. Whether it did: not when it has none, only noted
- * them, has no round left, or a person has to answer them.
+ * it whose findings wait for that round, if any. Whether it did (`survivorsBack`).
  */
 function sendSurvivors(draft: Draft, batchId: string, brett: string, beside?: string): boolean {
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
-  const attempt = blockedChild(batch, recipe, brett);
-  const back = recipe.loopBack(batch, brett, 'findings');
-  if (attempt === undefined || back === undefined || allForPerson(attempt)) return false;
+  const back = survivorsBack(batch, recipe, brett);
+  if (back === undefined) return false;
   goBack(draft, batchId, ranPastTestFirst(recipe, batch, brett) ?? back, {
     from: brett,
     why: 'findings',
@@ -4497,6 +4534,7 @@ function sendWaitingTaster(
  * back first, along Brett's route: their round adds tests to the code as it is, so nothing it does
  * is lost to the Taster's round, which follows it before the checks run again. Without survivors
  * the Taster's findings go back at once. Findings no round can answer stop the batch before either.
+ * What a person skipped or answered of one child sends nothing back (`openFindings`).
  */
 function settleReviews(
   draft: Draft,
@@ -4506,10 +4544,32 @@ function settleReviews(
 ): void {
   if (stickOnFindings(draft, batchId, taster)) return;
   const batch = draft.batch(batchId);
-  const found = blockedChild(batch, recipeOf(draft, batch), taster) !== undefined;
+  const found = openFindings(batch, recipeOf(draft, batch), taster) !== undefined;
   if (sendSurvivors(draft, batchId, brett, found ? taster : undefined)) return;
   if (found) sendTaster(draft, batchId, taster);
   else if (!stickOnFindings(draft, batchId, brett)) continueAfter(draft, batchId, group);
+}
+
+/**
+ * Goes on past the stop of `stepId` a person skipped, when that is Brett or the Taster beside Brett,
+ * or the round that answers `from`, one of the two. Each judges on its own, so a skip of one skips
+ * nothing of the other: the other runs when the stop ended it early, and what it found goes back.
+ * Whether it did.
+ */
+function skipBeside(draft: Draft, batchId: string, stepId: string, from: string): boolean {
+  const batch = draft.batch(batchId);
+  const recipe = recipeOf(draft, batch);
+  const group = recipe.group(from);
+  const beside = reviewsOf(recipe, from);
+  if (group === undefined || beside === undefined) return false;
+  // The round of `from` had its findings; survivors that had none yet still get theirs.
+  if (stepId !== from) {
+    return from === beside.taster && sendSurvivors(draft, batchId, beside.brett);
+  }
+  const other = from === beside.brett ? beside.taster : beside.brett;
+  if (ended(batch, recipe, other)) settleReviews(draft, batchId, group, beside);
+  else resumeChildren(draft, batchId, group, from);
+  return true;
 }
 
 /**

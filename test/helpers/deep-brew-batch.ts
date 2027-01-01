@@ -90,7 +90,11 @@ export function deepBrew() {
     return attempts?.get(Math.max(...attempts.keys()))?.route;
   };
   /** Starts the scheduled attempt of `stepId` at the task tree, and ends it with `ending`. */
-  const run = (stepId: string, ending: Ending, { mutants, merged, tip = merged }: Ran = {}): void => {
+  const run = (
+    stepId: string,
+    ending: Ending,
+    { mutants, merged, tip = merged }: Ran = {},
+  ): void => {
     const next = scheduled().find((each) => each.startsWith(`${stepId}#`));
     assert.ok(next !== undefined, `${stepId} is scheduled, not ${scheduled().join(', ')}`);
     const ref = { batchId, stepId, attempt: Number(next.slice(stepId.length + 1)) };

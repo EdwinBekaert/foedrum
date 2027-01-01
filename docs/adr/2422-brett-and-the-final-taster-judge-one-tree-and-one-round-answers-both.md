@@ -32,6 +32,7 @@ Once both ended, one round answers both.
 A round for survivors alone usually adds only tests.
 The docs step and the Taster then do not run again.
 Both run again when any brewer but the Gauger committed, or when another route sent the batch back.
+Both also run again when green merged a main that moved during the round, since that merge brings in code neither has read.
 The final Taster runs again too when the Taster of the tests found something in the round.
 So the final Taster does not read the tests such a round added.
 The red proof and the Taster of the tests do, and the merge brief says which commit the final Taster read.

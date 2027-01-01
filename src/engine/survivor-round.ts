@@ -3,7 +3,8 @@
 
 import { roundSender, survivorsSentBack } from '../checks/step-commits.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Batch, latestAttempt, placeOnPath } from './fold.ts';
+import { startMergeOf } from './base-merge.ts';
+import { type Batch, latestAttempt, placeOnPath, type State } from './fold.ts';
 import { provenStepOf } from './guard-refusal.ts';
 import { committed } from './ran-in.ts';
 import type { Recipe } from './recipes.ts';
@@ -91,9 +92,15 @@ export function tasterWaiting(recipe: Recipe, batch: Batch, stepId: string): str
 
 /**
  * Whether the batch changed only tests since `stepId` last succeeded: it is in a round for survivors
- * alone, no other brewer committed since and no other route sent the batch back. So the docs still say what the code does.
+ * alone, no other brewer committed since, no other route sent the batch back and no check merged a
+ * base that moved, which brings in code the step never read. So the docs still say what the code does.
  */
-export function onlyTestsSince(recipe: Recipe, batch: Batch, stepId: string): boolean {
+export function onlyTestsSince(
+  state: State,
+  recipe: Recipe,
+  batch: Batch,
+  stepId: string,
+): boolean {
   const round = survivorRound(recipe, batch);
   const step = batch.steps.get(stepId);
   const latest = step && latestAttempt(step);
@@ -102,6 +109,7 @@ export function onlyTestsSince(recipe: Recipe, batch: Batch, stepId: string): bo
   if (!ranInRun(batch, stepId)) return false;
   const at = placeOnPath(batch, stepId, latest.attempt);
   return !(batch.path ?? []).slice(at + 1).some((ref) => {
+    if (startMergeOf(state, { batchId: batch.id, ...ref })?.merged !== undefined) return true;
     if (ref.stepId === round.proven || recipe.check(ref.stepId)) return false;
     const on = batch.steps.get(ref.stepId);
     const attempt = on?.attempts.get(ref.attempt);
