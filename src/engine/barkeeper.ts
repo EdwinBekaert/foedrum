@@ -40,14 +40,14 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
     'reading',
     'doctor status show stuck brewers lenses handover decisions picks replay barkeeper checkout',
   ),
-  ...classed('memory', 'note'),
+  ...classed('memory', 'note not-now'),
   // The setting that makes it the one to decide what is ready gives these, so no right does.
   ...classed('memory', 'ready review merge-after point'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
   ...classed('kind', 'group file label close send-back fix'),
   ...classed(
     'refused',
-    'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke',
+    'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke discuss talk',
   ),
 ]);
 

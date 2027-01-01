@@ -83,6 +83,26 @@ describe('which shell commands the hook lets pass', () => {
     ]);
   });
 
+  it("the hook reads '\\'' as an apostrophe of the same text", async () => {
+    await passes([
+      "foedrum talk comment 'it'\\''s done'",
+      "foedrum talk comment ''\\''quoted'\\'''",
+      "foedrum talk rewrite 'it'\\''s done' --title 'the queue'\\''s home'",
+    ]);
+  });
+
+  it("the hook refuses any other backslash outside quotes, a second command after '\\'' and a second line", async () => {
+    await refused([
+      'foedrum talk comment a\\b',
+      "foedrum talk comment 'a'\\b",
+      "foedrum talk comment 'a'\\\\''",
+      "foedrum talk comment \\'",
+      "foedrum talk comment 'a'\\' ; ls",
+      "foedrum talk comment 'a'\\''b' ; ls",
+      "foedrum talk comment 'a'\\''b'\nls",
+    ]);
+  });
+
   it('refuses a command that is not foedrum', async () => {
     await refused(['ls', 'cat models.jsonc', 'foedrumx status', 'echo foedrum status', '']);
   });

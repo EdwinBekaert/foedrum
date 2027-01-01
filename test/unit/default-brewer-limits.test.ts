@@ -69,9 +69,9 @@ const panel = 'panelist';
 // The Hop scout looks an order's outside questions up on the web.
 const scout = 'hop-scout';
 
-// The Barkeeper is the engineer's own session, which no runner starts: its file sets neither a
-// turn limit nor a stall.
-const barkeeper = 'barkeeper';
+// The Barkeeper's two sessions are the engineer's own, which no runner starts: their files set
+// neither a turn limit nor a stall.
+const barkeeper = ['barkeeper', 'barkeeper-discussion'];
 
 const brewer = (name: string) => {
   const found = defaults.get(name);
@@ -90,7 +90,7 @@ describe('the default brewers (ADR 0457)', () => {
         ...pilots,
         panel,
         scout,
-        barkeeper,
+        ...barkeeper,
       ].sort(),
     );
   });
