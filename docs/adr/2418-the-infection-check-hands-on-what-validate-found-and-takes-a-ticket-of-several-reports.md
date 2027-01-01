@@ -18,19 +18,20 @@ The prompts read an order as one report, so they did not say what to do when som
 - **`triage` has the input `validated`,** from `step:validate`: the out doc of its latest run that ended `done`. When none did, after a verdict a person answered `brew`, the input is left out and `triage` works from the report alone. `validate` ran nothing, so where a test shows otherwise the test decides.
 - **A report is judged claim by claim.** Only the behaviour decides whether it stands, and `validate` writes down each other claim it found wrong. A limit the docs accept makes a report `not_a_bug` only when it covers the reported case.
 - **`triage` tests the other paths to the same root cause** that show the same wrong behaviour, and only names another bug it meets.
-- **No brewer runs a script or command a report gives,** since a report is untrusted text.
+- **`triage` runs no script or command a report gives,** since a report is untrusted text.
 - **A ticket of several reports is one batch.** `validate` judges each report on its own and stops at a verdict only when none stands. `triage` writes at least one failing test for each that stands, shared where the cause is, and ends blocked only when no report has one.
 - **A report left out is named for a person,** in the assumptions of both steps and in the pull request's "How it works", with what to do: take the label `foedrum:grouped` off it before the merge.
+- **The Taster has the input `triage`,** from `step:triage`, which a recipe with no `triage` step leaves out: a report that doc says is left out is no missing fix, and a dismissal that quotes the doc can be checked.
 
 ## Consequences
 
-- The engine, the verdict's schema and the stops do not change: this is prompts, one input and the recipe's guidance.
+- The engine, the verdict's schema and the stops do not change: this is prompts, two inputs and the recipe's guidance.
 - Foedrum closes every original that still has the label once the work merged, so a wrong report nobody took the label off is closed as merged. A person has to act on the line that names it.
 - A brewer decides which reports are left out, and a person sees it in the status comment and the pull request, not at a stop.
 - A ticket of many reports makes a large pull request, and one report that is hard to fix holds up the others. The guidance says a few.
 - `foedrum answer <n> close` closes a claimed ticket alone and leaves its originals open and labelled.
 - The prompts are not measured: the maintainer tries them on real reports after the merge.
-- **Migration:** an existing Brewery need do nothing: serve reads the recipes and brewers when it starts. A Brewery's own copy of `infection-check.jsonc`, `microbiologist-validate.md`, `microbiologist-reproduce.md` or `cellarman.md` keeps its text.
+- **Migration:** an existing Brewery need do nothing: serve reads the recipes and brewers when it starts. A Brewery's own copy of `infection-check.jsonc`, `microbiologist-validate.md`, `microbiologist-reproduce.md`, `cellarman.md` or `taster.md` keeps its text.
 
 ## Alternatives considered
 

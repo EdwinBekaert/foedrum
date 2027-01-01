@@ -37,6 +37,7 @@ flowchart TD
 `validate` judges each report on its own and goes on when at least one stands, so its verdict stop is only for a ticket none of whose reports stands.
 `triage` writes at least one failing test for each report that stands, and ends blocked only when no report has one.
 A report left out is named in the two steps' assumptions, which the status comment shows, and in the pull request's "How it works".
+Every Taster reads the out doc of `triage` as the input `triage`, so it does not ask for that report's fix and can check a dismissal that quotes the doc.
 A person takes the label `foedrum:grouped` off it before the merge: Foedrum closes every original that still has the label once the work merged, a wrong one too, since the engine keeps no verdict per report.
 `foedrum answer <n> close` on a claimed ticket closes the ticket alone, and leaves its originals open and labelled.
 

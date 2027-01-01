@@ -281,6 +281,28 @@ describe("the reproducing Microbiologist reads the validating one's out doc", ()
 });
 
 describe('an order that groups several reports (ADR 2228)', () => {
+  const triagedBatch = () => {
+    const at = '2026-11-11T12:00:00.000Z';
+    const ref = { batchId: '12-1', stepId: 'triage' };
+    const worktree = {
+      repo: 'acme/api',
+      path: '/work/triage',
+      branch: 'foedrum/triage',
+      commit: 'a'.repeat(40),
+    };
+    return (
+      fold([
+        eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+        eventBuilders['step.started']({ ...ref, at, worktree }),
+        eventBuilders['step.finished']({
+          ...ref,
+          at,
+          outcome: { kind: 'succeeded', output: null },
+        }),
+      ]).batches.get('12-1') ?? assert.fail('no batch')
+    );
+  };
   const said = (step: string) => stepOf(step).instructions;
 
   it('has validate judge each report on its own, and stop at a verdict only when none stands', () => {
@@ -307,6 +329,42 @@ describe('an order that groups several reports (ADR 2228)', () => {
 
   it('has the Cellarman leave such a report unfixed and name it in the pull request', () => {
     assert.match(said('implement'), /left out is not yours to fix: name it in `howItWorks`/);
+  });
+
+  // A dismissal whose evidence the Taster cannot read is held wrong, which costs a round.
+  it("gives each Taster triage's out doc, which the Cellarman quotes to dismiss a finding", () => {
+    const pint = recipeOf('pint');
+    for (const step of ['acceptance', 'correctness', 'security', 'design-conformance']) {
+      const { brewer, instructions } = stepOf(step);
+      const inputs = brewer.inputs.filter(({ from }) => from === 'step:triage');
+      const planned = (recipeHas: (id: string) => boolean) =>
+        inputsOf({
+          inputs,
+          batch: triagedBatch(),
+          stepBrewer: (id) => stepOf(id),
+          worktree: 'worktree',
+          recipeHas,
+        });
+      const recipe = recipeOf();
+      assert.deepEqual(
+        planned((id) => recipe.has(id)),
+        [
+          {
+            name: 'triage',
+            source: { kind: 'out-doc', step: 'triage' },
+            read: { kind: 'file', path: join('/work/triage', 'triage.md'), root: '/work/triage' },
+          },
+        ],
+        step,
+      );
+      assert.deepEqual(
+        planned((id) => pint.has(id)),
+        [],
+        step,
+      );
+      assert.match(instructions, /\{triage\}[^.]*left out/, step);
+      assert.match(instructions, /its missing fix is no finding/, step);
+    }
   });
 
   it('is offered for such an order by its guidance', () => {
