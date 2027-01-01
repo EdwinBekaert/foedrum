@@ -3,6 +3,7 @@
 // fake brewer runner and fake worktrees.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { startsAgainOf } from '../../src/brewers/attempt-notes.ts';
 import { createRebuilds } from '../../src/brewers/attempt-rebuilds.ts';
@@ -253,6 +254,56 @@ describe('a start that may take over a worktree', () => {
 
     assert.equal(start.session?.workingCopyOf, 1);
     assert.deepStrictEqual(merged, []);
+  });
+
+  it('merges the tip the remote gives into a routed fix it takes over', async () => {
+    // The clone's own base tip is the one a fetch of `create` would have left there, now old.
+    const manager = fakeWorktrees({ baseTip: () => 'd'.repeat(40) });
+    const merged: string[][] = [];
+    const worktreeMerge = fakeWorktreeMerge();
+    const merge = {
+      base: 'main',
+      push: { baseTip: async () => 'b'.repeat(40), isAncestor: async () => false },
+      worktree: {
+        ...worktreeMerge,
+        merge: async (...args: Parameters<typeof worktreeMerge.merge>) => {
+          merged.push([args[0], args[1]]);
+          return worktreeMerge.merge(...args);
+        },
+      },
+    };
+    const start = '2'.repeat(40);
+    const conflict = { kind: 'conflict', tip: 'e'.repeat(40) } as const;
+    const output = { status: 'done', summary: 'Planned', assumptions: [] };
+    // Attempt 2 is the fix of a conflict, which attempt 3 takes over.
+    const events: Event[] = [
+      ...fresh(1).slice(1, 2),
+      finished(1, { outcome: { kind: 'succeeded', output } }),
+      eventBuilders['step.scheduled']({
+        ...plan(2),
+        deadlineAt,
+        route: { from: 'green', why: 'failed', cause: conflict },
+      }),
+      started(
+        2,
+        { id: id(2), agent: 'claude_sub', worktree: worktree(2).path },
+        { worktree: { ...worktree(2), commit: start } },
+      ),
+      finished(2, { movedOn: true }),
+      scheduled(3),
+    ];
+
+    const taken = await startOf(3, events, {
+      manager,
+      worktrees: [{ repo: 'acme/app', base: 'origin/main', manager, merge }],
+    });
+
+    assert.equal(taken.session?.workingCopyOf, 2);
+    assert.deepStrictEqual(
+      manager.calls.filter((call) => call.kind === 'recreate'),
+      [{ kind: 'recreate', ref: plan(2), commit: start }],
+    );
+    assert.deepStrictEqual(merged, [[join(manager.root, 'b1', 'plan', '2'), 'b'.repeat(40)]]);
   });
 
   for (const unknown of ['claude_sub', 'claude_api']) {

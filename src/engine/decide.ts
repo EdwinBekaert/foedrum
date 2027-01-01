@@ -431,7 +431,7 @@ export type EngineCommand =
       claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
-      /** What a brewer's attempt that did not succeed did. */
+      /** What a brewer's attempt did; kept only when it is not recorded as succeeded. */
       runRecord?: RunRecord;
       /** The house-yeast rules the attempt's plan gave it. */
       houseYeast?: HouseYeastSelection;

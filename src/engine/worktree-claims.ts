@@ -183,6 +183,12 @@ const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
   return [...claimed.values()];
 };
 
+/** The attempts whose worktrees `lease` claims. */
+export const claimedBy = (state: State, lease: Lease): AttemptRef[] => {
+  const ref = attemptKey.decode(lease.attemptKey);
+  return ref === undefined ? [] : continuedBy(state, ref);
+};
+
 // The branch of the task tree of every batch on tap whose pull request is open: a fix round of
 // it starts from there.
 const openOfState = (state: State): Set<string> => {
@@ -218,13 +224,7 @@ export const worktreeClaims = (
 ): Claims => ({
   batches: new Map([...state.batches].map(([id, batch]) => [id, laneStatus(batch.lane)])),
   // A lease under any other key holds no attempt the engine knows.
-  leased: [
-    ...leases.flatMap((lease): AttemptRef[] => {
-      const ref = attemptKey.decode(lease.attemptKey);
-      return ref === undefined ? [] : continuedBy(state, ref);
-    }),
-    ...openFixTries(state),
-  ],
+  leased: [...leases.flatMap((lease) => claimedBy(state, lease)), ...openFixTries(state)],
   ...(outDoc === undefined ? {} : { outDocs: outDocsOf(state, outDoc) }),
   unpushed: unpushedOf(state),
   open: openOfState(state),

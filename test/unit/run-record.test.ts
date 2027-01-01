@@ -137,6 +137,17 @@ describe('the records of runs that followed one another', () => {
     assert.equal(joinRecords([undefined]), undefined);
   });
 
+  it('keeps the latest of each list across two full records', () => {
+    const full = (word: string) => ({
+      changed: numbered(80, `${word} changed`),
+      read: numbered(80, `${word} read`),
+      commands: numbered(40, `${word} command`).map((command) => ({ command })),
+      messages: numbered(5, `${word} message`),
+    });
+
+    assert.deepStrictEqual(joinRecords([full('old'), full('new')]), full('new'));
+  });
+
   it('are those of the earlier attempts of the step in one worktree', () => {
     const finished = (n: number, word: string) =>
       eventBuilders['step.finished']({

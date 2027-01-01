@@ -180,6 +180,44 @@ describe('foedrum resume of a session that took over a worktree', () => {
     assert.equal(login?.apiKeyHelper, apiHelper);
   });
 
+  /** Runs `foedrum resume` of `step` while another process holds the lease of each of `keys`. */
+  const resumeBeside = async (t: TestContext, step: string, keys: readonly string[]) => {
+    const { shell, opened } = takenOver(t, {});
+    const store = shell.openStore('');
+    assert.ok(store);
+    const expiresAt = new Date(t0.getTime() + 60_000);
+    for (const key of keys) {
+      store.withTransaction((tx) => tx.putLease({ attemptKey: key, owner: 'resume-1', expiresAt }));
+    }
+    return { result: await runResume({ batch: '21-1', step }, shell), opened };
+  };
+
+  for (const [step, held] of [
+    ['plan#1', second],
+    ['plan#2', first],
+  ] as const) {
+    it(`refuses ${step} while plan#${held.attempt} is open in the same worktree`, async (t) => {
+      const { result, opened } = await resumeBeside(t, step, [attemptKey.encode(held)]);
+
+      assert.equal(result.exitCode, 1);
+      assert.equal(
+        result.stderr,
+        `foedrum resume: attempt ${step} of batch 21-1 runs in a worktree that is open in resume-1 until 2026-10-22T12:01:00.000Z\n`,
+      );
+      assert.deepStrictEqual(opened, []);
+    });
+  }
+
+  it('opens it beside a lease of another worktree', async (t) => {
+    // Another batch's attempt with the number of the one that made this worktree.
+    const elsewhere = attemptKey.encode({ ...first, batchId: '22-1' });
+
+    const { result, opened } = await resumeBeside(t, 'plan#2', [elsewhere]);
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(opened.length, 1);
+  });
+
   it('names that attempt in the line to run outside a Claude Code session', async (t) => {
     const { shell, opened } = takenOver(t, { CLAUDE_CODE_CHILD_SESSION: '1' });
 

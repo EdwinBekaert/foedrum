@@ -37,6 +37,7 @@ import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { agentOfStep } from '../engine/step-agents.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { claimedBy } from '../engine/worktree-claims.ts';
 import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
@@ -439,11 +440,13 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
-    // second resume of the session is refused. The batch stays free for its driver.
+    // second resume of the session, or of one in the same worktree, is refused: two would
+    // overwrite each other's work. The batch stays free for its driver.
     const lastId = events.reduce((last, { id }) => Math.max(last, id), 0);
     const owner = `resume-${shell.pid}`;
     const key = attemptKey.encode(ref);
     const named = `attempt ${labelOf(ref)} of batch ${batchId}`;
+    const made = 'worktree' in target ? attemptKey.encode(target.made) : undefined;
     // Takes or renews the lease, unless another owner's is alive: then that lease. The first
     // claim also refuses a batch that a driver took up since the log was read (serve's setup
     // takes seconds), in the transaction, so no attempt of the step starts in between. It folds only
@@ -451,8 +454,9 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     const claim = (first: boolean): Lease | string | undefined =>
       store.withTransaction((tx) => {
         const now = shell.now();
+        let latest: State | undefined;
         if (first) {
-          const latest = fold(
+          latest = fold(
             store.eventsAfter(lastId).map(({ event }) => event),
             state,
           );
@@ -461,10 +465,18 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
             return `${saidAs(latest, foldedBatch(latest, batchId))} is ${kind} now: run foedrum resume again to take it over`;
           }
         }
-        const other = store
-          .currentLeases(now)
-          .find((lease) => lease.attemptKey === key && lease.owner !== owner);
+        const others = store.currentLeases(now).filter((lease) => lease.owner !== owner);
+        const other = others.find((lease) => lease.attemptKey === key);
         if (other !== undefined) return other;
+        const sharing =
+          latest &&
+          others.find((lease) =>
+            claimedBy(latest, lease).some((each) => attemptKey.encode(each) === made),
+          );
+        if (sharing !== undefined) {
+          const until = sharing.expiresAt.toISOString();
+          return `${named} runs in a worktree that is open in ${sharing.owner} until ${until}`;
+        }
         tx.putLease({
           attemptKey: key,
           owner,

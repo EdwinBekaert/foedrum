@@ -134,7 +134,10 @@ export interface AttemptEnd {
   usage?: Usage;
   /** What the attempt took, when the runner read its stream. */
   receipt?: Receipt;
-  /** What the run did, unless it succeeded: for a session that takes over its worktree. */
+  /**
+   * What the run did, for a session that takes over its worktree; none for a run that succeeded
+   * and whose worktree no later session can be given.
+   */
   runRecord?: RunRecord;
   /**
    * What a check step read, one per check; a brewer's attempt, its repository's setup's when it
