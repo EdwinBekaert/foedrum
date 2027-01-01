@@ -4,9 +4,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command, Ending } from '../../src/engine/decide.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event, MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
@@ -18,6 +20,8 @@ const batchId = '12-1';
 const now = new Date('2026-12-22T09:00:00.000Z');
 /** The commit the batch's first attempt starts at. */
 export const FIRST_COMMIT = 'c'.repeat(40);
+/** The tip of the base that an attempt with a `merged` merges. */
+const MOVED_BASE = 'b'.repeat(40);
 
 export const survivor: MutantRecord = mutantRecord({
   file: 'src/clamp.ts',
@@ -55,6 +59,8 @@ interface Ran {
   mutants?: readonly MutantRecord[];
   /** The commit the attempt ended at, when it is not the one it started at. */
   tip?: string;
+  /** The merge of a moved base the attempt made at its start: its commit, where the attempt ends. */
+  merged?: string;
 }
 
 /** A batch on deep-brew, not ordered yet. `close` closes its store. */
@@ -84,7 +90,7 @@ export function deepBrew() {
     return attempts?.get(Math.max(...attempts.keys()))?.route;
   };
   /** Starts the scheduled attempt of `stepId` at the task tree, and ends it with `ending`. */
-  const run = (stepId: string, ending: Ending, { mutants, tip }: Ran = {}): void => {
+  const run = (stepId: string, ending: Ending, { mutants, merged, tip = merged }: Ran = {}): void => {
     const next = scheduled().find((each) => each.startsWith(`${stepId}#`));
     assert.ok(next !== undefined, `${stepId} is scheduled, not ${scheduled().join(', ')}`);
     const ref = { batchId, stepId, attempt: Number(next.slice(stepId.length + 1)) };
@@ -98,6 +104,11 @@ export function deepBrew() {
         worktree: { repo: 'acme/api', path, branch: `foedrum/12-1/${stepId}`, commit: tree },
       }),
     });
+    if (merged !== undefined) {
+      const key = effectKey.encode(baseMergeKey(ref));
+      const result = { base: MOVED_BASE, merged };
+      accept({ kind: 'record', event: eventBuilders['effect.applied']({ key, result }) });
+    }
     accept({
       kind: 'finish',
       ...ref,

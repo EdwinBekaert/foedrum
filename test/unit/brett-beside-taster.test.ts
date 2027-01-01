@@ -24,6 +24,9 @@ const approved: Ending = {
 const wrongCode = foundAt('src/clamp.ts', 9, 'It clamps below zero too');
 const wrongTest = foundAt('test/clamp.test.ts', 4, 'The test cannot fail', { ofGauger: [0] });
 const wrongDoc = foundAt('docs/clamp.md', 2, 'It says eleven', { ofDocs: [0] });
+/** An end no retry of the step is worth: the batch is Stuck at it. */
+const noDisk: Ending = { kind: 'blocked', blockerKind: 'environment', summary: 'no disk left' };
+const crashed: Ending = { kind: 'failed', retryable: true, reason: 'the session ended early' };
 const underClaude = foundAt('.claude/skills/x/SKILL.md', 1, 'It names the wrong command');
 
 describe('Brett beside the final Taster (deep-brew)', () => {
@@ -39,6 +42,13 @@ describe('Brett beside the final Taster (deep-brew)', () => {
   const stop = (): StuckReason | undefined => {
     const lane = brew.batch()?.lane;
     return lane?.kind === 'stuck' ? lane.reason : undefined;
+  };
+  const skip = (): void =>
+    brew.accept({ kind: 'skip', batchId: brew.batchId, by: 'ada', via: 'terminal' });
+  /** Ends `stepId` in a crash until its attempts are used up. */
+  const usedUp = (stepId: string): void => {
+    for (let ran = 0; ran < 10 && stop() === undefined; ran++) brew.run(stepId, crashed);
+    assert.equal(stop()?.kind, 'attempts_exhausted');
   };
   const lived = (): void => brew.run('mutants', survivorsLived, { mutants: [survivor] });
   /** Both judge the tree: Brett's survivor, and `taste` from the Taster. */
@@ -223,10 +233,139 @@ describe('Brett beside the final Taster (deep-brew)', () => {
 
     it("still sends the Taster's findings back when a person skips the round for the survivors", () => {
       reviewed(wrongCode);
-      brew.run('gauge', { kind: 'blocked', blockerKind: 'environment', summary: 'no disk left' });
-      brew.accept({ kind: 'skip', batchId: brew.batchId, by: 'ada', via: 'terminal' });
+      brew.run('gauge', noDisk);
+      skip();
       assert.deepEqual(brew.scheduled(), ['implement#2']);
       assert.deepEqual(brew.routeOf('implement'), { from: 'taste', why: 'findings' });
+    });
+
+    it("still sends the Taster's findings back when a person skips a Gauger out of attempts in that round", () => {
+      reviewed(wrongCode);
+      usedUp('gauge');
+      skip();
+      assert.deepEqual(brew.scheduled(), ['implement#2']);
+      assert.deepEqual(brew.routeOf('implement'), { from: 'taste', why: 'findings' });
+    });
+
+    it("sends the Taster's findings back when a person skips a Stuck Brett", () => {
+      brew.until('mutants');
+      brew.run('taste', wrongCode);
+      brew.run('mutants', noDisk);
+      skip();
+      assert.deepEqual(brew.scheduled(), ['implement#2']);
+      assert.deepEqual(brew.routeOf('implement'), { from: 'taste', why: 'findings' });
+    });
+
+    it('runs the Taster a Stuck Brett stopped once a person skips Brett, and sends its findings back', () => {
+      brew.until('mutants');
+      usedUp('mutants');
+      skip();
+      assert.deepEqual(brew.scheduled(), ['taste#2']);
+      brew.run('taste', wrongCode);
+      assert.deepEqual(brew.scheduled(), ['implement#2']);
+      assert.deepEqual(brew.routeOf('implement'), { from: 'taste', why: 'findings' });
+    });
+
+    it('goes on past a skipped Brett once the Taster it ran again approves', () => {
+      brew.until('mutants');
+      brew.run('mutants', noDisk);
+      skip();
+      brew.run('taste', approved);
+      assert.deepEqual(brew.scheduled(), ['open-pull-request#1']);
+    });
+
+    it('goes on past a skipped Brett whose Taster had approved', () => {
+      brew.until('mutants');
+      brew.run('taste', approved);
+      brew.run('mutants', noDisk);
+      skip();
+      assert.deepEqual(brew.scheduled(), ['open-pull-request#1']);
+    });
+
+    it('leaves a skipped Brett out of a retry of the Taster', () => {
+      brew.until('mutants');
+      brew.run('mutants', noDisk);
+      skip();
+      brew.run('taste', noDisk);
+      brew.accept({ kind: 'retry', batchId: brew.batchId, by: 'ada', via: 'terminal' });
+      assert.deepEqual(brew.scheduled(), ['taste#3']);
+    });
+
+    it('sends the survivors back when a person skips a Stuck Taster', () => {
+      reviewed(noDisk);
+      skip();
+      assert.deepEqual(brew.scheduled(), ['gauge#2']);
+      assert.deepEqual(brew.routeOf('gauge'), { from: 'mutants', why: 'findings' });
+    });
+
+    it('runs the Brett a Stuck Taster stopped once a person skips the Taster, and sends the survivors back', () => {
+      brew.until('mutants');
+      usedUp('taste');
+      skip();
+      assert.deepEqual(brew.scheduled(), ['mutants#2']);
+      lived();
+      assert.deepEqual(brew.scheduled(), ['gauge#2']);
+      assert.deepEqual(brew.routeOf('gauge'), { from: 'mutants', why: 'findings' });
+    });
+
+    it('goes on when a person skips both', () => {
+      brew.until('mutants');
+      brew.run('mutants', noDisk);
+      skip();
+      brew.run('taste', noDisk);
+      skip();
+      assert.deepEqual(brew.scheduled(), ['open-pull-request#1']);
+    });
+
+    it("sends survivors no round answered back when a person skips the fix of the Taster's findings", () => {
+      for (const digit of ['2', '3', '4']) {
+        brew.until('mutants');
+        brew.run('mutants', done());
+        brew.run('taste', wrongCode);
+        brew.run('implement', done(), { tip: sha(digit) });
+      }
+      reviewed(wrongCode);
+      brew.accept({
+        kind: 'answer',
+        batchId: brew.batchId,
+        by: 'ada',
+        via: 'terminal',
+        answers: [],
+        findings: { fix: [1], ignore: [] },
+      });
+      brew.run('implement', noDisk);
+      const reason = stop();
+      assert.equal(reason?.kind === 'blocked' ? reason.skipsTo : 'none', undefined);
+      skip();
+      assert.deepEqual(brew.scheduled(), ['gauge#2']);
+    });
+
+    it('stops on survivors only a person can answer once the findings beside them are ignored', () => {
+      brew.until('mutants');
+      brew.run('mutants', underClaude, {
+        mutants: [{ ...survivor, file: '.claude/skills/x/run.ts' }],
+      });
+      brew.run('taste', underClaude);
+      brew.accept({
+        kind: 'answer',
+        batchId: brew.batchId,
+        by: 'ada',
+        via: 'terminal',
+        answers: [],
+        findings: { fix: [], ignore: [1] },
+      });
+      const reason = stop();
+      assert.equal(reason?.kind === 'blocked' ? reason.stepId : undefined, 'mutants');
+    });
+
+    it('runs the docs step and the Taster again when green merged a moved base in that round', () => {
+      reviewed(approved);
+      killed();
+      brew.run('fine', done());
+      brew.run('green', done(), { merged: sha('3') });
+      assert.deepEqual(brew.scheduled(), ['docs#2']);
+      brew.run('docs', done());
+      assert.deepEqual(brew.scheduled(), ['mutants#2', 'taste#2']);
     });
 
     it("still sends the Taster's findings back when the Gauger dismissed every survivor with no commit", () => {
