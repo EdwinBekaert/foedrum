@@ -18,7 +18,8 @@ const ACTED_ON = new RegExp(
   [
     String.raw`(?<link>(?:https?://(?:www\.)?|(?<![\w./-])www\.)[^\s/<>()]+/[\w.-]+/[\w.-]+/(?:issues|pull|discussions|commit)/\w+)`,
     String.raw`(?<address>https?://[^\s<>()]+)`,
-    String.raw`(?<ref>(?:[\w.-]+(?:/[\w.-]+)?)?#\d+)`,
+    // From a word's first character alone, so a long word is not searched again from each one.
+    String.raw`(?<ref>(?:(?<![\w.-])[\w.-]+(?:/[\w.-]+)?)?#\d+)`,
     String.raw`(?<short>(?<![\w-])GH-\d+)`,
     // A team's name ends in no full stop, which the sentence around it may.
     String.raw`(?<mention>(?<![A-Za-z0-9])@[A-Za-z0-9][\w-]*(?:/[\w.-]*[\w-])?)`,
@@ -71,11 +72,28 @@ const markCode = (text: string): string => {
     .join('\n');
 };
 
-/** `text` with each piece GitHub may act on nothing in replaced by what `put` gives for it. */
-const setAside = (text: string, put: (piece: string) => string): string =>
-  markCode(text).replace(QUIET, (piece: string) =>
-    LITERAL.test(piece) ? piece : put(piece.replaceAll('\0', '')),
-  );
+/** A line in a piece that may start a list item, where GitHub ends the text before it. */
+const LATER_ITEM = /\n[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]/;
+
+/**
+ * `text` with each piece GitHub may act on nothing in replaced by what `put` gives for it. A piece
+ * is `unsure` when its backticks may pair otherwise on GitHub: from the first pair that reaches
+ * into a later list item to the end of the paragraph.
+ */
+const setAside = (text: string, put: (piece: string, unsure: boolean) => string): string => {
+  const marked = markCode(text);
+  let unsureTo = 0;
+  return marked.replace(QUIET, (piece: string, ...rest: unknown[]) => {
+    if (LITERAL.test(piece)) return piece;
+    const { run } = rest.at(-1) as { run?: string };
+    const at = rest.at(-3) as number;
+    if (run !== undefined && at >= unsureTo && LATER_ITEM.test(piece)) {
+      const length = marked.slice(at).search(/\n[ \t\r]*\n/);
+      unsureTo = length === -1 ? marked.length : at + length;
+    }
+    return put(piece.replaceAll('\0', ''), run !== undefined && at < unsureTo);
+  });
+};
 
 /** `text` with what GitHub would act on outside its code spans made harmless, but for `had`'s. */
 const defused = (text: string, had: string): string => {
@@ -123,7 +141,9 @@ export const harmless = (text: string, had = ''): string => {
   const quiet: string[] = [];
   // First in place, where the lines around say what is code, then with the quiet pieces stood
   // aside. No argument of a command holds a NUL, so no text can pose as a piece's place.
-  const apart = setAside(defused(text, had), (piece) => `\0${quiet.push(piece) - 1}\0`);
+  const apart = setAside(defused(text, had), (piece, unsure) =>
+    unsure ? piece : `\0${quiet.push(piece) - 1}\0`,
+  );
   return defused(
     apart,
     setAside(had, () => ' '),
