@@ -393,6 +393,8 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
       },
     });
     const reviewSession = shell.reviewSession ?? assert.fail('serveShell gives no review session');
+    const recorded = (type: string): boolean =>
+      w.f.store.eventsAfter(0).some(({ event }) => event.type === type);
     let tick = 0;
     await w.serve(
       { reviewSession, settings: watched.settings },
@@ -401,6 +403,14 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
           tick += 1;
           if (tick === 1) watched.write(changed);
           if (tick === 5) await w.review();
+          // The review does real file work beside the passes, which the fake clock does not wait
+          // for: a slow disk would let serve stop before claude. So no pass goes on while it runs.
+          while (
+            recorded('pull_request.review_started') &&
+            !recorded('pull_request.review_ended')
+          ) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
         },
       },
     );
