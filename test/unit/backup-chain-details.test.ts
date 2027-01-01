@@ -13,7 +13,7 @@ import {
   defaultAgentFor,
   noneServes,
 } from '../../src/cli/agent-chain.ts';
-import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/resume.ts';
+import { type ResumeSetup, runResume } from '../../src/cli/resume.ts';
 import { mergedModels, type ServeRepository, serveSetup } from '../../src/cli/serve-config.ts';
 import { serveShell } from '../../src/cli/serve-shell.ts';
 import { createChainMemory, heldUntil, RETRY_MS } from '../../src/engine/agent-memory.ts';
@@ -48,11 +48,12 @@ import {
   WEB_CLONE,
 } from '../helpers/project-serve.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
+import { fakeResumeShell } from '../helpers/resume-shell.ts';
 import { brewer, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
-import { claudeOnDisk } from '../helpers/session-agent.ts';
 import {
   batchOf,
+  claude,
   crashed,
   fresh,
   id,
@@ -489,7 +490,12 @@ describe('a session an agent could not resume', () => {
         },
         worktree: worktree(1),
       }),
-      eventBuilders['step.finished']({ ...plan(n), outcome: { ...crashed, lostSession: true } }),
+      // Each run reports its program, so each is known to have held the session.
+      eventBuilders['step.finished']({
+        ...plan(n),
+        outcome: { ...crashed, lostSession: true },
+        program: claude,
+      }),
     ];
     const step = batchOf([...on(1, 'sub'), ...on(2, 'api'), ...on(3, 'api')]).steps.get('plan');
     const onAnother = (n: number): boolean => {
@@ -750,30 +756,11 @@ describe('foedrum resume of an attempt that ran on a backup', () => {
     ] as const) {
       assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
     }
-    const written: { apiKeyHelper?: string }[] = [];
-    const shell: ResumeShell = {
-      cwd: join(sep, 'brewery'),
-      running: () => assert.fail('no running batch is taken over'),
-      openStore: () => ({ ...store, close: () => {} }),
-      setup: async () => ({ kind: 'ready', setup }),
-      worktrees: async () => ({
-        recreate: async (of, commit) => ({ path, branch: `foedrum/${of.batchId}/plan/1`, commit }),
-        checkout: () => assert.fail('no Brewery order is resumed here'),
-      }),
-      ...claudeOnDisk,
-      writeSettings: (_file, settings) => {
-        written.push(settings as { apiKeyHelper?: string });
-      },
-      writeSystemPrompt: () => {},
-      terminal: { tty: true },
-      env: {},
-      platform: 'linux',
-      claude: async () => 0,
-      now: () => t0,
-      heartbeat: () => () => {},
-      say: () => {},
-      pid: 4242,
-    };
+    const { shell, written } = fakeResumeShell(store, setup, async (of, commit) => ({
+      path,
+      branch: `foedrum/${of.batchId}/plan/1`,
+      commit,
+    }));
 
     const resumed = await runResume({ batch: '31-1' }, shell);
     store.close();
@@ -852,30 +839,10 @@ describe('foedrum resume of an attempt that ran on a backup', () => {
         tx.append(event);
       }
     });
-    const written: { apiKeyHelper?: string }[] = [];
-    const shell: ResumeShell = {
-      cwd: join(sep, 'brewery'),
-      running: () => assert.fail('no running batch is taken over'),
-      openStore: () => ({ ...store, close: () => {} }),
-      setup: async () => ({ kind: 'ready', setup }),
-      worktrees: async () => ({
-        recreate: async (of, commit) => ({ ...worktreeOf(of.batchId, of.stepId), commit }),
-        checkout: () => assert.fail('no Brewery order is resumed here'),
-      }),
-      ...claudeOnDisk,
-      writeSettings: (_file, settings) => {
-        written.push(settings as { apiKeyHelper?: string });
-      },
-      writeSystemPrompt: () => {},
-      terminal: { tty: true },
-      env: {},
-      platform: 'linux',
-      claude: async () => 0,
-      now: () => t0,
-      heartbeat: () => () => {},
-      say: () => {},
-      pid: 4242,
-    };
+    const { shell, written } = fakeResumeShell(store, setup, async (of, commit) => ({
+      ...worktreeOf(of.batchId, of.stepId),
+      commit,
+    }));
 
     const resumed = await runResume({ batch: '13-1', step: 'prove#1' }, shell);
     store.close();
