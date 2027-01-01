@@ -1862,6 +1862,84 @@ describe('loadRecipes: a parallel group of lens steps', () => {
     assert.equal(result.brewers.find('amber', 'correctness')?.blocking, true);
   });
 
+  describe('with Brett', () => {
+    const brett = brewer('brett', { output: { doc: 'mutants.md', schema: 'mutants' } });
+    const mutants = brewerStep('mutants', 'brett', {
+      blocking: true,
+      onBlocked: { findings: { goto: 'cellarman', maxRounds: 2 } },
+    });
+    const files = (children: readonly unknown[]) => grouped(children, [committer, taster, brett]);
+
+    it('loads him beside one Taster, whatever their order', () => {
+      for (const children of [
+        [mutants, correctness],
+        [correctness, mutants],
+      ]) {
+        const amber = loaded(loadRecipes(files(children))).find('amber');
+        assert.deepEqual(amber?.reviews('tasting'), { brett: 'mutants', taster: 'correctness' });
+      }
+    });
+
+    it('names no such pair for a group of Tasters or a step', () => {
+      const amber = loaded(loadRecipes(grouped([correctness, security]))).find('amber');
+      assert.equal(amber?.reviews('tasting'), undefined);
+      assert.equal(amber?.reviews('cellarman'), undefined);
+    });
+
+    it("counts each one's own rounds of a route that goes to the same step", () => {
+      const amber = loaded(loadRecipes(files([mutants, correctness]))).find('amber');
+      assert.ok(amber !== undefined);
+      const round = (attempt: number, from: string): [number, Attempt] => [
+        attempt,
+        { phase: 'scheduled', attempt, deadlineAt: D, route: { from, why: 'findings' } },
+      ];
+      const sent: Batch = {
+        ...batch,
+        steps: new Map([
+          [
+            'cellarman',
+            {
+              id: 'cellarman',
+              inputs: [],
+              attempts: new Map([
+                round(1, 'mutants'),
+                round(2, 'mutants'),
+                round(3, 'correctness'),
+              ]),
+            },
+          ],
+        ]),
+      };
+      assert.equal(amber.rounds(sent, 'mutants', 'findings'), 2);
+      assert.equal(amber.rounds(sent, 'correctness', 'findings'), 1);
+    });
+
+    it('gives the Taster beside him no group, so it reads its own round alone', () => {
+      const result = loadRecipes(files([mutants, correctness]));
+      assert.ok(result.valid);
+      assert.equal(result.brewers.find('amber', 'correctness')?.group, undefined);
+      const tasters = loadRecipes(grouped([correctness, security]));
+      assert.ok(tasters.valid);
+      assert.equal(tasters.brewers.find('amber', 'correctness')?.group, 'tasting');
+    });
+
+    const refusal =
+      'recipes/amber.jsonc: step "mutants" in the parallel group "tasting" has the brewer "brett", whose mutants run in a parallel group only beside one Taster: give the group that step and one Taster\'s step, and nothing else';
+
+    it('refuses him beside two Tasters, or alone', () => {
+      assert.deepEqual(problemsOf(files([mutants, correctness, security])), [refusal]);
+      assert.deepEqual(problemsOf(files([mutants])), [refusal]);
+    });
+
+    it('refuses him beside another Brett step, each of the two named', () => {
+      const again = { ...mutants, id: 'again' };
+      assert.deepEqual(problemsOf(files([mutants, again])), [
+        refusal,
+        refusal.replace('step "mutants"', 'step "again"'),
+      ]);
+    });
+  });
+
   it('refuses a child whose brewer is no Taster', () => {
     const scribe = brewer('scribe');
     assert.deepEqual(

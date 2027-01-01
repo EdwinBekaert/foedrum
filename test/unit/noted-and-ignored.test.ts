@@ -501,8 +501,8 @@ describe('which Brett attempt only recorded its survivors', () => {
     assert.equal(said('unrouted', lived), undefined);
   });
 
-  it('is no one in a group, which goes on or back as one', () => {
-    assert.equal(said('grouped', lived), undefined);
+  it('is one whose send-backs are used up beside a Taster, too', () => {
+    assert.equal(said('grouped', lived), 'went on, noted 1 survivor');
   });
 
   it('is no one with no survivor', () => {

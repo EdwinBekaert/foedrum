@@ -214,8 +214,8 @@ describe('the default Pint and Deep-brew map the code before the Gauger (ADR 039
       fine: twice,
       green: twice,
       mutants: [survived, done],
-      docs: [done],
-      taste: [done],
+      docs: twice,
+      taste: twice,
       'open-pull-request': [done],
     });
     assert.equal(started.filter((step) => step === 'gauge').length, 2, started.join(', '));

@@ -371,7 +371,8 @@ const checkStepLines = (steps: Steps, proof: string | undefined): string[] =>
   });
 
 /**
- * Each step that did not run, with the `when` that was false, and each whose latest attempt did not
+ * Each step that did not run, with the `when` that was false, each the batch passed over as its
+ * earlier run stands, and each whose latest attempt did not
  * succeed that a person's skip went past; a step blocked by findings is the Findings section's.
  */
 export const notRunLines = (steps: Steps, proof: string | undefined, told: Told): string[] =>
@@ -382,7 +383,10 @@ export const notRunLines = (steps: Steps, proof: string | undefined, told: Told)
     const step = steps.batch.steps.get(stepId);
     const latest = step && latestAttempt(step);
     if (latest === undefined) return [`- ${code(stepId)}: not run.`];
-    if (latest.phase === 'finished' && latest.outcome.kind === 'succeeded') return [];
+    if (latest.phase === 'finished' && latest.outcome.kind === 'succeeded') {
+      const stands = steps.batch.stands?.get(stepId);
+      return stands === undefined ? [] : [`- ${code(stepId)}: not run again: ${plain(stands)}.`];
+    }
     if (latest.phase === 'finished' && onFindings(latest.outcome)) return [];
     const past = skipNamed(steps.batch.skipVia?.get(stepId));
     return [
@@ -403,22 +407,24 @@ const tastingSteps = ({ batch, ids }: Steps): string[] =>
   );
 
 /**
- * The last tasting step in the recipe's order, or each child of its parallel group: the steps
- * whose risk left the brief shows.
+ * The last tasting step in the recipe's order, or each child of its parallel group of Tasters: the
+ * steps whose risk left the brief shows. Brett, beside the last Taster, leaves none.
  */
 const lastTasters = (steps: Steps): string[] => {
   const tasters = tastingSteps(steps);
   const last = tasters.at(-1);
   if (last === undefined) return [];
   const group = steps.recipe?.group(last);
-  return group === undefined ? [last] : tasters.filter((id) => steps.recipe?.group(id) === group);
+  const beside = group === undefined ? undefined : steps.recipe?.reviews(group);
+  if (group === undefined || beside !== undefined) return [beside?.taster ?? last];
+  return tasters.filter((id) => steps.recipe?.group(id) === group);
 };
 
 /**
  * Where the last Taster tasted, and the fix rounds since, from the log alone: of a group, the child
  * that tasted latest on the path, since a round back runs only some of them again.
  */
-const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
+export const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
   const onPath = (stepId: string): number => {
     const step = steps.batch.steps.get(stepId);
     const latest = step && latestAttempt(step);

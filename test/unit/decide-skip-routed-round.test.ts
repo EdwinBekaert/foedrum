@@ -70,12 +70,15 @@ const built: Event[] = [
   succeededAttempt('green', 1, undefined, true),
 ];
 
-/** Brett's round, blocked by one surviving mutant, which sends the batch back to the Gauger. */
+/** Brett's round, blocked by one surviving mutant beside an approving Taster, which sends the batch back to the Gauger. */
 const mutated: Event[] = [
   ...built,
   scheduledAttempt('mutants', 1),
   startedAttempt('mutants', 1, SECOND),
   foundFindingsAttempt('mutants', 1),
+  scheduledAttempt('taste', 1),
+  startedAttempt('taste', 1, SECOND),
+  succeededAttempt('taste', 1),
 ];
 
 /** The Cellarman's round blocked by a test it may not change, which sends the batch to the Gauger. */
@@ -119,9 +122,9 @@ const afterSkip = (events: Event[]): string[] =>
 // A routed Gauger round starts at the Gauger's own latest success, FIRST, never at the commit of the
 // step that sent it, so no fixture below starts one anywhere else.
 describe('a skip of a Stuck Gauger round a findings route sent, which committed nothing (ADR 0064)', () => {
-  it("goes on to the docs step after Brett, not to the red proof, when Brett's findings sent the round", () => {
+  it("goes on after Brett and the Taster beside it, not to the red proof, when Brett's findings sent the round", () => {
     const round = [...mutated, scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' })];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, FIRST)), ['docs#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(round, 2, FIRST)), ['open-pull-request#1']);
   });
 
   it("goes on to the Finer after the Cellarman, not to the red proof, when the Cellarman's findings sent the round", () => {
@@ -145,13 +148,13 @@ describe('the status comment of a Stuck Gauger round a findings route sent', () 
   it("names the step the batch goes to in the skip option's line, after Brett's findings sent the round", () => {
     const lines = statusAfter(stuckAtGauge(sent, 2, FIRST));
     const option = lines.find((line) => line.startsWith('- `foedrum skip 100`'));
-    assert.match(option ?? '', /\bdocs\b/);
+    assert.match(option ?? '', /\bopen-pull-request\b/);
   });
 
   it("names the step the batch goes to in the skip option of the Next line, after Brett's findings sent the round", () => {
     const lines = statusAfter(stuckAtGauge(sent, 2, FIRST));
     const next = lines.find((line) => line.startsWith('Next:'));
-    assert.match(next ?? '', /`foedrum skip 100` \([^)]*\bdocs\b/);
+    assert.match(next ?? '', /`foedrum skip 100` \([^)]*\bopen-pull-request\b/);
   });
 
   it('keeps the skip option as it is for a first round that no route sent (regression test)', () => {

@@ -173,7 +173,7 @@ export interface StepBrewer {
    * survivor does.
    */
   blocking?: boolean;
-  /** On a Taster's step in a parallel group: the group. */
+  /** On a Taster's step in a parallel group of Tasters, whose findings go back together: the group. */
   group?: string;
   /** On an interactive step: the recipe's first message to the session. */
   interactive?: { prompt: string };
@@ -519,6 +519,8 @@ interface LineStep {
   sentOnly?: true;
   /** A Taster's step's lenses, in its order. */
   lenses?: readonly string[];
+  /** A Brett step. */
+  brett?: true;
   /** A Taster's step on its own, no child of a group. */
   loneTaster?: true;
   /** A brewer step whose brewer has the docsOnly guard: the recipe's docs step. */
@@ -1114,7 +1116,16 @@ function lineRecipe(
     const { step, field } = partsOf(when);
     return storedFieldsOf(batch, step)?.[field] === false;
   };
-  // A group's children share its findings route's rounds, whichever child sent the batch back.
+  const reviews: Recipe['reviews'] = (group) => {
+    const [brett, taster] = (children.get(group) ?? []).toSorted(
+      (a, b) => Number(at(b).brett === true) - Number(at(a).brett === true),
+    );
+    return brett !== undefined && taster !== undefined && at(brett).brett === true
+      ? { brett, taster }
+      : undefined;
+  };
+  // A group's children share its findings route's rounds, whichever child sent the batch back, but
+  // Brett and the Taster beside each other, which each have a route of their own.
   const line = steps.map(({ id }) => id);
   // A conflict's attempts carry the why of their step's other route: `conflict` asks for it here.
   const routeFor = (id: string, why: RouteWhy): LineRoute | undefined => {
@@ -1126,7 +1137,8 @@ function lineRecipe(
     const route = routeFor(id, why);
     if (route === undefined) return undefined;
     const { group } = at(id);
-    const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
+    const shared = why === 'findings' && group !== undefined && reviews(group) === undefined;
+    const from = shared ? (children.get(group) ?? []) : [id];
     // A findings route may send a round to the proven step instead, for the findings that name its
     // tests, to the docs step, when every finding names a doc, or past its step when the batch
     // skipped that one with test-first off.
@@ -1153,6 +1165,7 @@ function lineRecipe(
     steps: line,
     has: (id) => byId.has(id) || groups.has(id),
     children: (id) => children.get(id),
+    reviews,
     group: (id) => byId.get(id)?.group,
     lenses: (id) => byId.get(id)?.lenses ?? [],
     everyRound: (id) => byId.get(id)?.everyRound === true,
@@ -1168,6 +1181,7 @@ function lineRecipe(
     olderThan: (id) => at(id).olderThan,
     mergesBase: (id) => id === merges,
     proven: (id) => id === proves,
+    proofOf: (id) => steps.find((entry) => entry.proves === id)?.id,
     deadlineMs: (id) => durationMs(at(id).deadline),
     stall: (id) => at(id).stall,
     skip: (batch, id) => {
@@ -1439,12 +1453,21 @@ function ownCheckLine(step: OwnCheckStep): StepLoad {
  * writes the task tree beside its siblings, nor holds the terminal while they run, nor waits for a
  * person's answer.
  */
-function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefined {
+function ungrouped(
+  step: BrewerStep,
+  brewer: BrewerFrontmatter,
+  besideBrett: boolean,
+): string | undefined {
   if (step.interactive === true) {
     return 'is interactive: a parallel group runs its children side by side, and a session needs the terminal to itself';
   }
   if (step.chooses !== undefined) {
     return `has "chooses": "${step.chooses}": a step whose answer a person gives cannot be a child of a parallel group, which goes on only when every child has ended, and a question is no end`;
+  }
+  if (isBrett(brewer)) {
+    return besideBrett
+      ? undefined
+      : `has the brewer "${brewer.name}", whose mutants run in a parallel group only beside one Taster: give the group that step and one Taster's step, and nothing else`;
   }
   if (!isTaster(brewer) && !isStocktaker(brewer)) {
     return `has the brewer "${brewer.name}", which is no Taster: a parallel group runs Tasters' lens steps`;
@@ -1466,6 +1489,7 @@ function brewerLine(
   groupRoute: Route | undefined,
   shelf: Shelf,
   guest: boolean,
+  besideBrett: boolean,
 ): StepLoad {
   const id = stepId(step);
   const shelved = shelf.brewers.get(step.brewer);
@@ -1501,7 +1525,7 @@ function brewerLine(
         `step "${id}" has the brewer "${brewer.name}", with ${what}, which the engine does not follow yet`,
     );
   }
-  const apart = group === undefined ? undefined : ungrouped(step, brewer);
+  const apart = group === undefined ? undefined : ungrouped(step, brewer, besideBrett);
   if (apart !== undefined) return [`step "${id}" in the parallel group "${group}" ${apart}`];
   if (step.interactive === true && (step.lens ?? step.lenses) !== undefined) {
     const field = step.lens === undefined ? 'lenses' : 'lens';
@@ -1605,6 +1629,7 @@ function brewerLine(
     ...(step.onlyWhenSent === true ? { sentOnly: true as const } : {}),
     ...(isTaster(brewer) ? { lenses: named } : {}),
     ...(isTaster(brewer) && group === undefined ? { loneTaster: true as const } : {}),
+    ...(isBrett(brewer) ? { brett: true as const } : {}),
     ...(brewer.guards.includes('docsOnly') ? { docs: true as const } : {}),
     ...(group === undefined ? {} : { group }),
     ...(group !== undefined && step.everyRound === true ? { everyRound: true } : {}),
@@ -1643,7 +1668,8 @@ function brewerLine(
     ...(step.classes === undefined ? {} : { classes: step.classes }),
     // A routed Taster's changes hold the batch up and go back; an approval with findings does not.
     blocking: findings !== undefined,
-    ...(group === undefined ? {} : { group }),
+    // The Taster beside Brett reviews and sends its findings back as one on its own.
+    ...(group === undefined || besideBrett ? {} : { group }),
   };
   return { line, brewer: tasting };
 }
@@ -1655,6 +1681,8 @@ interface ListedStep {
   group?: string;
   /** The group's onFindings route, which its children share. */
   groupRoute?: Route;
+  /** On a child of a group of one Brett step and one Taster's: that it is. */
+  besideBrett?: true;
   /** On a group's child: the Watchman steps before the group, whose fields its `when` may name. */
   watchmen?: ReadonlySet<string>;
 }
@@ -1670,7 +1698,7 @@ const brewerOfStep = (step: Step, { brewers }: Shelf): BrewerFrontmatter | undef
  * `guest` when the recipe is a guest's.
  */
 function loadStep(
-  { step, group, groupRoute, watchmen }: ListedStep,
+  { step, group, groupRoute, watchmen, besideBrett }: ListedStep,
   last: boolean,
   shelf: Shelf,
   guest: boolean,
@@ -1696,7 +1724,7 @@ function loadStep(
   if ('check' in runnable) {
     return isOwnCheck(runnable) ? ownCheckLine(runnable) : checkLine(runnable);
   }
-  return brewerLine(runnable, group, groupRoute, shelf, guest);
+  return brewerLine(runnable, group, groupRoute, shelf, guest, besideBrett === true);
 }
 
 /** Where a step's route back goes, when it has one. */
@@ -1750,11 +1778,14 @@ function listSteps(
     if (unfollowed !== undefined) problems.push(unfollowed);
     groups.set(step.id, step.when);
     const { onFindings } = step;
-    const tasters = step.parallel.some((child) => {
-      const found = shelf.brewers.get(child.brewer);
-      return found !== undefined && isTaster(found.brewer);
-    });
-    if (onFindings === undefined && tasters) {
+    const count = (is: (brewer: BrewerFrontmatter) => boolean): number =>
+      step.parallel.filter((child) => {
+        const found = shelf.brewers.get(child.brewer);
+        return found !== undefined && is(found.brewer);
+      }).length;
+    const tasters = count(isTaster);
+    const besideBrett = step.parallel.length === 2 && tasters === 1 && count(isBrett) === 1;
+    if (onFindings === undefined && tasters > 0) {
       problems.push(
         `step "${step.id}" is a parallel group of Tasters without "onFindings": add "onFindings": { "goto": <a step before the group>, "maxRounds": 2 }, where their findings send the batch back`,
       );
@@ -1767,6 +1798,7 @@ function listSteps(
       index,
       group: step.id,
       watchmen,
+      ...(besideBrett ? { besideBrett: true as const } : {}),
       ...(onFindings === undefined ? {} : { groupRoute: onFindings }),
     }));
   });

@@ -41,7 +41,7 @@ const head: Event[] = [
   recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'a shared path' }),
 ];
 
-/** Brett's round, blocked by one surviving mutant, after the Cellarman's round that committed SECOND. */
+/** Brett's round, blocked by one surviving mutant beside an approving Taster, after the Cellarman's round that committed SECOND. */
 const mutated: Event[] = [
   scheduledAttempt('gauge', 1),
   startedAttempt('gauge', 1, BASE),
@@ -52,6 +52,9 @@ const mutated: Event[] = [
   scheduledAttempt('mutants', 1),
   startedAttempt('mutants', 1, SECOND),
   foundFindingsAttempt('mutants', 1),
+  scheduledAttempt('taste', 1),
+  startedAttempt('taste', 1, SECOND),
+  succeededAttempt('taste', 1),
 ];
 
 /** The attempts that a person's skip of the batch Stuck after `events` schedules, in order. */
@@ -95,7 +98,7 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
       startedAttempt('red', 2, SECOND),
       succeededAttempt('red', 2, undefined, true),
     ];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['docs#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['open-pull-request#1']);
   });
 
   it('goes on after Brett when a brewer succeeded since with the commit it started at', () => {
@@ -104,7 +107,7 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
       startedAttempt('implement', 2, SECOND),
       succeededAttempt('implement', 2, SECOND),
     ];
-    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['docs#1']);
+    assert.deepStrictEqual(afterSkip(stuckAtGauge(between)), ['open-pull-request#1']);
   });
 
   it('goes to the red proof when a brewer succeeded since with a commit of its own', () => {
@@ -148,6 +151,6 @@ describe('a skip of a Stuck Gauger round a findings route sent, after other atte
       scheduledAttempt('gauge', 2, { from: 'mutants', why: 'findings' }),
       stuck,
     ];
-    assert.deepStrictEqual(afterSkip(events), ['docs#1']);
+    assert.deepStrictEqual(afterSkip(events), ['open-pull-request#1']);
   });
 });

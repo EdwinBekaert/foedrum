@@ -2,7 +2,7 @@
 // base's docs part: to the recipe's docs step, the step whose brewer has the docsOnly guard, and not
 // to the findings route's own step. The round counts as one of that route's rounds. A round that mixes
 // docs findings with others, and a recipe with no docs step, keep today's route. Played through
-// `decide` on the shipped recipes: deep-brew's lone Taster, pint's parallel tasting and split-batch,
+// `decide` on the shipped recipes: deep-brew's Taster beside Brett, pint's parallel tasting and split-batch,
 // which has no docs step. The end names the findings that name a docs file in `ofDocs`, as it names
 // the Gauger's in `ofGauger`.
 
@@ -34,11 +34,12 @@ const onPage = findingAt('docs/design/recipes/tasting.md', 26);
 const onRecord = findingAt('docs/adr/0528-a-gauger-round.md');
 const onCode = findingAt('src/poll.ts');
 
-/** deep-brew with its docs step run once and its lone Taster reading: its first attempt runs. */
+/** deep-brew with its docs step and Brett's run once and its Taster reading: its first attempt runs. */
 const tasting: Event[] = [
   ...head('deep-brew'),
   ...ran('implement', 1),
   ...ran('docs', 1),
+  ...ran('mutants', 1),
   ...running('taste'),
 ];
 
@@ -51,7 +52,7 @@ const batchAfter = (events: readonly Event[]) => {
 const deepBrew = shipped.find('deep-brew');
 assert.ok(deepBrew !== undefined);
 
-describe('a lone Taster whose findings all name a docs file', () => {
+describe('the Taster beside Brett, whose findings all name a docs file', () => {
   it('a taste round whose findings all name a docs file goes to the docs step', () => {
     const ended = finishedWith(tasting, 'taste', blockedOn([onPage, onRecord], [0, 1]));
     assert.deepEqual(scheduledOf(ended), [{ step: 'docs#2', route: ROUTE }]);
@@ -74,6 +75,7 @@ describe('a lone Taster whose findings all name a docs file', () => {
       ...ran('docs', 1),
       ...ran('implement', 2, ROUTE),
       ...ran('implement', 3, ROUTE),
+      ...ran('mutants', 1),
       ...running('taste'),
     ];
     assert.equal(deepBrew.rounds(batchAfter(rounds), 'taste', 'findings'), 2);
@@ -93,6 +95,7 @@ describe('a lone Taster whose findings all name a docs file', () => {
       ...ran('implement', 2, ROUTE),
       ...ran('implement', 3, ROUTE),
       ...ran('implement', 4, ROUTE),
+      ...ran('mutants', 1),
       ...running('taste'),
     ];
     const ended = finishedWith(rounds, 'taste', blockedOn([onPage], [0]));
@@ -109,6 +112,7 @@ describe('a lone Taster whose findings all name a docs file', () => {
         stepId: 'docs',
         when: 'no doc describes the change',
       }),
+      ...ran('mutants', 1),
       ...running('taste'),
     ];
     const ended = finishedWith(skipped, 'taste', blockedOn([onPage], [0]));

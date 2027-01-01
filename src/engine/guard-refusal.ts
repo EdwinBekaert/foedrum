@@ -21,15 +21,15 @@ export const provenStepOf = (recipe: Recipe): string | undefined =>
 
 /**
  * The step the findings of `stepId` that name the Gauger's tests go back to: the proven step, when
- * `stepId` is a lone step whose findings route goes to another step, so no group settles it and the
- * route does not already go there.
+ * `stepId`'s findings route goes to another step, and no group of Tasters shares that route: a step
+ * on its own, or the Taster beside Brett.
  */
 export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
   const goto = recipe.routesTo(stepId, 'findings');
   const proven = provenStepOf(recipe);
-  return goto === undefined || goto === proven || recipe.group(stepId) !== undefined
-    ? undefined
-    : proven;
+  const group = recipe.group(stepId);
+  const shared = group !== undefined && recipe.reviews(group) === undefined;
+  return goto === undefined || goto === proven || shared ? undefined : proven;
 }
 
 /**
