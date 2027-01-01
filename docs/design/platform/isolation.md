@@ -21,6 +21,7 @@ The check step of a claimed pull request runs only on a machine at the sandboxed
   For each agent in use, doctor and serve's setup also ask its object whether it can serve each model level in use on it, from `claude --version`, `claude auth status` and what the agent's own attempts recorded ([a usage limit](../engine/usage-window.md), [ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)).
   The agents in use include every [backup](../engine/usage-window.md#the-backup-chain) behind one in use.
   An agent's levels in use are those of the brewer steps that run on it or whose chain holds it, and the Barkeeper's, unless the Barkeeper is turned off or runs on another agent ([ADR 1599a](../../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
+  The Brewery's agent also has the level the [`review` key](../recipes/configuration.md) names, if it names one ([ADR 2397](../../adr/2397-a-review-s-level-and-effort-are-a-setting-and-its-effort-can-be-named-for-one-review.md)).
   Doctor asks none of this where it cannot tell the agents: with no `foedrum.jsonc` that passes its schema, or a `models.jsonc` it cannot read or load, and nothing of an agent the merged models do not define.
   A `claude` that is not installed, or not logged in, is a required problem that names the agent and the fix, the install or `claude auth login`.
   It refuses serve's setup, so `serve`, `brew`, `mash`, `lauter` and `resume` do not start, and `recipe` and `merged` leave their effects to a later `brew` or `serve`.
