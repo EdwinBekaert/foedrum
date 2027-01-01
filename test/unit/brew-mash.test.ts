@@ -104,6 +104,49 @@ describe('runBrew', () => {
       ]);
     });
 
+    it('asks mash-in of a batch that committed with the files its choice replaced', async () => {
+      const setup = mashSetup();
+      const ref = { batchId: '13-1', stepId: 'brew', attempt: 1 };
+      const replaced = {
+        files: [{ path: '.foedrum/recipes/stout.jsonc', instead: 'brewery' as const }],
+        via: 'terminal' as const,
+      };
+      const events = [
+        eventBuilders['batch.ordered']({ batchId: '13-1', order: { issue: 13 } }),
+        recipeChosenBy.label({
+          batchId: '13-1',
+          recipe: 'stout',
+          base: 'a'.repeat(40),
+          projectFiles: true,
+          replaced,
+        }),
+        eventBuilders['step.scheduled'](ref),
+        eventBuilders['step.started']({
+          ...ref,
+          worktree: { repo: 'acme/web', path: '/work/brew', branch: 'b', commit: 'a'.repeat(40) },
+        }),
+        eventBuilders['step.finished']({ ...ref, tip: 'c'.repeat(40) }),
+        eventBuilders['batch.stuck']({ batchId: '13-1', options: ['retry', 'recipe', 'cancel'] }),
+      ];
+      const asks = shell(behave.needInput([which(13)]));
+      const store = asks.openStore('');
+      store.withTransaction((tx: Transaction) => {
+        for (const event of events) tx.append(event, t0);
+      });
+      const seen: boolean[] = [];
+      const recipes: ServeSetup['recipes'] = {
+        ...setup.recipes,
+        find: (name, asked) => {
+          if (name === 'mash-in') seen.push(asked?.replaced !== undefined);
+          return setup.recipes.find(name, asked);
+        },
+      };
+
+      await runBrew({ ...setup, recipes }, asks, { ...mash(13), override: true });
+
+      assert.equal(seen[0], true, f.lines.join('\n'));
+    });
+
     it('records the commit the remote has for the base as foedrum mash chooses the recipe', async () => {
       const tip = '9'.repeat(40);
       const push = () =>

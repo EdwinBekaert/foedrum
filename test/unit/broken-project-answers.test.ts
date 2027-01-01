@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { statusRow } from '../../src/cli/status.ts';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import {
+  askedWithAnswer,
   BROKEN_QUESTION,
   replaceable,
   replacementFor,
@@ -16,14 +17,24 @@ import {
 import { type IssueReply, recordReplies } from '../../src/engine/broken-replies.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
-import { type BrokenProject, brokenProject, loadProject } from '../../src/engine/project-files.ts';
+import {
+  type BrokenProject,
+  brokenProject,
+  loadProject,
+  withoutFiles,
+} from '../../src/engine/project-files.ts';
 import type { BreweryFiles } from '../../src/engine/recipe-files.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubIssueComments } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
-import { type Event, MOST_BROKEN_FILES, type StuckReason } from '../../src/schemas/events.ts';
+import {
+  type Event,
+  MAX_FILE_PROBLEM,
+  MOST_BROKEN_FILES,
+  type StuckReason,
+} from '../../src/schemas/events.ts';
 import { brewerFile, writerFile } from '../helpers/brewery-files.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
@@ -80,6 +91,7 @@ interface Pass {
   comments?: (issue: number) => readonly IssueReply[];
   refuse?: (command: Command) => boolean;
   abort?: boolean;
+  users?: string[];
 }
 
 /** One reading of the replies; what it issued, read, failed on and was refused. */
@@ -88,6 +100,7 @@ const read = async ({
   comments = () => [reply()],
   refuse = () => false,
   abort = false,
+  users = ['ann'],
 }: Pass) => {
   const issued: Command[] = [];
   const issues: number[] = [];
@@ -113,7 +126,7 @@ const read = async ({
         return comments(issue);
       },
       brewery: 'acme/brewery',
-      users: ['ann'],
+      users,
       clock: () => new Date(AFTER),
       failed: (what) => failures.push(what),
       refused: (batchId, why) => refusals.push(`${batchId}: ${why}`),
@@ -219,6 +232,12 @@ describe('a reply about broken files', () => {
 
     assert.deepEqual(failures, ['reading the replies on acme/brewery#12']);
     assert.deepEqual(issued, [{ ...answered('again'), batchId: 'b2' }]);
+  });
+
+  it('takes the reply of a user whose login users names with capitals', async () => {
+    const { issued } = await read({ users: ['Ann'], comments: () => [reply({ by: 'ann' })] });
+
+    assert.deepEqual(issued, [{ ...answered('again'), by: 'ann' }]);
   });
 
   it('answers nothing once it was told to stop', async () => {
@@ -517,6 +536,20 @@ describe("what a repository's broken files are named as", () => {
     assert.equal(broken.more, 2);
   });
 
+  it('cuts what is wrong with a file at the length the log keeps', () => {
+    const broken = loaded({ recipes: [unreadable('mild', 'x '.repeat(MAX_FILE_PROBLEM))] });
+
+    assert.equal(broken.files[0]?.problem.length, MAX_FILE_PROBLEM);
+  });
+
+  it('leaves a replaced lens out of the files of the repository', () => {
+    const own = ownFiles({ lenses: [lensFile('diff/malt', 'Mind the malt.\n')] });
+    const paths = new Set(own.lenses.map(({ path }) => path));
+    assert.equal(paths.size, 1);
+
+    assert.deepStrictEqual(withoutFiles(own, paths).lenses, []);
+  });
+
   it('names a broken file that shows only once another is left out', () => {
     // A rule that leads outside is read only when every file of the load parses.
     const broken = loaded({
@@ -603,6 +636,18 @@ describe('a kept answer about broken files', () => {
   it('does not hold for another repository', () => {
     assert.equal(held({}, 'acme/app'), undefined);
   });
+
+  it('leaves a choice not made yet nothing an earlier one replaced, where no answer holds', () => {
+    const recipes = { broken: () => undefined };
+    const replaced = {
+      files: [{ path: STOUT.path, instead: 'brewery' as const }],
+      via: 'terminal' as const,
+    };
+
+    const asked = askedWithAnswer(state, recipes, { repo: 'acme/web', commit: BASE, replaced });
+
+    assert.deepStrictEqual(asked, { repo: 'acme/web', commit: BASE });
+  });
 });
 
 describe('a stop about broken files', () => {
@@ -647,6 +692,16 @@ describe('a stop about broken files', () => {
 
     for (const path of paths) assert.ok(detail.includes(path), detail);
     assert.ok(detail.endsWith(' (foedrum stuck)'), detail);
+  });
+
+  it('counts no unnamed file in the status comment where every one is named', () => {
+    const batch = fold(askingAll(reason())).batches.get('b1');
+    assert.ok(batch !== undefined);
+
+    const text = renderStatus(batch);
+
+    assert.match(text, /^- .*stout.*Brewery version/m);
+    assert.doesNotMatch(text, /and 0 more/);
   });
 
   it('says in the status comment what is wrong beyond the files, and how many are not named', () => {
