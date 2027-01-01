@@ -303,7 +303,12 @@ describe('serveShell: the session of a review of a pull request', () => {
 
   it('runs a review on the strongest model short of the dearest that the agent names', async () => {
     const claude = {
-      models: { light: 'the-light', strong: 'the-strong', standard: 'the-standard' },
+      models: {
+        light: 'the-light',
+        extreme: 'the-extreme',
+        strong: 'the-strong',
+        standard: 'the-standard',
+      },
       efforts: { small: 'low' },
     };
     const inputs = serveInputs();
@@ -403,6 +408,21 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
     });
 
     assert.equal(optionValue(args, '--model'), 'the-new-model');
+  });
+
+  it("gives claude the agent's own settings as models.jsonc holds them now", async () => {
+    const apiKeyHelper = '/home/ann/bin/new-key-helper';
+    const { settings } = await reviewedAfter({
+      models: agentsFile({
+        claude_sub: {
+          models: { light: 'claude-haiku-5-5' },
+          efforts: { small: 'low' },
+          settings: { apiKeyHelper },
+        },
+      }),
+    });
+
+    assert.equal((JSON.parse(settings) as ClaudeRun['settings']).apiKeyHelper, apiKeyHelper);
   });
 
   it('allows the commands the repository names as its tools now', async () => {
