@@ -264,8 +264,8 @@ export const cliFromCheckout = async (
           cwd,
           env,
           platform: process.platform,
-          exec: options?.exec ?? execProcess,
-          resolve: options?.resolve ?? resolveExecutable,
+          exec: options?.exec,
+          resolve: options?.resolve,
           clock: now,
         };
         const { readStanding } = await import('./agent-standing.ts');

@@ -12,7 +12,8 @@ import { loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
 import type { StepLevels } from '../engine/recipe-files.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
-import type { ExecProcess } from '../platform/processes.ts';
+import { resolveExecutable } from '../platform/executables.ts';
+import { type ExecProcess, execProcess } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { type Agents, DEFAULT_AGENT, ModelLevel } from '../schemas/models.ts';
 import { brewerForcedEnv } from '../schemas/runner-env.ts';
@@ -127,12 +128,19 @@ export const standingOf = async (
   return { out, waiting: needed };
 };
 
+/** An `AgentMachine` whose runner and resolver are this machine's own where none is given. */
+type CommandMachine = Omit<AgentMachine, 'exec' | 'resolve'> & {
+  exec?: ExecProcess | undefined;
+  resolve?: AgentMachine['resolve'] | undefined;
+};
+
 /** The standing over `events`, from the Brewery's files as they are now. */
 export const readStanding = async (
-  machine: AgentMachine,
+  { exec = execProcess, resolve = resolveExecutable, ...rest }: CommandMachine,
   events: readonly StoredEvent[],
   waiting: boolean,
 ): Promise<Standing> => {
+  const machine: AgentMachine = { ...rest, exec, resolve };
   const text = (...path: string[]): string | undefined => {
     const file = join(machine.cwd, ...path);
     return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
