@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { levelsInUse } from '../../src/cli/serve-config.ts';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
@@ -47,7 +47,8 @@ describe('a review whose level the agent does not have when it starts', () => {
     models: Agent['models'],
     review?: ReviewSettings['review'],
   ): Promise<string> => {
-    const setup = webSetup('/work/root');
+    // serve refuses a work root without its drive on Windows.
+    const setup = webSetup(resolve('/work/root'));
     const session = reviewSessionOf({
       setup,
       git: fakeGit(() => assert.fail('no git command')).git,
