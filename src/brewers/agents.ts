@@ -18,6 +18,13 @@ export const programOf = (kind: string): AgentProgram | undefined =>
   AGENTS.find((agent) => agent.name === kind);
 
 /**
+ * The object that runs a plan of the kind `kind`, picked at each start; `fallback` for a plan with
+ * no kind, or one Foedrum lacks.
+ */
+export const programFor = (kind: string | undefined, fallback: AgentProgram): AgentProgram =>
+  (kind === undefined ? undefined : programOf(kind)) ?? fallback;
+
+/**
  * What a program with no sandbox of its own is held by: its permission rules alone. Check steps
  * keep Foedrum's own sandbox, so what that one lacks here is still said.
  */

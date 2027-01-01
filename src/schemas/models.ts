@@ -69,7 +69,7 @@ export interface Agent {
   tasted: TastedEntry[];
 }
 
-/** The agent every brewer step runs on when foedrum.jsonc names none. */
+/** The agent a brewer step runs on when neither it nor foedrum.jsonc names one. */
 export const DEFAULT_AGENT = 'claude_sub';
 
 /** The agents of a merged models.jsonc, by name. */
@@ -78,6 +78,12 @@ export type Agents = Readonly<Record<string, Agent>>;
 /** The agent `name` of `agents`; own names only, since "constructor" is a property of every object. */
 export const agentOf = (agents: Agents, name: string): Agent | undefined =>
   Object.hasOwn(agents, name) ? agents[name] : undefined;
+
+/** What is said of an agent that none of the merged `agents` is. */
+export const undefinedAgent = (agents: Agents, name: string): string => {
+  const defined = Object.keys(agents).sort().join(', ');
+  return `the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`;
+};
 
 /** What models.jsonc takes of one kind of agent. */
 export interface AgentKind {

@@ -1,4 +1,4 @@
-// What doctor and serve's start say of the agent in use: whether it can serve each level, what its
+// What doctor and serve's start say of an agent in use: whether it can serve each level, what its
 // own attempts remember and what it cannot do. The rules are docs/design/platform/isolation.md's and
 // docs/design/recipes/configuration.md's.
 

@@ -208,10 +208,13 @@ export interface DriverOptions {
   /** The id of a new session, none for an agent that picks its own; default `randomUUID`. */
   sessionId?: () => string | undefined;
   /**
-   * The agent every brewer attempt runs on, as foedrum.jsonc names it, recorded on the session of
-   * each attempt, one that resumes an older session included; default `claude_sub`.
+   * The agent a brewer attempt whose step names none runs on, as foedrum.jsonc names it, recorded
+   * on the session of each such attempt, one that resumes an older session included; default
+   * `claude_sub`.
    */
   agent?: string;
+  /** The agent the step of `attempt` names, if it names one: its session records that one. */
+  stepAgent?: (attempt: AttemptRef) => string | undefined;
   /**
    * Which of the batches its owner held at its start it drives on: every one by default. An
    * interactive driver keeps none, so a batch it left earlier lapses within a lease instead of
@@ -556,7 +559,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   } = options;
   // Read at each use: they follow foedrum.jsonc.
   const openOrders = (): number => options.openOrders ?? Number.POSITIVE_INFINITY;
-  const agent = (): string => options.agent ?? DEFAULT_AGENT;
+  const agent = (ref: AttemptRef): string =>
+    options.stepAgent?.(ref) ?? options.agent ?? DEFAULT_AGENT;
   // A report that throws must not stop the driver.
   const report = (notice: DriverNotice): void => {
     try {

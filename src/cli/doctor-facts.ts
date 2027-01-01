@@ -200,8 +200,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
   // Only the exit code is kept: what claude prints names the person's account. The brewers' own
   // environment, so a key exported here is no login of the agent.
   const claudeLogin = async (): Promise<CommandRun | undefined> => {
-    const asks =
-      shell.askLogin ?? agentAsksLogin(config, models, brewery?.defaults?.models, modelsUnreadable);
+    const asks = shell.askLogin ?? agentAsksLogin(config, models, brewery, modelsUnreadable);
     if (claude === undefined || !asks) return undefined;
     const env = brewerBaseEnv(shell.env ?? process.env, shell.platform);
     const { exitCode } = await exec(claude.path, LOGIN_CHECK_ARGS, {

@@ -23,6 +23,7 @@ import {
   type StepBrewers,
 } from './recipe-files.ts';
 import { type Asked, recipeVersion } from './recipes.ts';
+import { type StepAgents, stepAgentProblems } from './step-agents.ts';
 
 /** A repository's own files, each by its path in the repository, under `.foedrum/`. */
 export type ProjectFiles = Required<FilesByKind>;
@@ -39,6 +40,8 @@ export interface ProjectSettings {
   running?: boolean;
   /** The name of the brewer that cleans claimed issues: a project's file of it must give a cleaned text. */
   sanitizer?: string | undefined;
+  /** The agents of models.jsonc: a step of a project's recipe that names one must fit it. */
+  stepAgents?: StepAgents | undefined;
 }
 
 /** The Brewery's files with each file of a repository's own in place of the one of its name. */
@@ -49,7 +52,8 @@ const over = (own: ProjectFiles, brewery: BreweryFiles): BreweryFiles => ({
 
 /**
  * Why a project's recipe may not have `step`: whoever merges into one repository writes it, so it
- * reaches no further than a pull request for an order of that repository.
+ * reaches no further than a pull request for an order of that repository. It may name any agent of
+ * models.jsonc for a step, and with it that agent's login.
  */
 function reachesPast(step: Step, unsandboxed: boolean): string | undefined {
   if ('action' in step) {
@@ -178,6 +182,18 @@ const unfitSanitizer = (
       : [],
   );
 
+/** What keeps the agents the steps of a project's recipes name from running them. */
+const unfitAgents = (
+  { catalog }: Loaded,
+  ownPaths: ReadonlySet<string>,
+  stepAgents: StepAgents | undefined,
+): string[] =>
+  stepAgents === undefined
+    ? []
+    : catalog.stepLevels
+        .filter(({ path, agent }) => ownPaths.has(path) && agent !== undefined)
+        .flatMap((step) => stepAgentProblems(step, stepAgents));
+
 /** The recipes whose batches are held: a project's own, and those naming a brewer or lens of one. */
 const heldRecipes = (loaded: Loaded, ownPaths: ReadonlySet<string>): ReadonlySet<string> => {
   const owned = (files: readonly { name: string; path: string }[]) =>
@@ -214,7 +230,7 @@ export function loadProject(
   brewery: BreweryFiles,
   repo: string,
   own: ProjectFiles,
-  { turnedOff = {}, unsandboxed, running, sanitizer }: ProjectSettings,
+  { turnedOff = {}, unsandboxed, running, sanitizer, stepAgents }: ProjectSettings,
 ): LoadedRecipes {
   const loaded = loadRecipes(over(own, brewery), turnedOff);
   const refused = refusedSteps(own.recipes, unsandboxed);
@@ -226,6 +242,9 @@ export function loadProject(
       : [
           ...turnedOffNeeds(loaded, own, turnedOff),
           ...unfitSanitizer(loaded, ownPaths, sanitizer),
+          // The Brewery's models.jsonc may drop an agent under a batch that runs already, whose
+          // plan then fails its attempt with the reason.
+          ...unfitAgents(loaded, ownPaths, stepAgents),
         ]),
     ...outsideRules(loaded, ownPaths),
     ...refused,

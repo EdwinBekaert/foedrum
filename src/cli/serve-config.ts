@@ -5,6 +5,7 @@
 
 import { join } from 'node:path';
 import { isolationOf, programOf } from '../brewers/agents.ts';
+import { hasOwnLogin } from '../brewers/claude/kind.ts';
 import type { RepositorySetup } from '../checks/check-runner.ts';
 import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
 import { breweryMapPath } from '../checks/test-map.ts';
@@ -22,11 +23,13 @@ import {
   type StepBrewer,
   type StepBrewers,
   type StepChecks,
+  type StepLevels,
 } from '../engine/recipe-files.ts';
 import type { Asked, RecipeDuties, Recipes } from '../engine/recipes.ts';
 import { rolesOf } from '../engine/roles.ts';
 import { missingSchedules, scheduleOrderProblems } from '../engine/schedules.ts';
 import type { Shelf } from '../engine/shelf.ts';
+import { stepAgentProblems } from '../engine/step-agents.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import {
@@ -48,6 +51,7 @@ import {
   type ModelLevel,
   ModelsConfig,
   tastedKey,
+  undefinedAgent,
 } from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readJsonc } from '../schemas/read.ts';
@@ -55,8 +59,10 @@ import { brewerForcedEnv } from '../schemas/runner-env.ts';
 import type { z } from '../schemas/zod.ts';
 import { managedClonePath, repoFolder, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
 import type { Diagnosis, DoctorFacts } from './doctor.ts';
-import { agentChecks } from './doctor-agent.ts';
+import { type AgentChecks, agentChecks } from './doctor-agent.ts';
 import type { QuietHours } from './notify.ts';
+
+export { undefinedAgent };
 
 /** What serve reads before it touches anything. */
 export interface ServeInputs {
@@ -189,10 +195,15 @@ export interface ServeSetup {
   /** The state branch's worktree: `<workRoot>/state`. */
   stateWorktree: string;
   repositories: readonly ServeRepository[];
-  /** The name of the agent every brewer step runs on: `agent` of foedrum.jsonc. */
+  /**
+   * The name of the agent a brewer step that names none runs on, and the reviews, small fixes and
+   * the sanitizer: `agent` of foedrum.jsonc.
+   */
   agent: string;
   /** That agent as models.jsonc defines it. */
   models: Agent;
+  /** Every agent of models.jsonc by name: a step's attempts run on the one it names. */
+  agents: Agents;
   recipes: Recipes;
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
   defaultRecipe: string;
@@ -255,7 +266,7 @@ export interface ServeSetup {
   fixLines?: number;
   /**
    * The brewer a small fix names, of the Brewery or a default, never of a repository, at the level
-   * and effort of its first step in the recipes.
+   * and effort of its first step in the recipes on the Brewery's agent.
    */
   fixBrewer: (name: string) => Pick<StepBrewer, 'brewer' | 'instructions'> | undefined;
   /** How many distinct batches must cite a proposal of a learning list before a person sees it. */
@@ -397,12 +408,6 @@ export const mergedModels = (
   return { ...mine, ...Object.fromEntries(merged) };
 };
 
-/** What a command says of an agent that none of the merged `agents` is. */
-export const undefinedAgent = (agents: Agents, name: string): string => {
-  const defined = Object.keys(agents).sort().join(', ');
-  return `the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`;
-};
-
 /** What a command that needs the Brewery's name says when foedrum.jsonc has none. */
 export const NAME_THE_BREWERY = 'foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>"';
 
@@ -520,6 +525,48 @@ export const levelsInUse = (
   return barkeeper.agent === agent ? [...stepLevels, barkeeper.brewer.model] : [...stepLevels];
 };
 
+/** The agents in use that models.jsonc defines: the Brewery's, and each a brewer step names. */
+export const agentsInUse = (
+  agents: Agents,
+  breweryAgent: string,
+  steps: readonly Pick<StepLevels, 'agent'>[],
+): { name: string; agent: Agent }[] =>
+  [...new Set([breweryAgent, ...steps.flatMap(({ agent }) => agent ?? [])])].flatMap((name) => {
+    const agent = agentOf(agents, name);
+    return agent === undefined ? [] : [{ name, agent }];
+  });
+
+/** What doctor and serve's start say of each agent in use, over the levels it runs. */
+export const checksOfAgents = (
+  inUse: readonly { name: string; agent: Agent }[],
+  breweryAgent: string,
+  steps: readonly Pick<StepLevels, 'model' | 'agent'>[],
+  config: BreweryConfig | undefined,
+  facts: DoctorFacts,
+): AgentChecks | undefined => {
+  const checked = inUse.flatMap(({ name, agent }) => {
+    const levels = steps
+      .filter((step) => (step.agent ?? breweryAgent) === name)
+      .map(({ model }) => model);
+    // claude's own login, asked for one agent, says nothing of an agent that logs in itself.
+    const { login: _, ...noLogin } = facts;
+    const made = agentChecks(
+      name,
+      agent,
+      levelsInUse(levels, config, name),
+      hasOwnLogin(agent.settings) ? noLogin : facts,
+    );
+    return made === undefined ? [] : [made];
+  });
+  return checked.length === 0
+    ? undefined
+    : {
+        problems: checked.flatMap(({ problems }) => problems),
+        lines: checked.flatMap(({ lines }) => lines),
+        startNotes: checked.flatMap(({ startNotes }) => startNotes),
+      };
+};
+
 /** Whether the Brewery turns the Barkeeper off, so that its session never opens. */
 export const barkeeperTurnedOff = ({ turnedOff }: BreweryConfig): boolean =>
   turnedOff?.brewers?.includes('barkeeper') === true;
@@ -549,16 +596,17 @@ const barkeeperProblems = (
 /**
  * The Brewery-file checks serve, brew and resume refuse by and `foedrum doctor` reports, with the
  * same line, added to `problems` all at once: models.jsonc, what foedrum.jsonc must
- * name, the default recipe, what it turns off, each step's level and effort and its `barkeeper` key. `config` is foedrum.jsonc as it was
- * read, undefined when it did not pass, which is its reader's problem to say. Returns the agent
- * foedrum.jsonc names with its name, undefined when a models file did not pass or none defines it.
+ * name, the default recipe, what it turns off, each step's agent, level and effort and its
+ * `barkeeper` key. `config` is foedrum.jsonc as it was read, undefined when it did not pass, which
+ * is its reader's problem to say. Returns the agent foedrum.jsonc names with its name, and every
+ * agent; undefined when a models file did not pass or none defines that agent.
  */
 export const breweryFileProblems = (
   config: BreweryConfig | undefined,
   files: Pick<ServeInputs['files'], 'models' | 'brewery'>,
   loaded: ReturnType<typeof loadRecipes>,
   problems: string[],
-): { name: string; agent: Agent } | undefined => {
+): { name: string; agent: Agent; agents: Agents } | undefined => {
   const agents = mergedModels(files.models, files.brewery.defaults?.models, problems);
   const name = config?.agent ?? DEFAULT_AGENT;
   const agent = agents === undefined ? undefined : agentOf(agents, name);
@@ -624,24 +672,19 @@ export const breweryFileProblems = (
     problems.push(...unfit.map(({ what, fix }) => `${what}: ${fix}`));
     problems.push(...loaded.turnedOffProblems);
   }
-  // Every step's level and effort has a translation, so no attempt finds out only when it starts.
-  if (agent !== undefined) {
+  // Every step's agent is defined and translates its level and effort, so no attempt finds out only
+  // when it starts.
+  if (agents !== undefined) {
+    const on = { agents, fallback: name };
     for (const step of loaded.valid ? loaded.catalog.stepLevels : []) {
-      const named = `${step.path}: step "${step.stepId}" of the brewer "${step.brewer}" names`;
-      const which = `which the agent "${name}" in models.jsonc has no`;
-      if (!Object.hasOwn(agent.models, step.model)) {
-        problems.push(`${named} the level "${step.model}", ${which} model for`);
-      }
-      if (!Object.hasOwn(agent.efforts, step.effort)) {
-        problems.push(`${named} the effort "${step.effort}", ${which} effort for`);
-      }
+      problems.push(...stepAgentProblems(step, on));
     }
   }
   // Only for a Brewery that has the key and may open the session: any other need not map its levels.
   if (config?.barkeeper !== undefined && !barkeeperTurnedOff(config) && agents !== undefined) {
     barkeeperProblems(config, agents, name, problems);
   }
-  return agent === undefined ? undefined : { name, agent };
+  return agents === undefined || agent === undefined ? undefined : { name, agent, agents };
 };
 
 /** What the Brewery's own files give serve's setup, and the problems they have, all at once. */
@@ -719,14 +762,11 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const agentChecked =
     inputs.facts === undefined || resolved === undefined || !loaded.valid
       ? undefined
-      : agentChecks(
+      : checksOfAgents(
+          agentsInUse(resolved.agents, resolved.name, loaded.catalog.stepLevels),
           resolved.name,
-          resolved.agent,
-          levelsInUse(
-            loaded.catalog.stepLevels.map(({ model }) => model),
-            config,
-            resolved.name,
-          ),
+          loaded.catalog.stepLevels,
+          config,
           inputs.facts,
         );
   // Only what a person must fix refuses: what the agent remembers of its attempts is told, not held.
@@ -794,6 +834,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       repositories.find((each) => sameRepo(each.repo, repo))?.projectFiles !== false,
     reads: projects,
     sanitizer: roles.sanitizerBrewer,
+    stepAgents: { agents: resolved.agents, fallback: resolved.name },
   });
   // Asked with no commit, so no repository's own file: a batch's is `sanitizerAt`'s to give.
   const sanitizer = shelf.brewer(roles.sanitizerBrewer);
@@ -811,6 +852,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       repositories,
       agent: resolved.name,
       models: resolved.agent,
+      agents: resolved.agents,
       recipes: shelf.recipes,
       defaultRecipe: roles.defaultRecipe,
       pullRequestRecipe: roles.pullRequestRecipe,
@@ -863,7 +905,10 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       fixBrewer: (name) => {
         const found = shelf.brewer(name);
         if (found === undefined) return undefined;
-        const step = loaded.catalog.stepLevels.find(({ brewer }) => brewer === name);
+        // A small fix runs on the Brewery's agent, which translates the levels of its steps alone.
+        const step = loaded.catalog.stepLevels.find(
+          ({ brewer, agent = resolved.name }) => brewer === name && agent === resolved.name,
+        );
         const model = step?.model ?? 'standard';
         const effort = step?.effort ?? 'moderate';
         return {

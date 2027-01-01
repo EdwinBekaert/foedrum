@@ -142,6 +142,9 @@ const BrewerStep = z
     effort: Effort.optional().describe(
       'Required: how hard the step thinks, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none',
     ),
+    agent: PathSafeId.optional().describe(
+      "The agent of models.jsonc the step runs on; left out, foedrum.jsonc's",
+    ),
     interactive: z
       .literal(true)
       .optional()

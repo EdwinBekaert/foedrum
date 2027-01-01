@@ -11,6 +11,7 @@ import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import type { Surface } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import type { AttemptPlan } from './agent.ts';
+import { programFor } from './agents.ts';
 import {
   earlierFindingsText,
   type LaterRound,
@@ -190,9 +191,10 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
       model: modelOf(models, brewer),
       effort: effortOf(models, brewer),
       ...(maxTurns === undefined ? {} : { maxTurns }),
-      tools: claudeAgent.permissions(permissions).tools,
+      tools: programFor(models.kind, claudeAgent).permissions(permissions).tools,
       session: { kind: resumes === undefined ? 'new' : 'resume', id: sessionId },
     },
+    kind: models.kind,
     permissions,
     settingsFile: facts.settingsFile,
     // A resumed session has them recorded until it is compacted; then claude reads the file again.

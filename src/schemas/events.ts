@@ -255,10 +255,10 @@ const StoredRightKind = z.string().regex(new RegExp(`^(${RightKind.options.join(
 
 /**
  * The session of a brewer's attempt, so any action can resume the right session: its id, which the
- * driver chose before claude started or the agent gave later, the agent of foedrum.jsonc it ran as
- * (the setup's, also when it resumes an older session), and the worktree it runs in. `resumes`: the
- * session it continues; `fallback`: why it started a new session where its brewer would have
- * resumed one.
+ * driver chose before claude started or the agent gave later, the agent it ran as (its step's, else
+ * foedrum.jsonc's, as the setup of its start has them, also when it resumes an older session), and
+ * the worktree it runs in. `resumes`: the session it continues; `fallback`: why it started a new
+ * session where its brewer would have resumed one.
  */
 export const SessionRef = z.strictObject({
   id: SessionId,

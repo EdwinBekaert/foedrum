@@ -44,6 +44,7 @@ import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import { type Agent, agentOf, undefinedAgent } from '../schemas/models.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
 import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { type RecipesOf, STOCKTAKE_PLAN } from '../schemas/plan.ts';
@@ -91,6 +92,8 @@ import { sendBackChecks } from './send-back.ts';
 export interface AttemptPlans {
   /** The plan of an attempt the driver started; rejects when it cannot be made. */
   plan(attempt: AttemptStart): Promise<AttemptPlan>;
+  /** The agent the step of an attempt names in that recipe, if it names one. */
+  stepAgent(ref: AttemptRef): string | undefined;
   /** The limits of an attempt, from the brewer of its step in the recipe it was scheduled under. */
   limits(ref: AttemptRef): AttemptLimits;
   /**
@@ -200,6 +203,15 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   const outDocOf = (ref: AttemptRef) => brewerOf(ref)?.brewer.output.doc;
+
+  // The agent a step that names `named` runs on: a named one never falls back to another login.
+  const modelsOf = (named: string | undefined): Agent => {
+    if (named === undefined) return options.models;
+    const agents = options.agents ?? {};
+    const agent = agentOf(agents, named);
+    if (agent === undefined) throw new Error(undefinedAgent(agents, named));
+    return agent;
+  };
 
   const stateRoot = stateWorktreePath(workRoot);
 
@@ -389,7 +401,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         instructions: found.instructions,
         worktree: scratch ?? worktree.path,
         inputs,
-        models: options.models,
+        models: modelsOf(found.agent),
         repoTools: own === undefined ? [] : options.repoTools(own.repo),
         sandbox: options.sandbox,
         settingsFile,
@@ -625,6 +637,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       };
     },
     outDoc: outDocOf,
+    stepAgent: (ref) => brewerOf(ref)?.agent,
     otherRepositories: (ref) => {
       const found = brewerOf(ref);
       const batch = state().batches.get(ref.batchId);

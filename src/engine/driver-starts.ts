@@ -73,8 +73,8 @@ export interface AttemptStartsOptions {
   resumes: (attempt: AttemptRef) => boolean;
   limits: DriverOptions['limits'];
   sessionId: () => string | undefined;
-  /** The agent a new session runs on, read at each start: it follows foedrum.jsonc. */
-  agent: () => string;
+  /** The agent `ref` runs on, read at each start: it follows its step and foedrum.jsonc. */
+  agent: (ref: AttemptRef) => string;
   actions: DriverActions | undefined;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
   /** Whether `ref` is an attempt of an interactive step, a person's session. */
@@ -198,9 +198,9 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
   };
 
   /** A new session in `worktree`, with why it starts fresh when its brewer would have resumed one. */
-  const newSession = (worktree: string, fallback: string | undefined) => ({
+  const newSession = (ref: AttemptRef, worktree: string, fallback: string | undefined) => ({
     id: sessionId(),
-    agent: agent(),
+    agent: agent(ref),
     worktree,
     ...(fallback === undefined ? {} : { fallback }),
   });
@@ -317,7 +317,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       const reason = `the base of another repository could not be read: ${messageOf(error)}`;
       return endUnrun(ref, key, started, unstarted(reason));
     }
-    const session = brews(ref) ? { session: newSession(made.path, fallback) } : {};
+    const session = brews(ref) ? { session: newSession(ref, made.path, fallback) } : {};
     const read = bases.length > 0 ? { bases: [...bases] } : {};
     if (!recordOrRelease(key, { ...started, ...session, worktree, ...read })) return false;
     return mergeBase(ref, key, repository, made, fetched);
@@ -393,7 +393,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       const reason = `the attempt could not get its checkouts: ${messageOf(error)}`;
       return fail(unstarted(reason));
     }
-    const session = newSession(made.folder, fallback);
+    const session = newSession(ref, made.folder, fallback);
     return recordOrRelease(key, { ...started, session, checkouts: made.checkouts });
   };
 
@@ -615,7 +615,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     try {
       const { path, start } = await giveBack();
-      const resumedIn = { id: session, agent: agent(), resumes: session, worktree: path };
+      const resumedIn = { id: session, agent: agent(ref), resumes: session, worktree: path };
       return { kind: 'resumed', session: resumedIn, ...(start === undefined ? {} : { start }) };
     } catch (error) {
       const why = `the worktree of ${name} could not be recreated: ${messageOf(error)}`;

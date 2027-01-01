@@ -872,6 +872,7 @@ export const wireDriver = async (
       brewers: setup.brewers,
       recipes: setup.recipes,
       models: setup.models,
+      agents: setup.agents,
       repoTools: (repo) =>
         setup.repositories
           .filter((repository) => sameRepo(repository.repo, repo))
@@ -1259,6 +1260,8 @@ export const wireDriver = async (
     get agent() {
       return live().agent;
     },
+    // Read at each start, so a step's changed agent counts from its next attempt.
+    stepAgent: (ref) => built.of(ref).plans.stepAgent(ref),
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
     reads: (ref) => built.of(ref).attempts.reads(ref),
