@@ -4,8 +4,11 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { rulesAt, rulesNotRead } from '../brewers/attempt-house-yeast.ts';
 import { toolchainOf, writeAttemptSettings } from '../brewers/attempt-settings.ts';
 import { eventsOf } from '../brewers/claude/review.ts';
+import { createCloneReads } from '../brewers/clone-reads.ts';
+import { breweryRules, pickRules } from '../brewers/house-yeast.ts';
 import { BASE_FOLDER, reviewPrompt, reviewSessionRun } from '../brewers/review-session.ts';
 import { passed } from '../checks/gravity.ts';
 import { checksEnv, runSetup, setupRunOf } from '../checks/setup.ts';
@@ -70,7 +73,7 @@ export const reviewSessionOf = ({
   platform,
 }: ReviewSessionDeps): ReviewSession => {
   const { workRoot, models, brewerEnv } = setup;
-  return async ({ inputs, pullRequest, head, files, followUp }, signal) => {
+  return async ({ inputs, pullRequest, head, files, followUp, left, rules }, signal) => {
     try {
       // The setup runs the pull request's code, and a request may be in the log without the
       // command's own check of this machine.
@@ -91,6 +94,16 @@ export const reviewSessionOf = ({
         branchOf(repository.base),
         signal,
       );
+      // Read where the branch merges into, so a rule the pull request adds holds nothing for it.
+      const { files: breweryFiles, keptIn } = rules ?? {
+        files: setup.houseYeast ?? [],
+        keptIn: repository.houseYeast ?? 'repo',
+      };
+      const fromBrewery = breweryRules(breweryFiles, repo, keptIn);
+      const why = rulesNotRead(repo);
+      const read = createCloneReads({ git, clone: () => clone }).gitIn(repo, why);
+      const kept = keptIn === 'brewery' ? fromBrewery.repository : await rulesAt(read, why, tip);
+      const layers = { brewery: fromBrewery.brewery, repository: kept };
       const tree = openPullRequestTree({ git, clone, own });
       const at = { number, head, tip, baseFolder: BASE_FOLDER, from: followUp?.since };
       return await tree(
@@ -132,6 +145,8 @@ export const reviewSessionOf = ({
                 ...inputs,
                 ...(files === undefined ? {} : { files }),
                 ...(followUp === undefined ? {} : { followUp }),
+                ...(left === undefined ? {} : { left }),
+                rules: pickRules(layers, { files: changed, everyLens: true }).inputs,
               }),
               signal,
               timeoutMs: REVIEW_TIMEOUT_MS,

@@ -5,15 +5,15 @@
 
 import type { HouseYeastRule } from '../schemas/house-yeast.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
-import { BREWERY } from '../schemas/lesson.ts';
-import { dispositionsOf } from '../schemas/out-doc.ts';
+import { BREWERY, type LessonSource } from '../schemas/lesson.ts';
+import { dispositionsOf, placeOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
-import { type LessonFacts, namedIn } from './learning-list.ts';
+import { type LessonFacts, lessonName, lessonsOf, namedIn } from './learning-list.ts';
 import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
 import { sameRepo } from './task-tree.ts';
-import { actorOf } from './typed-by.ts';
+import { actorOf, decider } from './typed-by.ts';
 
 /**
  * A house-yeast rule the base already holds: its layer (`brewery`, or a repository's `owner/name`),
@@ -143,18 +143,42 @@ const taughtLines = (batchId: string, taught: Taught): string[] => {
   }
 };
 
+/** The lessons of each of `batches`, each with its batch's id. */
+const allLessons = (batches: readonly Batch[]) =>
+  batches.flatMap((batch) => lessonsOf(batch).map((each) => ({ ...each, batch: batch.id })));
+
+/**
+ * The lines of the lessons a person gave after `since` and by `until` (ms since the epoch), the
+ * newest last.
+ */
+const lessonLines = (batches: readonly Batch[], since: number, until: number): string[] =>
+  allLessons(batches)
+    .flatMap(({ batch, lesson, said, problem }) => {
+      const at = Date.parse(said.at);
+      if (at <= since || at > until) return [];
+      const place = placeOf({ file: problem.path, line: problem.line });
+      const reason = said.why === undefined ? '' : `; reason: ${oneLine(said.why)}`;
+      const line = `${lessonName({ batch, lesson })}: said by a person (${decider(said.by, said.via)}): always ${said.outcome}: ${oneLine(place)}: ${oneLine(problem.what)}${reason}`;
+      return [{ at, line }];
+    })
+    .sort((a, b) => a.at - b.at)
+    .map(({ line }) => line);
+
 /**
  * `proposals` with the sources `state` records only: a source counts when its batch ran that
  * attempt of that step, so a model cannot cite what never ran, and the attempt is no
- * prove attempt.
+ * prove attempt; or when its batch holds that lesson.
  */
 export const recordedSources = (state: State, proposals: readonly Proposed[]): Proposed[] =>
   proposals.map((proposal) =>
     'sources' in proposal
       ? {
           ...proposal,
-          sources: proposal.sources.filter(({ batch, step, attempt }) => {
-            const ran = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
+          sources: proposal.sources.filter((source) => {
+            const batch = state.batches.get(source.batch);
+            if (batch === undefined) return false;
+            if ('lesson' in source) return source.lesson <= lessonsOf(batch).length;
+            const ran = batch.steps.get(source.step)?.attempts.get(source.attempt);
             return ran !== undefined && ran.proof === undefined;
           }),
         }
@@ -175,28 +199,40 @@ export const isSign = (taught: Taught): taught is Exclude<Taught, { kind: 'list'
 
 /**
  * What `state` records for the check of a list's proposals: its batches in the store's
- * order, those with a sign on them, and each proposal an answered list offered and left out.
+ * order, those with a sign on them, and each proposal an answered list offered and left out,
+ * without the lessons it cites that a person said anew since that list's Cropper started: the
+ * list never read what they say now.
  */
 export const lessonFactsOf = (state: State): LessonFacts => {
   const batches = [...state.batches.values()];
+  const words = allLessons(batches);
+  const saidSince = (source: LessonSource, read: number): boolean =>
+    'lesson' in source &&
+    words.some(
+      ({ batch, lesson, said }) =>
+        batch === source.batch && lesson === source.lesson && Date.parse(said.at) > read,
+    );
   return {
     batches: batches.map(({ id, taught }) => ({
       id,
       signed: (taught ?? []).some(isSign),
     })),
-    rejected: batches.flatMap(({ id: batch, taught }) =>
-      (taught ?? []).flatMap((each) =>
-        isSign(each)
-          ? []
-          : each.lessons
-              .filter((_, at) => !each.accepted.includes(at + 1))
-              .map((lesson) => ({
-                id: lesson.id,
-                batch,
-                answeredAt: each.answeredAt,
-                sources: 'sources' in lesson ? lesson.sources : [],
-              })),
-      ),
+    rejected: batches.flatMap((batch) =>
+      (batch.taught ?? []).flatMap((each) => {
+        if (isSign(each)) return [];
+        const asked = askingAttempt(batch, each.stepId);
+        const read = asked === undefined ? Number.POSITIVE_INFINITY : Date.parse(asked.startedAt);
+        return each.lessons
+          .filter((_, at) => !each.accepted.includes(at + 1))
+          .map((lesson) => ({
+            id: lesson.id,
+            batch: batch.id,
+            answeredAt: each.answeredAt,
+            sources: ('sources' in lesson ? lesson.sources : []).filter(
+              (source) => !saidSince(source, read),
+            ),
+          }));
+      }),
     ),
   };
 };
@@ -293,6 +329,8 @@ export const learningsInput = (
         ]
       : attemptLines(batch, cut.read, until, rulesAtBase),
   );
+  // Last, so the budget leaves a person's lessons out after everything else.
+  lines.push(...lessonLines(batches, cut?.read ?? Number.NEGATIVE_INFINITY, until));
   const head = [
     'What the batches of the store handed over, took and were taught. Each line starts with its batch; a line of an attempt names its step and attempt as step#attempt.',
     ...ruleLines(rulesAtBase, unread),

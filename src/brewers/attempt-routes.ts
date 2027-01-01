@@ -46,7 +46,7 @@ import {
   reviewName,
   type ScheduleRoute,
 } from '../schemas/events.ts';
-import { type KeptFinding, tastingOf } from '../schemas/out-doc.ts';
+import { type KeptFinding, placeOf, tastingOf } from '../schemas/out-doc.ts';
 import { PilotPanelOutDoc } from '../schemas/pilot-panel.ts';
 import type { KeptFile, MergeResult } from '../schemas/store.ts';
 import { fixedFor } from './attempt-notes.ts';
@@ -872,7 +872,14 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
     const { by, via, commit, body, comments, more } = review;
     if (via !== undefined) {
       const who = promptDecider(by, via);
-      return [`- ${who} sent it back with this note (${reviewName(id)}):`, ...indented(body)];
+      return [
+        `- ${who} sent it back with this note (${reviewName(id)}):`,
+        ...indented(body),
+        ...comments.flatMap(({ path, line, body: said }) => [
+          `- A problem a review recorded, to fix, at ${placeOf({ file: path, line })}:`,
+          ...indented(said),
+        ]),
+      ];
     }
     return [
       `- Review ${id} by ${by}${commit === undefined ? '' : ` on ${commit}`}:`,

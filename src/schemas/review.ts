@@ -11,6 +11,19 @@ const EarlierAnswer = z.object({
   evidence: z.string(),
 });
 
+/** A problem a review found. `command`: the one that ran its case, when it says one did. */
+const Problem = z.object({
+  number: z.int(),
+  path: z.string(),
+  line: z.int().exactOptional(),
+  what: z.string(),
+  evidence: z.string(),
+  /** How sure the reviewer is that it is a real problem, as a Taster's finding says it. */
+  confidence: z.number().min(0).max(1),
+  checked: z.enum(['run', 'read']),
+  command: z.string().exactOptional(),
+});
+
 /** The session's answer. Model output: nothing of it is shown before it is filtered. */
 export type ReviewAnswer = z.infer<typeof ReviewAnswer>;
 export const ReviewAnswer = z.object({
@@ -19,15 +32,7 @@ export const ReviewAnswer = z.object({
     z.object({ path: z.string(), read: z.boolean(), why: z.string().exactOptional() }),
   ),
   runs: z.array(z.object({ command: z.string(), result: z.string() })),
-  problems: z.array(
-    z.object({
-      number: z.int(),
-      path: z.string(),
-      line: z.int().exactOptional(),
-      what: z.string(),
-      evidence: z.string(),
-    }),
-  ),
+  problems: z.array(Problem),
   notDone: z.array(z.object({ what: z.string(), why: z.string() })),
   rules: z.array(z.object({ rule: z.string(), main: z.string(), branch: z.string() })),
   answers: z.array(EarlierAnswer).exactOptional(),
@@ -51,7 +56,16 @@ export const ReviewEnd = z.discriminatedUnion('kind', [
     items: z.array(ReviewAnswer.shape.items.element).max(MOST_REVIEW_LINES),
     files: z.array(ReviewAnswer.shape.files.element.extend({ notShown })).max(MOST_REVIEW_FILES),
     runs: z.array(ReviewAnswer.shape.runs.element.extend({ notShown })).max(MOST_REVIEW_LINES),
-    problems: z.array(ReviewAnswer.shape.problems.element).max(MOST_REVIEW_LINES),
+    problems: z
+      .array(
+        Problem.extend({
+          // A record an earlier build kept has neither.
+          confidence: Problem.shape.confidence.exactOptional(),
+          checked: Problem.shape.checked.exactOptional(),
+          notShown,
+        }),
+      )
+      .max(MOST_REVIEW_LINES),
     notDone: z.array(ReviewAnswer.shape.notDone.element).max(MOST_REVIEW_LINES),
     rules: z
       .array(

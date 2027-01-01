@@ -76,6 +76,17 @@ export const GitHubListedIssue = GitHubIssue.extend({
   { message: 'An issue carries its dependencies summary', path: ['issue_dependencies_summary'] },
 );
 
+/** An issue read for the line that names a pull request whose review missed it. */
+export const GitHubUpdatedIssue = GitHubIssue.pick({
+  number: true,
+  user: true,
+  body: true,
+  pull_request: true,
+}).extend({
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }).optional(),
+});
+
 /**
  * One item of `GET /repos/{owner}/{repo}/issues/{n}/dependencies/blocked_by`: an issue of any
  * repository, which `repository_url` names.

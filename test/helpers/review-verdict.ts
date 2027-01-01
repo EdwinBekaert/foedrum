@@ -372,6 +372,37 @@ export const reviewRecord = (fields: Partial<ReviewRecord> = {}): ReviewRecord =
   ...fields,
 });
 
+/** One problem of a record: a case that was read, not run, with `fields` over it. */
+export const reviewProblem = (fields: Record<string, unknown> = {}) => ({
+  number: 1,
+  path: 'src/price.js',
+  line: 8,
+  what: 'an order of exactly 100 euro pays full price',
+  evidence: 'return sum > 100 ? sum * 0.9 : sum;',
+  confidence: 0.9,
+  checked: 'read' as const,
+  ...fields,
+});
+
+/** The lines of what `--show` prints of the problem whose lines hold `evidence`, and its number. */
+export const problemShown = (shown: string, evidence: string): { number: number; text: string } => {
+  const lines = shown.split('\n');
+  const at = lines.findIndex((line) => line.includes(evidence) && /Problem \d+/.test(line));
+  const number = Number(/Problem (\d+)/.exec(lines[at] ?? '')?.[1]);
+  assert.ok(number > 0, `no problem with ${evidence} in:\n${shown}`);
+  const rest = lines.slice(at + 1);
+  const end = rest.findIndex((line) => line.trim() === '' || /^- Problem \d+/.test(line));
+  return { number, text: [lines[at], ...rest.slice(0, end < 0 ? undefined : end)].join('\n') };
+};
+
+/** The tagged blocks of data of a prompt. */
+export const BLOCK = /<(untrusted-input-[0-9a-f]{32})\b[^>]*>([\s\S]*?)<\/\1>/g;
+/** What the blocks of `prompt` hold. */
+export const dataOf = (prompt: string): string =>
+  [...prompt.matchAll(BLOCK)].map((found) => found[2]).join('\n');
+/** What `prompt` says outside its blocks. */
+export const outsideOf = (prompt: string): string => prompt.replace(BLOCK, '');
+
 /** A record that says each of `paths` was read. */
 export const readFiles = (...paths: string[]): ReviewRecord =>
   reviewRecord({ files: paths.map((path) => ({ path, read: true })) });

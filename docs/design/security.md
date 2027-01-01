@@ -144,6 +144,7 @@ The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` a
 Only a person or the Barkeeper starts one, for a pull request the Brewery opened, and the command is refused where no OS sandbox is available.
 The Barkeeper needs no right for it or for [`foedrum ready`](humans/commands.md#the-verdict-and-the-review), so text that steers it can make it start a review or give a verdict; a verdict marks a pull request ready once its checks passed and merges nothing, and `barkeeperDecidesReady: false` refuses it, [but for a head pushed by hand that still waits](humans/commands.md#the-verdict-and-the-review).
 Nor does it need a right for [`foedrum merge-after`](humans/commands.md#merge-after), so such text can also make it set a wait, or take one back, a person's included; `barkeeperDecidesReady: false` refuses it both.
+The same holds for [`foedrum point`](humans/commands.md#the-outcome-of-a-problem): such text can make it leave a problem or mark it to fix, a person's outcome replaced, which a later review and a verdict's message then show; `--always`, which makes a lesson, runs only through `foedrum once`, which asks the engineer, and `barkeeperDecidesReady: false` refuses it `point`.
 On native Windows, which has no OS sandbox, serve also records a review it finds asked for as failed, before any of the pull request's code runs.
 
 - A claimed issue's text reaches it only as it was approved: when the title or the body changed since, a line that says so stands in its place ([ADR 2425](../adr/2425-an-order-s-approval-is-checked-where-its-text-is-read.md)).
@@ -151,7 +152,8 @@ On native Windows, which has no OS sandbox, serve also records a review it finds
 - It has the read, search and shell tools and no web tool, no edit tool, no MCP server and no Agent; its shell is allowed the git commands that only read and the `run(…)` rules of the repository's `tools`.
 - Its read and search tools reach its working copy only; its commands also read the git folder behind it, the object stores that folder borrows and the toolchain folders of serve's `PATH`, and no other folder of the user's.
 - Nothing of the working copy loads as instructions, settings or hooks.
-- The order's text, the pull request's title and body, its newest comments and the merge brief reach it in nonce tags, as data, and so do the unsolved problems of earlier reviews, which a model wrote, in a [follow-up](humans/commands.md#a-follow-up-review).
+- The order's text, the pull request's title and body, its newest comments and the merge brief reach it in nonce tags, as data, and so do the unsolved problems of earlier reviews, which a model wrote, in a [follow-up](humans/commands.md#a-follow-up-review), and the problems that were left, with why.
+- What it writes is read for secrets before it is recorded, and reaches further only as data: the brewers get a problem in nonce tags when [`send-back --points`](humans/commands.md#issues-and-pull-requests) names it, a verdict's message writes it as plain text that mentions and closes nothing and leaves out one that names a repository it may not name, and a [lesson](house-yeast.md) of it reaches a later brewer only as a rule a person accepted, and a learning pull request quotes its problem and reason only where its readers may see them.
 - The repository's `setup` runs before it with the network kept, as before a check of a merged tree, so what the head's own install step does runs with that network.
 
 Its record is model text on untrusted input.

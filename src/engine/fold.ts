@@ -1067,6 +1067,10 @@ export interface Batch {
   verdicts?: readonly Verdict[];
   /** The reviews asked of its pull requests, in the order asked; absent while none was. */
   headReviews?: readonly HeadReview[];
+  /** What was decided of problems those reviews recorded, in order; absent while nothing was. */
+  outcomes?: readonly ProblemOutcome[];
+  /** The issues that name one of its pull requests as missed by its review; absent while none. */
+  misses?: readonly Miss[];
   /** The waits of its pull requests for others, in the order set; absent while none was. */
   mergeAfter?: readonly MergeAfter[];
   /**
@@ -1130,6 +1134,28 @@ export interface HeadReview {
   /** Serve started its session, which is never started again. */
   started?: true;
   end?: ReviewEnd;
+  endedAt?: string;
+}
+
+/** What was decided of the problem `number` of `pullRequest`, and who said so. */
+export interface ProblemOutcome {
+  pullRequest: string;
+  number: number;
+  /** `fix` or `leave`. */
+  outcome: string;
+  why?: string;
+  /** A person said it is to hold for later changes too. */
+  always?: boolean;
+  by: string;
+  via: Surface;
+  at: string;
+}
+
+/** An issue of `repo` that names `pullRequest` as one whose review missed it. */
+export interface Miss {
+  pullRequest: string;
+  repo: string;
+  issue: number;
 }
 
 /** A wait of `pullRequest` until `other` is merged. */
@@ -2451,8 +2477,22 @@ function apply(state: State, event: Event): State {
         if (!review.started || review.end !== undefined) {
           throw reject(`review ${event.review} of ${event.batchId} does not run`);
         }
-        return { ...review, end: numbered(event.end, all, review.pullRequest) };
+        return { ...review, end: numbered(event.end, all, review.pullRequest), endedAt: event.at };
       });
+    case 'pull_request.problem_decided': {
+      const { type, batchId, ...outcome } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        outcomes: [...(batch.outcomes ?? []), outcome],
+      }));
+    }
+    case 'pull_request.missed': {
+      const { batchId, pullRequest, repo, issue } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        misses: [...(batch.misses ?? []), { pullRequest, repo, issue }],
+      }));
+    }
     case 'pull_request.merge_after_set': {
       const { batchId, pullRequest, other } = event;
       return updateBatch(state, batchId, (batch) => ({

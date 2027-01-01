@@ -118,6 +118,22 @@ const audience = (visibility: Visibility, as: 'public' | 'private'): number =>
 export const mayName = (visibility: VisibilityOf, at: string, repo: string): boolean =>
   audience(visibility(repo), 'private') >= audience(visibility(at), 'public');
 
+/** Whether a text posted in `at` may hold `text`, by which of the repositories `named` it names. */
+export const mayHold = (
+  visibility: VisibilityOf,
+  at: string,
+  named: readonly string[],
+  text: string,
+): boolean => {
+  const held = text.toLowerCase();
+  return named.every(
+    (repo) =>
+      repo.toLowerCase() === at.toLowerCase() ||
+      !held.includes(repo.toLowerCase()) ||
+      mayName(visibility, at, repo),
+  );
+};
+
 const HEADING = '## Pull requests of this order';
 /** The line that ends the section, so a revision finds where it stops. */
 const END = '<!-- foedrum:siblings -->';

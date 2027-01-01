@@ -13,11 +13,18 @@ export const ProposalSource = z.strictObject({
 });
 export type ProposalSource = z.infer<typeof ProposalSource>;
 
+/** A lesson a person gave with `foedrum point --always`, by its batch and number there. */
+export const LessonCite = z.strictObject({ batch: PathSafeId, lesson: z.int().positive() });
+export type LessonCite = z.infer<typeof LessonCite>;
+
+/** What a proposal cites: an attempt, or a person's lesson. */
+const Cited = z.union([ProposalSource, LessonCite]);
+
 /** The most sources one proposal cites: a model writes them, the store keeps them and every later list compares them. */
 export const MOST_SOURCES = 50;
 
-/** The attempts a rule or guidance proposal cites: at least one, at most `MOST_SOURCES`. */
-export const ProposalSources = z.array(ProposalSource).min(1).max(MOST_SOURCES);
+/** What a rule or guidance proposal cites: at least one, at most `MOST_SOURCES`. */
+export const ProposalSources = z.array(Cited).min(1).max(MOST_SOURCES);
 
 /** The longest `text` and `scope` of a proposal, and each glob of a rule's scope, each one line. */
 export const MAX_PROPOSAL_LINE = 300;
@@ -67,8 +74,8 @@ export const GUIDANCE_FIELDS = ['chooseWhen', 'notWhen', 'bestUsed'] as const;
 /** The most rules one curation names. */
 export const MOST_CURATION_RULES = 20;
 
-/** An attempt a rule or guidance change cites. */
-export type LessonSource = z.infer<typeof ProposalSource>;
+/** One thing a rule or guidance change cites. */
+export type LessonSource = z.infer<typeof Cited>;
 
 const lessonLines = {
   id: PathSafeId,
@@ -87,7 +94,7 @@ export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
     ...lessonLines,
     kind: z.literal('rule'),
-    sources: z.array(ProposalSource).max(MOST_SOURCES),
+    sources: z.array(Cited).max(MOST_SOURCES),
     repo: RuleRepo,
     scope: RuleScope,
     ruleKind: RuleKind,
@@ -97,7 +104,7 @@ export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
     ...lessonLines,
     kind: z.literal('guidance'),
-    sources: z.array(ProposalSource).max(MOST_SOURCES),
+    sources: z.array(Cited).max(MOST_SOURCES),
     recipe: PathSafeId,
     field: z.enum(GUIDANCE_FIELDS),
   }),
@@ -119,7 +126,7 @@ export const Lesson = z.discriminatedUnion('kind', [
   z.strictObject({
     ...lessonLines,
     kind: z.literal('exception'),
-    sources: z.array(ProposalSource).max(MOST_SOURCES),
+    sources: z.array(Cited).max(MOST_SOURCES),
     repo: RuleRepo,
     rule: PathSafeId,
     case: z.string().min(1).max(MAX_PROPOSAL_LINE),

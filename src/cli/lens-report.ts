@@ -8,6 +8,7 @@ import { attemptKey } from '../engine/attempt-key.ts';
 import { cutFindingText } from '../engine/finding-text.ts';
 import type { Attempt, Batch, State } from '../engine/fold.ts';
 import { answeredFindings, approved, lensRounds } from '../engine/lens-rounds.ts';
+import { reviewedPullRequests } from '../engine/review-misses.ts';
 import type { Usage } from '../schemas/events.ts';
 import {
   type Disposition,
@@ -435,6 +436,22 @@ export const formatLensReport = ({ lenses, gone, shared }: LensReport): string =
           'Lens steps the recipe files no longer have:',
           ...gone.flatMap((step) => [`${step.recipe}/${step.stepId}`, ...tallyLines(step)]),
         ]),
+  ];
+  return `${lines.join('\n')}\n`;
+};
+
+/**
+ * What `foedrum lenses` prints of what reviews missed: how many pull requests were reviewed, how
+ * many of them have a miss, and each miss; nothing while none was reviewed.
+ */
+export const formatMisses = (state: State): string => {
+  const reviewed = reviewedPullRequests(state).size;
+  if (reviewed === 0) return '';
+  const misses = [...state.batches.values()].flatMap((batch) => batch.misses ?? []);
+  const missed = new Set(misses.map(({ pullRequest }) => pullRequest)).size;
+  const lines = [
+    `${counted(reviewed, 'pull request', 'pull requests')} reviewed, ${number(missed)} with a miss`,
+    ...misses.map(({ pullRequest, repo, issue }) => `  ${pullRequest}: a miss, ${repo}#${issue}`),
   ];
   return `${lines.join('\n')}\n`;
 };

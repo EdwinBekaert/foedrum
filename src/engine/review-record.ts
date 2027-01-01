@@ -87,11 +87,13 @@ export const reviewEnd = (
       result: kept(said),
       ...unless(shown.ran.has(command.trim()), 'notShown'),
     })),
-    problems: record.problems.slice(0, MOST_REVIEW_LINES).map((problem) => ({
+    problems: record.problems.slice(0, MOST_REVIEW_LINES).map(({ command, ...problem }) => ({
       ...problem,
       path: kept(problem.path),
       what: kept(problem.what),
       evidence: kept(problem.evidence),
+      ...(command === undefined ? {} : { command: kept(command) }),
+      ...unless(problem.checked === 'read' || shown.ran.has(command?.trim() ?? ''), 'notShown'),
     })),
     notDone: record.notDone
       .slice(0, MOST_REVIEW_LINES)

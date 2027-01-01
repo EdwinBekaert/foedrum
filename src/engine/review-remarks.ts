@@ -10,7 +10,7 @@ import { withDispositions } from './lens-rounds.ts';
 
 /**
  * One remark of a review: its body, with no file, or a comment at its file and line, which has the
- * id of its GitHub review comment.
+ * id of its GitHub review comment; a point sent back with a note has none.
  */
 export interface Remark {
   review: number;
@@ -23,12 +23,12 @@ export interface Remark {
 
 /** Each remark of `reviews`: a review's body when it has one, then its comments in order. */
 export const remarksOf = (reviews: readonly AskedReview[]): Remark[] =>
-  reviews.flatMap(({ id, by, body, comments }) => [
+  reviews.flatMap(({ id, by, body, comments, via }) => [
     ...(body.trim() === '' ? [] : [{ review: id, by, text: body }]),
     ...comments.map(({ id: commentId, path, line, body: text }) => ({
       review: id,
       by,
-      commentId,
+      ...(via === undefined ? { commentId } : {}),
       file: path,
       ...(line === undefined ? {} : { line }),
       text,

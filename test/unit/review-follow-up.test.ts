@@ -8,7 +8,15 @@ import { beforeEach, describe, it } from 'node:test';
 import { reviewSessionOf } from '../../src/cli/serve-review.ts';
 import type { ReviewRecord } from '../../src/engine/review-session.ts';
 import { failed, fakeGit, ok } from '../helpers/attempt-worktrees.ts';
-import { reviewRecord, reviewStream, verdictBrewery } from '../helpers/review-verdict.ts';
+import {
+  BLOCK,
+  dataOf,
+  outsideOf,
+  reviewProblem,
+  reviewRecord,
+  reviewStream,
+  verdictBrewery,
+} from '../helpers/review-verdict.ts';
 
 const H1 = '1a2b3c4d'.repeat(5);
 const H2 = '5e6f7a8b'.repeat(5);
@@ -23,13 +31,8 @@ interface Answer {
   evidence: string;
 }
 
-const problem = (number: number, line: number, evidence: string): Problem => ({
-  number,
-  path: 'src/price.js',
-  line,
-  what: `wrong at line ${line}`,
-  evidence,
-});
+const problem = (number: number, line: number, evidence: string): Problem =>
+  reviewProblem({ number, line, what: `wrong at line ${line}`, evidence });
 const ROUNDING = problem(1, 41, 'price(0.005) gave 0');
 const CURRENCY = problem(2, 57, 'the receipt printed no currency');
 
@@ -39,11 +42,12 @@ const recordOf = (problems: Problem[] = [], answers: Answer[] = []): ReviewRecor
   return record;
 };
 
-/** The blocks of `prompt` that hold data, and what stands outside them. */
-const BLOCK = /<(untrusted-input-[0-9a-f]{32})\b[^>]*>([\s\S]*?)<\/\1>/g;
-const dataOf = (prompt: string): string =>
-  [...prompt.matchAll(BLOCK)].map((found) => found[2]).join('\n');
-const outsideOf = (prompt: string): string => prompt.replace(BLOCK, '');
+/** What the inputs of `prompt` that are an earlier review's open problem hold. */
+const openOf = (prompt: string): string =>
+  [...prompt.matchAll(BLOCK)]
+    .filter(([block]) => block.split('\n')[0]?.includes('a problem of an earlier review"'))
+    .map((found) => found[2])
+    .join('\n');
 
 describe('a follow-up review', () => {
   const w = verdictBrewery();
@@ -248,6 +252,62 @@ describe('a follow-up review', () => {
 
     assert.ok(dataOf(prompt).includes(CURRENCY.evidence), prompt);
     assert.ok(!prompt.includes(ROUNDING.evidence), prompt);
+  });
+
+  /** `foedrum point` of the problem `n`, which must be taken. */
+  const point = async (n: number, ...outcome: string[]): Promise<void> => {
+    const pointed = await w.cli(['point', w.target(), `${n}`, ...outcome]);
+    assert.equal(pointed.exitCode, 0, pointed.stderr);
+  };
+  const WHY = 'the order rounds half down';
+
+  it('a problem that was left is not given to a follow-up as open', async () => {
+    const [first = 0] = await reviewedAtH1(ROUNDING, CURRENCY);
+    await point(first, '--leave', WHY);
+    await push(H2);
+
+    const { prompt } = await followUp();
+
+    assert.ok(openOf(prompt).includes(CURRENCY.evidence), prompt);
+    assert.ok(!openOf(prompt).includes(ROUNDING.evidence), prompt);
+    assert.doesNotMatch(about(await w.show(), first), /not answered/i);
+  });
+
+  it('a follow-up is told that a problem was left, and why', async () => {
+    const [first = 0] = await reviewedAtH1(ROUNDING);
+    await point(first, '--leave', WHY);
+    await push(H2);
+
+    const { prompt } = await followUp();
+
+    assert.ok(dataOf(prompt).includes(WHY), prompt);
+    assert.ok(dataOf(prompt).includes(ROUNDING.what), prompt);
+    assert.ok(!outsideOf(prompt).includes(WHY), prompt);
+    assert.match(outsideOf(prompt), /\bleft\b/i);
+  });
+
+  it('a later review of every file is told that a problem was left, and why', async () => {
+    const [first = 0] = await reviewedAtH1(ROUNDING);
+    await point(first, '--leave', WHY);
+    await push(H2);
+
+    const { prompt } = await review(recordOf());
+
+    assert.ok(dataOf(prompt).includes(WHY), prompt);
+    assert.ok(dataOf(prompt).includes(ROUNDING.what), prompt);
+    assert.ok(!outsideOf(prompt).includes(WHY), prompt);
+  });
+
+  it('a problem left and then marked fix is given to the follow-up as open again', async () => {
+    const [first = 0] = await reviewedAtH1(ROUNDING);
+    await point(first, '--leave', WHY);
+    await point(first, '--fix');
+    await push(H2);
+
+    const { prompt } = await followUp();
+
+    assert.ok(openOf(prompt).includes(ROUNDING.evidence), prompt);
+    assert.ok(!prompt.includes(WHY), prompt);
   });
 
   it('the record of a follow-up shows each answer with its evidence', async () => {
