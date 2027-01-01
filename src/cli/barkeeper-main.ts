@@ -9,10 +9,12 @@ import { barkeeperEnv, barkeeperSettings, SHIPPED_DOCS } from '../brewers/barkee
 import { claudeAgent } from '../brewers/claude/agent.ts';
 import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
-import { emptyState } from '../engine/fold.ts';
+import type { StoredEvent } from '../engine/event-store.ts';
+import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
-import { createGitHubClient } from '../github/client.ts';
+import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { createGitHubReads } from '../github/reads.ts';
+import { githubTalkDesk } from '../github/talk-desk.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { openInNewWindow } from '../platform/new-window.ts';
@@ -31,11 +33,16 @@ import {
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, undefinedAgent } from '../schemas/models.ts';
-import { headsOf, openSessionFolder, SESSION_FOLDER } from '../workspace/barkeeper-checkouts.ts';
+import {
+  type Checkout,
+  headsOf,
+  openSessionFolder,
+  SESSION_FOLDER,
+} from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
-import { done, failed } from './commands.ts';
+import { done, failed } from './command-parts.ts';
 import { type HeldRead, readHeldTickets } from './overview.ts';
 import { oneLine, printable } from './printable.ts';
 import type { CliResult } from './run.ts';
@@ -51,6 +58,7 @@ import {
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';
+import { readTalks } from './talk-commands.ts';
 import { readFolded } from './wait-mark.ts';
 
 /** What of this machine the Barkeeper's session opens on, where a test gives fakes. */
@@ -94,42 +102,120 @@ export interface BarkeeperRun {
   barkeeper?: Partial<BarkeeperShell>;
 }
 
-const TRUST =
-  'foedrum barkeeper: Claude Code may ask whether you trust this folder, your Brewery; answering No ends the session';
+/** Why a session has no work root for its folder. */
+export const NO_WORK_ROOT = 'name the Brewery in foedrum.jsonc and check .foedrum/local.jsonc';
+export const NO_CLAUDE = 'claude is not on the PATH';
 
-const said = (exitCode: number, line: string): CliResult => ({
-  ...failed('barkeeper', line),
+/** What Claude Code may ask as a session of `foedrum <command>` opens. */
+export const trust = (command: string): string =>
+  `foedrum ${command}: Claude Code may ask whether you trust this folder, your Brewery; answering No ends the session`;
+
+/** `foedrum <command>` ending with `exitCode` and `line`. */
+export const said = (command: string, exitCode: number, line: string): CliResult => ({
+  ...failed(command, line),
   exitCode,
 });
 
-const stoppedBeforeOpen = (): CliResult => said(130, 'stopped before the session opened');
+/** What of this machine a session of `run` opens on, and where it finds a program. */
+export const shellOf = (run: BarkeeperRun) => {
+  const shell = { ...thisShell(), ...run.barkeeper };
+  const resolve =
+    run.resolve ?? ((name) => resolveExecutable(name, { env: run.env, platform: shell.platform }));
+  return { shell, resolve };
+};
 
-const openWindow = async (
+/** Asks for a new window that runs `foedrum <words>`, the first of which is its command. */
+export const openWindow = async (
   cwd: string,
   run: BarkeeperRun,
-  shell: BarkeeperShell,
-  resolve: (name: string) => string | undefined,
+  words: [string, ...string[]],
 ): Promise<CliResult> => {
+  const { shell, resolve } = shellOf(run);
   const { execPath, script } = thisMachine(run.env);
   const facts = {
     platform: shell.platform,
     env: outsideSession(run.env, shell.platform),
     find: resolve,
   };
-  const line = { cwd, program: execPath, args: [script, 'barkeeper'] };
+  const line = { cwd, program: execPath, args: [script, ...words] };
   const opened = await openInNewWindow(facts, line, shell.launch);
+  const typed = `foedrum ${words.join(' ')}`;
   if (opened.kind === 'opened') {
-    const asked =
-      'foedrum barkeeper: asked for a new window that runs foedrum barkeeper; if no window opened, run that command in a terminal';
+    const asked = `foedrum ${words[0]}: asked for a new window that runs ${typed}; if no window opened, run that command in a terminal`;
     return done(`${asked}\n`);
   }
   return said(
+    words[0],
     5,
-    `no new window can open here (${opened.why}); run foedrum barkeeper in a terminal`,
+    `no new window can open here (${opened.why}); run ${typed} in a terminal`,
   );
 };
 
-const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
+/** Why `foedrum <words>` opens no session in this terminal, as a result; undefined when it can. */
+export const noTerminal = (
+  run: BarkeeperRun,
+  words: [string, ...string[]],
+): CliResult | undefined => {
+  const { shell } = shellOf(run);
+  const noSession = noSessionsOf(run.env, shell.platform, shell.tty);
+  if (noSession === undefined) return undefined;
+  // Keyed by the reason, so a new one does not compile without its words.
+  const why: Record<typeof noSession, string> = {
+    'no-terminal': 'standard input is no terminal',
+    'claude-code': 'this is a Claude Code session, which keeps its terminal',
+  };
+  return said(words[0], 5, `${why[noSession]}; run foedrum ${words.join(' ')} in a terminal`);
+};
+
+/** Reads a file of the Brewery checkout `cwd`, and the two that configure a session. */
+export const sessionFiles = (cwd: string) => {
+  const readText = (...path: string[]): string | undefined => {
+    const file = join(cwd, ...path);
+    return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  };
+  const files = {
+    config: readText('foedrum.jsonc'),
+    local: readText('.foedrum', 'local.jsonc'),
+  };
+  return { readText, files };
+};
+
+/** The prompt of the Brewery's brewer `name`. */
+export const instructionsOf = (cwd: string, name: string): string =>
+  loadBrewery(cwd)
+    .catalog.brewers.filter((each) => each.name === name)
+    .map((brewer) => brewer.instructions.trim())
+    .join('');
+
+/** What a session's checkouts of the configured repositories are made from. */
+export const repositorySources = (
+  config: BreweryConfig,
+  files: ReturnType<typeof sessionFiles>['files'],
+  home: string,
+) =>
+  Object.entries(config.repositories).map(([repo, repository]) => ({
+    repo,
+    clone: attemptClone(files, home, repo),
+    base: baseRef(repository),
+  }));
+
+/** The prompt's section that names `checkouts`. */
+export const checkoutSection = (checkouts: readonly Checkout[]): string =>
+  `## Checkouts\n\n${checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('')}`;
+
+/** Writes claude's `settings` into the session's `folder` and gives the file. */
+export const writeSettings = (folder: string, settings: object): string => {
+  const file = join(folder, 'settings.json');
+  // The agent's settings may hold its login.
+  writeFileSync(file, JSON.stringify(settings), { mode: 0o600 });
+  return file;
+};
+
+/** `foedrum <command>` stopped by a signal before claude started. */
+export const stoppedBeforeOpen = (command: string): CliResult =>
+  said(command, 130, 'stopped before the session opened');
+
+export const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
   const problems: string[] = [];
   const agents = mergedModels(models, readBreweryFiles(cwd).defaults?.models, problems);
   if (agents === undefined) throw new Error(problems.join(' '));
@@ -146,7 +232,7 @@ const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | und
 const VERSION_TIMEOUT_MS = 10_000;
 // The session waits for the held tickets, so the whole read of them has one limit: gh's own is per
 // request, and there are as many requests as pages and held tickets.
-const HELD_READ_MS = 60_000;
+export const HELD_READ_MS = 60_000;
 
 /** How a `claude --version` that gave no version went wrong; empty where it ended well. */
 const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string => {
@@ -161,51 +247,53 @@ const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string 
   return ` (${parts.filter((part) => part !== '').join(': ')})`;
 };
 
-/** Why the session cannot open on the `claude` found, or undefined when it can. */
-const claudeRefusal = async (
+/** Why a session of `foedrum <command>` cannot open on the `claude` found, if it cannot. */
+export const claudeRefusal = async (
   claude: string,
   options: ExecOptions,
-  exec: ExecProcess,
+  command: string,
+  exec: ExecProcess = execProcess,
 ): Promise<string | undefined> => {
-  const run = await exec(claude, ['--version'], options);
+  const run = await exec(claude, ['--version'], { ...options, timeoutMs: VERSION_TIMEOUT_MS });
   const found = printedVersion({ exitCode: run.exitCode, output: run.stdout });
   const { neededVersion } = claudeAgent;
   const needed = neededVersion.join('.');
   if (found === undefined) {
-    return `claude --version gave no version${whyNoVersion(run)}, and foedrum barkeeper needs ${needed} or later`;
+    return `claude --version gave no version${whyNoVersion(run)}, and foedrum ${command} needs ${needed} or later`;
   }
   if (!isBefore(found, neededVersion)) return undefined;
-  return `claude ${found} is older than ${needed}, which foedrum barkeeper needs; update Claude Code`;
+  return `claude ${found} is older than ${needed}, which foedrum ${command} needs; update Claude Code`;
 };
 
-/** The held tickets of the Brewery `config` names, read with gh until `signal` stops it. */
-const heldTicketsOf = (
+/** gh's client as a session reads GitHub with it before it opens, until `signal` stops it. */
+export const sessionClient = (
   cwd: string,
   config: BreweryConfig,
   signal: AbortSignal,
   exec: ExecProcess = execProcess,
-): Promise<HeldRead> => {
-  const client = createGitHubClient({
+) =>
+  createGitHubClient({
     exec: (file, args, options) =>
       exec(file, args, { ...options, signal: options.signal ?? signal }),
     hostname: githubHostname(config),
     cwd,
   });
-  return readHeldTickets({
+
+/** The held tickets of the Brewery `config` names. */
+const heldTicketsOf = (config: BreweryConfig, client: GitHubClient): Promise<HeldRead> =>
+  readHeldTickets({
     config: () => config,
     queue: () => ({ tracker: githubTargetTracker(createGitHubReads(client)) }),
   });
-};
 
-/** The start text from `tickets` and the Brewery's event log; one with no store yet holds nothing. */
-const startTextOf = async (cwd: string, tickets: HeldRead): Promise<string> => {
+/** What the Brewery's event log holds; one with no store yet holds nothing. */
+export const logOf = async (cwd: string): Promise<{ events: StoredEvent[]; state: State }> => {
   const path = storePath(cwd);
-  if (!existsSync(path)) return startText([], emptyState, tickets);
+  if (!existsSync(path)) return { events: [], state: emptyState };
   // Closed before claude opens, whose commands write to it.
   const store = openSqliteEventStore(path, { readOnly: true });
   try {
-    const { events, state } = await readFolded(undefined, store);
-    return startText(events, state, tickets);
+    return await readFolded(undefined, store);
   } finally {
     store.close();
   }
@@ -216,69 +304,44 @@ const startTextOf = async (cwd: string, tickets: HeldRead): Promise<string> => {
  * until the engineer ends it, and the checkouts removed.
  */
 export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Promise<CliResult> => {
-  const shell = { ...thisShell(), ...run.barkeeper };
-  const resolve =
-    run.resolve ?? ((name) => resolveExecutable(name, { env: run.env, platform: shell.platform }));
-  if (run.newWindow) return openWindow(cwd, run, shell, resolve);
-  const noSession = noSessionsOf(run.env, shell.platform, shell.tty);
-  if (noSession !== undefined) {
-    // Keyed by the reason, so a new one does not compile without its words.
-    const why: Record<typeof noSession, string> = {
-      'no-terminal': 'standard input is no terminal',
-      'claude-code': 'this is a Claude Code session, which keeps its terminal',
-    };
-    return said(5, `${why[noSession]}; run foedrum barkeeper in a terminal`);
-  }
+  const { shell, resolve } = shellOf(run);
+  if (run.newWindow) return openWindow(cwd, run, ['barkeeper']);
+  const refused = noTerminal(run, ['barkeeper']);
+  if (refused !== undefined) return refused;
+  const ends = (exitCode: number, line: string) => said('barkeeper', exitCode, line);
 
-  const readText = (...path: string[]): string | undefined => {
-    const file = join(cwd, ...path);
-    return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  };
-  const files = {
-    config: readText('foedrum.jsonc'),
-    local: readText('.foedrum', 'local.jsonc'),
-  };
+  const { readText, files } = sessionFiles(cwd);
   const config = readBreweryConfig(files.config, cwd);
   if (barkeeperTurnedOff(config)) {
-    return said(
+    return ends(
       1,
       'foedrum.jsonc: turnedOff names the brewer barkeeper, so no session opens; take it out of turnedOff to open one',
     );
   }
   const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
   const workRoot = workRootOfFiles(files, shell.home);
-  if (workRoot === undefined) {
-    return said(1, 'name the Brewery in foedrum.jsonc and check .foedrum/local.jsonc');
-  }
+  if (workRoot === undefined) return ends(1, NO_WORK_ROOT);
   const claude = resolve('claude');
-  if (claude === undefined) return said(1, 'claude is not on the PATH');
+  if (claude === undefined) return ends(1, NO_CLAUDE);
   const env = barkeeperEnv(run.env, shell.platform);
-  const instructions = loadBrewery(cwd)
-    .catalog.brewers.filter(({ name }) => name === 'barkeeper')
-    .map((brewer) => brewer.instructions.trim())
-    .join('');
-  const sources = Object.entries(config.repositories).map(([repo, repository]) => ({
-    repo,
-    clone: attemptClone(files, shell.home, repo),
-    base: baseRef(repository),
-  }));
+  const instructions = instructionsOf(cwd, 'barkeeper');
+  const sources = repositorySources(config, files, shell.home);
 
   // Listened for from before the first process starts: with no listener a signal ends this one,
   // leaving claude's version read running or the checkouts on disk.
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
-    const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
-    const refusal = await claudeRefusal(claude, options, run.exec ?? execProcess);
-    if (stopped.aborted) return stoppedBeforeOpen();
-    if (refusal !== undefined) return said(1, refusal);
+    const options = { cwd, env, signal: stopped };
+    const refusal = await claudeRefusal(claude, options, 'barkeeper', run.exec);
+    if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
+    if (refusal !== undefined) return ends(1, refusal);
     const folder = await openSessionFolder(runGitWith(run.exec), workRoot, sources);
     try {
       const checkouts = await folder.addCheckouts(stopped, (line) =>
         shell.say(`foedrum barkeeper: ${line}`),
       );
-      if (stopped.aborted) return stoppedBeforeOpen();
-      const settingsFile = join(folder.path, 'settings.json');
+      if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
       const webAccess = config.webAccess ?? true;
       // A Brewery with no log has opened no pull request whose head could be checked out.
       const heads = existsSync(storePath(cwd)) ? [headsOf(folder.path)] : [];
@@ -287,30 +350,28 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         checkouts: [...checkouts.map(({ path }) => path), ...heads],
         agentSettings,
       });
-      // The agent's settings may hold its login.
-      writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+      const settingsFile = writeSettings(folder.path, settings);
       const promptFile = join(folder.path, 'prompt.md');
-      const listed = checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('');
       const guide = readFileSync(join(FOEDRUM_DEFAULTS, 'barkeeper', 'guide.md'), 'utf8');
       shell.say('foedrum barkeeper: reading the held tickets from GitHub');
-      const tickets = await heldTicketsOf(
-        cwd,
-        config,
-        AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]),
-        run.exec,
-      );
+      const until = AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]);
+      const client = sessionClient(cwd, config, until, run.exec);
+      const tickets = await heldTicketsOf(config, client);
+      // Read after the held tickets. The talks need its not nows, so what stops while GitHub is
+      // read for them is not in the start text.
+      const { events, state } = await logOf(cwd);
+      const talks = await readTalks(state, githubTalkDesk(client), config);
       const sections = [
         instructions,
         guide.trim(),
         `## Shipped docs\n\nThe folder ${SHIPPED_DOCS} holds Foedrum's design pages, its glossary and its architecture page.`,
-        `## Checkouts\n\n${listed}`,
-        // Read last, so it is as fresh as claude's start.
-        await startTextOf(cwd, tickets),
+        checkoutSection(checkouts),
+        startText(events, state, tickets, talks),
       ];
       // A signal during the read of GitHub or of a long log only aborts `stopped`.
-      if (stopped.aborted) return stoppedBeforeOpen();
+      if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
       writeFileSync(promptFile, `${sections.join('\n\n')}\n`);
-      shell.say(TRUST);
+      shell.say(trust('barkeeper'));
       const tools = barkeeperTools(webAccess);
       const args = barkeeperArgs({ model, effort, tools, settingsFile, promptFile });
       // Says to `foedrum checkout`, run inside, which session's folder it adds to.

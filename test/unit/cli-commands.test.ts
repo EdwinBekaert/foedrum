@@ -504,11 +504,11 @@ describe('foedrum: commands that change state', () => {
     // brew is a driver: it opens the store through serve's wiring, as serve does, and so is mash,
     // which brews to its question, and lauter, which brews its session; so is resume on a running
     // batch, and on a finished attempt it appends nothing.
+    // not-now and talk read GitHub and, for talk, a discussion's environment: their own tests
+    // run them on a real store.
+    const elsewhere = ['brew', 'mash', 'lauter', 'resume', 'not-now', 'talk'];
     const names = commands
-      .filter(
-        (command) =>
-          command.changesState && !['brew', 'mash', 'lauter', 'resume'].includes(command.name),
-      )
+      .filter((command) => command.changesState && !elsewhere.includes(command.name))
       .map(({ name }) => name);
     assert.deepStrictEqual(names, Object.keys(lines));
     for (const name of names) {

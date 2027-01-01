@@ -13,6 +13,8 @@ import {
   BARKEEPER_LEFT_OUT,
   BARKEEPER_VARIABLES,
   barkeeperRules,
+  type DiscussionRules,
+  discussionRules,
   HOOKED_TOOL,
 } from './claude/barkeeper.ts';
 
@@ -62,21 +64,22 @@ export interface SessionSettingsInput {
   agentSettings: Readonly<Record<string, unknown>> | undefined;
 }
 
-/** claude's settings file of the session. */
-export const barkeeperSettings = ({
-  webAccess,
-  checkouts,
-  agentSettings,
-}: SessionSettingsInput) => {
+/** What the settings files of both sessions hold, around what is each one's own. */
+const sessionSettings = (
+  agentSettings: SessionSettingsInput['agentSettings'],
+  env: Readonly<Record<string, string>>,
+  rules: ReturnType<typeof barkeeperRules>,
+  directories: readonly string[],
+) => {
   const login = AgentSettings.parse(agentSettings ?? {});
   return {
     ...login,
-    env: { ...login.env, ...FORCED },
+    env: { ...login.env, ...env },
     permissions: {
-      ...barkeeperRules(webAccess),
+      ...rules,
       // A read outside the working directories is refused, not asked about.
       blockReadsOutsideWorkingDirectories: true,
-      additionalDirectories: [...checkouts, SHIPPED_DOCS],
+      additionalDirectories: [...directories],
     },
     hooks: {
       PreToolUse: [
@@ -95,7 +98,44 @@ export const barkeeperSettings = ({
         },
       ],
     },
-    statusLine: { type: 'command', command: statusLineCommand() },
     disableBundledSkills: true,
   };
 };
+
+/** claude's settings file of the session. */
+export const barkeeperSettings = ({
+  webAccess,
+  checkouts,
+  agentSettings,
+}: SessionSettingsInput) => ({
+  ...sessionSettings(agentSettings, FORCED, barkeeperRules(webAccess), [
+    ...checkouts,
+    SHIPPED_DOCS,
+  ]),
+  statusLine: { type: 'command', command: statusLineCommand() },
+});
+
+// A discussion is the Barkeeper's session but for its surface, which its commands are bound by.
+const DISCUSSION = { FOEDRUM_SURFACE: 'discussion' };
+
+/** Names, in the environment of a discussion's commands, the file that binds them to its ticket. */
+export const TALK_FILE = 'FOEDRUM_TALK';
+
+/** claude's environment of a discussion, whose commands `talkFile` binds to its ticket. */
+export const discussionEnv = (
+  env: Readonly<Record<string, string>>,
+  talkFile: string,
+): Record<string, string> => ({ ...env, ...DISCUSSION, [TALK_FILE]: talkFile });
+
+/** claude's settings file of a discussion, which reads its checkouts and nothing else. */
+export const discussionSettings = ({
+  checkouts,
+  agentSettings,
+  ...rules
+}: DiscussionRules & Pick<SessionSettingsInput, 'checkouts' | 'agentSettings'>) =>
+  sessionSettings(
+    agentSettings,
+    { ...BARKEEPER_VARIABLES, ...DISCUSSION },
+    discussionRules(rules),
+    checkouts,
+  );

@@ -20,6 +20,7 @@ import type { MutantsIssueHost } from './mutants-cap.ts';
 import { withoutSecretLines } from './out-doc-text.ts';
 import { MAX_BODY } from './pull-request.ts';
 import { recipeLabels } from './recipe-labels.ts';
+import { talkKey } from './talk-comment.ts';
 
 /** What the commands read and write of a repository's issues. */
 export type Desk = IssueMarks &
@@ -264,6 +265,14 @@ const postReason = async (
   if ((await desk.findComment(place.host, issue, markerOf(key))) !== undefined) return;
   await desk.comment(place.host, issue, markedComment(text, effectKey.encode(key)));
 };
+
+/** Posts what a discussion says on its ticket, marked so that no brewer reads it as a person's. */
+export const postTalkComment = (
+  desk: Pick<IssueMarks, 'comment'>,
+  repo: string,
+  issue: number,
+  text: string,
+): ReturnType<IssueMarks['comment']> => desk.comment(repo, issue, markedComment(text, talkKey()));
 
 /** Adds the labels `typed` to the issue and posts why; none that would order it. */
 export const labelIssue = async (

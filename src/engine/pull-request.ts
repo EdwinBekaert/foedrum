@@ -509,7 +509,7 @@ const codeSpans = (text: string): [start: number, end: number][] => {
 };
 
 /** `text` with `edit` applied to what lies outside its code spans. */
-const outsideSpans = (text: string, edit: (part: string) => string): string => {
+export const outsideSpans = (text: string, edit: (part: string) => string): string => {
   let out = '';
   let from = 0;
   for (const [start, end] of codeSpans(text)) {
