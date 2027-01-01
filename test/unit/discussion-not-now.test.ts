@@ -244,6 +244,25 @@ describe('foedrum not-now', () => {
     assert.match(unread, /(could|can)(not| not)[^\n]*check|not[^\n]*checked/i);
   });
 
+  it('a not now whose ticket alone cannot be read keeps it out of the talks to suggest', async () => {
+    let down = false;
+    const made = talkBrewery({
+      issues: [labelled(12, QUEUE)],
+      targets: { 'acme/web': [labelled(7, EXPORTS)] },
+      // The ticket itself only: the lists of the tickets that wait for a talk still answer.
+      instead: (method, url) =>
+        down && method === 'GET' && url.pathname.endsWith('/issues/12')
+          ? { status: 502, body: { message: 'the server broke' } }
+          : undefined,
+    });
+    await recordedNotNow(made, '12');
+    down = true;
+    const text = await startOf(made);
+    suggested(text, EXPORTS);
+    assert.ok(underNotNow(text, '#12').includes(true), `#12 is not listed:\n${text}`);
+    assert.ok(!text.includes(QUEUE), `#12 is still a talk to suggest:\n${text}`);
+  });
+
   it('not-now without a ticket prints those that hold and records nothing', async () => {
     const made = withTalks();
     await recordedNotNow(made, '12');

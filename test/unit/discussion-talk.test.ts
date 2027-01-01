@@ -268,9 +268,10 @@ describe('the four commands of a discussion', () => {
     assert.equal(await changed(), undefined);
     await discussing(made, 'web#7', async (talk) => {
       ok(await talk('read'));
-      ok(await talk('rewrite', 'Use sqlite.'));
+      ok(await talk('rewrite', 'Use sqlite.', '--title', 'Keep the queue in sqlite'));
     });
     assert.equal(issueOf(made, 'acme/web', 7).body, 'Use sqlite.');
+    assert.equal(issueOf(made, 'acme/web', 7).title, 'Keep the queue in sqlite');
     assert.equal(await changed(), undefined);
   });
 
@@ -373,6 +374,53 @@ describe('the four commands of a discussion', () => {
     seed(made, grantsOf(['nipper']));
     await talked(made, 'rewrite', 'Use sqlite.', '--title', 'Keep the queue in sqlite');
     ok(await asBarkeeper(made, ['recipe', '#12', 'nip', 'a small fix', '--reason', REASON]));
+  });
+
+  it('a later rewrite leaves an earlier approved one read as the engineer’s', async () => {
+    const made = withTicket();
+    seed(made, grantsOf(['nipper']));
+    // Only the first changes the title, so only its approval covers that change.
+    await talked(made, 'rewrite', 'Use sqlite.', '--title', 'Keep the queue in sqlite');
+    await talked(made, 'rewrite', 'Use sqlite, in one file.');
+    assert.equal(bodyOf(made), 'Use sqlite, in one file.');
+    ok(await asBarkeeper(made, ['recipe', '#12', 'nip', 'a small fix', '--reason', REASON]));
+  });
+
+  it('a second rewrite of a session needs no read after the first', async () => {
+    const made = withTicket();
+    await discussing(made, '#12', async (talk) => {
+      ok(await talk('read'));
+      ok(await talk('rewrite', 'Use sqlite.', '--title', 'Keep the queue in sqlite'));
+      ok(await talk('rewrite', 'Use sqlite, in one file.'));
+    });
+    assert.equal(bodyOf(made), 'Use sqlite, in one file.');
+  });
+
+  it('an edit another makes while a rewrite runs is not read as the engineer’s', async () => {
+    const made: BarkeeperSession = talkBrewery({
+      issues: [ticket(12, { body: BODY })],
+      // Between the rewrite's two reads of the ticket's changes: as GitHub takes the write.
+      instead: (method, url) => {
+        if (method === 'PATCH' && url.pathname.endsWith('/issues/12')) {
+          const found = issueOf(made, 'acme/brewery', 12);
+          found.edited = [...(found.edited ?? []), { by: 'mallory', at: '2027-02-01T00:00:00Z' }];
+        }
+        return undefined;
+      },
+    });
+    seed(made, grantsOf(['nipper']));
+    await talked(made, 'rewrite', 'Use sqlite.');
+    assert.equal(bodyOf(made), 'Use sqlite.');
+    const result = await asBarkeeper(made, [
+      'recipe',
+      '#12',
+      'nip',
+      'a small fix',
+      '--reason',
+      REASON,
+    ]);
+    assert.notEqual(result.exitCode, 0, result.stdout);
+    assert.match(result.stderr, /\bmallory\b/);
   });
 
   it('an edit by another after an approved rewrite is not read as the engineer’s', async () => {
