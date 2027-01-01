@@ -181,6 +181,15 @@ describe('which tickets an order holds', () => {
     assert.equal(isSubOrder(state, ticket, ['foedrum:sub-order'], brewery), false);
   });
 
+  it('takes no Brewery issue a later breakdown dropped for a sub-order', () => {
+    const state = fold([
+      ordered('90-1', { issue: 90 }),
+      split('90-1', 91, 'acme/web'),
+      split('90-1', 92, 'acme/web'),
+    ]);
+    assert.equal(isSubOrder(state, { issue: 91 }, ['foedrum:sub-order'], brewery), false);
+  });
+
   it("holds a claimed order's Brewery issue while the order runs", () => {
     const claimed = ordered('web-7', { issue: 7, repo: 'acme/web' });
     // With no Brewery issue yet, no number of the Brewery's is the order's.
