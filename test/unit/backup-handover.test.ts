@@ -318,6 +318,24 @@ describe('a new session that takes over the working copy', () => {
     assert.equal(saidOf(text, 'npm run typecheck', words), 'succeeded', text);
   });
 
+  it('says of no command without an answer that it succeeded', async (t) => {
+    const c = cellarWith(
+      t,
+      movedPast(() => [
+        says('m1', LAST_WORDS),
+        ...ran('t1', 'npm run lint', true),
+        // Still running when the limit hit: the call has no result line.
+        assistantLine('m-t2', [toolUse('t2', 'Bash', { command: 'npm run build' })]),
+      ]),
+    );
+
+    await c.serve(2);
+
+    const { text } = inputHolding(c.session(2), LAST_WORDS);
+    assert.ok(text.includes('npm run build'), text);
+    assert.notEqual(saidOf(text, 'npm run build', /\b(succeeded|failed)\b/i), 'succeeded', text);
+  });
+
   it('holds the last messages of the old agent in the handover', async (t) => {
     const before = 'The parser now takes the flag, but its help text is missing.';
     const c = cellarWith(
@@ -331,7 +349,7 @@ describe('a new session that takes over the working copy', () => {
     assert.ok(text.includes(before), text);
   });
 
-  it('keeps the handover of a long session within its limit, its latest message kept', async (t) => {
+  it('keeps the handover of a long session within its limit, its newest work kept', async (t) => {
     const first = 'FIRST-MESSAGE of a long session';
     const latest = 'LATEST-MESSAGE of a long session';
     const filler = 'more words '.repeat(200);
@@ -339,7 +357,8 @@ describe('a new session that takes over the working copy', () => {
       t,
       movedPast(() => [
         says('m-first', `${first} ${filler}`),
-        ...Array.from({ length: 1000 }, (_, n) => [
+        // Enough that the first message goes even when each one is cut to a few hundred bytes.
+        ...Array.from({ length: 300 }, (_, n) => [
           says(`m${n}`, `step ${n} ${filler}`),
           ...calls(`e${n}`, 'Edit', { file_path: `src/long/module-number-${n}.ts` }),
           ...ran(`b${n}`, `node --test test/unit/module-number-${n}.test.ts`),
@@ -354,6 +373,12 @@ describe('a new session that takes over the working copy', () => {
     const { text } = inputHolding(c.session(2), latest);
     assert.ok(Buffer.byteLength(text) <= MAX_ROUTE_INPUT_BYTES, `${Buffer.byteLength(text)}`);
     assert.ok(!text.includes(first), 'the first message of a long session is still there');
+    assert.ok(text.includes('src/long/module-number-299.ts'), 'the newest file is left out');
+    assert.ok(text.includes('module-number-299.test.ts'), 'the newest command is left out');
+    assert.ok(
+      !JSON.stringify(c.cellar.events()).includes(first),
+      'the event log still holds the first message of a long session',
+    );
     const largest = Math.max(
       ...c.cellar.events().map((event) => Buffer.byteLength(JSON.stringify(event))),
     );
@@ -399,6 +424,31 @@ describe('a new session that takes over the working copy', () => {
     const log = JSON.stringify(c.cellar.events());
     assert.ok(log.includes(LAST_WORDS), 'the event log holds no record of the run');
     assert.ok(!log.includes(key), 'the event log holds the secret');
+  });
+
+  it('leaves out a secret in a text too long to keep whole', async (t) => {
+    // It shows as a secret only whole, by its name and its closing quote, and is longer than any
+    // limit: a text shortened before it is searched keeps part of it, wherever the cut falls.
+    const part = 'hunter';
+    const name = ['pass', 'word'].join('');
+    const assigned = `${name}="${part.repeat(30_000)}"`;
+    const c = cellarWith(
+      t,
+      movedPast(() => [
+        says('m1', `I signed in with ${assigned} to look.`),
+        ...ran('t1', `deploy --${assigned}`),
+        says('m2', LAST_WORDS),
+      ]),
+    );
+
+    await c.serve(2);
+
+    inputHolding(c.session(2), LAST_WORDS);
+    const kept = part.repeat(2);
+    assert.ok(!String(c.session(2).plan.prompt).includes(kept), 'the prompt holds the secret');
+    const log = JSON.stringify(c.cellar.events());
+    assert.ok(log.includes(LAST_WORDS), 'the event log holds no record of the run');
+    assert.ok(!log.includes(kept), 'the event log holds the secret');
   });
 
   it('lets no command with a line break write a line of the handover', async (t) => {
