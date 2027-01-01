@@ -3,7 +3,7 @@
 // and the signals are fakes: no process starts.
 
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { barkeeperHook } from '../../src/brewers/barkeeper-hook.ts';
@@ -261,6 +261,17 @@ describe('where foedrum discuss opens nothing', () => {
     await refusedToOpen(made, /work root may not lie inside it/);
   });
 
+  it("where the Brewery's path holds a character a path rule reads as a pattern", async () => {
+    // Windows takes no * or ? in a folder's name.
+    const marks = process.platform === 'win32' ? ['[', '{'] : ['*', '?', '[', '{'];
+    for (const mark of marks) {
+      const made = plain();
+      const brewery = join(made.root, `brewery${mark}1`);
+      cpSync(made.brewery, brewery, { recursive: true });
+      await refusedToOpen({ ...made, brewery }, /no rule can keep the session out/);
+    }
+  });
+
   it('where foedrum.jsonc names no Brewery', async () => {
     const made = plain();
     const file = join(made.brewery, 'foedrum.jsonc');
@@ -282,6 +293,19 @@ describe('where foedrum discuss opens nothing', () => {
     const late = plain();
     late.hooks.onAdd = () => late.signals.emit('SIGINT');
     await refusedToOpen(late, /stopped/);
+  });
+});
+
+describe("the Brewery's own checkout of a discussion", () => {
+  it('is made from the folder as it is, without a fetch that could fail', async () => {
+    const made = talkBrewery({ issues: [ticket(12)] });
+    // The fake git counts a fetch in the Brewery's folder as one of web, so a fetch there fails.
+    made.failing.fetch.add('web');
+    const start = await discussing(made, '#12');
+    assert.deepEqual(
+      start.checkouts.map(({ repo }) => repo),
+      ['acme/brewery'],
+    );
   });
 });
 

@@ -293,6 +293,35 @@ describe('the four commands of a discussion', () => {
     assert.deepEqual(await asked(), [['comment', 10, 'mallory']]);
   });
 
+  it('an approved rewrite does not approve an earlier edit under Foedrum’s login', async () => {
+    const made = withTicket();
+    const changed = stoppedOrder(made);
+    issueOf(made, 'acme/web', 7).edited = [{ by: GH_LOGIN, at: '2026-11-01T00:00:00Z' }];
+    const asked = async () => (await changed())?.changes.map((change) => [change.what, change.by]);
+    assert.deepEqual(await asked(), [['body', GH_LOGIN]]);
+    await discussing(made, 'web#7', async (talk) => {
+      ok(await talk('read'));
+      ok(await talk('rewrite', 'Use sqlite.'));
+    });
+    assert.equal(issueOf(made, 'acme/web', 7).body, 'Use sqlite.');
+    assert.deepEqual(await asked(), [['body', GH_LOGIN]]);
+  });
+
+  it('a rewrite is refused while an order of the ticket is in review and fixing', async () => {
+    const made = withTicket();
+    seed(made, [
+      ...brewing('12-1', { issue: 12 }),
+      eventBuilders['batch.waiting']({ batchId: '12-1' }),
+    ]);
+    await discussing(made, '#12', async (talk) => {
+      ok(await talk('read'));
+      const result = await talk('rewrite', 'Use sqlite.');
+      assert.notEqual(result.exitCode, 0, result.stdout);
+      assert.match(result.stderr, /\brun(s|ning)?\b/i);
+    });
+    assert.equal(bodyOf(made), BODY);
+  });
+
   it('a rewrite is refused when the ticket changed after the session got it at its start', async () => {
     const made = withTicket();
     await discussing(made, '#12', async (talk) => {

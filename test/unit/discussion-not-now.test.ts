@@ -89,6 +89,7 @@ describe('the talks to suggest', () => {
         ...titles.map((title, i) => labelled(i + 20, title)),
         labelled(40, 'A closed talk', { state: 'closed' }),
         ticket(41, { title: 'An unlabelled ticket' }),
+        labelled(42, 'A labelled pull request', { pullRequest: true }),
       ],
       targets: {
         'acme/web': [labelled(7, EXPORTS)],
@@ -102,6 +103,7 @@ describe('the talks to suggest', () => {
     }
     assert.ok(!text.includes('A closed talk'), text);
     assert.ok(!text.includes('An unlabelled ticket'), text);
+    assert.ok(!text.includes('A labelled pull request'), text);
   });
 
   it('the session opens and says so when those tickets cannot be read', async () => {
