@@ -51,11 +51,15 @@ export const readBrewery = async (
     state: State,
     store: EventStore,
   ) => CliResult | Promise<CliResult>,
-  none?: CliResult,
+  /** An answer that costs something to make is given as the call that makes it. */
+  none?: CliResult | (() => Promise<CliResult>),
 ): Promise<CliResult> => {
   const path = storePath(cwd);
   const store = openStore(path);
-  if (store === undefined) return none ?? failed(command, `no event store at ${path}`);
+  if (store === undefined) {
+    if (typeof none === 'function') return none();
+    return none ?? failed(command, `no event store at ${path}`);
+  }
   try {
     let events: StoredEvent[];
     let state: State;

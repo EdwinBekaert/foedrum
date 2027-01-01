@@ -38,7 +38,7 @@ Commands that only read:
 - `foedrum status`: the open batches and their lanes, or one order's batches.
 - `foedrum show`: an issue or pull request as GitHub has it, with `--diff` its diff; without a number, the pull requests that wait.
 - `foedrum stuck`: the Stuck batches with their options and questions.
-- `foedrum brewers`: each brewer's attempts, outcomes and tokens.
+- `foedrum brewers`: each brewer's attempts, outcomes and tokens, and the tokens per agent; `--since <YYYY-MM-DD>` and `--until <YYYY-MM-DD>` count only those days.
 - `foedrum lenses`: each lens's findings and how they ended.
 - `foedrum handover`: what a batch's brewers handed over.
 - `foedrum decisions`: what you decided and why, the newest first.

@@ -1,6 +1,6 @@
 // `foedrum barkeeper --json`: what waits on the engineer, what the Barkeeper decided, what is
-// brewing, the open pull requests and the rights, read from the event log, and the held tickets
-// from GitHub (docs/design/humans/commands.md).
+// brewing, the open pull requests and the rights, read from the event log, the held tickets from
+// GitHub and the agents' standing (docs/design/humans/commands.md).
 
 import { learnedPullRequests } from '../engine/approved-plan.ts';
 import { rightOf } from '../engine/barkeeper.ts';
@@ -13,6 +13,7 @@ import { issueUrl } from '../engine/order-changes.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
 import { messageOf } from '../platform/errors.ts';
 import { RightKind } from '../schemas/events.ts';
+import type { Standing } from './agent-standing.ts';
 import type { CliContext } from './run.ts';
 
 /** Where the held tickets are read: the Brewery's settings and its issues on GitHub. */
@@ -118,6 +119,7 @@ export const overviewOf = (
   events: readonly StoredEvent[],
   state: State,
   { held, unread }: HeldRead,
+  agents?: Standing,
 ) => {
   const batches = [...state.batches.values()];
   const of = (batch: Batch) => ({ batch: batch.id, order: orderName(state, batch) });
@@ -131,8 +133,12 @@ export const overviewOf = (
         return [{ ...of(batch), stop: reason.kind, options, questions }];
       }),
       ...held,
+      // Each with no questions, as a held ticket: every entry of `waits` has them.
+      ...(agents?.waiting ?? []).map((each) => ({ ...each, questions: [] as string[] })),
     ],
     ...(unread.length === 0 ? {} : { heldUnread: unread.join('; ') }),
+    ...(agents === undefined || agents.out.length === 0 ? {} : { agentsOut: agents.out }),
+    ...(agents?.unread === undefined ? {} : { agentsUnread: agents.unread }),
     decided: decided.slice(0, MOST_DECIDED).map(({ order, command, answer, reason, by, at }) => ({
       order: order === 'all' ? order : orderSaid(state, order),
       command,
