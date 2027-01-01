@@ -56,6 +56,16 @@ describe('what a ticket held only where GitHub acts on nothing', () => {
     assert.equal(harmless('Ask @acme/api.', 'By @acme/api today'), 'Ask @acme/api.');
   });
 
+  it('is made harmless in a later list item that a backtick of an earlier one seems to hold', () => {
+    const had = 'Run `npm i @types/node`.';
+    assert.equal(harmless('- a ` b\n- @types/node ` c', had), '- a ` b\n- types/node ` c');
+    assert.equal(
+      harmless('1. a ` b\n2. ` x ` @types/node ` c', had),
+      '1. a ` b\n2. ` x ` types/node ` c',
+    );
+    assert.equal(harmless('- a ` b\n- c\n\n`@types/node`', had), '- a ` b\n- c\n\n`@types/node`');
+  });
+
   it('reads the title apart from the text, so a backtick in it pairs with none of the text', async () => {
     const made = talkBrewery({
       issues: [ticket(12, { title: 'The ` mark', body: 'Run `npm i @types/node`.' })],

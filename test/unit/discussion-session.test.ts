@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { discussionRules } from '../../src/brewers/claude/barkeeper.ts';
 import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { ALL_KINDS, grantsOf } from '../helpers/barkeeper.ts';
 import { type ClaudeStart, flagValue, toolsOf, valuesOf } from '../helpers/barkeeper-session.ts';
@@ -237,6 +238,22 @@ describe('foedrum discuss', () => {
       made.made.map(({ repo }) => repo),
       ['acme/web'],
     );
+  });
+
+  it("the Brewery's folder is denied with its drive letter as it is and in lower case", () => {
+    const denied = (brewery: string) =>
+      discussionRules({
+        webAccess: false,
+        commentAsks: false,
+        doneAsks: false,
+        brewery,
+      }).deny.filter((rule) => rule.endsWith('/Brewery/**)'));
+    assert.deepEqual(denied('D:\\code\\Brewery'), [
+      'Read(//D/code/Brewery/**)',
+      'Read(//d/code/Brewery/**)',
+    ]);
+    assert.deepEqual(denied('d:\\code\\Brewery'), ['Read(//d/code/Brewery/**)']);
+    assert.deepEqual(denied('/home/ann/Brewery'), ['Read(//home/ann/Brewery/**)']);
   });
 
   it('models.jsonc, local.jsonc and .env files are denied in every checkout of a discussion', async () => {

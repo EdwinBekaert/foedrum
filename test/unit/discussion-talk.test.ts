@@ -396,6 +396,47 @@ describe('the four commands of a discussion', () => {
     assert.equal(bodyOf(made), 'Use sqlite, in one file.');
   });
 
+  it('a rewrite GitHub took says so when what follows fails, and needs no read before the next', async () => {
+    let breaks = true;
+    let down = false;
+    const made = talkBrewery({
+      issues: [ticket(12, { body: BODY })],
+      instead: (method, url) => {
+        if (down) return { status: 502, body: { message: 'the server broke' } };
+        down = breaks && method === 'PATCH' && url.pathname.endsWith('/issues/12');
+        return undefined;
+      },
+    });
+    await discussing(made, '#12', async (talk) => {
+      const before = recorded(made).length;
+      const { exitCode, stderr } = await talk('rewrite', 'Use sqlite.');
+      breaks = false;
+      down = false;
+      assert.equal(exitCode, 1);
+      assert.match(stderr, /#12 was rewritten but not recorded/);
+      assert.equal(bodyOf(made), 'Use sqlite.');
+      assert.equal(recorded(made).length, before);
+      ok(await talk('rewrite', 'Use sqlite, in one file.'));
+    });
+    assert.equal(bodyOf(made), 'Use sqlite, in one file.');
+  });
+
+  it('a rewrite changes nothing when the login it would be recorded under cannot be read', async () => {
+    let down = false;
+    const made = talkBrewery({
+      issues: [ticket(12, { body: BODY })],
+      instead: (_method, url) =>
+        down && url.pathname === '/user'
+          ? { status: 502, body: { message: 'the server broke' } }
+          : undefined,
+    });
+    await discussing(made, '#12', async (talk) => {
+      down = true;
+      assert.equal((await talk('rewrite', 'Use sqlite.')).exitCode, 1);
+    });
+    assert.equal(bodyOf(made), BODY);
+  });
+
   it('an edit another makes while a rewrite runs is not read as the engineer’s', async () => {
     const made: BarkeeperSession = talkBrewery({
       issues: [ticket(12, { body: BODY })],

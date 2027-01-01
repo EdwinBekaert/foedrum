@@ -41,6 +41,7 @@ import {
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
+import { cpuTimeMs } from '../helpers/load.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 afterEach(removeBreweries);
@@ -62,6 +63,15 @@ describe('the text of a discussion, form by form', () => {
       'ann see a/b no. 4, GH 5 and github.com/a/b/issues/1 at https://example.org/x#12 &amp;copy; `@kept #1`',
     );
     assert.ok(!harmless(MARKER).includes('<!-- foedrum:'));
+  });
+
+  it('reads a word of 65,000 characters in linear time', () => {
+    const word = 'x'.repeat(65_000);
+    const t0 = cpuTimeMs();
+    const made = harmless(`${word} a/b#4`, word);
+    const used = cpuTimeMs() - t0;
+    assert.ok(used < 1000, `used ${Math.round(used)} ms of CPU time`);
+    assert.equal(made, `${word} a/b no. 4`);
   });
 
   it('removes what a removal makes again', () => {
