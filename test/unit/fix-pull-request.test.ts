@@ -142,6 +142,15 @@ describe('a small fix of a pull request', () => {
     await staysUnpushed();
   });
 
+  it('a fix of exactly 50 changed lines is pushed where no fixLines is set', async () => {
+    fix.changed = [{ path: 'README.md', lines: 50 }];
+    await ran();
+    ok(await approve());
+    await serve();
+
+    assert.deepEqual(fix.pushed, [FIX]);
+  });
+
   it('the setting fixLines sets the limit of changed lines', async () => {
     w.f.setup = webSetup(w.f.dir.path, { fixLines: 1 });
     w.fields = { fixLines: 1 };
