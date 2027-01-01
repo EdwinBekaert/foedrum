@@ -145,7 +145,10 @@ export const barkeeperSession = (
     claudeVersion = '2.1.310 (Claude Code)\n',
     issues = [],
     instead,
+    // Whether claude's own login is there; left out, claude cannot be asked.
+    loggedIn,
   }: {
+    loggedIn?: boolean;
     models?: string;
     claudeVersion?: string;
     /** The Brewery repository's issues on the fake GitHub. */
@@ -238,6 +241,9 @@ export const barkeeperSession = (
     if (/(^|[\\/])gh(\.exe)?$/.test(file) && args[0] === 'api') return gh(file, args, options);
     if (/(^|[\\/])claude(\.exe)?$/.test(file) && args.join(' ') === '--version') {
       return ok(claudeVersion);
+    }
+    if (loggedIn !== undefined && args.join(' ') === 'auth status') {
+      return loggedIn ? ok('{}\n') : { exitCode: 1, stdout: '', stderr: '', output: '' };
     }
     if (!/(^|[\\/])git(\.exe)?$/.test(file)) return fail(`${file} has no answer`);
     let cwd = options.cwd ?? brewery;

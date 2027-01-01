@@ -1,7 +1,7 @@
 // How `foedrum status` and `foedrum stuck` describe a batch's lane: what it does or waits for.
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import {
   boardRow,
   describeLane,
@@ -13,6 +13,15 @@ import {
 import { type Batch, emptyState, fold, type State } from '../../src/engine/fold.ts';
 import type { Recipes } from '../../src/engine/recipes.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import {
+  AUTH,
+  agentBrewery,
+  commandOn,
+  keyedAgent,
+  machine,
+  type Ran,
+  wholeAgent,
+} from '../helpers/agent-checks.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
@@ -592,5 +601,48 @@ describe('foedrum status lists the open batches, and every batch with --all', ()
 
   it('says there are no batches in an empty store, and nothing of finished ones: regression test', () => {
     assert.equal(formatStatus(emptyState), 'No batches.\n');
+  });
+});
+
+describe('foedrum status of an agent that is out while a backup serves', () => {
+  const dirs: { remove: () => void }[] = [];
+  after(() => {
+    for (const dir of dirs) dir.remove();
+  });
+  /** A Brewery on codex_sub, on claude's own login, with codex_api behind it. */
+  const breweryOf = (runs: readonly Ran[] = []): string => {
+    const dir = agentBrewery({
+      config: { agent: 'codex_sub' },
+      models: { codex_sub: wholeAgent({ backup: 'codex_api' }), codex_api: keyedAgent() },
+      runs,
+    });
+    dirs.push(dir);
+    return dir.path;
+  };
+  const sentence = 'codex_sub is out, running on codex_api';
+
+  it('says which agent is out and which runs instead, and no longer once the first can serve', async () => {
+    const brewery = breweryOf();
+
+    const out = await commandOn(brewery, ['status'], machine(AUTH.loggedOut).exec);
+    const back = await commandOn(brewery, ['status'], machine().exec);
+
+    assert.ok(out.includes(sentence), out);
+    assert.match(back, /\bb1\b/);
+    assert.doesNotMatch(back, /is out, running on/);
+  });
+
+  it('says so of an agent that ran into a limit its attempts recorded', async () => {
+    const brewery = breweryOf([
+      {
+        at: new Date().toISOString(),
+        agent: 'codex_sub',
+        outOfTokens: { kind: 'spend', limit: 'monthly spend limit' },
+      },
+    ]);
+
+    const out = await commandOn(brewery, ['status'], machine().exec);
+
+    assert.ok(out.includes(sentence), out);
   });
 });

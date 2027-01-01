@@ -3,7 +3,8 @@
 // starts.
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { basename } from 'node:path';
+import { after, describe, it } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { readHeldTickets } from '../../src/cli/overview.ts';
 import { type CliContext, runCli } from '../../src/cli/run.ts';
@@ -16,12 +17,25 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import { githubTargetTracker } from '../../src/github/tracker.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { PlannedSubOrder } from '../../src/schemas/plan.ts';
+import {
+  AUTH,
+  agentBrewery,
+  answered,
+  type BreweryParts,
+  commandOn,
+  keyedAgent,
+  machine,
+  type Ran,
+  resolve,
+} from '../helpers/agent-checks.ts';
 import { append, BARKEEPER, eventsOf } from '../helpers/barkeeper.ts';
 import { failedStop, stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import {
   barkeeperDecidedEvent,
@@ -35,6 +49,7 @@ import { type FakeApiIssue, fakeGitHubApi, type Instead } from '../helpers/fake-
 import { learnedBatch } from '../helpers/learned-batch.ts';
 import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
 import { endedAs } from '../helpers/pull-request-ledger.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { plannedOrder } from '../helpers/stocktake-walk.ts';
 
 const older = '2026-10-13T12:00:00.000Z';
@@ -209,6 +224,109 @@ describe('foedrum barkeeper --json', () => {
     const found = await overview(storeOf([]), { openStore: () => undefined });
     assert.deepEqual(found.waits, []);
     assert.deepEqual(counts(found), [0, 0, 0, 0, 0]);
+  });
+});
+
+describe('foedrum barkeeper --json, the agents', () => {
+  const dirs: { remove: () => void }[] = [];
+  after(() => {
+    for (const dir of dirs) dir.remove();
+  });
+  const breweryOf = (parts: BreweryParts = {}): string => {
+    const dir = agentBrewery({ runs: [], ...parts });
+    dirs.push(dir);
+    return dir.path;
+  };
+  const overviewOn = async (
+    brewery: string,
+    exec: ExecProcess = machine().exec,
+    find?: (name: string) => string | undefined,
+  ): Promise<Overview> =>
+    JSON.parse(await commandOn(brewery, ['barkeeper', '--json'], exec, find)) as Overview;
+  /** The entries of what waits that name `agent`, as text. */
+  const naming = ({ waits }: Overview, agent: string): string[] =>
+    waits.map((each) => JSON.stringify(each)).filter((each) => each.includes(agent));
+
+  it('says which agent is out and which one runs instead', async () => {
+    const brewery = breweryOf({
+      models: { claude_sub: { backup: 'claude_api' }, claude_api: keyedAgent() },
+    });
+
+    const found = await overviewOn(brewery, machine(AUTH.loggedOut).exec);
+
+    const text = JSON.stringify(found);
+    assert.ok(text.includes('claude_sub is out, running on claude_api'), text);
+  });
+
+  it('lists an agent with no login under what waits, and no longer once its check says yes', async () => {
+    const brewery = breweryOf();
+
+    const out = await overviewOn(brewery, machine(AUTH.loggedOut).exec);
+    const back = await overviewOn(brewery);
+
+    assert.match(naming(out, 'claude_sub').join('\n'), /not logged in/);
+    assert.deepEqual(naming(back, 'claude_sub'), []);
+  });
+
+  it('lists an agent with no program under what waits, and no longer once it is installed', async () => {
+    const brewery = breweryOf();
+    const without: ExecProcess = async (file, args, options) =>
+      basename(file) === 'claude'
+        ? answered(null, 'spawn claude ENOENT\n')
+        : machine().exec(file, args, options);
+
+    const out = await overviewOn(brewery, without, (name) =>
+      name === 'claude' ? undefined : resolve(name),
+    );
+    const back = await overviewOn(brewery);
+
+    assert.match(naming(out, 'claude_sub').join('\n'), /not installed/);
+    assert.deepEqual(naming(back, 'claude_sub'), []);
+  });
+
+  it('lists a backup with no login under what waits, though the agent before it serves', async () => {
+    const brewery = breweryOf({
+      config: { agent: 'claude_api' },
+      models: { claude_api: keyedAgent({ backup: 'claude_sub' }) },
+    });
+
+    const found = await overviewOn(brewery, machine(AUTH.loggedOut).exec);
+
+    assert.match(naming(found, 'claude_sub').join('\n'), /not logged in/);
+  });
+
+  it('lists an agent with a refused key, also once it is tried again, until a step on it got a reply', async () => {
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    const refused: Ran = { at: hourAgo, refusedKey: true };
+    const reply: Ran = { at: new Date().toISOString(), batch: 'b2', outputTokens: 40 };
+
+    const waiting = await overviewOn(breweryOf({ runs: [refused] }));
+    const answeredSince = await overviewOn(breweryOf({ runs: [refused, reply] }));
+
+    assert.match(naming(waiting, 'claude_sub').join('\n'), /key/);
+    assert.deepEqual(naming(answeredSince, 'claude_sub'), []);
+  });
+
+  it('lists the agent with a refused key, and not the one that is only out of tokens', async () => {
+    const at = new Date().toISOString();
+    const brewery = breweryOf({
+      models: { codex_sub: keyedAgent() },
+      files: {
+        'recipes/think.jsonc': recipeText('think', [
+          brewerStep('think', 'thinker', { agent: 'codex_sub', model: 'light', effort: 'small' }),
+        ]),
+        'brewers/thinker.md': brewerText('thinker'),
+      },
+      runs: [
+        { at, outOfTokens: { kind: 'spend', limit: 'monthly spend limit' } },
+        { at, agent: 'codex_sub', batch: 'b2', refusedKey: true },
+      ],
+    });
+
+    const found = await overviewOn(brewery);
+
+    assert.match(naming(found, 'codex_sub').join('\n'), /key/);
+    assert.deepEqual(naming(found, 'claude_sub'), []);
   });
 });
 
