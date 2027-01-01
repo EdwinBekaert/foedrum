@@ -52,6 +52,10 @@ describe('what a ticket held only where GitHub acts on nothing', () => {
     assert.equal(harmless(now, had), now);
   });
 
+  it('keeps a team mention the ticket had where a full stop now follows it', () => {
+    assert.equal(harmless('Ask @acme/api.', 'By @acme/api today'), 'Ask @acme/api.');
+  });
+
   it('reads the title apart from the text, so a backtick in it pairs with none of the text', async () => {
     const made = talkBrewery({
       issues: [ticket(12, { title: 'The ` mark', body: 'Run `npm i @types/node`.' })],

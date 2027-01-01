@@ -20,7 +20,8 @@ const ACTED_ON = new RegExp(
     String.raw`(?<address>https?://[^\s<>()]+)`,
     String.raw`(?<ref>(?:[\w.-]+(?:/[\w.-]+)?)?#\d+)`,
     String.raw`(?<short>(?<![\w-])GH-\d+)`,
-    String.raw`(?<mention>(?<![A-Za-z0-9])@[A-Za-z0-9][\w-]*(?:/[\w.-]+)?)`,
+    // A team's name ends in no full stop, which the sentence around it may.
+    String.raw`(?<mention>(?<![A-Za-z0-9])@[A-Za-z0-9][\w-]*(?:/[\w.-]*[\w-])?)`,
     // With the word after it, since a reference may spell the `@` or `#` before one.
     String.raw`(?<entity>&(?!amp;)(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);(?=(?<word>[\w-]*)))`,
   ].join('|'),
