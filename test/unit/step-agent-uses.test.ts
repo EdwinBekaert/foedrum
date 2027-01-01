@@ -3,26 +3,27 @@
 // starts.
 
 import assert from 'node:assert/strict';
-import { join, resolve } from 'node:path';
-import { describe, it, type TestContext } from 'node:test';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
-import { programFor } from '../../src/brewers/agents.ts';
-import { claudeAgent } from '../../src/brewers/claude/agent.ts';
-import { interactiveBrewerRunnerWith } from '../../src/brewers/interactive-runner.ts';
+import { programFor, programOf } from '../../src/brewers/agents.ts';
+import { headlessRunner, interactiveBrewerRunner } from '../../src/brewers/interactive-runner.ts';
 import { agentAsksLogin } from '../../src/cli/agent-in-use.ts';
 import { type DoctorFacts, diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { type ResumeSetup, runResume } from '../../src/cli/resume.ts';
-import { type ServeRepository, serveSetup } from '../../src/cli/serve-config.ts';
+import { checksOfAgents, type ServeRepository, serveSetup } from '../../src/cli/serve-config.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { BreweryFiles, StepBrewers } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
+import type { Agent } from '../../src/schemas/models.ts';
 import { recipeFile } from '../helpers/brewery-files.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile, claudeModels } from '../helpers/models.ts';
-import { attempt, clean, plan, runnerOf } from '../helpers/played-runner.ts';
+import { attempt, plan } from '../helpers/played-runner.ts';
 import { planned, plansOver, SESSION, startedOn } from '../helpers/project-plans.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
@@ -38,17 +39,28 @@ const namingAgent = (agent: string): StepBrewers => ({
   },
 });
 
+const noProcess: ExecProcess = async () => assert.fail('no process runs');
+
 describe("the program of a step's agent", () => {
+  /** A plan of the second agent's kind that takes the session `session`. */
+  const otherPlan = (session: 'new' | 'resume', more: Partial<AttemptPlan> = {}): AttemptPlan =>
+    plan({
+      kind: 'other',
+      call: { ...plan().call, session: { kind: session, id: OTHER_ID } },
+      ...more,
+    });
+
+  // The second agent fails to build a headless run, so no process starts.
   for (const { run, kind, says } of [
     { run: 'a new', kind: 'new', says: /no headless run is started/ },
     { run: 'a resumed', kind: 'resume', says: /no headless run is continued/ },
   ] as const) {
     it(`starts ${run} headless run with the program of the plan's kind`, async (t) => {
       knowSecondAgent(t);
-      const call = { ...plan().call, session: { kind, id: OTHER_ID } };
-      const { runner } = runnerOf(claudeAgent, plan({ kind: 'other', call }), [
-        { lines: [], result: clean },
-      ]);
+      const runner = headlessRunner(
+        '/opt/claude/bin/claude',
+        noProcess,
+      )(async () => otherPlan(kind));
 
       const { ending } = await runner.start(attempt).ended;
 
@@ -56,54 +68,30 @@ describe("the program of a step's agent", () => {
     });
   }
 
+  it("opens a session with the program of the plan's kind", async (t) => {
+    knowSecondAgent(t, { openSession: () => assert.fail('no session of the second agent') });
+    const runner = interactiveBrewerRunner({
+      claude: '/opt/claude/bin/claude',
+      plan: async () => otherPlan('resume'),
+      setup: noProcess,
+      foreground: () => assert.fail('no session is opened'),
+      terminalEnv: {},
+      platform: 'linux',
+      say: () => {},
+    });
+
+    const { ending } = await runner.start(attempt).ended;
+
+    assert.match(
+      'reason' in ending ? ending.reason : ending.kind,
+      /no session of the second agent/,
+    );
+  });
+
   it('is the one the runner was given for a kind Foedrum does not know', () => {
     const { agent } = sessionAgent();
 
-    assert.equal(programFor('no-such-kind', agent), agent);
-  });
-
-  /** What the interactive runner starts for a resumed session of `planned`. */
-  const opened = async (t: TestContext, planned: Partial<AttemptPlan>) => {
-    knowSecondAgent(t);
-    const started: (readonly string[])[] = [];
-    const runner = interactiveBrewerRunnerWith({
-      claude: '/bin/claude',
-      agent: claudeAgent,
-      plan: async () =>
-        plan({
-          call: { ...plan().call, session: { kind: 'resume', id: OTHER_ID } },
-          settingsFile: resolve('work', 'settings.json'),
-          ...planned,
-        }),
-      headless: () => assert.fail('no headless run is started'),
-      foreground: async (_program, args) => {
-        started.push(args);
-        return 0;
-      },
-      terminalEnv: {},
-      platform: 'linux',
-      files: {
-        writeSettings: () => {},
-        writeSystemPrompt: () => {},
-        writePrompt: () => {},
-        readOutDoc: () => ({ kind: 'missing' }),
-        clearOutDoc: () => {},
-        restoreOutDoc: () => {},
-      },
-      commits: async () => ({ kind: 'counted', count: 1 }),
-      scan: async () => ({ kind: 'scanned', findings: [] }),
-      touches: async (_clone, _commit, paths) => ({ kind: 'read', present: new Set(paths) }),
-      now: () => new Date('2026-10-23T12:00:00.000Z'),
-      say: () => {},
-    });
-    await runner.start(attempt).ended;
-    return started;
-  };
-
-  it("opens a session with the program of the plan's kind", async (t) => {
-    const [args] = await opened(t, { kind: 'other' });
-
-    assert.deepStrictEqual(args?.slice(0, 3), ['talk', 'resume', OTHER_ID]);
+    assert.equal(programFor('no-such-kind', { agent, programOf }), agent);
   });
 });
 
@@ -252,6 +240,39 @@ describe("the program's own login, where a step names an agent", () => {
   it('is not asked for when no agent in use relies on it', () => {
     assert.equal(agentAsksLogin(config(), models, brewery(ON_LIGHT)), false);
   });
+
+  it('goes by the default agent alone where the recipes do not load', () => {
+    const named = brewery({ ...ON_LIGHT, agent: 'claude_api' });
+    const broken = { ...named, recipes: [{ path: 'recipes/stout.jsonc', text: '{' }] };
+
+    assert.equal(agentAsksLogin(config(), models, broken), false);
+  });
+
+  it('goes by the default agent alone where no Brewery files were read', () => {
+    const relies = agentsFile({ claude_sub: EVERY_LEVEL });
+
+    assert.equal(agentAsksLogin(config(), relies, undefined), true);
+  });
+
+  it('is not asked for where there is no foedrum.jsonc', () => {
+    assert.equal(agentAsksLogin(undefined, models, brewery(ON_LIGHT)), false);
+  });
+});
+
+describe('the checks of the agents in use', () => {
+  it('say nothing of an agent of a kind Foedrum lacks', () => {
+    const agent = { ...claudeModels({}), kind: 'no-such-kind' } as unknown as Agent;
+
+    const checks = checksOfAgents(
+      [{ name: 'other_sub', agent }],
+      'other_sub',
+      [],
+      undefined,
+      linux(),
+    );
+
+    assert.equal(checks, undefined);
+  });
 });
 
 describe('foedrum doctor over the agents the steps name', () => {
@@ -355,5 +376,20 @@ describe('foedrum doctor over the agents the steps name', () => {
     );
 
     assert.match(tasting ?? '', /every model in use in the last \d+ days was tasted/);
+  });
+
+  it('finds nothing tasted for a step whose agent models.jsonc does not define', () => {
+    const { tasting } = diagnose(
+      facts({
+        models: agentsFile({ claude_sub: EVERY_LEVEL }),
+        brewery: brewery({ ...ON_LIGHT, agent: 'nobody' }),
+        tasting: {
+          used: [modelUsed({ recipe: 'stout', stepId: 'first', model: 'a-light' })],
+          at: new Date('2026-11-30T12:00:00.000Z'),
+        },
+      }),
+    );
+
+    assert.match(tasting ?? '', /never tasted \(a-light for cellarman\)/);
   });
 });

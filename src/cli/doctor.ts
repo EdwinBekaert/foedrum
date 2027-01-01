@@ -806,12 +806,16 @@ const recipesOf = ({
         ...lines.notices,
       ],
       stepLevels: loaded.catalog.stepLevels,
+      // Each name's recipe is there: the filter only tells the types so.
       listed: loaded.recipeNames.flatMap((recipe) =>
-        (loaded.recipes.find(recipe)?.steps ?? []).flatMap((stepId) => {
-          const found = loaded.brewers.find(recipe, stepId);
-          if (found === undefined) return [];
-          return [{ recipe, stepId, level: found.brewer.model, named: found.agent }];
-        }),
+        [loaded.recipes.find(recipe)]
+          .filter((line) => line !== undefined)
+          .flatMap(({ steps }) => steps)
+          .flatMap((stepId) => {
+            const found = loaded.brewers.find(recipe, stepId);
+            if (found === undefined) return [];
+            return [{ recipe, stepId, level: found.brewer.model, named: found.agent }];
+          }),
       ),
       steps: (recipe, stepId) => {
         const found = loaded.brewers.find(recipe, stepId);

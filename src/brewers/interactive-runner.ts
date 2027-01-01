@@ -30,7 +30,7 @@ import {
 import { runGit } from '../workspace/git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentSession, AttemptPlan } from './agent.ts';
-import { programFor } from './agents.ts';
+import { type ProgramPick, programFor, programOf } from './agents.ts';
 import { writeAttemptSettings } from './attempt-settings.ts';
 import { claudeAgent } from './claude/agent.ts';
 import {
@@ -52,8 +52,10 @@ import {
 export interface InteractiveRunnerDeps {
   /** The agent's program to start. */
   claude: string;
-  /** The object of the agent whose sessions open here. */
+  /** The object of the agent whose sessions open here, unless the plan's kind picks one. */
   agent: AgentProgram;
+  /** The object of a plan's kind, picked at each start; without it every plan runs on `agent`. */
+  programOf?: ProgramPick['programOf'];
   /**
    * Whether an attempt that resumes a session opens it in the foreground: `foedrum resume`'s, by
    * default; `foedrum brew`'s runs it headless and opens only interactive steps.
@@ -217,7 +219,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         };
         if (stopped) return cancelled();
         const { model, effort, session: asked } = plan.call;
-        agent = programFor(plan.kind, deps.agent);
+        agent = programFor(plan.kind, deps);
         // A resumed session's id is from the log: checked before anything is written or started. A
         // new session of an agent that picks its own has none yet.
         if (asked.id !== '' && !agent.takesSessionId(asked.id)) {
@@ -386,6 +388,7 @@ export const headlessRunner =
   (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner =>
     build({
       agent: claudeAgent,
+      programOf,
       program: claude,
       plan,
       setup,
@@ -407,6 +410,7 @@ export function interactiveBrewerRunner(
   return interactiveBrewerRunnerWith({
     ...options,
     agent: claudeAgent,
+    programOf,
     headless: headlessRunner(options.claude, options.setup, options.checks),
     files: {
       writeSettings: writeAttemptSettings,

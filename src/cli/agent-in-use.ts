@@ -9,6 +9,23 @@ import { type Agent, agentOf, DEFAULT_AGENT } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { agentsInUse, mergedModels } from './serve-config.ts';
 
+/** foedrum.jsonc, the agent it names and, when the files were read whole, every agent. */
+const readAgents = (
+  config: string | undefined,
+  models: string | undefined,
+  defaults: BreweryFile | undefined,
+  modelsUnreadable: string | undefined,
+) => {
+  const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
+  const settings = read?.valid ? read.value : undefined;
+  // A file that could not be read may set another address or login: the agents are then unknown.
+  const agents =
+    settings !== undefined && modelsUnreadable === undefined
+      ? mergedModels(models, defaults, [])
+      : undefined;
+  return { settings, name: settings?.agent ?? DEFAULT_AGENT, agents: agents ?? {} };
+};
+
 /** The agent foedrum.jsonc names, and its block when its files were read whole. */
 export const agentInUse = (
   config: string | undefined,
@@ -16,14 +33,8 @@ export const agentInUse = (
   defaults: BreweryFile | undefined,
   modelsUnreadable?: string,
 ): { name: string; agent: Agent | undefined } => {
-  const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
-  const name = read?.valid ? (read.value.agent ?? DEFAULT_AGENT) : DEFAULT_AGENT;
-  // A file that could not be read may set another address or login: the agent is then unknown.
-  const agent =
-    read?.valid && modelsUnreadable === undefined
-      ? agentOf(mergedModels(models, defaults, []) ?? {}, name)
-      : undefined;
-  return { name, agent };
+  const { name, agents } = readAgents(config, models, defaults, modelsUnreadable);
+  return { name, agent: agentOf(agents, name) };
 };
 
 /**
@@ -38,13 +49,9 @@ export const agentAsksLogin = (
   modelsUnreadable?: string,
 ): boolean => {
   const defaults = brewery?.defaults?.models;
-  const { name, agent } = agentInUse(config, models, defaults, modelsUnreadable);
-  if (agent === undefined) return false;
-  const read = readJsonc(config ?? '', BreweryConfig);
-  const settings = read.valid ? read.value : undefined;
+  const { settings, name, agents } = readAgents(config, models, defaults, modelsUnreadable);
+  if (agentOf(agents, name) === undefined) return false;
   const loaded = brewery && loadRecipes(brewery, settings?.turnedOff, rolesOf(settings));
   const steps = loaded?.valid ? loaded.catalog.stepLevels : [];
-  return agentsInUse(mergedModels(models, defaults, []) ?? {}, name, steps).some(
-    (used) => !hasOwnLogin(used.agent.settings),
-  );
+  return agentsInUse(agents, name, steps).some((used) => !hasOwnLogin(used.agent.settings));
 };

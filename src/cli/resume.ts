@@ -419,11 +419,15 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
     // The settings of the step's agent, as its attempts get them: a named one never falls back to
     // another login.
-    const agents = setup.agents ?? {};
-    const models = found.agent === undefined ? setup.models : agentOf(agents, found.agent);
-    if (models === undefined) {
-      const why = undefinedAgent(agents, found.agent ?? '');
-      return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${why}`);
+    let { models } = setup;
+    if (found.agent !== undefined) {
+      const agents = setup.agents ?? {};
+      const named = agentOf(agents, found.agent);
+      if (named === undefined) {
+        const why = undefinedAgent(agents, found.agent);
+        return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${why}`);
+      }
+      models = named;
     }
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch

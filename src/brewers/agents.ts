@@ -17,12 +17,17 @@ export const AGENTS: readonly AgentProgram[] = [claudeAgent];
 export const programOf = (kind: string): AgentProgram | undefined =>
   AGENTS.find((agent) => agent.name === kind);
 
-/**
- * The object that runs a plan of the kind `kind`, picked at each start; `fallback` for a plan with
- * no kind, or one Foedrum lacks.
- */
-export const programFor = (kind: string | undefined, fallback: AgentProgram): AgentProgram =>
-  (kind === undefined ? undefined : programOf(kind)) ?? fallback;
+/** What a runner picks the object of a plan's kind with. */
+export interface ProgramPick {
+  /** The object a plan runs on when its kind picks no other. */
+  agent: AgentProgram;
+  /** The object of a kind; without it every plan runs on `agent`. */
+  programOf?: typeof programOf | undefined;
+}
+
+/** The object that runs a plan of the kind `kind`, picked at each start. */
+export const programFor = (kind: string | undefined, pick: ProgramPick): AgentProgram =>
+  (kind === undefined ? undefined : pick.programOf?.(kind)) ?? pick.agent;
 
 /**
  * What a program with no sandbox of its own is held by: its permission rules alone. Check steps
