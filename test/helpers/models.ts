@@ -19,6 +19,18 @@ export const claudeModels = (models: Partial<Record<ModelLevel, string>>): Agent
   tasted: [],
 });
 
+/**
+ * An agent of the second kind the tests register, `other`, which models.jsonc does not take yet, so
+ * it is built here and put into a setup. Its effort words are its own.
+ */
+export const otherModels = (): Agent =>
+  ({
+    kind: 'other',
+    models: { light: 'o-light', standard: 'o-standard', strong: 'o-strong', extreme: 'o-extreme' },
+    efforts: { small: 'quick', moderate: 'normal', larger: 'deep', full: 'deepest' },
+    tasted: [],
+  }) as unknown as Agent;
+
 /** The text of a models.jsonc that holds `agents` by name, each of the kind claude. */
 export const agentsFile = (agents: Readonly<Record<string, Record<string, unknown>>>): string =>
   JSON.stringify(

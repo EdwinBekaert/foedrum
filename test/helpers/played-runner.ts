@@ -12,6 +12,15 @@ import type { StreamOptions, StreamResult } from '../../src/platform/processes.t
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { outDoc } from './fake-brewer-runner.ts';
 
+/**
+ * What a runner or a shell finds a kind's program with: the file of the program `name`, an agent
+ * object's, or undefined where it is not installed. A plan of another object than the one in use
+ * starts it.
+ */
+export interface ProgramPaths {
+  programPath?: (name: string) => string | undefined;
+}
+
 export const SESSION = '00000000-0000-4000-8000-000000000001';
 export const SETTINGS = '/work/attempt/settings.json';
 const START = 'c'.repeat(40);
@@ -76,7 +85,11 @@ export const runnerOf = (
   agent: AgentProgram,
   planned: AttemptPlan,
   plays: readonly Play[],
-  options: { failingCheck?: boolean; programOf?: RunnerDeps['programOf'] } = {},
+  options: {
+    failingCheck?: boolean;
+    programOf?: RunnerDeps['programOf'];
+    programPath?: ProgramPaths['programPath'];
+  } = {},
 ) => {
   const log: string[] = [];
   const starts: { file: string; args: readonly string[]; options: StreamOptions }[] = [];
@@ -91,9 +104,10 @@ export const runnerOf = (
     stderr: '',
     output: failed ? 'src/a.ts:3 a problem\n' : '',
   });
-  const deps: RunnerDeps = {
+  const deps: RunnerDeps & ProgramPaths = {
     agent,
     programOf: options.programOf,
+    ...(options.programPath === undefined ? {} : { programPath: options.programPath }),
     program: '/opt/agent/bin/agent',
     plan: async () => planned,
     stream: async (file, args, streamOptions) => {
