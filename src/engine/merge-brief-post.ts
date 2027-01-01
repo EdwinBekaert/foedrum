@@ -90,6 +90,7 @@ import {
 import { askedOf, type Repositories, recipesFor } from './shelf.ts';
 import { endedText, leftOpenBy, pastBySkip, skipNamed } from './skip-past.ts';
 import { capped, link, plain, readingText, shortSha } from './status-comment.ts';
+import { briefFileLines, filesHeading } from './step-file-lines.ts';
 import {
   dismissedTexts,
   leftOutOf,
@@ -129,6 +130,8 @@ export interface MergeBriefEffectsOptions {
   login?: string;
   /** The proof branch on the code host, whose files the Lab tech's proof links; none links none. */
   proofUrl?: string;
+  /** The code host of its repositories' files; default github.com. */
+  githubUrl?: string;
   /**
    * Set while the Barkeeper decides what is ready, by how a command names a pull request: a brief
    * then says it waits for a verdict, with the commands that give one.
@@ -772,6 +775,7 @@ const briefRest = (
   login: string | undefined,
   proofUrl: string | undefined,
   target: string | undefined,
+  githubUrl: string | undefined,
 ): string => {
   const { told, toldClaim } = toldFrame(state, batch);
   const { steps, onHead } = stepsOf(state, batch, recipes);
@@ -801,6 +805,7 @@ const briefRest = (
     ...filedLines(state, batch, recipes, told),
     ...(security ? ['- An issue opens in the Brewery once this merges'] : []),
   ];
+  const ranWith = briefFileLines(batch, githubUrl);
   const sections = [
     [`Foedrum · batch ${code(batch.id)} · ${link(ready.pullRequest)}`],
     [standingLines(batch, ready, target)],
@@ -830,6 +835,7 @@ const briefRest = (
       '**Risk left**',
       ...(risks.length > 0 ? risks : [left.leftOut ? NONE_NAMED : 'None recorded.']),
     ],
+    ...(ranWith.length === 0 ? [] : [[filesHeading, ...ranWith]]),
   ];
   // Below the length a comment may be with room for the title (`plain` keeps it to 200
   // characters, five times as long escaped), which is left out, so a brief found by its marker
@@ -1017,7 +1023,18 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       const asked = askedOf(state, batchId, options.repositories);
       const proofStep = (recipe: string) => redProof(recipe, asked);
       const target = awaitsVerdict?.(ready.pullRequest);
-      const rest = briefRest(state, batch, ready, bound, proofStep, login, proofUrl, target);
+      const { githubUrl } = options;
+      const rest = briefRest(
+        state,
+        batch,
+        ready,
+        bound,
+        proofStep,
+        login,
+        proofUrl,
+        target,
+        githubUrl,
+      );
       briefs.set(effectKey.encode(key), { ...where, rest, ready });
       return [...outdated, key];
     },

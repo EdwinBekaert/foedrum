@@ -573,7 +573,10 @@ export const wireDriver = async (
           ),
       };
     });
+    // Where both comments link a repository's and the Brewery's files.
+    const githubUrl = `https://${setup.github.hostname}`;
     const status = statusEffects({
+      githubUrl,
       brewery: setup.brewery,
       comments,
       recipes: setup.recipes,
@@ -636,6 +639,7 @@ export const wireDriver = async (
       redProof: (recipe, asked) => setup.checks.redProof(recipe, asked)?.id,
       login,
       proofUrl,
+      githubUrl,
       // Set, a brief waits for a verdict; it names the pull request as `foedrum ready` takes it.
       ...(setup.barkeeperDecidesReady
         ? {
@@ -1128,6 +1132,7 @@ export const wireDriver = async (
       attempts,
       checkTree: checks.checkTree,
       effects,
+      recipes: setup.recipes,
       actions: withPilot(
         setup.recipes,
         pilotAction,
@@ -1199,6 +1204,9 @@ export const wireDriver = async (
         ),
     }),
     recipes,
+    // Pins the setup at the attempt's start, so its start records the files it runs with.
+    recipesOf: (ref) => built.begin(ref).recipes,
+    ...(shell.committed === undefined ? {} : { committed: shell.committed }),
     get repositories() {
       return live().repositories;
     },
