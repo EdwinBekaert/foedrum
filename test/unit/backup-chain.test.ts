@@ -301,6 +301,10 @@ describe('a step and its agent’s backup chain', () => {
       assert.match(said, new RegExp(`claude_sub[^\\n]*${resets}`));
       assert.match(said, /claude_api[^\n]*key[^\n]*refused/);
     }
+    // The agents are why nothing runs, so serve's output never blames the network for it.
+    const printed = f.lines.join('\n');
+    assert.match(printed, /the agent claude_sub cannot serve: /);
+    assert.doesNotMatch(printed, /GitHub cannot be reached/);
   });
 
   it('a refused key moves on to the backup and waits on the engineer', async () => {
