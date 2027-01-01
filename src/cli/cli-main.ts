@@ -260,8 +260,14 @@ export const cliFromCheckout = async (
       lenses: () => lensSource(loadBrewery(cwd)),
       // claude is asked outside any sandbox, which would hide the login.
       standing: async (events, waiting) => {
-        const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
-        const machine = { cwd, env, platform: process.platform, exec, resolve, clock: now };
+        const machine = {
+          cwd,
+          env,
+          platform: process.platform,
+          exec: options?.exec ?? execProcess,
+          resolve: options?.resolve ?? resolveExecutable,
+          clock: now,
+        };
         const { readStanding } = await import('./agent-standing.ts');
         return readStanding(machine, events, waiting);
       },
