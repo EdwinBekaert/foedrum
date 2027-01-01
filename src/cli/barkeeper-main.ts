@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { effortOf, modelOf } from '../brewers/attempt-session.ts';
 import { barkeeperEnv, barkeeperSettings, SHIPPED_DOCS } from '../brewers/barkeeper-session.ts';
 import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
-import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
-import { emptyState } from '../engine/fold.ts';
+import { FOEDRUM_DEFAULTS, loadBrewery } from '../engine/brewery-files.ts';
+import type { StoredEvent } from '../engine/event-store.ts';
+import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { createGitHubReads } from '../github/reads.ts';
@@ -29,9 +30,11 @@ import {
 } from '../platform/processes.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import { agentOf, undefinedAgent } from '../schemas/models.ts';
+import { type Agent, agentOf, undefinedAgent } from '../schemas/models.ts';
 import { headsOf, openSessionFolder, SESSION_FOLDER } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
+import type { AgentChain } from './agent-chain.ts';
+import { breweryAgents, chainOn, standingOf } from './agent-standing.ts';
 import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
 import { done, failed } from './commands.ts';
@@ -44,7 +47,6 @@ import {
   barkeeperTurnedOff,
   baseRef,
   githubHostname,
-  mergedModels,
   readBreweryConfig,
   storePath,
   workRootOfFiles,
@@ -128,13 +130,35 @@ const openWindow = async (
   );
 };
 
-const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
-  const problems: string[] = [];
-  const agents = mergedModels(models, readBreweryFiles(cwd).defaults?.models, problems);
-  if (agents === undefined) throw new Error(problems.join(' '));
+/**
+ * The agents and what the session asks of them; throws before any process starts when its agent is
+ * not defined or lacks the level or the effort.
+ */
+const asksFor = (cwd: string, config: BreweryConfig, models: string | undefined) => {
+  const agents = breweryAgents(cwd, models);
   const { agent: name, brewer } = barkeeperChoice(config);
   const agent = agentOf(agents, name);
   if (agent === undefined) throw new Error(undefinedAgent(agents, name));
+  modelOf(agent, brewer);
+  effortOf(agent, brewer);
+  return { agents, name, brewer };
+};
+
+/**
+ * What the session runs as: the first agent of the asked one's backup chain that can serve it. With
+ * none, the asked one, whose program says itself what is wrong.
+ */
+const sessionOn = async (
+  chain: AgentChain,
+  { agents, name, brewer }: ReturnType<typeof asksFor>,
+) => {
+  const picked = await chain({
+    asked: name,
+    agents,
+    model: ({ models, efforts }) =>
+      efforts[brewer.effort] === undefined ? undefined : models[brewer.model],
+  });
+  const agent = agentOf(agents, picked.agent ?? name) as Agent;
   return {
     model: modelOf(agent, brewer),
     effort: effortOf(agent, brewer),
@@ -198,15 +222,14 @@ const heldTicketsOf = (
   });
 };
 
-/** The start text from `tickets` and the Brewery's event log; one with no store yet holds nothing. */
-const startTextOf = async (cwd: string, tickets: HeldRead): Promise<string> => {
+/** The Brewery's event log and the state it folds to; a Brewery with no store yet holds nothing. */
+const readLog = async (cwd: string): Promise<{ events: StoredEvent[]; state: State }> => {
   const path = storePath(cwd);
-  if (!existsSync(path)) return startText([], emptyState, tickets);
+  if (!existsSync(path)) return { events: [], state: emptyState };
   // Closed before claude opens, whose commands write to it.
   const store = openSqliteEventStore(path, { readOnly: true });
   try {
-    const { events, state } = await readFolded(undefined, store);
-    return startText(events, state, tickets);
+    return await readFolded(undefined, store);
   } finally {
     store.close();
   }
@@ -246,7 +269,7 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       'foedrum.jsonc: turnedOff names the brewer barkeeper, so no session opens; take it out of turnedOff to open one',
     );
   }
-  const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
+  const asks = asksFor(cwd, config, readText('models.jsonc'));
   const workRoot = workRootOfFiles(files, shell.home);
   if (workRoot === undefined) {
     return said(1, 'name the Brewery in foedrum.jsonc and check .foedrum/local.jsonc');
@@ -254,10 +277,23 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   const claude = resolve('claude');
   if (claude === undefined) return said(1, 'claude is not on the PATH');
   const env = barkeeperEnv(run.env, shell.platform);
-  const instructions = loadBrewery(cwd)
-    .catalog.brewers.filter(({ name }) => name === 'barkeeper')
+  const { catalog } = loadBrewery(cwd);
+  const instructions = catalog.brewers
+    .filter(({ name }) => name === 'barkeeper')
     .map((brewer) => brewer.instructions.trim())
     .join('');
+  // One chain for the pick and the start text, so claude is asked once for both. Its events are
+  // those read last.
+  let log: readonly StoredEvent[] = [];
+  const machine = {
+    cwd,
+    env: run.env,
+    platform: shell.platform,
+    exec: run.exec ?? execProcess,
+    resolve,
+    clock: () => new Date(),
+  };
+  const chain = chainOn(machine, workRoot, () => log);
   const sources = Object.entries(config.repositories).map(([repo, repository]) => ({
     repo,
     clone: attemptClone(files, shell.home, repo),
@@ -279,6 +315,8 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         shell.say(`foedrum barkeeper: ${line}`),
       );
       if (stopped.aborted) return stoppedBeforeOpen();
+      log = (await readLog(cwd)).events;
+      const { model, effort, agentSettings } = await sessionOn(chain, asks);
       const settingsFile = join(folder.path, 'settings.json');
       const webAccess = config.webAccess ?? true;
       // A Brewery with no log has opened no pull request whose head could be checked out.
@@ -305,9 +343,18 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         guide.trim(),
         `## Shipped docs\n\nThe folder ${SHIPPED_DOCS} holds Foedrum's design pages, its glossary and its architecture page.`,
         `## Checkouts\n\n${listed}`,
-        // Read last, so it is as fresh as claude's start.
-        await startTextOf(cwd, tickets),
       ];
+      // Read last, so it is as fresh as claude's start.
+      const { events, state } = await readLog(cwd);
+      log = events;
+      const standing = await standingOf(
+        chain,
+        { config, agents: asks.agents },
+        catalog.stepLevels,
+        events,
+        true,
+      );
+      sections.push(startText(events, state, tickets, standing));
       // A signal during the read of GitHub or of a long log only aborts `stopped`.
       if (stopped.aborted) return stoppedBeforeOpen();
       writeFileSync(promptFile, `${sections.join('\n\n')}\n`);

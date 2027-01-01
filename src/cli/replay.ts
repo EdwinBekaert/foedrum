@@ -49,6 +49,13 @@ const verdictOf = (verdict: MutantVerdict): string => {
   }
 };
 
+// `asked` is recorded only when the attempt ran on a backup of it.
+const agentOfAttempt = (session: Extract<Attempt, { phase: 'finished' }>['session']): string => {
+  if (session === undefined) return '';
+  const { agent, asked } = session;
+  return `, agent ${agent}${asked === undefined ? '' : `, asked for ${asked}`}`;
+};
+
 const attemptOf = (attempt: Attempt): string => {
   const number = `#${attempt.attempt}`;
   switch (attempt.phase) {
@@ -56,9 +63,7 @@ const attemptOf = (attempt: Attempt): string => {
     case 'started':
       return `${number} ${attempt.phase}${attempt.abandoned ? ', abandoned' : ''}`;
     case 'finished':
-      return `${number} finished: ${outcomeOf(attempt.outcome)}${
-        attempt.session === undefined ? '' : `, agent ${attempt.session.agent}`
-      }`;
+      return `${number} finished: ${outcomeOf(attempt.outcome)}${agentOfAttempt(attempt.session)}`;
     default: {
       const unhandled: never = attempt;
       throw new Error(`Unhandled attempt ${JSON.stringify(unhandled)}`);

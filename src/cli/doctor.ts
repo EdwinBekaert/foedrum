@@ -43,7 +43,7 @@ import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import { agentEnv } from '../schemas/attempt-settings.ts';
 import { BreweryConfig, type TurnedOff } from '../schemas/brewery-config.ts';
-import { type Agents, agentOf, type ModelLevel } from '../schemas/models.ts';
+import { type Agents, agentOf, chainOf, type ModelLevel } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
 import { readAgents } from './agent-in-use.ts';
 import { columns } from './columns.ts';
@@ -1037,7 +1037,10 @@ const agentLine = (agent: string, anotherNamed: boolean, lastRun: string | undef
   return `Agent: ${agent} (${runs})${lastRun === undefined ? '' : `; last run: ${lastRun}`}`;
 };
 
-/** Each brewer step's agent, its model and whether foedrum.jsonc or the step named the agent. */
+/**
+ * Each brewer step's agent, its model and whether foedrum.jsonc or the step named the agent, with
+ * the backups of that agent under it, in the order they are tried.
+ */
 const brewerStepLines = (
   steps: readonly ListedStep[],
   agents: Agents,
@@ -1047,11 +1050,15 @@ const brewerStepLines = (
     ? []
     : [
         'Brewer steps (the agent, its model, and whether the default or the recipe named the agent):',
-        ...steps.map(({ recipe, stepId, level, named }) => {
+        ...steps.flatMap(({ recipe, stepId, level, named }) => {
           const name = named ?? breweryAgent;
           const model = agentOf(agents, name)?.models[level] ?? `no model for the level "${level}"`;
           const source = named === undefined ? 'default' : 'recipe';
-          return `  ${recipe} ${stepId}: ${name}, ${model} (${source})`;
+          const backups = chainOf(agents, name).slice(1);
+          return [
+            `  ${recipe} ${stepId}: ${name}, ${model} (${source})`,
+            ...(backups.length === 0 ? [] : [`    backups, in order: ${backups.join(', ')}`]),
+          ];
         }),
       ];
 

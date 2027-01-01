@@ -1,11 +1,12 @@
 // `foedrum brewers`: per brewer, the attempts of its steps, how they ended, the batches
-// it holds Stuck and the tokens it used, from the folded events. A step's brewer comes from the
-// recipe its batch chose, as the files are now; an attempt of a step they no longer have is listed
-// apart, so none is dropped.
+// it holds Stuck and the tokens it used, and the tokens per agent, from the folded events. A step's
+// brewer comes from the recipe its batch chose, as the files are now; an attempt of a step they no
+// longer have is listed apart, so none is dropped.
 
 import { attemptKey } from '../engine/attempt-key.ts';
 import type { Attempt, State } from '../engine/fold.ts';
 import type { LoadedRecipes } from '../engine/recipe-files.ts';
+import { wallClock } from '../engine/wall-clock.ts';
 import type { Event, Usage } from '../schemas/events.ts';
 
 /** The brewers in use and what each recipe's step is now, from the loaded files. */
@@ -48,7 +49,25 @@ export interface BrewerReport {
   brewers: readonly (Tally & { name: string; path: string })[];
   /** The steps the recipe files no longer have, by recipe and step. */
   gone: readonly (Tally & { recipe: string; stepId: string })[];
+  /**
+   * The usage of the finished attempts by the agent each ran on, by name; absent while none has a
+   * session.
+   */
+  agents?: readonly { name: string; usage: Usage }[];
 }
+
+/** The days the report counts, each `YYYY-MM-DD` of the clocks of `zone`, both included. */
+export interface Period {
+  since?: string | undefined;
+  until?: string | undefined;
+  zone: string;
+}
+
+/** Whether an attempt that started at `at` is of `period`. */
+const within = (at: string, { since, until, zone }: Period): boolean => {
+  const day = new Date(wallClock(Date.parse(at), zone)).toISOString().slice(0, 10);
+  return (since === undefined || day >= since) && (until === undefined || day <= until);
+};
 
 /** A `Tally` while the report fills it. */
 type Counts = Tally & { stuck: string[] };
@@ -99,13 +118,16 @@ export const recipesRun = (events: readonly Event[]): ReadonlyMap<string, string
 
 /**
  * The report over `state`, each attempt under its recipe in `ran` (`recipesRun` of the events
- * `state` folds) and each step's brewer from `source`.
+ * `state` folds) and each step's brewer from `source`. With `period`, only the attempts that
+ * started in it count; the Stuck batches are those of now.
  */
 export const brewerReport = (
   state: State,
   source: BrewerSource,
   ran: ReadonlyMap<string, string>,
+  period?: Period,
 ): BrewerReport => {
+  const agents = new Map<string, Usage>();
   const brewers = new Map(source.brewers.map(({ name, path }) => [name, { ...counts(), path }]));
   const gone = new Map<string, Counts & { recipe: string; stepId: string }>();
   // The counts of step `stepId` of `recipe`, or none for a step without a brewer.
@@ -128,6 +150,14 @@ export const brewerReport = (
     if (recipe === undefined) continue;
     for (const step of batch.steps.values()) {
       for (const attempt of step.attempts.values()) {
+        // One never started has no day, and counts no attempt in any case.
+        const started = attempt.phase !== 'scheduled';
+        if (period !== undefined && started && !within(attempt.startedAt, period)) continue;
+        if (attempt.phase === 'finished' && attempt.session !== undefined) {
+          const spent = agents.get(attempt.session.agent) ?? counts().usage;
+          addUsage(spent, attempt.usage);
+          agents.set(attempt.session.agent, spent);
+        }
         // `ran` has every attempt of the events `state` folds; the batch's recipe is the latest.
         const key = attemptKey.encode({
           batchId: batch.id,
@@ -151,6 +181,13 @@ export const brewerReport = (
     gone: [...gone.values()].sort(
       (a, b) => byName(a.recipe, b.recipe) || byName(a.stepId, b.stepId),
     ),
+    ...(agents.size === 0
+      ? {}
+      : {
+          agents: [...agents]
+            .sort(([a], [b]) => byName(a, b))
+            .map(([name, usage]) => ({ name, usage })),
+        }),
   };
 };
 
@@ -195,7 +232,7 @@ const tallyLines = ({ attempts, outcomes, stuck, usage }: Tally): string[] => {
 };
 
 /** What `foedrum brewers` prints. */
-export const formatBrewerReport = ({ brewers, gone }: BrewerReport): string => {
+export const formatBrewerReport = ({ brewers, gone, agents }: BrewerReport): string => {
   if (brewers.length === 0 && gone.length === 0) return 'No brewers.\n';
   const lines = [
     ...brewers.flatMap((brewer) => [`${brewer.name}  ${brewer.path}`, ...tallyLines(brewer)]),
@@ -205,6 +242,13 @@ export const formatBrewerReport = ({ brewers, gone }: BrewerReport): string => {
           '',
           'Steps the recipe files no longer have:',
           ...gone.flatMap((step) => [`${step.recipe}/${step.stepId}`, ...tallyLines(step)]),
+        ]),
+    ...(agents === undefined
+      ? []
+      : [
+          '',
+          'Tokens by agent:',
+          ...agents.flatMap(({ name, usage }) => [name, tokensLine(usage)]),
         ]),
   ];
   return `${lines.join('\n')}\n`;
