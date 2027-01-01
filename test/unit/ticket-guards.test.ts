@@ -1,33 +1,40 @@
-// Which ticket `foedrum ticket` means by each of its names, what of its edits serve takes for
+// Which ticket the Barkeeper's commands mean by each of its names, what of its edits serve takes for
 // approved, and what `foedrum file` names in a repository others read. Through the CLI as the
 // Barkeeper's session runs it, on a fake GitHub behind gh: no process starts.
 
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type { CliResult } from '../../src/cli/run.ts';
+import { closeStillDue } from '../../src/engine/brewery-closes.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { createOrderCheck } from '../../src/engine/order-changes.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderActivity } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { eventsOf, grantsOf, REASON } from '../helpers/barkeeper.ts';
+import { brewed } from '../helpers/barkeeper-issues.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
 import { repositoryConfig } from '../helpers/brewery-config.ts';
 import {
   brewing,
+  discussing,
   GH_LOGIN,
   issueOf,
   recorded,
   removeBreweries,
   seed,
+  storeOf,
   talkBrewery,
   ticket,
 } from '../helpers/discussion.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
-import type { FakeApiIssue, FakeApiVisibility } from '../helpers/fake-github-api.ts';
+import type { FakeApiIssue, FakeApiVisibility, Instead } from '../helpers/fake-github-api.ts';
 
 afterEach(removeBreweries);
 
@@ -40,6 +47,7 @@ interface Setup {
   visibilities?: Record<string, FakeApiVisibility>;
   /** Whether the Brewery also names itself under `repositories`, as `own`. */
   own?: boolean;
+  instead?: (method: string, url: URL) => Instead | undefined;
 }
 
 const made = ({
@@ -47,6 +55,7 @@ const made = ({
   web = [],
   visibilities,
   own = true,
+  instead,
 }: Setup = {}): BarkeeperSession => {
   const session = talkBrewery(
     {
@@ -54,18 +63,25 @@ const made = ({
       targets: { 'acme/web': web },
       milestones: { 'acme/brewery': [{ ...NEXT }], 'acme/web': [{ ...NEXT }] },
       ...(visibilities === undefined ? {} : { visibilities }),
+      ...(instead === undefined ? {} : { instead }),
     },
     {
       repositories: {
         ...(own
-          ? { 'acme/brewery': repositoryConfig({ alias: 'own', intake: { labels: ['foedrum'] } }) }
+          ? {
+              'acme/brewery': repositoryConfig({
+                alias: 'own',
+                intake: { labels: ['foedrum'] },
+                source: 'managed',
+              }),
+            }
           : {}),
         'acme/web': repositoryConfig({ alias: 'web' }),
         'acme/api': repositoryConfig({ alias: 'api' }),
       },
     },
   );
-  seed(session, grantsOf(['size', 'milestone', 'file', 'nipper']));
+  seed(session, grantsOf(['size', 'milestone', 'file', 'nipper', 'label', 'close', 'group']));
   return session;
 };
 
@@ -175,6 +191,173 @@ describe('a ticket of the Brewery named with its alias', () => {
   }
 });
 
+const OWN_12 = { issue: 12, repo: 'acme/brewery' };
+/** A batch of ticket 12 by each of its names. */
+const BY_EACH_NAME: [string, { issue: number; repo?: string }][] = [
+  ['12-1', { issue: 12 }],
+  ['own-12', OWN_12],
+];
+
+describe('a command of the Barkeeper on a ticket of the Brewery, by its number and by the alias', () => {
+  it('label adds none that orders it', async () => {
+    const session = made({ brewery: [ticket(12)] });
+
+    for (const name of ['12', 'own#12']) {
+      refused(await say(session, 'label', name, 'foedrum'), /foedrum would order the issue/);
+    }
+
+    assert.deepEqual(writes(session), []);
+    ok(await say(session, 'label', 'own#12', 'bug'));
+    assert.deepEqual(issueOf(session, 'acme/brewery', 12).labels, ['bug']);
+  });
+
+  for (const [batchId, order] of BY_EACH_NAME) {
+    it(`close and group leave it while a person's decision on batch ${batchId} stands`, async () => {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      seed(session, [
+        ...brewing(batchId, order).map((event) =>
+          event.type === 'batch.recipe_chosen'
+            ? recipeChosenBy.human({ batchId, recipe: 'pale', by: 'ann' })
+            : event,
+        ),
+        stopped(batchId),
+      ]);
+
+      for (const from of ['', 'own#']) {
+        const stands = /ann chose the recipe/;
+        refused(await say(session, 'close', `${from}12`), stands);
+        refused(await say(session, 'group', 'One', `${from}12`, `${from}13`), stands);
+      }
+
+      assert.deepEqual(writes(session), []);
+    });
+
+    it(`group leaves it while batch ${batchId} runs`, async () => {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      // Chosen by the router, so no person's decision stands.
+      seed(
+        session,
+        brewing(batchId, order).map((event) =>
+          event.type === 'batch.recipe_chosen'
+            ? recipeChosenBy.router({ batchId, recipe: 'pale' })
+            : event,
+        ),
+      );
+
+      for (const from of ['', 'own#']) {
+        refused(
+          await say(session, 'group', 'One', `${from}12`, `${from}13`),
+          new RegExp(`has the batch ${batchId}, which has not ended`),
+        );
+      }
+
+      assert.deepEqual(writes(session), []);
+    });
+
+    it(`recipe orders it no second time after rack archived batch ${batchId}`, async () => {
+      const session = made({ brewery: [ticket(12)] });
+      mkdirSync(join(session.workRoot, 'state', 'archive', '2026-10-01', batchId), {
+        recursive: true,
+      });
+
+      for (const name of ['#12', 'own#12']) {
+        refused(
+          await say(session, 'recipe', name, 'nip', 'a small fix'),
+          /had a batch, which rack archived/,
+        );
+      }
+
+      assert.deepEqual(writes(session), []);
+    });
+
+    it(`recipe orders it no second time after batch ${batchId}`, async () => {
+      const session = made({ brewery: [ticket(12)] });
+      seed(session, [...brewing(batchId, order), eventBuilders['batch.cancelled']({ batchId })]);
+
+      for (const name of ['#12', 'own#12']) {
+        refused(
+          await say(session, 'recipe', name, 'nip', 'a small fix'),
+          /only an issue that never had a batch/,
+        );
+      }
+
+      assert.deepEqual(writes(session), []);
+    });
+  }
+
+  for (const [name, order] of BY_EACH_NAME.map(
+    ([, each]) => [each.repo ?? 'its number', each] as const,
+  )) {
+    it(`recipe orders none a person paused, named by ${name}`, async () => {
+      const session = made({ brewery: [ticket(12)] });
+      seed(session, [eventBuilders['order.paused']({ order, by: 'ann' })]);
+
+      for (const typed of ['#12', 'own#12']) {
+        refused(await say(session, 'recipe', typed, 'nip', 'a small fix'), /ann paused/);
+      }
+
+      assert.deepEqual(writes(session), []);
+    });
+  }
+
+  it('recipe orders none it filed itself', async () => {
+    for (const repo of [[], ['--repo', 'own']]) {
+      const session = made();
+      ok(await say(session, 'file', 'It broke', 'Wrong.', ...repo));
+      const number = session.github.issues['acme/brewery']?.at(-1)?.number;
+
+      for (const name of [`#${number}`, `own#${number}`]) {
+        refused(await say(session, 'recipe', name, 'nip', 'a small fix'), /a person orders it/);
+      }
+    }
+  });
+
+  it('group takes both names in one ticket, whose originals close once an order of it by either merged', async () => {
+    for (const [prefix, repo] of [
+      ['', undefined],
+      ['own-', 'acme/brewery'],
+    ] as const) {
+      const session = made({ brewery: [ticket(12), ticket(13)] });
+      ok(await say(session, 'group', 'One', '12', 'own#13'));
+      const issue = session.github.issues['acme/brewery']?.at(-1)?.number ?? 0;
+      const batchId = prefix === '' ? `${issue}-1` : `${prefix}${issue}`;
+
+      const store = openSqliteEventStore(storeOf(session));
+      try {
+        brewed(store, batchId, { issue, ...(repo === undefined ? {} : { repo }) }, 'merged');
+        const state = fold(eventsOf(store));
+        const batch = state.batches.get(batchId);
+        assert.ok(batch);
+        assert.equal(closeStillDue(state, batch), true);
+      } finally {
+        store.close();
+      }
+    }
+  });
+
+  it('a discussion keeps its first line in a rewrite', async () => {
+    const session = made({ brewery: [ticket(12, { body: 'acme/web\nOld text.' })] });
+
+    await discussing(session, 'own#12', async (talk) => {
+      ok(await talk('rewrite', 'acme/api\\nNew text.'));
+    });
+
+    assert.equal(bodyOf(session).split('\n')[0], 'acme/web');
+    assert.match(bodyOf(session), /^New text\.$/m);
+  });
+
+  it('not-now keeps one entry, which holds its talk back', async () => {
+    const session = made({ brewery: [ticket(12, { labels: ['discuss first'] })] });
+    const before = (await session.open()).prompt;
+    assert.equal(before.match(/Ticket 12 of the mail queue/g)?.length, 1);
+
+    for (const name of ['12', 'own#12']) ok(await run(session, 'not-now', name));
+
+    assert.match(ok(await run(session, 'not-now')).stdout, /^#12\n(?!.*#12)/);
+    assert.doesNotMatch((await session.open()).prompt, /own#12/);
+  });
+});
+
 describe('a claimed ticket with a sub-order still to start', () => {
   it('asks the engineer by its own name and by its Brewery issue', async () => {
     const session = made({ brewery: [ticket(20)], web: [ticket(7)] });
@@ -200,11 +383,52 @@ describe('a claimed ticket with a sub-order still to start', () => {
   });
 });
 
+const filed = (session: BarkeeperSession, repo: string): string[] =>
+  (session.github.issues[repo] ?? []).map(({ body = '' }) => body);
+
+describe('a repository the words of foedrum file name', () => {
+  const NAMES = 'As in Acme/API, it broke.';
+  const places: [string, string[]][] = [
+    ['title', [NAMES, 'Wrong.', '--reason', REASON]],
+    ['text', ['It broke', NAMES, '--reason', REASON]],
+    ['reason', ['It broke', 'Wrong.', '--reason', NAMES]],
+  ];
+  for (const [place, words] of places) {
+    it(`goes into no issue others read: in the ${place}`, async () => {
+      const session = made({ visibilities: { 'acme/web': 'public', 'acme/api': 'private' } });
+      const before = recorded(session).length;
+
+      for (const once of [[], ['once']]) {
+        refused(
+          await run(session, ...once, 'file', ...words, '--repo', 'web'),
+          /^foedrum file: .*acme\/web.*acme\/api.*say it without the name/,
+        );
+      }
+
+      assert.deepEqual(filed(session, 'acme/web'), []);
+      assert.deepEqual(writes(session), []);
+      assert.ok(
+        !recorded(session)
+          .slice(before)
+          .some(({ type }) => type === 'effect.applied'),
+      );
+    });
+  }
+
+  it('goes into an issue whose readers can all read it', async () => {
+    const session = made({ visibilities: { 'acme/web': 'public', 'acme/api': 'private' } });
+
+    ok(await say(session, 'file', 'It broke', 'As in acme/web.', '--repo', 'api'));
+    ok(await say(session, 'file', 'It broke', 'As in acme/web.', '--repo', 'web'));
+
+    assert.match(filed(session, 'acme/api')[0] ?? '', /As in acme\/web\./);
+    assert.match(filed(session, 'acme/web')[0] ?? '', /As in acme\/web\./);
+  });
+});
+
 describe('the repository --missed-in names', () => {
   const file = (session: BarkeeperSession, repo: string, missed: string) =>
     say(session, 'file', 'It broke', 'Wrong.', '--repo', repo, '--missed-in', missed);
-  const filed = (session: BarkeeperSession, repo: string): string[] =>
-    (session.github.issues[repo] ?? []).map(({ body = '' }) => body);
 
   const hidden: [string, Record<string, FakeApiVisibility>][] = [
     ['a private one', { 'acme/web': 'public', 'acme/api': 'private' }],
@@ -277,31 +501,142 @@ describe('a size and a milestone count as approved', () => {
     refused(await say(session, 'recipe', '#12', 'nip', 'a small fix'), /edited by mallory/);
   });
 
-  it('for a claimed issue a person ordered', async () => {
-    const session = made({ web: [ticket(7)] });
-    const order = { issue: 7, repo: 'acme/web' };
-    seed(session, [
-      ...brewing('web-7', order).map((event) =>
-        event.type === 'batch.ordered'
-          ? { ...event, by: 'ann', via: 'terminal' as const, at: '2026-09-01T12:00:00.000Z' }
-          : event,
-      ),
-      stopped('web-7'),
-    ]);
-
-    ok(await say(session, 'once', 'ticket', 'size', 'web#7', '9'));
-
-    assert.equal(issueOf(session, 'acme/web', 7).edited?.length, 1);
-    const batch = fold(recorded(session)).batches.get('web-7');
+  /** The batch `batchId` of `order`, which ann ordered before any change, and which stopped. */
+  const orderedByAnn = (batchId: string, order: { issue: number; repo: string }): Event[] => [
+    ...brewing(batchId, order).map((event) =>
+      event.type === 'batch.ordered'
+        ? { ...event, by: 'ann', via: 'terminal' as const, at: '2026-09-01T12:00:00.000Z' }
+        : event,
+    ),
+    stopped(batchId),
+  ];
+  /** What serve's order check says changed of the issue of `batchId` since its approval. */
+  const changedOf = async (session: BarkeeperSession, batchId: string) => {
+    const batch = fold(recorded(session)).batches.get(batchId);
     assert.ok(batch);
     const client = createGitHubClient({ exec: ghOver(session.github.fetch).exec });
-    const changed = createOrderCheck({
+    return createOrderCheck({
       activity: githubOrderActivity(createGitHubReads(client), client),
       users: ['ann'],
       login: GH_LOGIN,
       filterOf: () => undefined,
+    })(batch);
+  };
+
+  it('for a claimed issue a person ordered', async () => {
+    const session = made({ web: [ticket(7)] });
+    seed(session, orderedByAnn('web-7', { issue: 7, repo: 'acme/web' }));
+
+    ok(await say(session, 'once', 'ticket', 'size', 'web#7', '9'));
+
+    assert.equal(issueOf(session, 'acme/web', 7).edited?.length, 1);
+    assert.equal(await changedOf(session, 'web-7'), undefined);
+  });
+
+  for (const name of ['12', 'own#12']) {
+    it(`for an order by the Brewery's alias, as does a rewrite, typed as ${name}`, async () => {
+      for (const argv of [
+        ['size', name, '9'],
+        ['rewrite', name, 'New text.', '--title', 'New title'],
+      ]) {
+        const session = made({ brewery: [ticket(12)] });
+        // One batch from before the edit, and one of a later order.
+        seed(session, orderedByAnn('own-12', OWN_12));
+        ok(await run(session, 'ticket', 'read', name));
+
+        ok(await say(session, 'once', 'ticket', ...argv));
+
+        assert.equal(issueOf(session, 'acme/brewery', 12).edited?.length, 1);
+        assert.equal(await changedOf(session, 'own-12'), undefined);
+        seed(session, [
+          eventBuilders['batch.cancelled']({ batchId: 'own-12' }),
+          ...orderedByAnn('own-12-2', OWN_12),
+        ]);
+        assert.equal(await changedOf(session, 'own-12-2'), undefined);
+      }
     });
-    assert.equal(await changed(batch), undefined);
+
+    it(`for an order of the Barkeeper by the Brewery's alias, as does a rewrite, typed as ${name}`, async () => {
+      for (const argv of [
+        ['size', name, '9'],
+        ['rewrite', name, 'New text.'],
+      ]) {
+        const session = made({ brewery: [ticket(12)] });
+        ok(await run(session, 'ticket', 'read', name));
+        ok(await say(session, 'ticket', ...argv));
+
+        ok(await say(session, 'recipe', 'own#12', 'nip', 'a small fix'));
+      }
+    });
+  }
+
+  describe('unless GitHub does not list it yet, which the command says', () => {
+    /** A Brewery whose GitHub answers `path` after the write as if nothing had changed. */
+    const late = (path: string, body: unknown): BarkeeperSession => {
+      let wrote = false;
+      return made({
+        brewery: [ticket(12)],
+        instead: (method, url) => {
+          if (method === 'PATCH') wrote = true;
+          return wrote && url.pathname.endsWith(path) ? { status: 200, body } : undefined;
+        },
+      });
+    };
+    const noEdit = {
+      lastEditedAt: null,
+      userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] },
+    };
+    const lateText = () =>
+      late('/graphql', { data: { repository: { issue: noEdit, issueOrPullRequest: noEdit } } });
+    const edits = (session: BarkeeperSession) =>
+      [...(fold(recorded(session)).rewrites?.values() ?? [])].flat();
+
+    it('a size', async () => {
+      const session = lateText();
+
+      refused(await say(session, 'ticket', 'size', '12', '9'), /#12 was sized.* may ask about it/);
+
+      assert.match(bodyOf(session), /^Size: about 9 changed lines\.$/m);
+      assert.match(JSON.stringify(recorded(session)), /about 9 changed lines/);
+      assert.deepEqual(edits(session), []);
+    });
+
+    it('a rewrite of the text', async () => {
+      const session = lateText();
+      ok(await run(session, 'ticket', 'read', '12'));
+
+      refused(
+        await say(session, 'ticket', 'rewrite', '12', 'New text.'),
+        /#12 was rewritten but not recorded.* may ask about it/,
+      );
+
+      assert.equal(bodyOf(session), 'New text.');
+      assert.deepEqual(edits(session), []);
+    });
+
+    it('a rewrite whose new title alone is not listed', async () => {
+      const session = late('/issues/12/events', []);
+      ok(await run(session, 'ticket', 'read', '12'));
+
+      refused(
+        await say(session, 'ticket', 'rewrite', '12', 'New text.', '--title', 'New title'),
+        /#12 was rewritten but not recorded.* may ask about it/,
+      );
+
+      assert.deepEqual(edits(session), []);
+    });
+
+    it('but not a size or a rewrite that changes nothing', async () => {
+      const session = made({
+        brewery: [ticket(12, { body: 'Text.\n\nSize: about 9 changed lines.' })],
+      });
+      ok(await run(session, 'ticket', 'read', '12'));
+
+      ok(await say(session, 'ticket', 'size', '12', '9'));
+      ok(await say(session, 'ticket', 'rewrite', '12', bodyOf(session).replaceAll('\n', '\\n')));
+
+      assert.equal(issueOf(session, 'acme/brewery', 12).edited, undefined);
+    });
   });
 
   it('says so when GitHub does not tell of the size it wrote, which is recorded all the same', async () => {

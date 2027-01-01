@@ -155,6 +155,7 @@ export const barkeeperSession = (
     login = 'ann',
     instead,
     milestones,
+    clock,
     // Whether claude's own login is there; left out, claude cannot be asked.
     loggedIn,
   }: {
@@ -173,6 +174,8 @@ export const barkeeperSession = (
     instead?: (method: string, url: URL) => Instead | undefined;
     /** The milestones of each repository there, by `owner/name` in lower case. */
     milestones?: Record<string, FakeApiMilestone[]>;
+    /** The time of each event, edit and comment made there. */
+    clock?: () => Date;
   } = {},
 ) => {
   const dir = makeTempDir('barkeeper-session');
@@ -254,6 +257,7 @@ export const barkeeperSession = (
     ...(visibilities === undefined ? {} : { visibilities }),
     ...(instead === undefined ? {} : { instead }),
     ...(milestones === undefined ? {} : { milestones }),
+    ...(clock === undefined ? {} : { clock }),
   });
   const gh = ghOver(github.fetch).exec;
   const ghLogin = cannedGhLogin(async (file) => fail(`${file} has no answer`));

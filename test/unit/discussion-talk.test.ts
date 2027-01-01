@@ -389,8 +389,14 @@ describe('the four commands of a discussion', () => {
   it('a rewrite GitHub took says so when what follows fails, and needs no read before the next', async () => {
     let breaks = true;
     let down = false;
+    let now = Date.UTC(2027, 0, 1);
     const made = talkBrewery({
       issues: [ticket(12, { body: BODY })],
+      // Two edits at one time are one to whoever reads them.
+      clock: () => {
+        now += 1000;
+        return new Date(now);
+      },
       instead: (method, url) => {
         if (down) return { status: 502, body: { message: 'the server broke' } };
         down = breaks && method === 'PATCH' && url.pathname.endsWith('/issues/12');
