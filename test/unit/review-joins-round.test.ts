@@ -474,6 +474,28 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.doesNotMatch(prompt, /Review 81|Name the flag\./);
     });
 
+    it('gives the attempt after a backup whose session claude never opened the review that one took on', async () => {
+      const events = [
+        ...retried,
+        reviewsRead([late, asked(97, 'Again.')]),
+        eventBuilders['step.finished']({
+          at,
+          ...stepRef(3),
+          outcome: { kind: 'failed', retryable: false, reason: 'the key was refused' },
+          refusedKey: true,
+          movedOn: true,
+        }),
+        ...running(4, { retry: true }, 2),
+      ];
+      const { prompt } = await planned(events, 4);
+      const text = route.exec(prompt)?.[1] ?? '';
+      assert.equal(text.match(/- Review 95 by dave/g)?.length, 1);
+      assert.match(text, /- dave on src\/new\.ts line 5:\n {4}Drop this\./);
+      // Its own, taken on since.
+      assert.equal(text.match(/- Review 97 by dave/g)?.length, 1);
+      assert.doesNotMatch(prompt, /Review 81/);
+    });
+
     it('gives an attempt that answers a question and resumes its session the review as well', async () => {
       const events = [
         ...brewing,

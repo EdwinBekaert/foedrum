@@ -36,6 +36,7 @@ import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import { ranIn } from '../engine/ran-in.ts';
 import type { StepBrewer } from '../engine/recipe-files.ts';
 import { remarksOf, reviewsOfRoute } from '../engine/review-remarks.ts';
+import { startsAs } from '../engine/session-resume.ts';
 import { actorOf, promptDecider } from '../engine/typed-by.ts';
 import { bounded, MAX_ROUTE_INPUT_BYTES, unlessSecret } from '../formats/input-text.ts';
 import { findingInClaudeFolder, ownFoldersNamed } from '../schemas/claude-folder.ts';
@@ -895,7 +896,8 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
 
 /**
  * What an attempt of a review round is told of the reviews it took on: a resumed one
- * read the round's route input before, so it gets those it took on alone, as an input of its own;
+ * read the round's route input before, so it gets those it took on alone, as an input of its own,
+ * with those of the attempts before it that opened no session, which told them to none;
  * a findings round, or a retry of one, on a fresh session (`all`) gets those of its whole round,
  * since its route input is the Taster's. None for an attempt that took none on.
  */
@@ -910,7 +912,9 @@ export function joinedRouteOf(
   const pullRequest = joinedPullRequestOf(step, ref.attempt);
   const reviews = all
     ? joinedUpTo(step, ref.attempt)
-    : (step.joined?.get(ref.attempt)?.reviews ?? []);
+    : [...(step.joined ?? [])]
+        .filter(([n]) => n >= startsAs(step, ref.attempt) && n <= ref.attempt)
+        .flatMap(([, joined]) => joined.reviews);
   if (route === undefined || pullRequest === undefined || reviews.length === 0) return undefined;
   const source = {
     kind: 'route',

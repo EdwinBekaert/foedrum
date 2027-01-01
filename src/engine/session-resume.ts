@@ -128,12 +128,13 @@ export function highestHeard(marks: readonly HeardComments[]): ReadonlyMap<strin
 
 /**
  * The highest comment id per issue that the attempts of session `id` were told: a resumed
- * attempt records only what it was told itself, so the mark is over them all.
+ * attempt records only what it was told itself, so the mark is over them all. One that opened
+ * nothing is left out: its prompt never reached the session.
  */
 export function commentsHeardBy(step: Step, id: string): ReadonlyMap<string, number> {
   return highestHeard(
     [...step.attempts.values()].flatMap((attempt) =>
-      attempt.phase === 'finished' && attempt.session?.id === id
+      attempt.phase === 'finished' && attempt.session?.id === id && !openedNothing(attempt)
         ? (attempt.commentsHeard ?? [])
         : [],
     ),
