@@ -31,7 +31,7 @@ An item of the first two lists is a checkbox with its kind (`Finding`, `Unmet` o
 Under it come what it is (a Taster's severity, with whether an unmet item was built in part or not built, `a test finding` or `missing capability`), the step that found it and, for a Taster's finding listed as already wrong, why it was left.
 Every model text is on one line and read for secrets; an item's is escaped as in the [status comment](../humans/github.md), and a mutant's stands in a fence.
 The repository is that of the worktree the attempt that said it ran in.
-A resumed attempt makes no worktree of its own and ran in that of the session it continues (`ranIn`, `src/engine/ran-in.ts`).
+A resumed attempt makes no worktree of its own and ran in that of the session it continues, and one whose new session took a worktree over ran in that one (`ranIn`, `src/engine/ran-in.ts`).
 
 ## An ignored finding
 

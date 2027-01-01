@@ -28,6 +28,8 @@ import type { PromptInput } from './prompt.ts';
 export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const attempt = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
   if (attempt?.phase === 'scheduled' || attempt?.interactiveSince !== undefined) return undefined;
+  // One that took over the worktree has the asking run's commits and changes.
+  if (attempt?.session?.workingCopyOf !== undefined) return undefined;
   if (!followsAnswer(batch, ref)) return undefined;
   const why = followsResumedAnswer(batch, ref)
     ? 'The run that asked the questions answered below was continued, and that attempt failed'

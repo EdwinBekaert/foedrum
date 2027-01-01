@@ -19,7 +19,7 @@ import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import { type Agent, ModelLevel } from '../schemas/models.ts';
+import { type Agent, effortsOf, ModelLevel } from '../schemas/models.ts';
 import { ReviewAnswer } from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import { ownRemote } from '../workspace/attempt-worktrees.ts';
@@ -39,7 +39,10 @@ const MOST_STREAM_BYTES = 64 * 1024 * 1024;
 /** How much of what a failed claude printed its reason keeps, from the end. */
 const MOST_REASON = 600;
 
-/** The level a review runs on: the strongest short of the dearest that the agent names. */
+/**
+ * The level a review runs on where foedrum.jsonc names none: the strongest short of the dearest
+ * that the agent names.
+ */
 const LEVELS = [ModelLevel.enum.strong, ModelLevel.enum.standard, ModelLevel.enum.light];
 
 const Answered = z.looseObject({ type: z.literal('result'), structured_output: ReviewAnswer });
@@ -79,7 +82,18 @@ export const reviewSessionOf = ({
 }: ReviewSessionDeps): ReviewSession => {
   const { workRoot, brewerEnv } = setup;
   return async (
-    { inputs, pullRequest, head, files, followUp, left, rules, settings: asNow },
+    {
+      inputs,
+      pullRequest,
+      head,
+      files,
+      followUp,
+      left,
+      rules,
+      settings: asNow,
+      effort: asked,
+      chose,
+    },
     signal,
   ) => {
     try {
@@ -92,18 +106,34 @@ export const reviewSessionOf = ({
       // Where the repository lives is bound at start; its setup and tools and the agent are not.
       const repository = repositoryIn(setup, repo);
       const current = asNow ?? setup;
+      const { review } = current;
       const now = current.repositories.find((each) => sameRepo(each.repo, repo));
       if (repository === undefined || now === undefined) {
         throw new Error(`${repo} is no repository of this Brewery`);
       }
-      const levelled = (each: Agent) =>
-        LEVELS.map((level) => each.models[level]).find((name) => name !== undefined);
-      const models = await defaultAgentFor(choose, current, levelled);
-      const model = levelled(models);
-      const effort = models.efforts.moderate ?? models.efforts.small;
-      if (model === undefined || effort === undefined) {
-        throw new Error('models.jsonc names no claude model and effort for a review');
+      const levelOn = (each: Agent) =>
+        review?.model ?? LEVELS.find((name) => each.models[name] !== undefined);
+      const modelOn = (each: Agent) => {
+        const on = levelOn(each);
+        return on === undefined ? undefined : each.models[on];
+      };
+      const wanted = asked ?? review?.effort;
+      const noEffort = (each: Agent) =>
+        wanted === undefined || each.efforts[wanted] !== undefined
+          ? undefined
+          : `it has no effort "${wanted}": it has ${effortsOf(each)}`;
+      const models = await defaultAgentFor(choose, current, modelOn, noEffort);
+      const level = levelOn(models);
+      const model = modelOn(models);
+      const named = wanted ?? (models.efforts.moderate === undefined ? 'small' : 'moderate');
+      const effort = models.efforts[named];
+      if (level === undefined || model === undefined || effort === undefined) {
+        const has = effort === undefined ? `; the efforts it has: ${effortsOf(models)}` : '';
+        throw new Error(
+          `models.jsonc names no claude model and effort for a review at level ${level ?? LEVELS.join(' or ')} and effort ${named}${has}`,
+        );
       }
+      chose?.({ level, effort: named });
       const clone = worktreeClonePath(workRoot, repository);
       const own = ownRemote(workRoot, repository.repo);
       const tip = await openBranchPush({ git, clone, own }).baseTip(

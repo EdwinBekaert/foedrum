@@ -40,7 +40,7 @@ import {
 } from '../platform/processes.ts';
 import { type ReplaceFileSyncOptions, replaceFileSync } from '../platform/replace-file.ts';
 import { agentEnv } from '../schemas/attempt-settings.ts';
-import type { GravityReading, Receipt, Usage } from '../schemas/events.ts';
+import type { GravityReading, Receipt, RunRecord, Usage } from '../schemas/events.ts';
 import { SessionId } from '../schemas/ids.ts';
 import {
   type ChangedPaths,
@@ -59,6 +59,7 @@ import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.
 import { type ProgramPick, programFor } from './agents.ts';
 import { outDocCopyOf } from './attempt-session.ts';
 import type { StreamFacts } from './claude/stream.ts';
+import { joinRecords } from './run-record.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
 
 /** An out doc as the runner found it. */
@@ -498,8 +499,8 @@ const planned = async (
     run.deps = { ...deps, agent };
     const resumes = plan.call.session.kind === 'resume';
     made = written(run, resumes ? agent.continueTask(plan, plan.prompt) : agent.runTask(plan));
-    // A run that starts a fresh session has no out doc before it.
-    if (resumes) outDocBefore(deps.files, plan, limits.outDoc.file);
+    // A run that starts a fresh session has no out doc before it, but in a worktree it took over.
+    if (resumes || plan.takenOver === true) outDocBefore(deps.files, plan, limits.outDoc.file);
   } catch (error) {
     return unstartable(run, error);
   }
@@ -628,6 +629,7 @@ const settle = async (
   seen: StreamFacts,
   receipt: Receipt,
   ran: StreamResult,
+  record: RunRecord | undefined,
 ): Promise<Settled> => {
   const { deps, attempt, stopping } = run;
   const { limits } = attempt;
@@ -708,7 +710,11 @@ const settle = async (
   if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
   // The text as read, valid or not, for the state branch.
   const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
-  return { end: { ending, ...reported, ...outDoc }, facts };
+  // A run that ended done keeps it only where a later session can be given its worktree: the
+  // driver may still fail that attempt.
+  const over = ending.kind === 'succeeded' && limits.resumable !== true;
+  const kept = over || record === undefined ? {} : { runRecord: record };
+  return { end: { ending, ...reported, ...outDoc, ...kept }, facts };
 };
 
 /**
@@ -765,7 +771,7 @@ const checkedBeforeEnd = async (
 const sentBackOnce = async (
   run: AttemptRun,
   plan: AttemptPlan,
-  first: { facts: StreamFacts; receipt: Receipt },
+  first: { facts: StreamFacts; receipt: Receipt; record: RunRecord | undefined },
   settled: Settled,
   failure: Ran,
 ): Promise<Settled> => {
@@ -789,7 +795,8 @@ const sentBackOnce = async (
   // A resume that set up no session changed nothing: the first end stands.
   if (again !== undefined && second?.session !== undefined) {
     const both = afterSendBack(first, { facts: second, receipt: again.stream.receipt() });
-    return settle(run, plan, both.facts, both.receipt, again.result);
+    const record = joinRecords([first.record, again.stream.record?.()]);
+    return settle(run, plan, both.facts, both.receipt, again.result, record);
   }
   return stopping.signal.aborted ? stoppedNow(run, settled) : settled;
 };
@@ -894,8 +901,8 @@ const attemptRun = async (run: AttemptRun): Promise<AttemptEnd> => {
   const played = await playedOnce(run, plan, made);
   if ('ending' in played) return played;
   const { stream, result } = played;
-  const first = { facts: stream.facts(), receipt: stream.receipt() };
-  let settled = await settle(run, plan, first.facts, first.receipt, result);
+  const first = { facts: stream.facts(), receipt: stream.receipt(), record: stream.record?.() };
+  let settled = await settle(run, plan, first.facts, first.receipt, result, first.record);
   // A brewer that writes code is sent back once, in its session, when a check fails on what
   // it committed; its second end is the attempt's, and green is still the gate.
   const failure = await checkedBeforeEnd(run, plan, settled);

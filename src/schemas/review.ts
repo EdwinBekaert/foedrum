@@ -2,7 +2,12 @@
 // Foedrum reads it, and what the log keeps of how the review ended, which says beside each file and
 // command whether the session's own events show it.
 
+import { Effort, ModelLevel } from './models.ts';
 import { z } from './zod.ts';
+
+/** The model level and effort a review's session ran at. */
+const Ran = z.strictObject({ level: ModelLevel, effort: Effort });
+export type ReviewRan = z.infer<typeof Ran>;
 
 /** What a follow-up says of one problem an earlier review recorded, by its number. */
 const EarlierAnswer = z.object({
@@ -78,6 +83,8 @@ export const ReviewEnd = z.discriminatedUnion('kind', [
     /** A follow-up's answers to the earlier problems, and the numbers of those it left out. */
     answers: z.array(EarlierAnswer).max(MOST_REVIEW_FILES).exactOptional(),
     unanswered: z.array(z.int()).max(MOST_REVIEW_FILES).exactOptional(),
+    /** Absent when the session named none. */
+    ran: Ran.exactOptional(),
   }),
 ]);
 export type ReviewEnd = z.infer<typeof ReviewEnd>;

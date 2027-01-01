@@ -221,6 +221,7 @@ ready takes:
 
 review takes:
   [--files <paths>]...
+  [--effort <effort>]
 
 answer takes, by the stop the batch waits at:
   questions   foedrum answer <issue> "<answer 1>" "<answer 2>" [--note "<text>"]

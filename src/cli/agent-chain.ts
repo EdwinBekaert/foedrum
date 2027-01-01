@@ -46,6 +46,8 @@ interface Asked {
   agents: Agents;
   /** The model an agent would run the work on; undefined when it has none for it. */
   model: (agent: Agent) => string | undefined;
+  /** What else of the work an agent with a model for it lacks, as the reason to pass it over. */
+  lacks?: (agent: Agent) => string | undefined;
   /** The batch the work is for: a person's retry of it tries refused keys again. */
   batchId?: string;
   /** The agents this step just met a limit or a refused key on. */
@@ -117,7 +119,7 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     return key.serves ? undefined : { why: key.why, fix: 'put the key of its login right' };
   };
 
-  const choose: Choose = async ({ asked, agents, model, batchId, met }) => {
+  const choose: Choose = async ({ asked, agents, model, lacks, batchId, met }) => {
     const chain = chainOf(agents, asked);
     // No backup, no chain: the attempt starts and says itself what is wrong.
     if (chain.length === 1) return { agent: asked, passed: [] };
@@ -128,6 +130,11 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
       const on = model(agent);
       if (on === undefined) {
         passed.push({ name, why: 'it has no model for this work' });
+        continue;
+      }
+      const lacking = lacks?.(agent);
+      if (lacking !== undefined) {
+        passed.push({ name, why: lacking });
         continue;
       }
       const program = programOfAgent(agent);
@@ -193,6 +200,7 @@ export const chainBackups = ({
   say,
 }: ChainBackupsDeps): Backups => ({
   backed: (agent) => chainOf(agents(), agent).length > 1,
+  kindOf: (agent) => agentOf(agents(), agent)?.kind,
   pick: async (ref, asked) => {
     const { agents: of, level } = began(ref);
     // Nothing to choose by without a brewer: the attempt starts and says itself what is wrong.
@@ -220,9 +228,15 @@ export const defaultAgentFor = async (
   choose: Choose | undefined,
   { agent, agents, models }: Pick<ServeSetup, 'agent' | 'agents' | 'models'>,
   model: Asked['model'],
+  lacks?: Asked['lacks'],
 ): Promise<Agent> => {
   if (choose === undefined) return models;
-  const picked = await choose({ asked: agent, agents, model });
+  const picked = await choose({
+    asked: agent,
+    agents,
+    model,
+    ...(lacks === undefined ? {} : { lacks }),
+  });
   if (picked.agent === undefined) throw new Error(noneServes(agent, picked.passed));
   return picked.agent === agent ? models : (agentOf(agents, picked.agent) as Agent);
 };

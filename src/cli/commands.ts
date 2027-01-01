@@ -189,6 +189,13 @@ import {
   RightKind,
   type Surface,
 } from '../schemas/events.ts';
+import {
+  agentOf,
+  DEFAULT_AGENT,
+  type Effort,
+  effortsOf,
+  undefinedAgent,
+} from '../schemas/models.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
@@ -227,9 +234,10 @@ import { printable } from './printable.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
 import type { CliContext, CliResult } from './run.ts';
-import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
+import { githubHostname, mergedModels, NAME_THE_BREWERY, storePath } from './serve-config.ts';
 import { behindOrNothing, notRunningLine, scheduleLinesOrNothing } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
+import { setupFilesIn } from './setup-files.ts';
 import { oneText, waitingOn, waitingText } from './show.ts';
 import {
   byName,
@@ -1102,9 +1110,25 @@ const point = async (input: PointCommand, context: CliContext): Promise<CliResul
   });
 };
 
+/** Why the Brewery's agent cannot run a review at `effort`; undefined when it can. */
+const effortRefusal = (
+  effort: Effort,
+  { agent: name = DEFAULT_AGENT }: BreweryConfig,
+  cwd: string,
+): string | undefined => {
+  const { models, brewery } = setupFilesIn(cwd);
+  const problems: string[] = [];
+  const agents = mergedModels(models, brewery.defaults?.models, problems);
+  if (agents === undefined) return problems.join('; ');
+  const agent = agentOf(agents, name);
+  if (agent === undefined) return undefinedAgent(agents, name);
+  if (Object.hasOwn(agent.efforts, effort)) return undefined;
+  return `the agent "${name}" in models.jsonc has no effort "${effort}": it has ${effortsOf(agent)}`;
+};
+
 /** `foedrum review`: asks for a review of the present head, or shows the reviews of it. */
 const askReview = async (input: ReviewCommand, context: CliContext): Promise<CliResult> => {
-  const { 'pull-request': given, files = [], paths, show, 'follow-up': followUp } = input;
+  const { 'pull-request': given, files = [], paths, effort, show, 'follow-up': followUp } = input;
   const named = [...files, ...paths];
   const config = context.config();
   if (show) {
@@ -1115,6 +1139,8 @@ const askReview = async (input: ReviewCommand, context: CliContext): Promise<Cli
         : done(reviewShown(state, found.batch, found.url));
     });
   }
+  const refusal = effort === undefined ? undefined : effortRefusal(effort, config, context.cwd);
+  if (refusal !== undefined) return failed('review', refusal);
   const { isolation } = diagnose(await context.gatherDoctorFacts());
   if (isolation.level !== 'sandboxed') {
     return failed(
@@ -1135,6 +1161,7 @@ const askReview = async (input: ReviewCommand, context: CliContext): Promise<Cli
       head,
       ...(named.length === 0 ? {} : { files: named }),
       ...from,
+      ...(effort === undefined ? {} : { effort }),
       by: context.user(),
       via: context.surface,
       at: context.now().toISOString(),
@@ -3147,7 +3174,7 @@ export const commands: readonly RegisteredCommand[] = [
     positionals: ['pull-request'],
     rest: 'paths',
     restOptional: true,
-    options: { files: 'paths' },
+    options: { files: 'paths', effort: 'effort' },
     repeated: ['files'],
     flags: ['follow-up', 'show'],
     synopsis: '[--follow-up] [--show]',

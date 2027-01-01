@@ -626,6 +626,11 @@
             "fallback": {
               "type": "string",
               "pattern": "\\S"
+            },
+            "workingCopyOf": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
             }
           },
           "required": [
@@ -2117,6 +2122,66 @@
             "edits",
             "toolErrors",
             "denied"
+          ],
+          "additionalProperties": false
+        },
+        "runRecord": {
+          "type": "object",
+          "properties": {
+            "changed": {
+              "maxItems": 80,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "read": {
+              "maxItems": 80,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "commands": {
+              "maxItems": 40,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "ended": {
+                    "type": "string",
+                    "enum": [
+                      "succeeded",
+                      "failed"
+                    ]
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "messages": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
+          "required": [
+            "changed",
+            "read",
+            "commands",
+            "messages"
           ],
           "additionalProperties": false
         },
@@ -7249,6 +7314,15 @@
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
         },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "small",
+            "moderate",
+            "larger",
+            "full"
+          ]
+        },
         "by": {
           "type": "string",
           "pattern": "\\S"
@@ -7580,6 +7654,34 @@
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   }
+                },
+                "ran": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "light",
+                        "standard",
+                        "strong",
+                        "extreme"
+                      ]
+                    },
+                    "effort": {
+                      "type": "string",
+                      "enum": [
+                        "small",
+                        "moderate",
+                        "larger",
+                        "full"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "effort"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [

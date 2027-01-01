@@ -30,6 +30,7 @@ import type {
   Receipt,
   RecordedFindings,
   ReplacedFile,
+  RunRecord,
   ScheduleRoute,
   StaleMap,
   StartedSession,
@@ -45,6 +46,7 @@ import type {
 import { FixEnd } from '../schemas/fix.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { Lesson, ProposalSource } from '../schemas/lesson.ts';
+import type { Effort } from '../schemas/models.ts';
 import type { BlockerKind, MissingCapability } from '../schemas/out-doc.ts';
 import { filedPlanOf } from '../schemas/pilot-panel.ts';
 import type { RecipeType } from '../schemas/recipe.ts';
@@ -314,6 +316,8 @@ export type Attempt =
       claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
+      /** What a brewer's attempt that did not succeed did. */
+      runRecord?: RunRecord;
       /** The house-yeast rules it was given and those a budget cut, which a learning list reads. */
       houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue its prompt told it. */
@@ -1138,6 +1142,8 @@ export interface HeadReview {
   files?: readonly string[];
   /** A follow-up, of what changed after this commit. */
   since?: string;
+  /** The effort asked for this one review. */
+  effort?: Effort;
   /** Serve started its session, which is never started again. */
   started?: true;
   end?: ReviewEnd;
@@ -1949,8 +1955,8 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'step.finished': {
-      // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
-      // the one whose session it continues.
+      // The worktree it ran in, and the attempt that made it: its own, the one its session took
+      // over, or for a resumed attempt the one of the session it continues.
       let ran: { attempt: number; worktree: WorktreeRef } | undefined;
       const next = updateAttempt(state, event, (current, step) => {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');
@@ -1971,6 +1977,7 @@ function apply(state: State, event: Event): State {
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),
           ...(event.program === undefined ? {} : { claude: event.program }),
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
+          ...(event.runRecord === undefined ? {} : { runRecord: event.runRecord }),
           ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),
@@ -2463,12 +2470,13 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'pull_request.review_asked': {
-      const { batchId, pullRequest, head, files, since } = event;
+      const { batchId, pullRequest, head, files, since, effort } = event;
       const asked: HeadReview = {
         pullRequest,
         head,
         ...(files === undefined ? {} : { files }),
         ...(since === undefined ? {} : { since }),
+        ...(effort === undefined ? {} : { effort }),
       };
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
