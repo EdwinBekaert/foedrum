@@ -11,7 +11,7 @@ import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import type { Surface } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import type { AttemptPlan } from './agent.ts';
-import { programOf } from './agents.ts';
+import { programFor, programOf } from './agents.ts';
 import {
   earlierFindingsText,
   type LaterRound,
@@ -191,7 +191,8 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
       model: modelOf(models, brewer),
       effort: effortOf(models, brewer),
       ...(maxTurns === undefined ? {} : { maxTurns }),
-      tools: (programOf(models.kind) ?? claudeAgent).permissions(permissions).tools,
+      tools: programFor(models.kind, { agent: claudeAgent, programOf }).permissions(permissions)
+        .tools,
       session: { kind: resumes === undefined ? 'new' : 'resume', id: sessionId },
     },
     kind: models.kind,
