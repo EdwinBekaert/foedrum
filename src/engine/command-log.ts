@@ -29,7 +29,7 @@ export interface CommandLogOptions {
    * those commands ask is unmarked.
    */
   lessonRepeats?: number | undefined;
-  /** The Brewery, `owner/name`; a writer of the Barkeeper's commands gives it (`Context`). */
+  /** The Brewery, `owner/name`; a writer whose commands end an order, or are the Barkeeper's, gives it. */
   brewery?: string | undefined;
   /** Why the Barkeeper runs the commands this log issues; only a writer of its commands gives it. */
   barkeeperReason?: string | undefined;

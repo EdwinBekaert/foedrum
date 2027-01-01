@@ -3572,9 +3572,16 @@ const liveOrders = (state: State, claims: Claims): ReadonlySet<string> => {
   ]);
 };
 
+/** The orders of `state` with something left to do, by `orderKey`. */
+export const ordersLeft = (state: State): ReadonlySet<string> =>
+  liveOrders(state, claimsByOrder(state));
+
 /** Whether nothing of the order `key` is left to do. */
-export const orderOver = (state: State, key: string): boolean =>
-  !liveOrders(state, claimsByOrder(state)).has(key);
+export const orderOver = (state: State, key: string): boolean => !ordersLeft(state).has(key);
+
+/** Whether the orders `key` and `other` may be one ticket: a number, and the same by an alias. */
+const maybeSame = (key: string, other: string): boolean =>
+  (key.startsWith('#') && other.endsWith(key)) || (other.startsWith('#') && key.endsWith(other));
 
 /** Whether a batch is still to come for `subOrder`: a person's entry never gets one. */
 const toStart = (subOrder: SubOrder | undefined): boolean =>
@@ -3584,7 +3591,11 @@ const toStart = (subOrder: SubOrder | undefined): boolean =>
   subOrder.dropped === undefined &&
   !forAPerson(subOrder.touches);
 
-/** `after` without what stood on the order of `batchId` once the event of `type` left it over. */
+/**
+ * `after` without what stood on the order of `batchId` once the event of `type` left it over. It
+ * stays while an order that may be of the same ticket is left: no event names the Brewery, so only
+ * `decide` can tell, which ends it with `order.ended`.
+ */
 function withoutEndedOrder(
   after: State,
   type: Event['type'],
@@ -3601,7 +3612,9 @@ function withoutEndedOrder(
     (!brewedOut(was) && brewedOut(batch));
   if (!settles) return after;
   const key = orderKey(orderOfBatch(after, batch));
-  if (!after.orderStands?.has(key) || !orderOver(after, key)) return after;
+  if (!after.orderStands?.has(key)) return after;
+  const left = [...ordersLeft(after)];
+  if (left.some((other) => other === key || maybeSame(key, other))) return after;
   return withoutOrderStands(after, key);
 }
 

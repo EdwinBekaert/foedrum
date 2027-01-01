@@ -664,6 +664,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     const log = createCommandLog({
       store,
       recipes,
+      brewery: setup.brewery,
       get repositories() {
         return live.setup().repositories;
       },

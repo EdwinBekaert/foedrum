@@ -334,6 +334,8 @@ export interface DriverOptions {
   routingMs?: number;
   /** The Brewery's `lessonRepeats`, which marks a learning list by its proofs when it is asked. */
   lessonRepeats?: number;
+  /** The Brewery, `owner/name`, by which the end of an order is known by each name of its ticket. */
+  brewery?: string;
   report?: (notice: DriverNotice) => void;
   /** Told what the driver is about to spend time on, before it starts, for a live line to name. */
   doing?: (what: Doing) => void;
@@ -622,6 +624,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     get lessonRepeats() {
       return options.lessonRepeats;
     },
+    brewery: options.brewery,
   });
   // What the worktree cleanup goes over: each repository's worktrees, and what goes with them.
   const cleaners = [...worktrees.map(({ manager }) => manager), ...alsoCleans];
@@ -763,6 +766,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       },
     },
     recipes,
+    brewery: options.brewery,
     get repositories() {
       return options.repositories;
     },

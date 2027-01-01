@@ -348,7 +348,7 @@ An issue of no repository foedrum.jsonc names is refused by each of them, an iss
 | `foedrum ticket milestone <issue> <name>` | puts the ticket in that milestone, which its repository must have | the right `milestone` |
 | `foedrum milestone close <name>` | closes that milestone in each repository that has it | `foedrum once` |
 
-- `ticket rewrite` is [`talk rewrite`](#a-discussions-commands) for any ticket, through the same code with the same refusals: it is refused unless every part of the ticket was read and its title and text are still those read, and while an order of the ticket runs. Foedrum's marker lines and a Brewery issue's first line stay, and the text counts as the engineer's. A permission rule of the session asks the engineer with the whole command, whatever was handed over.
+- `ticket rewrite` is [`talk rewrite`](#a-discussions-commands) for any ticket, through the same code with the same refusals: it is refused unless every part of the ticket was read and its title and text are still those read, and while an order of the ticket runs. Foedrum's marker lines and a Brewery issue's first line stay, and the text counts as the engineer's. It is refused, whoever typed it, when the new title or text holds the `owner/name` of another repository of the Brewery which not everyone who reads the ticket's repository can read, as GitHub says. A permission rule of the session asks the engineer with the whole command, whatever was handed over.
 - What was read is kept in the Brewery's `.foedrum/ticket-reads/`, and a read writes nothing else.
 - `ticket size` takes a whole number of lines from 1, Foedrum writes the sentence, and no label holds a size. It is refused while an order of the ticket runs; an order that waits for a slot does not run. The edit counts as approved, as a rewrite's does; where GitHub does not tell of it, or does not list it yet, the command exits with 1 and says so.
 - With the right, `ticket size` and `ticket milestone` still ask the engineer, through `foedrum once`, for a ticket that is ordered, that waits for a slot or for another sub-order, or whose labels order it at the next poll.
@@ -611,6 +611,7 @@ Such a refusal records nothing.
 A decision counts as a person's unless the Barkeeper made it on its own or Foedrum signed it itself; one typed through `foedrum once`, a recipe's label and a review count as a person's, but for a note the Barkeeper typed with `send-back`.
 A person's own commands are never refused for it, and nothing the Barkeeper decided on its own refuses it anything.
 A rank, a pause or a continue of an issue of the Brewery stands by its number and by an alias of the Brewery, whichever of the two the person named it by.
+A rank or a continue of it ends once the orders by both names have ended.
 
 The columns are the Barkeeper's commands:
 

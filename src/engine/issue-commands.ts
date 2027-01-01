@@ -255,7 +255,7 @@ export interface Missed {
 
 /** Why an issue of `host` may not name the repository `repo`, if not all its readers may know it. */
 const unnamed = async (
-  desk: Desk,
+  desk: Pick<Desk, 'visibility'>,
   host: string,
   repo: string,
   instead: string,
@@ -274,9 +274,9 @@ const ELSEWHERE = ', or file it in a repository whose readers can';
  * Why an issue of `host` may not hold `typed` and the reason, by the repositories of the Brewery
  * they name.
  */
-const unheld = async (
-  { repositories, reason = '' }: IssueContext,
-  desk: Desk,
+export const unheld = async (
+  { repositories, reason = '' }: Pick<IssueContext, 'repositories' | 'reason'>,
+  desk: Pick<Desk, 'visibility'>,
   host: string,
   typed: readonly string[],
   orElse = '',

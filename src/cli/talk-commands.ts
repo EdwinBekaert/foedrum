@@ -7,7 +7,7 @@ import { breweryOf, namesOf } from '../engine/claim-order-of.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import { orderKey, type State } from '../engine/fold.ts';
 import { same } from '../engine/issue-claims.ts';
-import { postTalkComment } from '../engine/issue-commands.ts';
+import { postTalkComment, unheld } from '../engine/issue-commands.ts';
 import { issueKey } from '../engine/issue-ledger.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
 import {
@@ -211,12 +211,17 @@ export const rewriteTicket = async (
     const body = rewritten(text, ticket.body, had, repos);
     const raw = typedTitle === undefined ? undefined : typedText(typedTitle);
     const title = raw === undefined ? undefined : harmless(raw.replace(/\s+/g, ' ').trim(), had);
-    if (holdsSecret([text, harmless(text, had), raw ?? '', title ?? ''])) {
+    const words = [text, harmless(text, had), raw ?? '', title ?? ''];
+    if (holdsSecret(words)) {
       return failed(command, SECRET);
     }
     if (title !== undefined && (title === '' || title.length > MOST_TITLE)) {
       return failed(command, `a title takes 1 to ${MOST_TITLE} characters`);
     }
+    const repositories = [config.brewery ?? [], Object.keys(config.repositories)].flat();
+    // The reason is kept in the log and not posted.
+    const hidden = await unheld({ repositories, reason: undefined }, desk, host, words);
+    if (hidden !== undefined) return failed(command, hidden);
     // Before the write, so the fewest reads that can fail come after it.
     const login = await desk.login();
     await desk.edit(host, order.issue, { body, ...(title === undefined ? {} : { title }) });

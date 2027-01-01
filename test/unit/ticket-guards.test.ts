@@ -9,7 +9,7 @@ import { afterEach, describe, it } from 'node:test';
 import type { CliResult } from '../../src/cli/run.ts';
 import { closeStillDue } from '../../src/engine/brewery-closes.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { fold, orderKey } from '../../src/engine/fold.ts';
 import { issueKey } from '../../src/engine/issue-ledger.ts';
 import { createOrderCheck } from '../../src/engine/order-changes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -493,8 +493,10 @@ describe("a person's rank of a ticket of the Brewery, whichever name its batch h
       ok(await typed(session, 'cancel', name));
 
       assert.deepEqual(
-        recorded(session).flatMap((event) => (event.type === 'order.ended' ? [event.order] : [])),
-        [there.order],
+        recorded(session).flatMap((event) =>
+          event.type === 'order.ended' ? [orderKey(event.order)] : [],
+        ),
+        [orderKey(there.order)],
       );
       const again = here.batchId === '12-1' ? '12-2' : 'own-12-2';
       seed(session, routed(again, here.order));

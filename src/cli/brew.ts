@@ -305,8 +305,8 @@ export const runBrew = async (
         await tick(driver, report);
         await driver.cleaning();
       });
-    const { recipes, repositories } = setup;
-    const log = createCommandLog({ store, recipes, repositories });
+    const { recipes, repositories, brewery } = setup;
+    const log = createCommandLog({ store, recipes, repositories, brewery });
     const heldElsewhere = (id: string): BatchLease | undefined =>
       store.batchLeases(clock()).find((lease) => lease.batchId === id && lease.owner !== owner);
 

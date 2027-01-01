@@ -18,7 +18,7 @@ import {
   ofPerson,
   orderKey,
   orderOfBatch,
-  orderOver,
+  ordersLeft,
   placeOnPath,
   type Right,
   type Stand,
@@ -510,14 +510,17 @@ const orderWide = (
       ? [state.pauses.all, ...(column === 'continue' ? state.pauses.orders.values() : [])]
       : keys.map((key) => state.pauses.orders.get(key));
   if (column === 'continue') return paused.flatMap(pausedBy);
-  const live = [...state.batches.values()].filter((batch) => {
-    const of = orderKey(orderOfBatch(state, batch));
-    return !batchEnded(batch) && keys?.includes(of) !== false && !orderOver(state, of);
+  const left = ordersLeft(state);
+  const going = [...state.batches.values()].flatMap((batch) => {
+    const of = orderOfBatch(state, batch);
+    return left.has(orderKey(of)) ? [{ batch, of }] : [];
   });
-  // An issue with no batch brews nothing, so its rank is nothing a pause of every order undoes.
-  const batched = new Set(
-    [...state.batches.values()].flatMap((batch) => keysOf(orderOfBatch(state, batch), brewery)),
+  const live = going.flatMap(({ batch, of }) =>
+    !batchEnded(batch) && keys?.includes(orderKey(of)) !== false ? [batch] : [],
   );
+  // An issue with no batch brews nothing, and neither does one whose order ended, so its rank is
+  // nothing a pause of every order undoes.
+  const batched = new Set(going.flatMap(({ of }) => keysOf(of, brewery)));
   const onOrders =
     keys === undefined
       ? [...(state.orderStands ?? [])].flatMap(([of, stands]) => (batched.has(of) ? stands : []))

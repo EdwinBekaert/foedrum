@@ -93,7 +93,7 @@ import {
 } from './broken-project.ts';
 import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
-import { claimOfOrder } from './claim-order-of.ts';
+import { claimOfOrder, namesOf } from './claim-order-of.ts';
 import {
   calledAs,
   claimedName,
@@ -120,6 +120,7 @@ import {
   onFindings,
   orderKey,
   orderOfBatch,
+  ordersLeft,
   type Proof,
   type ProofApproval,
   pauseOf,
@@ -749,7 +750,8 @@ export interface Context {
   lessonRepeats?: number | undefined;
   /**
    * The Brewery, `owner/name`, which an alias may name too: what a person decided on a ticket by one
-   * of its names stands by the other. Only a command of the Barkeeper's is held to it.
+   * of its names stands by the other, against a command of the Barkeeper's, until the orders of both
+   * ended.
    */
   brewery?: string | undefined;
 }
@@ -856,20 +858,27 @@ export function decide(state: State, command: Command, context: Context): Decisi
 }
 
 /**
- * Records each order the command left over that had something standing on it. A rank or a continue
- * names no batch, so without this it would stand again once the order's batches are forgotten.
+ * Records each order the command left over that had something standing on it, by each name of its
+ * ticket (`namesOf`) once none of them has anything left. A rank or a continue names no batch, so
+ * without this it would stand again once the order's batches are forgotten.
  */
 function recordEndedOrders(draft: Draft, before: State): void {
-  const ended = [...(before.orderStands?.keys() ?? [])].filter(
-    (key) => !draft.state.orderStands?.has(key),
-  );
-  if (ended.length === 0) return;
-  const orders = [...draft.state.batches.values()].map((batch) => orderOfBatch(draft.state, batch));
-  for (const key of ended) {
-    // Only an event of one of its batches ends an order, so one of them is for it.
-    const order = orders.find((each) => orderKey(each) === key) as OrderRef;
-    draft.push({ type: 'order.ended', order });
+  const stood = before.orderStands ?? new Map();
+  if (stood.size === 0 || draft.events.length === 0) return;
+  const was = ordersLeft(before);
+  const left = ordersLeft(draft.state);
+  const ended = new Map<string, OrderRef>();
+  // Only an event of one of its batches ends an order, so one of them is for it.
+  for (const batch of draft.state.batches.values()) {
+    const order = orderOfBatch(draft.state, batch);
+    const key = orderKey(order);
+    const dropped = stood.has(key) && !draft.state.orderStands?.has(key);
+    if (!dropped && (!was.has(key) || left.has(key))) continue;
+    const names = namesOf(order, draft.context.brewery);
+    if (names.some((each) => left.has(orderKey(each)))) continue;
+    for (const each of names) if (stood.has(orderKey(each))) ended.set(orderKey(each), each);
   }
+  for (const order of ended.values()) draft.push({ type: 'order.ended', order });
 }
 
 /** The Barkeeper's `--reason`; refused when it gave none, or a blank one. */
