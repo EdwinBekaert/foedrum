@@ -524,7 +524,7 @@ Inside it, `FOEDRUM_SURFACE=discussion` refuses every other command, and outside
 
 - `foedrum talk read` prints the ticket and its comments, as data in nonce tags.
 - `foedrum talk comment <text>` posts a comment that ends in a marker, so no brewer reads it.
-- `foedrum talk rewrite <text> [--title <title>]` replaces the text, and with `--title` the title. It is refused when either changed since the session last read them, and while a batch of an order of the ticket is Ordered, Brewing or Conditioning. Foedrum's marker lines stay, and so does a Brewery issue's first line that names a target repository. The change counts as one the engineer made.
+- `foedrum talk rewrite <text> [--title <title>]` replaces the text, and with `--title` the title. It is refused when either changed since the session last read them, and while a batch of an order of the ticket is Ordered, Brewing or Conditioning. Foedrum's marker lines stay, and so does a Brewery issue's first line that names a target repository. The change counts as one the engineer made. Where GitHub took the change and what follows fails, it exits with 1 and says that the ticket was rewritten but not recorded, and the change then counts as one nobody approved.
 - `foedrum talk done` takes `discuss first` off, and `needs-refinement` on a sub-order of an approved plan, and no other label.
 
 A text is one argument, never read from a file; `\n` is a line break and `\\` a backslash.

@@ -177,23 +177,31 @@ const rewrite = async (talk: Talk, typed: string, typedTitle?: string): Promise<
     if (title !== undefined && (title === '' || title.length > MOST_TITLE)) {
       return failed('talk', `a title takes 1 to ${MOST_TITLE} characters`);
     }
-    await desk.edit(host, binding.issue, { body, ...(title === undefined ? {} : { title }) });
+    // Before the write, so the fewest reads that can fail come after it.
     const login = await desk.login();
-    const after = await desk.changes(host, binding.issue);
-    // What this write made: gh's login's, and not among those before it.
-    const added = (what: 'title' | 'body', now: typeof after.edited, then: typeof after.edited) =>
-      now.flatMap(({ by, at }) =>
-        by !== undefined && same(by, login) && !then.some((old) => old.by === by && old.at === at)
-          ? [{ what, by, at }]
-          : [],
+    await desk.edit(host, binding.issue, { body, ...(title === undefined ? {} : { title }) });
+    try {
+      writeBinding(file, { ...binding, mark: readMark(title ?? ticket.title, body) });
+      const after = await desk.changes(host, binding.issue);
+      // What this write made: gh's login's, and not among those before it.
+      const added = (what: 'title' | 'body', now: typeof after.edited, then: typeof after.edited) =>
+        now.flatMap(({ by, at }) =>
+          by !== undefined && same(by, login) && !then.some((old) => old.by === by && old.at === at)
+            ? [{ what, by, at }]
+            : [],
+        );
+      const edits = [
+        ...added('title', after.renamed, before.renamed),
+        ...added('body', after.edited, before.edited),
+      ];
+      const result: Rewrite = { talk: 'rewrite', order, edits };
+      log.issue(recorded(context, 'talk.rewrite', order, result), context.now());
+    } catch (error) {
+      return failed(
+        'talk',
+        `${name} was rewritten but not recorded, so Foedrum does not know the engineer approved the change and may ask about it; tell the engineer, and do not send the same text again: ${firstLineOf(messageOf(error))}`,
       );
-    const edits = [
-      ...added('title', after.renamed, before.renamed),
-      ...added('body', after.edited, before.edited),
-    ];
-    const result: Rewrite = { talk: 'rewrite', order, edits };
-    log.issue(recorded(context, 'talk.rewrite', order, result), context.now());
-    writeBinding(file, { ...binding, mark: readMark(title ?? ticket.title, body) });
+    }
     return done(`rewrote ${name}\n`);
   });
 };
