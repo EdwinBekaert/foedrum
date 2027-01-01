@@ -305,6 +305,7 @@ A line that looks like a secret is left out of what they post, and of the note `
 - `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
   Run again with the same title and text, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
+  It takes each label without the white space around it, as GitHub does when it makes one.
   It refuses a label that looks like a secret, a pull request and a deleted issue.
 - `foedrum close <issue>` closes an open issue.
   A person's `close` posts nothing to be found by, so one that stopped after closing the issue is refused as closed already when run again.

@@ -86,6 +86,7 @@ describe('the deadlines table of a store from before prove attempts', () => {
     // Version 7 had the key without the attempt; the tables made after it go.
     old.exec(
       `DROP TABLE IF EXISTS package_behind;
+       DROP TABLE IF EXISTS forgets;
        DROP TABLE deadlines;
        CREATE TABLE deadlines (
          batch_id TEXT NOT NULL, step_id TEXT NOT NULL, attempt INTEGER NOT NULL,

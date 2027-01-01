@@ -3,14 +3,17 @@
 // and a terminal command.
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const t0 = new Date('2026-10-15T12:00:00.000Z');
 const iso = (minutes: number): string => new Date(t0.getTime() + minutes * 60_000).toISOString();
@@ -219,5 +222,74 @@ describe('createCommandLog', () => {
     );
     assert.equal(types().length, stuck.length);
     assert.equal(terminal.state().batches.get('b1')?.lane.kind, 'stuck');
+  });
+});
+
+describe('createCommandLog on a store another process forgets in', () => {
+  let dir: TempDir;
+  /** The connection of the process the log belongs to, and that of the process that runs rack. */
+  let serve: EventStore;
+  let rack: EventStore;
+
+  beforeEach(() => {
+    dir = makeTempDir('command-log');
+    const path = join(dir.path, 'index.db');
+    serve = openSqliteEventStore(path);
+    serve.withTransaction((tx) => {
+      for (const event of stuck) tx.append(event);
+      tx.append(eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 2 } }));
+    });
+    rack = openSqliteEventStore(path);
+  });
+  afterEach(() => {
+    serve.close();
+    rack.close();
+    removeTree(dir.path);
+  });
+
+  const failing = {
+    kind: 'mark_failing',
+    batchId: 'b1',
+    pass: 'effects',
+    summary: 'close.comment failed',
+    since: iso(0),
+    reading: false,
+  } as const;
+
+  it('folds again from empty, so the batch is gone from its state', () => {
+    const log = createCommandLog({ store: serve, recipes });
+    assert.deepStrictEqual([...log.state().batches.keys()], ['b1', 'b2']);
+    rack.forget(['b1']);
+    assert.deepStrictEqual([...log.state().batches.keys()], ['b2']);
+  });
+
+  it('folds again from empty when it catches up', async () => {
+    const log = createCommandLog({ store: serve, recipes });
+    await log.catchUp();
+    rack.forget(['b1']);
+    await log.catchUp();
+    assert.deepStrictEqual([...log.state().batches.keys()], ['b2']);
+  });
+
+  it('refuses a command on the batch when the forget lands just before its transaction starts', () => {
+    let raced = false;
+    const racing: EventStore = {
+      ...serve,
+      withTransaction: (fn) => {
+        if (!raced) {
+          raced = true;
+          rack.forget(['b1']);
+        }
+        return serve.withTransaction(fn);
+      },
+    };
+    const log = createCommandLog({ store: racing, recipes });
+    assert.deepStrictEqual(log.issue(failing, t0), {
+      kind: 'refused',
+      reason: 'batch b1 was never ordered',
+    });
+    // A process that starts now can still fold the log.
+    const fresh = createCommandLog({ store: rack, recipes });
+    assert.deepStrictEqual([...fresh.state().batches.keys()], ['b2']);
   });
 });

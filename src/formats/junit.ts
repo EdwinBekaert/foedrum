@@ -29,6 +29,13 @@ const ASSERTION_MESSAGE = /^(?:assert |AssertionError\b|Assert\.\w+\(\) Failure)
 // The line xUnit's VSTest adapter logs into its suite's output as a run starts.
 const XUNIT_ADAPTER = /^\[xUnit\.net [\d:.]+\] xUnit\.net VSTest Adapter /m;
 
+// A line xUnit's adapter writes itself, such as why it could not load an assembly.
+const XUNIT_LINE = /^(?:Error - )?\[xUnit\.net [\d:.]+\] /;
+
+/** Whether a test shows that its suite loaded: it passed, or failed on an assertion. */
+const showsLoaded = ({ result, assertion, ownAssertion }: ReportedTest): boolean =>
+  result === 'passed' || assertion === true || ownAssertion === true;
+
 /**
  * Whether node's `testCodeFailure`, its type for a failed assert and any thrown error, shows that
  * the thrown error has the assertion code. The text is node's print of a wrapper and its cause: the
@@ -62,6 +69,17 @@ const isOwnAssertion = (element: Element, thrown: string, xunit: boolean): boole
   const unsaid = type === '' || type === 'failure' || type.startsWith('Xunit.Sdk.');
   return unsaid && ASSERTION_MESSAGE.test(message);
 };
+
+// Node's failure of a whole test file, as it prints it: the cause is a plain text and the exit code
+// follows. A test that throws that text has no exit code.
+const FILE_FAILED = /\bcause: 'test failed',\s+exitCode: /;
+
+/** Whether a failure element is node's of a whole test file, whose process failed. */
+const isFileFailure = (element: Element): boolean =>
+  element.name === 'failure' &&
+  element.attributes.get('type') === 'testCodeFailure' &&
+  element.attributes.get('message') === 'test failed' &&
+  FILE_FAILED.test(textOf(element));
 
 function testcase(element: Element, groups: readonly string[], xunit: boolean): ReportedTest {
   const children = elements(element);
@@ -109,19 +127,39 @@ export function parseJunit(text: string): ReadReport {
     return { readable: false, reason: `its root element <${root.name}> is no JUnit report` };
   }
   const tests: ReportedTest[] = [];
+  const failedFiles = new Set<ReportedTest>();
   const other: string[] = [];
   const visit = (suite: Element, groups: readonly string[]): void => {
     // Only the suite's own output: a test writes its testcase's output and failure text.
     const xunit = elements(suite).some(
       (child) => child.name === 'system-out' && XUNIT_ADAPTER.test(textOf(child)),
     );
+    const own: ReportedTest[] = [];
+    const output: string[] = [];
     for (const child of elements(suite)) {
-      if (child.name === 'testcase') tests.push(testcase(child, groups, xunit));
-      else if (child.name === 'testsuite') visit(child, within(child, groups));
-      else if (SYSTEM_OUTPUT.has(child.name)) other.push(textOf(child));
+      if (child.name === 'testcase') {
+        const test = testcase(child, groups, xunit);
+        tests.push(test);
+        own.push(test);
+        if (elements(child).some(isFileFailure)) failedFiles.add(test);
+      } else if (child.name === 'testsuite') visit(child, within(child, groups));
+      else if (SYSTEM_OUTPUT.has(child.name)) output.push(textOf(child));
     }
+    // Writers put what a suite's tests print here, which is no reason why a suite did not load.
+    other.push(
+      ...(own.some(showsLoaded)
+        ? output.flatMap((text) => text.split('\n')).filter((line) => XUNIT_LINE.test(line))
+        : output),
+    );
   };
   visit(root, root.name === 'testsuite' ? within(root, []) : []);
   if (tests.length === 0) return { readable: false, reason: 'it has no testcase' };
+  // A file can fail after its tests ran, by its exit code: that one loaded.
+  const ran = new Set(
+    tests.flatMap((test) => (failedFiles.has(test) ? [] : [test.location?.file])),
+  );
+  for (const test of failedFiles) {
+    if (!ran.has(test.location?.file)) test.unloadedFile = true;
+  }
   return { readable: true, report: { tests, other: other.join('\n') } };
 }

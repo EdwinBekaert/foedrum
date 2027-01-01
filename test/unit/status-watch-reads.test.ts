@@ -158,7 +158,7 @@ describe('the state the watch board keeps of a store another process forgets in 
       const state = boardState(board);
       assert.deepEqual([...state().batches.keys()], ['11-1', '12-1']);
       rack.forget(['11-1']);
-      assert.equal(board.forgotten(), 0, 'the board made no forget itself');
+      assert.equal(board.forgotten(), 1, 'the board sees the forget of the other connection');
       assert.deepEqual([...state().batches.keys()], ['12-1']);
       append(rack, eventBuilders['batch.ordered'](orderOf(14)));
       assert.deepEqual([...state().batches.keys()], ['12-1', '14-1']);

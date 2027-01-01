@@ -1853,7 +1853,7 @@ describe('SqliteEventStore on a file', () => {
     // What version 1 left: no pushed table, and no batch leases.
     const db = raw(path);
     db.exec(
-      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 1',
+      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS forgets; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 1',
     );
     db.close();
 
@@ -1881,7 +1881,7 @@ describe('SqliteEventStore on a file', () => {
     first.close();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 2',
+      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS forgets; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 2',
     );
     db.close();
 
@@ -1902,7 +1902,7 @@ describe('SqliteEventStore on a file', () => {
     closeAll();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 3',
+      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS forgets; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; DROP TABLE IF EXISTS package_behind; PRAGMA user_version = 3',
     );
     db.close();
 
@@ -1936,7 +1936,9 @@ describe('SqliteEventStore on a file', () => {
     first.withTransaction((tx) => tx.append(orderedB1));
     first.close();
     const db = raw(path);
-    db.exec(`DROP TABLE IF EXISTS package_behind; PRAGMA user_version = ${BEFORE_THE_COUNT}`);
+    db.exec(
+      `DROP TABLE IF EXISTS package_behind; DROP TABLE IF EXISTS forgets; PRAGMA user_version = ${BEFORE_THE_COUNT}`,
+    );
     db.close();
 
     const upgraded = open(path);
@@ -1964,6 +1966,32 @@ describe('SqliteEventStore on a file', () => {
       { ...raw(path).prepare('SELECT COUNT(*) AS rows FROM package_behind').get() },
       { rows: 1 },
     );
+  });
+
+  it('migrates a store from before the count of its forgets, keeping its events', () => {
+    /** The schema version of a store that counts no forget. */
+    const BEFORE_THE_FORGETS = 9;
+    const first = open(path);
+    first.withTransaction((tx) => tx.append(orderedB1));
+    first.close();
+    const db = raw(path);
+    db.exec(`DROP TABLE IF EXISTS forgets; PRAGMA user_version = ${BEFORE_THE_FORGETS}`);
+    db.close();
+
+    const upgraded = open(path);
+    assert.ok(EVENT_STORE_VERSION > BEFORE_THE_FORGETS, `still at version ${EVENT_STORE_VERSION}`);
+    assert.equal(upgraded.forgotten(), 0);
+    upgraded.forget(['b1']);
+    assert.equal(upgraded.forgotten(), 1);
+  });
+
+  it('counts the forgets of every connection, across a reopen too', () => {
+    const [one, other] = [open(path), open(path)];
+    one.forget(['b1']);
+    assert.equal(other.forgotten(), 1);
+    other.forget(['b2']);
+    assert.equal(one.forgotten(), 2);
+    assert.equal(open(path, { readOnly: true }).forgotten(), 2);
   });
 
   it('keeps the pushed-through marker across a reopen', () => {

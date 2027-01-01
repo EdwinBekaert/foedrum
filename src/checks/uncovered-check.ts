@@ -21,7 +21,14 @@ import { blocked, ranChanged } from './gravity.ts';
 import type { ModuleReports } from './module-reports.ts';
 import { cut, type MappedReport, skipInAddedLines } from './red-proof.ts';
 import { checkedTip, keptPaths, readDiff, readFilesAt } from './step-commits.ts';
-import { areaOf, effectiveMap, kindFiles, type MapRead, reportPaths } from './test-map.ts';
+import {
+  areaOf,
+  effectiveMap,
+  kindFiles,
+  type MapRead,
+  moduleFolders,
+  reportPaths,
+} from './test-map.ts';
 import { type CoverageVerdict, judgeCoverage, uncoveredReason } from './uncovered.ts';
 
 /**
@@ -204,7 +211,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       const found = find(path, worktree.path);
       if ('refused' in found) return stuck(`${cannot} be looked for: ${found.refused}`);
       for (const root of roots) {
-        const report = read(format, path, root);
+        const report = read(format, path, root, moduleFolders(module));
         if (!report.readable) {
           if (report.environment === true) return stuck(`${cannot} be read: ${report.reason}`);
           if (!touched.has(module.name)) {
@@ -226,8 +233,11 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       // As a module's: the kind's run may have made a folder past what a pattern may match.
       const found = find(coverage.path, worktree.path);
       if ('refused' in found) return stuck(`${cannot} be looked for: ${found.refused}`);
+      const folders = modules.flatMap(({ module }) =>
+        module.kinds?.some((each) => each.kind === kind) ? moduleFolders(module) : [],
+      );
       for (const root of roots) {
-        const report = read(coverage.format, coverage.path, root);
+        const report = read(coverage.format, coverage.path, root, folders);
         if (!report.readable) {
           return (report.environment === true ? stuck : failed)(
             `${cannot} be read: ${report.reason}`,

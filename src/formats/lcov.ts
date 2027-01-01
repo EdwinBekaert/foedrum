@@ -1,7 +1,12 @@
 // LCOV as a coverage report (docs/design/checks/red-proof.md): `SF` starts a file, `DA` a line, `BRDA` a branch,
 // `end_of_record` ends the file. Pure.
 
-import { type CoveredLine, type ReadCoverage, reportPath } from './coverage-report.ts';
+import {
+  type CoveredLine,
+  type ReadCoverage,
+  reportPath,
+  type WrittenFrom,
+} from './coverage-report.ts';
 
 // `DA:<line>,<hits>[,<checksum>]` and `BRDA:<line>,<block>,<branch>,<taken>`, `-` for a block
 // that never ran.
@@ -56,8 +61,15 @@ const coveredLines = ({ hits, branches, fewest }: FileRecords): Map<number, Cove
     }),
   );
 
-/** The lines of an LCOV report, its paths relative to `root`, or why it is not one. */
-export function parseLcov(text: string, root: string): ReadCoverage {
+/**
+ * The lines of an LCOV report, its paths relative to `root`, or why it is not one. A relative path
+ * is under the folder `writtenFrom` gives.
+ */
+export function parseLcov(
+  text: string,
+  root: string,
+  writtenFrom: WrittenFrom = () => '',
+): ReadCoverage {
   const files = new Map<string, FileRecords>();
   let records = 0;
   let record: OpenRecord | undefined;
@@ -65,12 +77,18 @@ export function parseLcov(text: string, root: string): ReadCoverage {
     if (record !== undefined) close(record);
     record = undefined;
   };
-  for (const [index, raw] of text.replace(/^﻿/, '').split('\n').entries()) {
-    const line = raw.trim();
+  const lines = text
+    .replace(/^﻿/, '')
+    .split('\n')
+    .map((line) => line.trim());
+  const folder = writtenFrom(
+    lines.flatMap((line) => (line.startsWith('SF:') ? [line.slice(3)] : [])),
+  );
+  for (const [index, line] of lines.entries()) {
     if (line.startsWith('SF:')) {
       end();
       records += 1;
-      const file = reportPath(line.slice(3), root);
+      const file = reportPath(line.slice(3), root, folder);
       const of = (file === undefined ? undefined : files.get(file)) ?? noRecords();
       if (file !== undefined) files.set(file, of);
       record = {
