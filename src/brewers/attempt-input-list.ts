@@ -44,6 +44,7 @@ import {
 } from '../engine/recipe-files.ts';
 import type { Asked } from '../engine/recipes.ts';
 import { releaseInput } from '../engine/release-input.ts';
+import { madeBy } from '../engine/session-resume.ts';
 import { askedOf } from '../engine/shelf.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkThroughText } from '../engine/stocktake-decisions.ts';
@@ -222,8 +223,9 @@ export function createInputsFor(
   /**
    * Where the batch's own change starts for attempt `ref` of `found` in the worktree `own`: `merged`,
    * the base of the last merge of the base on the line to the attempt's head, and `start`, that or
-   * else where the change began. An attempt that commits has its branch for head, since it merges
-   * the base at its start, after the commit it starts at; any other reads that commit. A rebuild's
+   * else where the change began. An attempt that commits has for head the branch it commits on,
+   * that of the attempt that made its worktree, since a merge of the base at a start comes after the
+   * commit the worktree started at; any other reads that commit. A rebuild's
    * branch is gone: its head is the tip the original ended at, else the base its own start merge
    * brought in, else the commit it started at.
    */
@@ -249,7 +251,7 @@ export function createInputsFor(
                 rebuilding !== undefined
                   ? (rebuilding.tip ?? own.commit)
                   : commits
-                    ? `refs/heads/${attemptBranch(ref)}`
+                    ? `refs/heads/${attemptBranch(madeBy(batch, ref))}`
                     : own.commit,
               isAncestor: isAncestor(own.repo),
             });
