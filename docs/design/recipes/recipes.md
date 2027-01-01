@@ -165,6 +165,7 @@ A stocktake of a Brewery with several repositories records no `projectFiles`, si
 Their driver also reads before it starts an attempt, since a stocktake records its commit only then, and each reads the files at the base a choice is to record before the choice.
 Typed at the terminal, `foedrum retry`, `skip`, `answer`, `approve`, `rewind`, `cancel`, `send-back` and `fix` read the files their batch recorded before they decide, as `foedrum recipe` does for a batch that committed and goes on; any other choice of a recipe reads them at the base as it is then.
 Any other command decides about a batch under way with the Brewery's and Foedrum's files.
+`foedrum status` decides nothing, and reads them only for its [limit lines](../intake/limits.md).
 `foedrum resume` of a finished attempt reads the files that attempt was scheduled under, and opens nothing when they cannot be read ([drivers](../engine/drivers.md)).
 A batch whose files cannot be read waits: nothing starts, expires or is lost for it, `serve` says why in one line and reads again at its next tick, and other batches go on.
 The files of a repository that is no longer under `repositories` in `foedrum.jsonc` cannot be read, and the line says to put it back there.

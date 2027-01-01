@@ -200,6 +200,32 @@ describe('the limits of a pass (ADR 0217)', () => {
       assertAllAsked(lookups, { repo: 'acme/api' });
     });
 
+    it('says when the base of a repository it walks cannot be read', async () => {
+      accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+      accept({
+        kind: 'record',
+        event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 20 }),
+      });
+      const unread = new Error('the remote does not answer');
+      let reads = 0;
+      await intake(
+        { [brewery]: [issue(20, ['recipe:half'])], [web]: [] },
+        {
+          limits: { ...unlimited, counts: () => true, repositories: [{ repo: web }] },
+          // Only the walk's read fails: the route that follows reads the base again.
+          baseOf: async () => {
+            reads += 1;
+            if (reads === 1) throw unread;
+            return '1'.repeat(40);
+          },
+        },
+      ).poll();
+      assert.deepStrictEqual(
+        notices.filter((notice) => notice.kind === 'failed'),
+        [{ kind: 'failed', what: `reading the base of ${web}`, error: unread }],
+      );
+    });
+
     it('counts an Ordered batch the pass will route to the recipe', async () => {
       // A retry or a pass killed before it routed: 12-1 is Ordered, and its label says nip.
       accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });

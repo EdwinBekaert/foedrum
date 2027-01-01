@@ -431,6 +431,34 @@ describe('a long list of files', () => {
     assert.match(lines.at(-1) ?? '', /^- Lens /);
   });
 
+  it('counts the line break after each line against its room', () => {
+    const linesWith = (padding: number) =>
+      statusFileLines(
+        ran(1, () => ({
+          ...files,
+          recipe: recordedFile({ ...onGitHub, path: `recipes/${'p'.repeat(padding)}.jsonc` }),
+        })),
+      );
+    const short = linesWith(1).join('\n').length + 1;
+
+    // One character more than the room of 10,000.
+    const lines = linesWith(1 + 10_001 - short);
+
+    assert.equal(lines.at(-1), '- … and 1 more, not listed');
+  });
+
+  it('cuts the shown name of a file at 200 characters', () => {
+    const name = 'n'.repeat(300);
+    const [first] = statusFileLines(
+      ran(1, () => ({
+        ...files,
+        recipe: recordedFile({ ...onGitHub, origin: 'brewery', name }),
+      })),
+    );
+
+    assert.ok(first?.includes(`[${`brewery/${name}`.slice(0, 199)}…](<`), first);
+  });
+
   it('counts the files it has no room for', () => {
     const lines = statusFileLines(
       ran(90, (attempt) => ({

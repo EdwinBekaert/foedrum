@@ -94,7 +94,7 @@ describe('a small fix of a pull request', () => {
     ok(await order('nipper'));
   });
 
-  it('the gauger adds a passing test for code that is there and changes no other file', async () => {
+  it('a fix of the gauger that changes one test file is pushed', async () => {
     fix.changed = [{ path: 'test/price.test.js', lines: 8 }];
     await ran('gauger');
     ok(await approve());
@@ -140,6 +140,15 @@ describe('a small fix of a pull request', () => {
 
     assert.match(await show(), /send-back/);
     await staysUnpushed();
+  });
+
+  it('a fix of exactly 50 changed lines is pushed where no fixLines is set', async () => {
+    fix.changed = [{ path: 'README.md', lines: 50 }];
+    await ran();
+    ok(await approve());
+    await serve();
+
+    assert.deepEqual(fix.pushed, [FIX]);
   });
 
   it('the setting fixLines sets the limit of changed lines', async () => {
