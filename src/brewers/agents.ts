@@ -68,7 +68,7 @@ export const programFileFor = (
 export const tooOld = (
   { name, neededVersion }: AgentProgram,
   version: CommandAnswer | undefined,
-): Extract<ServeAnswer, { serves: false }> | undefined => {
+): (Extract<ServeAnswer, { serves: false }> & { fix: string }) | undefined => {
   const found = printedVersion(version);
   if (neededVersion === undefined || found === undefined || !isBefore(found, neededVersion)) {
     return undefined;

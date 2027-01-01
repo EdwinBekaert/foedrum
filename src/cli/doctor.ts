@@ -556,7 +556,7 @@ const requiredProblems = (name: 'git' | 'gh' | 'claude', run: ToolRun | undefine
 
 const oldClaudeProblems = (run: ToolRun | undefined): Problem[] => {
   const old = tooOld(claudeAgent, run);
-  return old === undefined ? [] : [{ required: true, what: old.why, fix: old.fix ?? '' }];
+  return old === undefined ? [] : [{ required: true, what: old.why, fix: old.fix }];
 };
 
 // Windows: a brewer's processes run in a kill-on-close Job Object, so a stop ends them all; the

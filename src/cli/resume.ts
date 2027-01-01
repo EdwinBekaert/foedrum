@@ -440,10 +440,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
     // The settings of the step's agent, as its attempts get them, or of the backup that holds this
     // session's login: read of the attempt opened, not of the one a prove attempt proves.
-    const backup =
-      attempt?.phase !== 'scheduled' && attempt?.session?.asked !== undefined
-        ? attempt.session.agent
-        : undefined;
+    const backup = kept && kept.asked !== undefined ? kept.agent : undefined;
     let models: typeof setup.models;
     try {
       models = agentOfStep(backup ?? found.agent, setup.models, setup.agents);

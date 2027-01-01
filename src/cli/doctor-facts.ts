@@ -193,7 +193,6 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
       .filter((kind) => !Object.hasOwn(VERSION_ARGS, kind))
       .map(async (kind) => [kind, await ask(kind, ['--version'])] as const),
   );
-  const askTool = (name: ToolName) => ask(name, VERSION_ARGS[name]);
   const [jobObject, npm, git, gh, claude, bwrap, socat, pasta, slirp4netns, agentBrowser] =
     await Promise.all([
       shell.platform === 'win32' ? holdInJob() : undefined,
@@ -209,7 +208,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
           'slirp4netns',
           'agent-browser',
         ] as const
-      ).map(askTool),
+      ).map((name) => ask(name, VERSION_ARGS[name])),
     ]);
   const [login, credentials] = await asking;
   const tools = {
