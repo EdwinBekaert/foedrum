@@ -7,7 +7,7 @@ import { readBreweryFiles, readHouseYeast, readTestMaps } from '../engine/brewer
 import { errorCode } from '../platform/errors.ts';
 import type { ServeInputs } from './serve-config.ts';
 
-const readIfThere = (path: string): string | undefined => {
+export const readIfThere = (path: string): string | undefined => {
   try {
     return readFileSync(path, 'utf8');
   } catch (error) {

@@ -44,7 +44,7 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   // The setting that makes it the one to decide what is ready gives these, so no right does.
   ...classed('memory', 'ready review merge-after point'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
-  ...classed('kind', 'group file label close send-back fix'),
+  ...classed('kind', 'group file label close send-back fix ticket milestone'),
   ...classed(
     'refused',
     'init resume lauter merged drop stop wind-down notify order pr brew mash rank takeover serve grant revoke discuss talk',
@@ -92,6 +92,10 @@ const COLUMNS = {
   'send-back': ['send-back'],
   // A small fix of a pull request: its order and each answer to its change.
   'small fix': ['fix'],
+  // What a person decided on a batch has no say in a ticket's text, size or milestone: these ask
+  // the engineer by what the ticket is now, so no row refuses them.
+  ticket: ['ticket rewrite', 'ticket size', 'ticket milestone'],
+  'milestone close': ['milestone close'],
 } as const;
 
 type Column = keyof typeof COLUMNS;
@@ -278,6 +282,7 @@ export const KEPT = {
   'changed-issue': 'going on with a changed issue approves text the engineer has not read',
   'outside-facts': 'approving a plan with outside facts vouches for what was read on the web',
   'other-version': "running other versions of a repository's broken files sets its own rules aside",
+  'milestone-close': 'closing a milestone says that the work it names is done',
 } as const;
 
 type Kept = keyof typeof KEPT;
@@ -288,6 +293,7 @@ export const ONCE_MAY: ReadonlySet<Kept> = new Set([
   'changed-issue',
   'outside-facts',
   'other-version',
+  'milestone-close',
 ]);
 
 const engineers = (why: string): string => `${why}; that stays the engineer's`;
@@ -340,6 +346,8 @@ export type KindCommand =
   | { kind: 'file' }
   | { kind: 'label' }
   | { kind: 'close'; order: OrderRef }
+  | { kind: 'ticket'; change: 'size' | 'milestone' }
+  | { kind: 'milestone' }
   | { kind: 'send-back' | 'fix'; batchId: string }
   // Apart, so a check of both kinds narrows the rest to commands of a batch.
   | { kind: 'pause'; order?: OrderRef | undefined }
@@ -377,6 +385,11 @@ export const needOf = (state: State, recipes: Recipes, command: KindCommand): Ne
       return { kind: command.kind };
     case 'continue':
       return { kind: 'pause' };
+    // Size and milestone are each a right of their own.
+    case 'ticket':
+      return { kind: command.change };
+    case 'milestone':
+      return { kept: 'milestone-close' };
     case 'concurrency':
       return { kind: 'settings' };
     case 'skip': {
@@ -503,7 +516,18 @@ const orderWide = (state: State, column: 'pause' | 'continue', order?: OrderRef)
 /** A command on one batch. */
 export type OnBatch = Exclude<
   KindCommand,
-  { kind: 'pause' | 'continue' | 'concurrency' | 'group' | 'file' | 'label' | 'close' }
+  {
+    kind:
+      | 'pause'
+      | 'continue'
+      | 'concurrency'
+      | 'group'
+      | 'file'
+      | 'label'
+      | 'close'
+      | 'ticket'
+      | 'milestone';
+  }
 >;
 
 /** What stands against ordering the issue of `order`, which has no batch to decide on. */
@@ -679,9 +703,9 @@ export const standsAgainst = (
     return held && told(held);
   }
   // No row refuses these: see the columns.
-  if (command.kind === 'concurrency' || command.kind === 'file' || command.kind === 'label') {
-    return undefined;
-  }
+  const { kind } = command;
+  if (kind === 'concurrency' || kind === 'file' || kind === 'label') return undefined;
+  if (command.kind === 'ticket' || command.kind === 'milestone') return undefined;
   if (command.kind === 'group' || command.kind === 'close') {
     for (const order of command.kind === 'group' ? command.orders : [command.order]) {
       const batch = batchReached(state, order);

@@ -79,7 +79,10 @@ const because = ({ reason }: IssueContext, did: string): string[] =>
   reason === undefined ? [] : [`${did} because: ${posted(reason)}`];
 
 /** Why `command` may not be given now; a want of a right is recorded. */
-const barred = (context: IssueContext, command: IssueCommand): string | undefined => {
+export const barred = (
+  context: Pick<IssueContext, 'log' | 'now'>,
+  command: IssueCommand,
+): string | undefined => {
   const at = context.now();
   const preview = context.log.preview(command, at);
   if (preview.kind === 'accepted') return undefined;
@@ -88,8 +91,8 @@ const barred = (context: IssueContext, command: IssueCommand): string | undefine
 };
 
 /** Keeps what `command` did in the ledger, and says `said`. */
-const kept = (
-  context: IssueContext,
+export const kept = (
+  context: Pick<IssueContext, 'log' | 'now'>,
   command: IssueCommand,
   effect: NonNullable<IssueCommand['effect']>,
   said: string,
@@ -226,28 +229,37 @@ export const groupIssues = async (
   return kept(context, { ...command, ticket }, effect, `${named(place, number)} takes over ${all}`);
 };
 
-/** One new issue of `place`, with no label, so nothing orders it. */
+/**
+ * One new issue of `place`, with no label, so nothing orders it. `missed`: the pull request,
+ * `owner/name#n`, whose review missed what the issue tells of.
+ */
 export const fileIssue = async (
   context: IssueContext,
   place: Place,
   title: string,
   text: string,
+  missed?: string,
 ): Promise<IssueOutcome> => {
   const { by, via } = context;
   const command = { kind: 'file', by, via } as const;
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
-  const { key, last } = nextKey(context, issueKey('file', place.host, title, text), OpenedTicket);
+  // The same words about another pull request are another ticket.
+  const about = missed === undefined ? [] : [missed];
+  const base = issueKey('file', place.host, title, text, ...about);
+  const { key, last } = nextKey(context, base, OpenedTicket);
   const desk = await context.desk();
   if (last !== undefined && (await isOpen(desk, place, last.ticket))) {
     return { said: `filed already as ${named(place, last.ticket.issue)}` };
   }
+  const line = missed === undefined ? [] : [`Missed in ${missed}`];
   const number = await openOnce(desk, place, key, title, async () =>
-    [posted(text), ...because(context, 'Filed')].join('\n\n'),
+    [posted(text), ...line, ...because(context, 'Filed')].join('\n\n'),
   );
   if (typeof number !== 'number') return number;
   const order = orderIn(place, number);
-  const effect = { key, result: { ticket: order, originals: [] } };
+  const miss = missed === undefined ? {} : { miss: { ticket: `${place.host}#${number}`, missed } };
+  const effect = { key, result: { ticket: order, originals: [], ...miss } };
   return kept(context, { ...command, order }, effect, `filed ${named(place, number)}`);
 };
 

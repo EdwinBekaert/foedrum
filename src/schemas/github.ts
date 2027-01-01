@@ -52,6 +52,13 @@ export const GitHubIssue = z.object({
   body: z.string().nullable().optional(),
 });
 
+/** One item of `GET /repos/{owner}/{repo}/milestones`. */
+export const GitHubMilestone = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  state: z.enum(['open', 'closed']),
+});
+
 /** A claimed order's issue with its creation time, which its text's last change counts from. */
 export const GitHubOrderIssue = GitHubIssue.extend({
   created_at: z.iso.datetime({ offset: true }),

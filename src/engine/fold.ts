@@ -3537,7 +3537,7 @@ const withoutOrderStands = (state: State, key: string): State => {
  * Whether `batch` brews nothing more: ended, or on tap with no pull request to wait for and no
  * approved plan whose breakdown is still to be recorded.
  */
-const brewedOut = (batch: Batch): boolean =>
+export const brewedOut = (batch: Batch): boolean =>
   batchEnded(batch) ||
   (batch.lane.kind === 'on_tap' &&
     batch.lane.pullRequests.length === 0 &&

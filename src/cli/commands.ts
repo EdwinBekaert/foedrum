@@ -146,6 +146,7 @@ import {
   MashCommand,
   MergeAfterCommand,
   MergedCommand,
+  MilestoneCommand,
   NoteCommand,
   NotifyCommand,
   NotNowCommand,
@@ -173,6 +174,7 @@ import {
   splitIssue,
   TakeoverCommand,
   TalkCommand,
+  TicketCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
 import {
@@ -237,6 +239,7 @@ import {
 } from './status.ts';
 import { formatStuck } from './stuck.ts';
 import { runNotNow, runTalk } from './talk-commands.ts';
+import { runMilestone, runTicket } from './ticket-commands.ts';
 
 /** A command as surfaces see it: its schema and handler behind `run`. */
 export interface RegisteredCommand {
@@ -691,6 +694,10 @@ const WAIT_SURFACES =
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
 
+/** Why `ticket` and `milestone` are the terminal's. */
+const TICKET_SURFACES =
+  'From a session a person edits tickets on GitHub; this is for the Barkeeper and a terminal';
+
 /** Why a command on problems is not the Barkeeper's once the engineer decides what is ready. */
 const NO_POINTS =
   'foedrum.jsonc sets barkeeperDecidesReady to false: the Barkeeper gives no problem an outcome';
@@ -857,6 +864,28 @@ const hostRefusal = (url: string, host: string): string | undefined => {
   return typed.toLowerCase() === host.toLowerCase()
     ? undefined
     : `${url} is on ${typed}, not on ${host}, which gh reads`;
+};
+
+/** The pull request `--missed-in` names, as `owner/name#n`, in a repository of the Brewery. */
+const missedIn = (
+  given: string,
+  config: BreweryConfig,
+): { missed: string } | { refused: string } => {
+  const target = splitIssue(given);
+  // A number alone says no repository.
+  if (target !== undefined && target.alias === undefined) {
+    return { refused: `--missed-in takes <alias>#<n> or a pull request's URL, not ${given}` };
+  }
+  const at = namedAt(given, config);
+  if ('refused' in at) return at;
+  const elsewhere = target === undefined ? hostRefusal(given, githubHostname(config)) : undefined;
+  if (elsewhere !== undefined) return { refused: elsewhere };
+  const repo = [config.brewery ?? '', ...Object.keys(config.repositories)].find((each) =>
+    sameRepo(each, at.repo),
+  );
+  return repo === undefined
+    ? { refused: `${given} is in no repository of the Brewery` }
+    : { missed: `${repo}#${at.number}` };
 };
 
 /** As `openedAs`, for a command that only an open pull request takes. */
@@ -3010,11 +3039,16 @@ export const commands: readonly RegisteredCommand[] = [
     summary: 'Open an issue in the Brewery, or in a repository it names',
     changesState: true,
     positionals: ['title', 'body'],
-    options: { repo: 'alias' },
+    options: { repo: 'alias', 'missed-in': 'pull-request' },
     terminalOnly: ISSUE_WRITE,
     schema: FileCommand,
-    handler: async ({ title, body, repo }, context) =>
-      onIssues('file', repo, context, (on, place) => fileIssue(on, place, title, body)),
+    handler: async ({ title, body, repo, 'missed-in': given }, context) => {
+      const found = given === undefined ? undefined : missedIn(given, context.config());
+      if (found !== undefined && 'refused' in found) return failed('file', found.refused);
+      return onIssues('file', repo, context, (on, place) =>
+        fileIssue(on, place, title, body, found?.missed),
+      );
+    },
   }),
   define({
     name: 'label',
@@ -3211,5 +3245,25 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: "A discussion's own, about the one ticket its session was opened on",
     schema: TalkCommand,
     handler: async (input, context) => runTalk(input, context),
+  }),
+  define({
+    name: 'ticket',
+    summary: 'Read, list, rewrite or size any ticket, or put it in a milestone',
+    changesState: true,
+    positionals: ['action'],
+    optional: ['issue', 'value'],
+    options: { title: 'title', part: 'n', milestone: 'name' },
+    terminalOnly: TICKET_SURFACES,
+    schema: TicketCommand,
+    handler: async (input, context) => runTicket(input, context),
+  }),
+  define({
+    name: 'milestone',
+    summary: 'Close a milestone of which no issue is open',
+    changesState: true,
+    positionals: ['action', 'name'],
+    terminalOnly: TICKET_SURFACES,
+    schema: MilestoneCommand,
+    handler: async (input, context) => runMilestone(input, context),
   }),
 ];

@@ -177,6 +177,58 @@ export const TalkCommand = z.discriminatedUnion('action', [
 ]);
 export type TalkCommand = z.infer<typeof TalkCommand>;
 
+/** A part of a long ticket, or the lines a change is said to take: a whole number. */
+const Whole = z
+  .string()
+  .regex(/^[1-9]\d{0,8}$/, 'Must be a whole number from 1')
+  .transform(Number);
+
+/** The name of a milestone, as long as GitHub takes a title. */
+const MilestoneName = NonEmpty.max(256);
+
+/** `foedrum ticket <action>`: any ticket of the Brewery's repositories. */
+export const TicketCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('read'),
+    issue: IssueTarget,
+    part: Whole.optional(),
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('list'),
+    milestone: MilestoneName,
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('rewrite'),
+    issue: IssueTarget,
+    value: NonEmpty,
+    title: NonEmpty.optional(),
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('size'),
+    issue: IssueTarget,
+    value: Whole,
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('milestone'),
+    issue: IssueTarget,
+    value: MilestoneName,
+  }),
+]);
+export type TicketCommand = z.infer<typeof TicketCommand>;
+
+/** `foedrum milestone close <name>`. */
+export const MilestoneCommand = z.strictObject({
+  command: z.literal('milestone'),
+  action: z.literal('close'),
+  name: MilestoneName,
+});
+export type MilestoneCommand = z.infer<typeof MilestoneCommand>;
+
 export const ReplayCommand = z.strictObject({ command: z.literal('replay'), issue: BatchOrIssue });
 export type ReplayCommand = z.infer<typeof ReplayCommand>;
 
@@ -492,12 +544,24 @@ export const GroupCommand = z.strictObject({
 });
 export type GroupCommand = z.infer<typeof GroupCommand>;
 
-/** `foedrum file <title> <body> [--repo <alias>]`: an issue of that repository, else the Brewery. */
+/** A pull request as `ready`, `review` and `file --missed-in` take it: `<alias>#<n>` or its URL. */
+const NamedPullRequest = z
+  .string()
+  .refine(
+    (text) => splitIssue(text) !== undefined || PullRequestUrl.safeParse(text).success,
+    'Must be <alias>#<n> or the URL of a pull request',
+  );
+
+/**
+ * `foedrum file <title> <body> [--repo <alias>] [--missed-in <pull-request>]`: an issue of that
+ * repository, else the Brewery.
+ */
 export const FileCommand = z.strictObject({
   command: z.literal('file'),
   title: IssueTitle,
   body: NonEmpty,
   repo: RepositoryAlias.optional(),
+  'missed-in': NamedPullRequest.optional(),
 });
 export type FileCommand = z.infer<typeof FileCommand>;
 
@@ -543,14 +607,6 @@ export const SendBackCommand = z
     'The note is only a number: give the note before --points',
   );
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
-
-/** A pull request Foedrum opened, as `ready` and `review` take it: `<alias>#<n>` or its URL. */
-const NamedPullRequest = z
-  .string()
-  .refine(
-    (text) => splitIssue(text) !== undefined || PullRequestUrl.safeParse(text).success,
-    'Must be <alias>#<n> or the URL of a pull request',
-  );
 
 /**
  * `foedrum fix <pull-request> <brewer> <what>` orders a small fix; `--approve <commit>` or

@@ -674,6 +674,9 @@ export type IssueCommand = {
   | { kind: 'file'; order?: OrderRef }
   | { kind: 'label'; order: OrderRef; labels: readonly string[] }
   | { kind: 'close'; order: OrderRef }
+  | { kind: 'ticket'; order: OrderRef; change: 'size' | 'milestone'; value: string }
+  /** The close of the milestone `name`. */
+  | { kind: 'milestone'; name: string }
 );
 
 /** A note the Barkeeper keeps for its later sessions. */
@@ -928,7 +931,12 @@ function ofBarkeeper(
       {
         type: 'barkeeper.decided',
         // Only `once` gets here for what no kind names.
-        kind: 'kind' in need ? need.kind : command.kind === 'skip' ? 'skip' : 'questions',
+        kind:
+          'kind' in need
+            ? need.kind
+            : command.kind === 'skip' || command.kind === 'milestone'
+              ? command.kind
+              : 'questions',
         command: command.kind,
         ...decisionOf(state, asked, events),
         reason: because,
@@ -1023,6 +1031,13 @@ function decisionOf(
   if (command.kind === 'label' || command.kind === 'close') {
     const asked = command as typeof command & Extract<IssueCommand, { kind: 'label' | 'close' }>;
     return { order: asked.order, answer: asked.kind === 'label' ? [...asked.labels] : [] };
+  }
+  if (command.kind === 'ticket' || command.kind === 'milestone') {
+    const asked = command as typeof command &
+      Extract<IssueCommand, { kind: 'ticket' | 'milestone' }>;
+    return asked.kind === 'ticket'
+      ? { order: asked.order, answer: [asked.change, asked.value] }
+      : { order: 'all', answer: ['close', asked.name] };
   }
   const batch = foldedBatch(state, command.batchId);
   const { issue, repo } = batch;
@@ -1325,7 +1340,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'group':
     case 'file':
     case 'label':
-    case 'close': {
+    case 'close':
+    case 'ticket':
+    case 'milestone': {
       if (command.effect === undefined) break;
       const { by, via, effect } = command;
       const key = effectKey.encode(effect.key);

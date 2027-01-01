@@ -192,7 +192,7 @@ One table (`src/engine/barkeeper.ts`) reads each command as one of four:
 
 - **Reading**, which needs no right: `doctor`, `status`, [`show`](#foedrum-show), `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay`, [`checkout`](barkeeper.md#reading-a-pull-requests-branch) and `barkeeper --json`; the bare `barkeeper`, which opens a session, is refused to it.
 - **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), [`not-now`](#not-now), and read the same way, [`ready` and `review`](#the-verdict-and-the-review), [`merge-after`](#merge-after) and [`point`](#the-outcome-of-a-problem), which no grant hands over.
-- **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close`, `send-back` and `fix`.
+- **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close`, `send-back`, `fix`, `ticket` and `milestone`; of [the last two](#tickets-and-milestones), `ticket read`, `ticket list` and `ticket rewrite` need no right.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant`, `revoke`, [`discuss` and `talk`](#a-discussions-commands).
 
 The engineer hands kinds over with `foedrum grant <kind>...` and takes them back with `foedrum revoke <kind>...`; the plugin has no skill for either.
@@ -225,6 +225,8 @@ A right holds for the whole Brewery, from the Barkeeper's next command until it 
 | `close` | `close`, which closes an issue |
 | `send-back` | `send-back`, which sends a pull request the Brewery opened back to its brewers |
 | `fix` | [`fix`](#a-small-fix): orders a small fix of a pull request, and approves or refuses its change |
+| `size` | [`ticket size`](#tickets-and-milestones), which sets a ticket's `Size:` line |
+| `milestone` | [`ticket milestone`](#tickets-and-milestones), which puts a ticket in a milestone |
 
 Whatever was handed over, these stay the engineer's, and `foedrum grant` refuses each name with why:
 
@@ -238,6 +240,7 @@ Whatever was handed over, these stay the engineer's, and `foedrum grant` refuses
 | `changed-issue` | `continue` at a changed issue or a held proof |
 | `other-version` | `answer <issue> replace` at broken files, which picks another version of a repository's own files |
 | `outside-facts` | `approve` of a batch whose latest plan lists outside facts in any sub-order |
+| `milestone-close` | `milestone close` |
 
 `order` is no kind either: the Barkeeper's `recipe` on an ended issue, or with any recipe but the one `barkeeperRecipe` names (`nip` when it is left out) on one with no batch, is refused before anything is claimed or ordered ([what `nipper` orders](#what-settings-and-nipper-cover)).
 
@@ -287,7 +290,7 @@ A command of a kind that was not handed over is refused with one line, and the b
 The log records `command.refused` with the kind, the command's name, the batch where there is one, `by`, `via` and `at`, and none of the typed words, once for each command, kind and batch until a right is granted or revoked.
 A command that would be refused to anyone is refused as to anyone, and records nothing.
 What stays the engineer's is refused with why and records nothing, except that an `approve` of a plan with outside facts without the right of `plan` or `gate` is recorded as refused for want of it.
-`foedrum replay <issue>` shows the batch's refusals and every grant and revoke of the Brewery, each with who and when; a refused `pause`, `continue`, `concurrency`, `group`, `file`, `label` or `close`, and a refused `recipe` on an issue with no batch, names no batch, so no batch's replay shows it.
+`foedrum replay <issue>` shows the batch's refusals and every grant and revoke of the Brewery, each with who and when; a refused `pause`, `continue`, `concurrency`, `group`, `file`, `label`, `close`, `ticket` or `milestone`, and a refused `recipe` on an issue with no batch, names no batch, so no batch's replay shows it.
 `foedrum serve` prints one line for a grant, for a revoke, for a decision, for a [pick](#what-the-barkeeper-would-have-done) and for a [note](#the-barkeepers-notes), a decision and a pick with their reason and a note with its text, and none for a refusal.
 
 ### Issues and pull requests
@@ -307,8 +310,9 @@ A line that looks like a secret is left out of what they post, and of the note `
   An original that a later ticket took over is closed by that later ticket alone.
   Run again with the same title and issues, it does nothing while that ticket is open and every original is still labelled, and opens a new ticket once a person took the label off each of them; in between, as with that ticket closed and the labels left on, it is refused.
   The number of a claimed order's Brewery issue reaches that order's batch and what a person decided on it, for `group` and for `close`.
-- `foedrum file <title> <body> [--repo <alias>]` opens an issue with no label.
-  Run again with the same title and text, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
+- `foedrum file <title> <body> [--repo <alias>] [--missed-in <pull-request>]` opens an issue with no label.
+  With `--missed-in`, `<alias>#<n>` or the URL of a pull request of a repository of the Brewery, the body gets the line `Missed in <owner>/<repo>#<number>`, which counts [what a review missed](#what-a-review-missed).
+  Run again with the same title, text and pull request, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
   It takes each label without the white space around it, as GitHub does when it makes one.
   It refuses a label that looks like a secret, a pull request and a deleted issue.
@@ -324,6 +328,30 @@ A line that looks like a secret is left out of what they post, and of the note `
   For who typed a note, the reply on the pull request and the status comment name the GitHub login gh uses, never the terminal's user name ([ADR 0497](../../adr/0497-public-text-names-the-github-login-of-who-answered-never-the-terminal-user-name.md)); the Barkeeper's note is named `the Barkeeper`'s, and one typed through [`foedrum once`](#foedrum-once) by that login, `typed by the Barkeeper`.
 
 **Code, issues:** `src/engine/issue-commands.ts`; **the originals' closes:** `originalCloses` (`src/engine/brewery-closes.ts`); **send-back:** `sendBack` (`src/engine/decide.ts`)
+
+### Tickets and milestones
+
+`foedrum ticket` reads and changes any ticket of the Brewery's repositories, and `foedrum milestone close` closes a milestone: a person's from a terminal and the Barkeeper's ([ADR 1211g](../../adr/1211g-the-barkeeper-reads-and-edits-any-ticket.md)).
+An issue of no repository foedrum.jsonc names is refused by each of them, and what they read of GitHub is printed as data, between tags with a name made for that print.
+
+| Command | What it does | What the Barkeeper needs |
+|---|---|---|
+| `foedrum ticket read <issue> [--part <n>]` | prints the ticket's title, text, labels, milestone and comments, each with who wrote it; a long one in parts that say how many there are | nothing |
+| `foedrum ticket list --milestone <name>` | lists the open issues of that milestone in each repository, and the open issues each is blocked by | nothing |
+| `foedrum ticket rewrite <issue> <text> [--title <title>]` | replaces the ticket's text | the engineer's yes, asked each time |
+| `foedrum ticket size <issue> <lines>` | replaces the ticket's last line that starts `Size:`, or adds one at its end | the right `size` |
+| `foedrum ticket milestone <issue> <name>` | puts the ticket in that milestone, which its repository must have | the right `milestone` |
+| `foedrum milestone close <name>` | closes that milestone in each repository that has it | `foedrum once` |
+
+- `ticket rewrite` is [`talk rewrite`](#a-discussions-commands) for any ticket, through the same code with the same refusals: it is refused unless every part of the ticket was read and its title and text are still those read, and while an order of the ticket runs. Foedrum's marker lines and a Brewery issue's first line stay, and the text counts as the engineer's. A permission rule of the session asks the engineer with the whole command, whatever was handed over.
+- What was read is kept in the Brewery's `.foedrum/ticket-reads/`, and a read writes nothing else.
+- `ticket size` takes a whole number of lines from 1, Foedrum writes the sentence, and no label holds a size. It is refused while an order of the ticket runs; an order that waits for a slot does not run.
+- With the right, `ticket size` and `ticket milestone` still ask the engineer, through `foedrum once`, for a ticket that is ordered, that waits for a slot or for another sub-order, or whose labels order it at the next poll.
+- `ticket milestone` also asks when the ticket would meet its repository's intake filter afterwards, whoever added the labels, and says that the change would order it; and when GitHub does not say the labels.
+- `milestone close` is refused while an issue of the milestone is open in any repository, and no right covers it.
+- Each change is recorded with the old value and the new.
+
+**Code, tickets:** `src/cli/ticket-commands.ts`; **the rewrite:** `rewriteTicket` (`src/cli/talk-commands.ts`)
 
 ### A small fix
 
@@ -424,6 +452,7 @@ It is a person's decision: the Barkeeper is refused it, and records one only thr
 #### What a review missed
 
 An issue of the Brewery or of a repository foedrum.jsonc names, whose body has a line `Missed in <owner>/<repo>#<number>`, alone on it, is a miss of that pull request's review when someone in `users` opened it after the first review of the pull request finished.
+A ticket that `foedrum file --missed-in` opened counts for the pull request it named, whoever gh's login is.
 `foedrum serve` reads the issues updated since its last read, records each miss once, and `foedrum lenses` lists them.
 It reads none until a review has finished.
 One pass reads at most 100 updated issues of a repository, and the next goes on from the last it read, which serve keeps in memory.
@@ -473,6 +502,7 @@ For that one command:
 - `answer <issue> replace` at [broken files](#broken-files-of-a-repository) runs, which picks another version of them;
 - a command that would undo what a person decided runs;
 - `recipe <issue> nip` orders an issue that holds a [discussion](barkeeper.md#a-discussion-about-one-ticket)'s comment;
+- `ticket size` and `ticket milestone` of a ticket that [asks first](#tickets-and-milestones), and `milestone close`, run;
 - [`point --always`](#the-outcome-of-a-problem) records its lesson.
 
 Everything else stays refused and changes nothing: each command the table refuses, `allow` at a refused push, `continue` and `keep` at a sanitize stop, `grant` and `revoke`, `recipe` on an ended or cancelled issue, or with any recipe but the Barkeeper's (`barkeeperRecipe`) on one with no batch, and a rewind to a commit that is not the batch's own.
@@ -494,7 +524,7 @@ A command of the Barkeeper with a secret-shaped word in any argument or option i
 
 A command of a kind that is accepted and run, which a [pick](#what-the-barkeeper-would-have-done) is not, records `barkeeper.decided` with it: the kind, the command, the order (or `all` for the whole Brewery), what was asked (the questions, or the kind of the stop and its step), what was suggested (each question's recommended option, or the `retry` or `rewind` Foedrum recommends), what was answered (the answers given, the recipe chosen, the step rewound to, each count of `concurrency`, old and new, the originals of a `group` or the labels of a `label`) and the reason.
 Through [`foedrum once`](#foedrum-once), an answer that no kind names records the kind `questions`, and a skip of a list of proposals `skip`.
-A pause, a continue, `concurrency`, a `recipe` that orders an issue, `group`, `file`, `label`, `close` and a command on a batch that is not Stuck have nothing asked, and a stop where Foedrum recommends neither has no suggestion.
+A pause, a continue, `concurrency`, a `recipe` that orders an issue, `group`, `file`, `label`, `close`, `ticket`, `milestone` and a command on a batch that is not Stuck have nothing asked, and a stop where Foedrum recommends neither has no suggestion.
 
 `foedrum decisions` lists them, the newest first, one line each, and marks with `(differs)` one that did other than what was suggested; a rewind agrees with a suggested rewind when it goes to the same step, whatever its commits and note.
 It only reads, the Barkeeper needs no right for it, and it still lists a decision whose batch rack's archive forgot.
@@ -545,7 +575,7 @@ A pick is refused, saying why, and records nothing:
 - without `--reason`, or with a secret-shaped word;
 - for a batch that is not Stuck, or of a command its stop does not offer;
 - of a command of a kind the Barkeeper has the right of, or of one that stays the engineer's;
-- of a command that answers no stop: a reading or refused command, `note`, `pause`, `continue`, `concurrency` (`settings`), the order of a new issue (`nipper`), `group`, `file`, `label`, `close`, `send-back` and `fix`.
+- of a command that answers no stop: a reading or refused command, `note`, `pause`, `continue`, `concurrency` (`settings`), the order of a new issue (`nipper`), `group`, `file`, `label`, `close`, `send-back`, `fix`, `ticket` and `milestone`.
 
 What a person decided ([what stands](#what-stands)) refuses no pick, and neither do the limits on the commits of the Barkeeper's rewind, since a pick runs nothing.
 
@@ -584,40 +614,41 @@ The columns are the Barkeeper's commands:
 - **file** and **label** are those commands, which no decision refuses: neither undoes one.
 - **send-back** is that command.
 - **small fix** is [`fix`](#a-small-fix): ordering one, approving its change and refusing it.
+- **ticket** is `ticket rewrite`, `ticket size` and `ticket milestone`, and **milestone close** is that command, which no decision refuses: they [ask the engineer](#tickets-and-milestones) by what the ticket is now instead.
 
 An answer to a new question and `post` at a guest brief are in none, and `brew` at a verdict is only in **same answer**.
 At a step means each stop there, also once its attempts are used up, and a parallel group counts as one step.
 
-| What a person decided | end | recipe | past | back | retry | approve | same answer | fix | ignore | pause | continue | proof skip | nip | concurrency | group | file | label | close | send-back | small fix |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| recipe chosen | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| question answered | refused | refused | refused | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| finding marked fix | refused | refused | refused | refused | refused | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| finding ignored | refused | refused | refused | refused | accepted | accepted | accepted | refused | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| plan, scope or gate approved | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| retried | refused | refused | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| skipped | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| rewound | refused | refused | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| plan corrected with lauter | refused | refused | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| continued at a changed issue | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| continued or kept at a sanitize stop | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| refused push allowed | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| held proof continued | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| stopped | refused | refused | refused | refused | refused | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | refused | refused |
-| paused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | refused | accepted | refused | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| continued | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| continued with --all | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| ranked | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| ordered by hand | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| taken over | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | refused | refused |
-| sub-order merged or dropped | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| review that asks for changes | refused | refused | refused | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted |
-| wound down | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
-| cancelled | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
-| verdict given or review asked | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
-| right handed over or taken back | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
-| command on an issue | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
-| command of the Barkeeper | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| What a person decided | end | recipe | past | back | retry | approve | same answer | fix | ignore | pause | continue | proof skip | nip | concurrency | group | file | label | close | send-back | small fix | ticket | milestone close |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| recipe chosen | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| question answered | refused | refused | refused | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| finding marked fix | refused | refused | refused | refused | refused | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| finding ignored | refused | refused | refused | refused | accepted | accepted | accepted | refused | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| plan, scope or gate approved | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| retried | refused | refused | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| skipped | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| rewound | refused | refused | refused | refused | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| plan corrected with lauter | refused | refused | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| continued at a changed issue | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| continued or kept at a sanitize stop | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| refused push allowed | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| held proof continued | refused | refused | refused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| stopped | refused | refused | refused | refused | refused | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | refused | refused | accepted | accepted |
+| paused | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | refused | accepted | refused | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| continued | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| continued with --all | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| ranked | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| ordered by hand | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| taken over | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | refused | refused | accepted | accepted |
+| sub-order merged or dropped | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| review that asks for changes | refused | refused | refused | refused | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | refused | accepted | accepted | accepted | accepted |
+| wound down | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | refused | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| cancelled | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| verdict given or review asked | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| right handed over or taken back | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| command on an issue | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
+| command of the Barkeeper | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted | accepted |
 
 Where a row holds, and how long:
 

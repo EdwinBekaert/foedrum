@@ -529,7 +529,8 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
       const line = `${prefix}: the Barkeeper cannot run ${name}: no right hands it over\n`;
       return { exitCode: 1, stdout: '', stderr: line };
     }
-    if (picking && classed !== 'kind') {
+    // A ticket's command records nothing to compare a stop with, so a pick of it would run it.
+    if (picking && (classed !== 'kind' || name === 'ticket' || name === 'milestone')) {
       const line = `foedrum pick: ${name} answers no stop, so it cannot be picked\n`;
       return { exitCode: 1, stdout: '', stderr: line };
     }
@@ -643,7 +644,9 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
         ? { ...ran, stdout: 'the pick is recorded, nothing ran\n' }
         : ran;
     // The reply to a change of the Barkeeper's ends by saying whose it was.
-    const by = saysWhy && result.exitCode === 0 ? barkeeperTail(user(), surface) : undefined;
+    const reads = name === 'ticket' && (input.action === 'read' || input.action === 'list');
+    const changed = saysWhy && !reads && result.exitCode === 0;
+    const by = changed ? barkeeperTail(user(), surface) : undefined;
     if (by === undefined || result.stdout.endsWith(`${by}\n`)) return result;
     return { ...result, stdout: `${result.stdout}${by.trimStart()}\n` };
   } catch (error) {

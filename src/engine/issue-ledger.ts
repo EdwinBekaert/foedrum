@@ -10,6 +10,8 @@ import { orderKey, type State } from './fold.ts';
 export const OpenedTicket = z.strictObject({
   ticket: OrderRef,
   originals: z.array(z.int().positive()),
+  /** Of a ticket filed with `--missed-in`: it, and the pull request it names, each `owner/name#n`. */
+  miss: z.strictObject({ ticket: z.string(), missed: z.string() }).optional(),
 });
 
 /** What a label or a close keeps: the issue. */
@@ -23,16 +25,27 @@ export const issueKey = (kind: string, ...of: readonly unknown[]): BatchEffectKe
 
 const OF_ISSUES = `["${ISSUE_LEDGER}",`;
 
+const ofTickets = (state: State) =>
+  [...state.effects].flatMap(([key, result]) => {
+    if (!key.startsWith(OF_ISSUES)) return [];
+    const found = OpenedTicket.safeParse(result);
+    return found.success ? [found.data] : [];
+  });
+
+/** The tickets Foedrum filed as a miss of a review: each ticket and pull request, in lower case. */
+export const filedMisses = (state: State): ReadonlySet<string> =>
+  new Set(
+    ofTickets(state).flatMap(({ miss }) =>
+      miss === undefined ? [] : [`${miss.ticket} ${miss.missed}`.toLowerCase()],
+    ),
+  );
+
 /**
  * The issues the commands opened, by `orderKey`, each with the issues grouped into it that no later
  * ticket took over.
  */
 export const openedTickets = (state: State): ReadonlyMap<string, readonly number[]> => {
-  const opened = [...state.effects].flatMap(([key, result]) => {
-    if (!key.startsWith(OF_ISSUES)) return [];
-    const found = OpenedTicket.safeParse(result);
-    return found.success ? [found.data] : [];
-  });
+  const opened = ofTickets(state);
   // The ledger holds the tickets in the order they were kept, so the latest to name an issue wins.
   const holders = new Map(
     opened.flatMap(({ ticket, originals }) =>

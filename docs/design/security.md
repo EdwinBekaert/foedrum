@@ -92,6 +92,14 @@ Some rights reach past the batches there are: `settings` and `nipper` ([what eac
 - `group`, `file`, `label` and `close` let it write issues with the engineer's `gh` login, in the Brewery and the repositories foedrum.jsonc names and no other, and add no `recipe:<name>` or intake label, so none of them orders work.
   Each posts the Barkeeper's reason, and `group` copies the title and text of its originals, whoever wrote them, into a ticket under that login; a line of what is posted that looks like a secret is left out.
 
+`foedrum ticket` and `foedrum milestone close` ([tickets and milestones](humans/commands.md#tickets-and-milestones), [ADR 1211g](../adr/1211g-the-barkeeper-reads-and-edits-any-ticket.md)) reach any ticket of the Brewery and the repositories foedrum.jsonc names, and no other.
+
+- `ticket read` and `ticket list` need no right and print what anyone wrote, each text between nonce tags as data; unlike `foedrum show`, no such text stands outside them.
+- `ticket rewrite` replaces a ticket's whole text, which then counts as the engineer's, so it asks the engineer each time with the new text in the command, whatever was handed over. That rests on a permission rule of the session and on its hook, which lets `foedrum ticket` pass only as the rule reads it, and another session has neither.
+- `size` and `milestone` are each a right of their own. With it, a change of a ticket that is ordered, waits for its turn or has labels that order it still takes `foedrum once`, as does a milestone that would have the intake claim the ticket, so no right of the two orders work by itself.
+- No right covers `milestone close`.
+- What was read of a ticket is a file in the Brewery's `.foedrum/` folder. It only tells a rewrite whether the ticket was read, and the session has no tool that writes it.
+
 The check on who wrote an issue reads logins, so text a model wrote under a login in `users` passes it.
 Foedrum ends each issue it files with a brewer's text, such as one that lists a brewer's findings, with its marker, which `nipper` refuses ([ADR 2301a](../adr/2301a-nip-refuses-a-closed-or-marked-issue-and-a-draft-marked-ready-after-an-empty-push-is-recorded.md)).
 The marker does not catch an issue a schedule opens, which carries none, nor one the Barkeeper files through `gh` itself: that carries the engineer's login, and text a model wrote there passes.
