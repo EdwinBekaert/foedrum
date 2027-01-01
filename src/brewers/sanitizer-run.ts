@@ -17,6 +17,7 @@ import type { Agent } from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { SanitizedOutDoc } from '../schemas/sanitized.ts';
 import type { AttemptPlan } from './agent.ts';
+import { plannedSessionId } from './agents.ts';
 import { planAttempt } from './attempt-plan.ts';
 import { attemptLimits, settingsFileOf } from './attempt-session.ts';
 import type { PromptInput } from './prompt.ts';
@@ -126,7 +127,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
           repoTools: [],
           sandbox,
           settingsFile,
-          sessionId: randomUUID(),
+          sessionId: plannedSessionId(block.kind),
           env: { ...env, platform },
           ...(options.held === undefined ? {} : { held: options.held }),
         }),

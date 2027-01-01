@@ -2,10 +2,10 @@
 // start by its version, its login and what the event log still holds against it. The rules are
 // docs/design/engine/usage-window.md's.
 
-import type { Remembered, ServeFacts } from '../brewers/agent.ts';
-import { programFor, programOf } from '../brewers/agents.ts';
+import type { AgentProgram, Remembered, ServeFacts } from '../brewers/agent.ts';
+import { type ProgramFiles, programFor, programOf, tooOld } from '../brewers/agents.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
-import { hasOwnLogin, LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
+import { hasOwnLogin } from '../brewers/claude/kind.ts';
 import { createChainMemory, heldUntil, RETRY_MS } from '../engine/agent-memory.ts';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
@@ -13,6 +13,7 @@ import type { Backups } from '../engine/driver.ts';
 import type { Step } from '../engine/fold.ts';
 import { agentsJustMet } from '../engine/session-resume.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import { printedVersion } from '../platform/tool-versions.ts';
 import type { Event } from '../schemas/events.ts';
@@ -72,23 +73,30 @@ export type AgentChain = Choose & {
 interface AgentChainDeps {
   /** `claude` is absent where none is on the PATH. */
   setup: Pick<ServeSetup, 'brewerEnv' | 'workRoot'> & { claude: string | undefined };
-  /** Runs claude's version and login asks, outside any sandbox: one would hide the login. */
+  /** Runs an agent's version and login asks, outside any sandbox: one would hide the login. */
   exec: ExecProcess;
+  /** Finds the program of another kind of agent than claude; default this machine's PATH. */
+  programPath?: ProgramFiles['programPath'];
   clock: () => Date;
   /** The events of the log after an id; none for what runs without a log. */
   events: (after: number) => readonly { id: number; event: Event }[];
 }
 
-export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps): AgentChain => {
+export const createAgentChain = ({
+  setup,
+  exec,
+  clock,
+  events,
+  programPath = resolveExecutable,
+}: AgentChainDeps): AgentChain => {
   const memory = createChainMemory(events);
   const kept = new Map<string, { at: number; answer: Promise<ExecResult> }>();
-  const ask = (args: readonly string[]): Promise<ExecResult> => {
-    const key = args.join(' ');
+  const ask = (file: string, args: readonly string[]): Promise<ExecResult> => {
+    const key = [file, ...args].join(' ');
     const at = clock().getTime();
     const known = kept.get(key);
     if (known !== undefined && at - known.at < ASK_KEPT_MS) return known.answer;
-    // Asked only once `factsOf` found a claude.
-    const answer = exec(setup.claude as string, args, {
+    const answer = exec(file, args, {
       cwd: setup.workRoot,
       env: buildBrewerEnv({ ...setup.brewerEnv, brewer: {}, platform: process.platform }),
       timeoutMs: ASK_TIMEOUT_MS,
@@ -96,18 +104,29 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     kept.set(key, { at, answer });
     return answer;
   };
-  const factsOf = async (agent: Agent): Promise<Omit<ServeFacts, 'remembered'>> => {
-    if (setup.claude === undefined) return { version: undefined, login: undefined };
-    const version = await ask(['--version']);
-    const login = hasOwnLogin(agent.settings) ? undefined : await ask(LOGIN_CHECK_ARGS);
+  /** What `program` answers, and the no of one too old; no version when it is not installed. */
+  const factsOf = async (
+    program: AgentProgram,
+    agent: Agent,
+  ): Promise<{ facts: Omit<ServeFacts, 'remembered'>; old: ReturnType<typeof tooOld> }> => {
+    const file = program === claudeAgent ? setup.claude : programPath(program.name);
+    if (file === undefined) {
+      return { facts: { version: undefined, login: undefined }, old: undefined };
+    }
+    const version = await ask(file, ['--version']);
+    const args = hasOwnLogin(agent.settings) ? undefined : program.loginCheckArgs;
+    const login = args === undefined ? undefined : await ask(file, args);
     // An ask cut off at its deadline says nothing of the agent, so it holds nothing against it.
-    return { version: version.killed === undefined ? version : ANY_VERSION, login };
+    return version.killed === undefined
+      ? { facts: { version, login }, old: tooOld(program, version) }
+      : { facts: { version: ANY_VERSION, login }, old: undefined };
   };
   const programOfAgent = (agent: Agent) =>
     programFor(agent.kind, { agent: claudeAgent, programOf });
   const needsPerson: AgentChain['needsPerson'] = async (agent, remembered) => {
     const program = programOfAgent(agent);
-    const ready = program.canServe('', { ...(await factsOf(agent)), remembered: [] });
+    const { facts, old } = await factsOf(program, agent);
+    const ready = old ?? program.canServe('', { ...facts, remembered: [] });
     if (!ready.serves && ready.fix !== undefined) return { why: ready.why, fix: ready.fix };
     // A refused key waits on a person until a reply, however long ago it was refused: asked of the
     // memory alone, so that nothing else answers for it.
@@ -138,9 +157,9 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
         continue;
       }
       const program = programOfAgent(agent);
-      const facts = await factsOf(agent);
+      const { facts, old } = await factsOf(program, agent);
       const remembered = memory(clock(), batchId)(name);
-      const answer = program.canServe(on, { ...facts, remembered });
+      const answer = old ?? program.canServe(on, { ...facts, remembered });
       if (answer.serves) {
         if (met?.has(name) !== true) return { agent: name, passed };
         passed.push({ name, why: 'it met a limit or a refused key on this step a moment ago' });
@@ -157,7 +176,8 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     return { agent: undefined, passed };
   };
   return Object.assign(choose, {
-    claudeVersion: async () => printedVersion(await ask(['--version'])),
+    // Asked only for a `ServeSetup`, which holds a claude.
+    claudeVersion: async () => printedVersion(await ask(setup.claude as string, ['--version'])),
     needsPerson,
   });
 };

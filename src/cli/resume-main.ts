@@ -11,6 +11,7 @@ import { claudeAgent } from '../brewers/claude/agent.ts';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
 import { writeSystemPromptFile } from '../brewers/runner.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import { foregroundProcess } from '../platform/processes.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { Surface } from '../schemas/events.ts';
@@ -21,8 +22,10 @@ import { foregroundGate } from './foreground-gate.ts';
 import { runResume, terminalEnv } from './resume.ts';
 import { runResumeRunning } from './resume-running.ts';
 import type { CliResult } from './run.ts';
+import { mergedModels } from './serve-config.ts';
 import { readServeSetup, type StartOptions, serveSetupIn } from './serve-main.ts';
 import { listenWhileServing, serveShell } from './serve-shell.ts';
+import { setupFilesIn } from './setup-files.ts';
 import type { WaitMark } from './wait-mark.ts';
 
 // A folder's subfolders, none when it is missing.
@@ -97,6 +100,11 @@ export const resumeFromCheckout = async (
     mark,
     openStore: (path) => (existsSync(path) ? openSqliteEventStore(path) : undefined),
     setup: () => serveSetupIn(cwd, options),
+    // The problems of a file that does not read are the setup's to say.
+    agents: () => {
+      const { models, brewery } = setupFilesIn(cwd);
+      return mergedModels(models, brewery.defaults?.models, []);
+    },
     worktrees: async (repository, workRoot) => {
       const { repo } = repository;
       // The clone the attempt's worktree was added to, a managed one included: it ran there.
@@ -110,6 +118,7 @@ export const resumeFromCheckout = async (
       });
     },
     agent: claudeAgent,
+    programPath: resolveExecutable,
     disk: { home: homedir(), folders, exists: existsSync },
     writeSettings: (file, settings) => {
       mkdirSync(dirname(file), { recursive: true });

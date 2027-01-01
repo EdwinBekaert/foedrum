@@ -201,13 +201,13 @@ export function attemptLimits(options: LimitsOptions): AttemptLimits {
 
 /** The model id behind the level of the brewer's step on `agent`; throws when models.jsonc has none. */
 export function modelOf(
-  agent: Pick<Agent, 'models'>,
+  agent: Pick<Agent, 'kind' | 'models'>,
   brewer: Pick<BrewerOnStep, 'name' | 'model'>,
 ): string {
   const model = own(agent.models, brewer.model);
   if (model === undefined) {
     throw new Error(
-      `models.jsonc has no claude model for the level "${brewer.model}" of the brewer "${brewer.name}"`,
+      `models.jsonc has no ${agent.kind} model for the level "${brewer.model}" of the brewer "${brewer.name}"`,
     );
   }
   return model;
@@ -215,13 +215,13 @@ export function modelOf(
 
 /** The agent's word for the effort of the brewer's step on `agent`; throws when models.jsonc has none. */
 export function effortOf(
-  agent: Pick<Agent, 'efforts'>,
+  agent: Pick<Agent, 'kind' | 'efforts'>,
   brewer: Pick<BrewerOnStep, 'name' | 'effort'>,
 ): ClaudeEffort {
   const effort = own(agent.efforts, brewer.effort);
   if (effort === undefined) {
     throw new Error(
-      `models.jsonc has no claude effort for the effort "${brewer.effort}" of the brewer "${brewer.name}"`,
+      `models.jsonc has no ${agent.kind} effort for the effort "${brewer.effort}" of the brewer "${brewer.name}"`,
     );
   }
   return effort;

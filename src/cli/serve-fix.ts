@@ -1,10 +1,10 @@
 // serve's session of a small fix: the named brewer, with its own tools, limits and model, in a
 // worktree of its own at the pull request's head. Nothing it commits is pushed from here.
 
-import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AttemptPlan } from '../brewers/agent.ts';
+import { plannedSessionId } from '../brewers/agents.ts';
 import { planAttempt } from '../brewers/attempt-plan.ts';
 import { attemptLimits, settingsFileOf } from '../brewers/attempt-session.ts';
 import { fixTask } from '../brewers/fix-prompt.ts';
@@ -79,7 +79,7 @@ export const fixSessionOf =
       repoTools: repository.tools,
       sandbox: setup.sandbox,
       settingsFile,
-      sessionId: randomUUID(),
+      sessionId: plannedSessionId(models.kind),
       env: { ...setup.brewerEnv, platform },
       ...(line === undefined ? {} : { testChanged: line }),
     });

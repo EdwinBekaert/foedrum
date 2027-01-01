@@ -76,6 +76,21 @@ export const knowSecondAgent = (t: TestContext, over: Partial<AgentProgram> = {}
   });
 };
 
+/**
+ * Puts `value` in the field `name` of claude's object for the test `t`, so a test can tell what
+ * reads the object from what holds a copy of its own.
+ */
+export const onClaude = (t: TestContext, name: string, value: unknown): void => {
+  const claude = claudeAgent as unknown as Record<string, unknown>;
+  const had = Object.hasOwn(claude, name);
+  const before = claude[name];
+  claude[name] = value;
+  t.after(() => {
+    if (had) claude[name] = before;
+    else delete claude[name];
+  });
+};
+
 /** What a fake ResumeShell gives for claude's object: claude, on a disk that keeps every session. */
 export const claudeOnDisk = {
   agent: claudeAgent,

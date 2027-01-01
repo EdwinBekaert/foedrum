@@ -78,7 +78,7 @@ export interface AttemptStartsOptions {
   reads: (attempt: AttemptRef) => boolean;
   resumes: (attempt: AttemptRef) => boolean;
   limits: DriverOptions['limits'];
-  sessionId: () => string | undefined;
+  sessionId: (agent: string) => string | undefined;
   /** The agent `ref` asks for, read at each start: it follows its step and foedrum.jsonc. */
   agent: (ref: AttemptRef) => string;
   /** The agent of the backup chain it starts on; without it, the one it asks for. */
@@ -263,7 +263,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
 
   /** A new session in `worktree`, with why it starts fresh when its brewer would have resumed one. */
   const newSession = (on: On, worktree: string, fallback: string | undefined) => ({
-    id: sessionId(),
+    id: sessionId(on.agent),
     ...on,
     worktree,
     ...(fallback === undefined ? {} : { fallback }),
@@ -761,7 +761,8 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       session: { agent: string };
     };
     if (ofAnotherKind(first.session.agent, on.agent)) {
-      const reason = `${name} ran on another kind of agent`;
+      // Not the attempt that made the worktree, which may have run on the kind this one starts on.
+      const reason = `${ref.stepId}#${first.attempt} ran on another kind of agent`;
       // Its agent cannot read that session. Checkouts hold no work to go on with.
       return 'worktree' in found
         ? takeOver(name, found, reason, back)

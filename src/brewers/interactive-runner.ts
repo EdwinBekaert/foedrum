@@ -18,6 +18,7 @@ import {
 import { type ReadPaths, touchesChecked } from '../engine/plan-touches.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { messageOf } from '../platform/errors.ts';
+import { resolveExecutable } from '../platform/executables.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import type { GravityReading } from '../schemas/events.ts';
 import { readOutDoc } from '../schemas/out-doc.ts';
@@ -30,7 +31,13 @@ import {
 import { runGit } from '../workspace/git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentSession, AttemptPlan } from './agent.ts';
-import { type ProgramPick, programFor, programOf } from './agents.ts';
+import {
+  type ProgramFiles,
+  type ProgramPick,
+  programFileFor,
+  programFor,
+  programOf,
+} from './agents.ts';
 import { writeAttemptSettings } from './attempt-settings.ts';
 import { claudeAgent } from './claude/agent.ts';
 import {
@@ -50,8 +57,10 @@ import {
 } from './runner.ts';
 
 export interface InteractiveRunnerDeps {
-  /** The agent's program to start. */
+  /** The program of `agent`. */
   claude: string;
+  /** Finds the program of another object a plan's kind picks; without it every plan starts `claude`. */
+  programPath?: ProgramFiles['programPath'];
   /** The object of the agent whose sessions open here, unless the plan's kind picks one. */
   agent: AgentProgram;
   /** The object of a plan's kind, picked at each start; without it every plan runs on `agent`. */
@@ -198,6 +207,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       let session: AgentSession;
       // The one of the plan's kind, picked at each start.
       let agent: AgentProgram;
+      let program: string;
       try {
         plan = await deps.plan(attempt);
         // By the step: an interactive step's session opens; a resumed one only in resume's runner.
@@ -246,6 +256,10 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
             forced: {},
             platform: deps.platform,
           }),
+        });
+        program = programFileFor(agent, deps.agent, {
+          program: deps.claude,
+          programPath: deps.programPath,
         });
         writeRunFiles(deps.files, session);
         // The whole prompt, inputs in their nonce tags, which the first message points at.
@@ -307,7 +321,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       try {
         // Read before the program starts, so no session it keeps is older than this.
         const opened = { cwd: plan.cwd, startedAt: deps.now() };
-        const running = deps.foreground(deps.claude, session.args, plan.cwd, session.env);
+        const running = deps.foreground(program, session.args, plan.cwd, session.env);
         // Once it opens: its id is asked for while the person works in it.
         if (id === '') watched = watchSessionId({ ...deps, agent }, opened, attempt.recordSession);
         code = await running;
@@ -390,6 +404,7 @@ export const headlessRunner =
       agent: claudeAgent,
       programOf,
       program: claude,
+      programPath: resolveExecutable,
       plan,
       setup,
       checks,
@@ -411,6 +426,7 @@ export function interactiveBrewerRunner(
     ...options,
     agent: claudeAgent,
     programOf,
+    programPath: resolveExecutable,
     headless: headlessRunner(options.claude, options.setup, options.checks),
     files: {
       writeSettings: writeAttemptSettings,

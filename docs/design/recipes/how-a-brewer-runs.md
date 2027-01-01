@@ -22,7 +22,7 @@ claude --print --verbose --output-format stream-json
   `permissions(rights)` of its agent object makes the allow rules, the deny rules and the tool list from a brewer's rules, and every caller takes them from the object: the settings file of a headless, interactive or resumed run, and `--tools`.
   A brewer's rules are written in [Foedrum's words](brewers.md), and `permissions` turns each word into `claude`'s tool ([ADR 1600d](../../adr/1600d-a-brewer-s-rules-are-written-in-foedrum-s-own-words.md)).
   The check of the settings file judges `claude`'s words by a grammar of its own, apart from the rules of brewer files; the two share only the reading of rules and of git and gh commands (`src/schemas/primitives.ts`).
-- The settings file is written from a strict schema (`AttemptSettings`): `claude` silently drops a settings file that fails its validation, deny rules included.
+- `claude`'s settings file is written from a strict schema (`AttemptSettings`): `claude` silently drops a settings file that fails its validation, deny rules included.
   It always denies `AskUserQuestion` and `git push` in each shell the brewer has, and the `--pathspec-from-file` of `git add`, `git rm`, `git commit` and `git restore` in each shell with a rule that may start one of them ([ADR 0487](../../adr/0487-a-committing-brewer-may-git-restore-and-its-pathspec-from-file-is-denied.md)), the `--file` and `--template` of `git commit` in each shell with a rule that may start it ([ADR 0498](../../adr/0498-git-commit-reads-its-message-from-no-file.md)), and refuses an allow rule that reaches git with no fixed subcommand, the toolchain's included (ADR 0062).
   A bare tool name in `deny` removes the tool, a scoped rule denies matching calls.
 - The agent the attempt runs on may add its login to the file: its `settings` in models.jsonc, an `apiKeyHelper` and an `env` of variables, written as the Brewery wrote them beside the runner's own keys, never in place of one.
@@ -149,14 +149,22 @@ The program is this code; the named agent is a block of `models.jsonc`, whose mo
 `claude` is the only kind.
 An attempt's block is its step's, else `foedrum.jsonc`'s (`agentOfStep`, `src/engine/step-agents.ts`; [ADR 1599a](../../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)), or that of the [backup](../engine/usage-window.md#the-backup-chain) it runs on.
 Doctor and serve's setup take the object of the block's `kind` (`programOf`, `src/brewers/agents.ts`).
-The headless and interactive runners pick it by the plan's `kind` at each start (`programFor`), and the plan's `--tools` list comes from the same object; `foedrum resume` is still given `claudeAgent`.
+The headless and interactive runners pick it by the plan's `kind` at each start (`programFor`), and the plan's `--tools` list comes from the same object.
+`foedrum resume` picks it by the `kind` of the agent the session ran on ([ADR 2052a](../../adr/2052a-every-run-session-and-check-takes-the-object-of-the-agent-s-kind.md)).
+The program started is the picked object's: for another object than the one in use, the file of its `name` on PATH, and where there is none the attempt or `foedrum resume` says it is not installed and starts nothing (`programFileFor`).
 
-- `name` is the program's, as a refusal to start and the summaries and reasons of `settleAttempt` name it.
+- `name` is the program's, as a refusal to start and the summaries and reasons of `settleAttempt` name it; it is also the `kind` models.jsonc names and the command on PATH.
+- `neededVersion`, which an object may leave out, is the oldest version of the program Foedrum runs on: `claude`'s is 2.1.295. An older one cannot serve (`tooOld`).
+- `loginCheckArgs`, which an object may leave out, are the arguments that check the program's own login, exit 0 logged in and 1 not: `claude`'s are `auth status`.
+- `reviews`, which an object may leave out, says that a [review session](../humans/commands.md#the-verdict-and-the-review), whose command line is built for one program, runs on it: `claude`'s alone.
+- `sessionsKept`, which an object may leave out, is how long the program keeps a session, which `foedrum resume` says of one that is not on this machine.
 - `permissions` gives the program's allow rules, deny rules and tool list for an attempt's rights, its brewer's rules.
   The rights are in Foedrum's words, which each object turns into its program's own ([ADR 1600d](../../adr/1600d-a-brewer-s-rules-are-written-in-foedrum-s-own-words.md)).
-  The attempt's plan, the system prompt of a run or a session and `attemptSettings` ask `claude`'s by name ([ADR 1600c](../../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)); a session's tools and settings come from the object that opens it.
+  The attempt's plan takes its tool list from the agent's object.
+  The system prompt of a run or a session asks another agent's object than `claude`'s to name the writing tools (`toolNamesOf`), and else takes them from `claudePermissions`, so `claude`'s object is asked for the brewer's rights alone.
+  `attemptSettings` asks `claude`'s by name ([ADR 1600c](../../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)); a session's tools and settings come from the object that opens it.
 - `login` names the variables its login needs, by name and by the start of a name.
-  `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name, and a check's and a setup's environment hold none of them.
+  `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name; a check's and a setup's environment hold the login variables of no agent Foedrum knows, in use or not.
 - `lastingRefusal` says whether what the program wrote on stderr is a refusal its next start would meet again.
 - `runTask` builds a run that starts the plan's session: its arguments, environment, stdin, settings file and system prompt file.
 - `continueTask` builds a run that resumes that session with a message: the attempt's prompt for a retry or an answer that resumes, and the failed check for a send-back.
@@ -165,7 +173,7 @@ The headless and interactive runners pick it by the plan's `kind` at each start 
 - `openSession`, `takesSessionId`, `hasSession`, `insideSession` and `sessionVariables` are its sessions with the engineer ([interactive steps](interactive-steps.md)).
 - `tell`, which an object may leave out, wakes a session with a message ([waking a session](interactive-steps.md#waking-a-session-with-a-message)).
 - `sessionId`, which an object may leave out, says that its program picks its own session ids, and finds the id of a session opened in a folder since a time.
-  The driver then chooses no id for a new session, and `step.started` records none.
+  The driver then chooses no id for a new session of an attempt that starts on such an agent, and `step.started` records none; serve's small fix and the sanitizer plan theirs without one too (`plannedSessionId`).
   A headless run's reader gives the id as its session's: the runner records it in an `attempt.session` event as soon as it reads it, so a retry after a stopped driver, a deadline or a hung process continues that session.
   An id that `takesSessionId` or the event log's [session id rule](../engine/events.md) refuses stops the run as `blocked` + `environment`, and reaches neither the log nor a command line ([ADR 2376a](../../adr/2376a-a-session-id-in-the-event-log-is-one-path-segment.md)).
   An attempt whose id never came is not sent back after a failed check before its end, and a retry that would have resumed it starts a fresh session, with the reason recorded ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
@@ -180,15 +188,16 @@ The headless and interactive runners pick it by the plan's `kind` at each start 
 
 No file of `src/` or `defaults/` outside `claude`'s folder, `src/brewers/claude/`, names one of its flags, variables, tool names or texts: `words()` of its object lists them, a name the object gains goes into that list, and `test/unit/claude-stays-inside.test.ts` reads every such file for them ([ADR 1600h](../../adr/1600h-nothing-outside-an-agent-s-object-names-its-flags-tools-or-texts.md)).
 The record says how a name must stand to count: a tool name in a plain sentence counts under `defaults/`, unless it is an ordinary word or a shell's name, and not in `src/`.
-No code in `src/` outside the agent objects and their list compares an agent's kind.
+No code in `src/` outside the agent objects and their list compares an agent's kind with a name.
 What of `claude`'s is needed where no agent is picked is a module of that folder which the caller imports by name: doctor's lines about its variables, the Barkeeper's command line and rules, a review session's command line and the reading of its stream, the lines it signs a commit with, its login's and forced variables' names, and its shell and file tools in a brewer's rules.
 
 The facts are typed, and `settleAttempt` reads those alone, never a text of one program ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)): `outOfTokens` (a `window` with its reset, a `spend` limit or `credit`, and the models it holds for, every model when it names none), `refusedKey`, `outOfTurns`, `refusedModel`, `switchedModel` and `unresumed`, a lost session.
 
 The setup, the retry after a passing failure, the commit count, the secret scan, the checks before the end and the lockfile refresh are the runner's, the same for every agent.
 The runner writes a run's settings and system prompt files before it starts the run.
-`foedrum resume` and interactive steps open their sessions through an object too, which is `claudeAgent` in both.
-The version command and login check that doctor, serve's setup and the backup chain run, and doctor's warning of a login in `env`, are still `claude`'s.
+A settings content that is text is the program's own format and is written as it is; data is written as JSON (`writeSettingsFile`, `src/brewers/attempt-settings.ts`).
+`foedrum resume` and interactive steps open their sessions through an object too.
+Doctor, serve's setup and the backup chain ask each agent's own program for its version and with its object's login check; doctor's warning of a login in `env` is still worded for `claude`.
 
 ## The runner in the engine
 
@@ -215,7 +224,7 @@ An interactive step's attempt runs as a person's `claude` session in `foedrum br
 A try of a [small fix](../humans/commands.md#a-small-fix) is no step's attempt, but serve runs it through the same `BrewerRunner`, with a plan of its own (`fixSessionOf`, `src/cli/serve-fix.ts`, [ADR 2373](../../adr/2373-a-small-fix-of-a-pull-request-is-pushed-after-its-commit-is-approved.md)).
 
 - The brewer is the Brewery's or Foedrum's default file of that name, never a repository's, on the level and effort of the first step in the recipes that names it, else `standard` and `moderate`.
-- Its worktree is at the pull request's head, under the step id `small-fix`, and its session is a new one that no `step.started` records, so nothing resumes it.
+- Its worktree is at the pull request's head, under the step id `small-fix`, and its session is a new one that no `step.started` records, so nothing resumes it; for an agent that picks its own ids it is planned with none.
 - Its instructions are the brewer's own, then the section of `fixTask` (`src/brewers/fix-prompt.ts`) with the order and, on the second try, why the first change was refused, then the repository's `testChanged` line when it has one.
   It gets no inputs, so no house-yeast rules, and neither the order nor the reason is in nonce tags.
 - The repository's `setup` runs first, and the runner counts the commits and scans them as for a step; a try may end with no commit.

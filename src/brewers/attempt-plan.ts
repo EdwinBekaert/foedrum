@@ -11,7 +11,7 @@ import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import type { Surface } from '../schemas/events.ts';
 import type { Agent } from '../schemas/models.ts';
 import type { AttemptPlan } from './agent.ts';
-import { programFor, programOf } from './agents.ts';
+import { programFor, programOf, toolNamesOf } from './agents.ts';
 import {
   earlierFindingsText,
   type LaterRound,
@@ -175,6 +175,7 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
           facts.inputs.find(({ source }) => source.kind === 'comment')?.name,
           facts.answeredVia,
         );
+  const agent = programFor(models.kind, { agent: claudeAgent, programOf });
   const assembled = assembleBrewerPrompt(instructions, facts.inputs, facts.random);
   if (assembled.kind === 'refused') {
     const { name, source } = assembled.input;
@@ -195,15 +196,14 @@ export function planAttempt(facts: PlanFacts): AttemptPlan {
       model: modelOf(models, brewer),
       effort: effortOf(models, brewer),
       ...(maxTurns === undefined ? {} : { maxTurns }),
-      tools: programFor(models.kind, { agent: claudeAgent, programOf }).permissions(permissions)
-        .tools,
+      tools: agent.permissions(permissions).tools,
       session: { kind: resumes === undefined ? 'new' : 'resume', id: sessionId },
     },
     kind: models.kind,
     permissions,
     settingsFile: facts.settingsFile,
     // A resumed session has them recorded until it is compacted; then claude reads the file again.
-    systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile),
+    systemPrompt: attemptSystemPrompt(brewer, allow, facts.settingsFile, toolNamesOf(agent)),
     ...(outDocFrom === undefined ? {} : { outDocFrom }),
     ...(facts.takenOver === undefined ? {} : { takenOver: facts.takenOver }),
     ...(promptFile === undefined

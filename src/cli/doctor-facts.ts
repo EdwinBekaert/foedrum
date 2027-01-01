@@ -4,7 +4,8 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
+import { programOf } from '../brewers/agents.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
 import { CLAUDE_LOGIN } from '../brewers/claude/login.ts';
 import { brewerBaseEnv } from '../engine/brewer-env.ts';
 import type { BreweryFiles } from '../engine/recipe-files.ts';
@@ -16,7 +17,7 @@ import { awakeMechanism } from '../platform/keep-awake.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { agentAsksLogin } from './agent-in-use.ts';
+import { agentAsksLogin, agentKindsInUse } from './agent-in-use.ts';
 import {
   type CommandRun,
   type DenylistFact,
@@ -76,10 +77,15 @@ export interface DoctorShell {
   /** The models the Brewery's brewer attempts reported, from its event log. */
   tasting?: () => TastingFact;
   /**
-   * Whether claude is asked for its own login, which it is not for an agent that logs in itself or
-   * when no agent is known; default what the files `cwd` holds say.
+   * Whether each program is asked for its own login, which it is not for an agent that logs in
+   * itself or when no agent is known; default what the files `cwd` holds say.
    */
   askLogin?: boolean;
+  /**
+   * The kinds of the agents in use, whose programs are asked; default what the files `cwd` holds
+   * say, and claude alone where they say none.
+   */
+  agentKinds?: readonly string[];
 }
 
 // The list's state without its text: doctor never prints a word of it.
@@ -89,11 +95,11 @@ const denylistFact = (state: DenylistState): DenylistFact =>
 /** Every tool's path and version answer, asked all at once. */
 export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts> => {
   const { exec, resolve, cwd } = shell;
-  const ask = async (name: ToolName): Promise<ToolRun | undefined> => {
+  const ask = async (name: string, args: readonly string[]): Promise<ToolRun | undefined> => {
     const path = resolve(name);
     if (path === undefined) return undefined;
     const timeoutMs = VERSION_TIMEOUT_MS;
-    const { exitCode, output, killed } = await exec(path, VERSION_ARGS[name], { cwd, timeoutMs });
+    const { exitCode, output, killed } = await exec(path, args, { cwd, timeoutMs });
     // Why the runner killed it comes first, so the report can say so.
     const why = whyKilled(killed, timeoutMs);
     return { path, exitCode, output: why === undefined ? output : `${why}\n${output}` };
@@ -179,6 +185,14 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ),
     run('git', ['config', '--null', '--get-regexp', '^credential\\.']),
   ]);
+  const inUse = shell.agentKinds ?? agentKindsInUse(config, models, brewery, modelsUnreadable);
+  const kinds = inUse.length === 0 ? [claudeAgent.name] : inUse;
+  // The programs of agents in use that are none of doctor's own tools.
+  const askingOthers = Promise.all(
+    kinds
+      .filter((kind) => !Object.hasOwn(VERSION_ARGS, kind))
+      .map(async (kind) => [kind, await ask(kind, ['--version'])] as const),
+  );
   const [jobObject, npm, git, gh, claude, bwrap, socat, pasta, slirp4netns, agentBrowser] =
     await Promise.all([
       shell.platform === 'win32' ? holdInJob() : undefined,
@@ -194,23 +208,36 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
           'slirp4netns',
           'agent-browser',
         ] as const
-      ).map(ask),
+      ).map((name) => ask(name, VERSION_ARGS[name])),
     ]);
   const [login, credentials] = await asking;
-  // Only the exit code is kept: what claude prints names the person's account. The brewers' own
+  const tools = {
+    npm,
+    git,
+    gh,
+    claude,
+    bwrap,
+    socat,
+    pasta,
+    slirp4netns,
+    'agent-browser': agentBrowser,
+    ...Object.fromEntries(await askingOthers),
+  };
+  // Only the exit code is kept: what a program prints names the person's account. The brewers' own
   // environment, so a key exported here is no login of the agent.
-  const claudeLogin = async (): Promise<CommandRun | undefined> => {
-    const asks = shell.askLogin ?? agentAsksLogin(config, models, brewery, modelsUnreadable);
-    if (claude === undefined || !asks) return undefined;
+  const loginOf = async (kind: string): Promise<CommandRun | undefined> => {
+    const path = (tools as Readonly<Record<string, ToolRun | undefined>>)[kind]?.path;
+    const args = programOf(kind)?.loginCheckArgs;
+    if (path === undefined || args === undefined) return undefined;
     const env = brewerBaseEnv(shell.env ?? process.env, shell.platform);
-    const { exitCode } = await exec(claude.path, LOGIN_CHECK_ARGS, {
-      cwd,
-      timeoutMs: VERSION_TIMEOUT_MS,
-      env,
-    });
+    const { exitCode } = await exec(path, args, { cwd, timeoutMs: VERSION_TIMEOUT_MS, env });
     return { exitCode, output: '' };
   };
-  const claudeLoginRun = await claudeLogin();
+  const asks = shell.askLogin ?? agentAsksLogin(config, models, brewery, modelsUnreadable);
+  const logins = await Promise.all(
+    (asks ? kinds : []).map(async (kind) => [kind, await loginOf(kind)] as const),
+  );
+  const agentLogin = logins[0]?.[1];
   // Behind the stub pasta is given the upstream server only if its own help names the option.
   const pastaDnsHost =
     pasta !== undefined && pastaUpstream(resolvConf, systemdResolvConf) !== undefined
@@ -231,19 +258,10 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     platform: shell.platform,
     kernelRelease: shell.kernelRelease,
     node: shell.node,
-    tools: {
-      npm,
-      git,
-      gh,
-      claude,
-      bwrap,
-      socat,
-      pasta,
-      slirp4netns,
-      'agent-browser': agentBrowser,
-    },
+    tools,
     github: { host, login, credentials },
-    ...(claudeLoginRun === undefined ? {} : { login: claudeLoginRun }),
+    ...(agentLogin === undefined ? {} : { login: agentLogin }),
+    ...(logins.length > 1 ? { logins: Object.fromEntries(logins) } : {}),
     // Found on PATH, never run: starting it would hold the machine awake.
     keepAwake: awakeMechanism({
       platform: shell.platform,

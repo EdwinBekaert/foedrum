@@ -16,9 +16,9 @@ import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { claudeModels } from '../helpers/models.ts';
+import { claudeModels, otherModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-import { claudeOnDisk } from '../helpers/session-agent.ts';
+import { claudeOnDisk, knowSecondAgent, OTHER_ID, sessionAgent } from '../helpers/session-agent.ts';
 
 const workRoot = join(sep, 'work-root');
 const t0 = new Date('2026-10-22T12:00:00.000Z');
@@ -69,10 +69,18 @@ const setup: ResumeSetup = {
 };
 
 /**
- * A cancelled batch whose attempt 2 ran on a backup, in a new session in the worktree of attempt 1,
- * and `foedrum resume` of it over fakes, with what that did.
+ * A batch whose attempt 2 ran on a backup, in the new session `taker` in the worktree of attempt 1,
+ * and `foedrum resume` of it over fakes, with what that did: a cancelled batch, or with `waits` one
+ * whose attempt 3 waits to go on with that session.
  */
-const takenOver = (t: TestContext, env: Record<string, string>) => {
+const takenOver = (
+  t: TestContext,
+  env: Record<string, string>,
+  {
+    taker = { id: S2, agent: 'claude_api' },
+    waits = false,
+  }: { taker?: { id: string; agent: string }; waits?: boolean } = {},
+) => {
   const store = openSqliteEventStore(':memory:');
   t.after(() => store.close());
   const log = createCommandLog({ store, recipes });
@@ -102,18 +110,32 @@ const takenOver = (t: TestContext, env: Record<string, string>) => {
     eventBuilders['step.started']({
       ...second,
       session: {
-        id: S2,
-        agent: 'claude_api',
+        ...taker,
         asked: 'claude_sub',
         worktree: pathOf(first),
         workingCopyOf: 1,
       },
     }),
-    eventBuilders['step.finished']({ ...second, outcome: failed }),
+    // The report of the run, without which no retry goes on with its session.
+    eventBuilders['step.finished']({
+      ...second,
+      outcome: failed,
+      program: { version: '2.1.400', model: 'api-model' },
+    }),
+    ...(waits
+      ? [
+          eventBuilders['step.scheduled']({
+            ...first,
+            attempt: 3,
+            deadlineAt: '2026-10-22T14:00:00.000Z',
+            retry: true,
+          }),
+        ]
+      : []),
   ]) {
     store.withTransaction((tx) => tx.append(event));
   }
-  log.issue({ kind: 'cancel', batchId: '21-1', by: 'ada', via: 'terminal' }, t0);
+  if (!waits) log.issue({ kind: 'cancel', batchId: '21-1', by: 'ada', via: 'terminal' }, t0);
 
   const recreated: AttemptRef[] = [];
   const opened: { args: readonly string[]; cwd: string; leased: string[] }[] = [];
@@ -225,5 +247,50 @@ describe('foedrum resume of a session that took over a worktree', () => {
 
     assert.match(result.stdout, /foedrum resume 21 plan#2\n$/);
     assert.deepStrictEqual(opened, []);
+  });
+});
+
+describe('foedrum resume of a running batch whose session took over a worktree', () => {
+  it('looks for the session with the program of the attempt that started it', async (t) => {
+    const { agent, looked } = sessionAgent();
+    knowSecondAgent(t, agent);
+    // Attempt 1, on claude, made the worktree; attempt 2, on another kind of agent, took it over.
+    const { shell } = takenOver(
+      t,
+      {},
+      { taker: { id: OTHER_ID, agent: 'other_sub' }, waits: true },
+    );
+    const programs: string[] = [];
+    const taken: { batchId: string; stepId: string }[] = [];
+
+    const result = await runResume(
+      { batch: '21-1' },
+      {
+        ...shell,
+        agents: () => ({ claude_sub: claudeModels({}), other_sub: otherModels() }),
+        programPath: (name) => {
+          programs.push(name);
+          return `/opt/${name}`;
+        },
+        running: async (request) => {
+          taken.push(request);
+          return { exitCode: 0, stdout: '', stderr: '' };
+        },
+      },
+    );
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepStrictEqual({ programs, looked }, { programs: ['other'], looked: [OTHER_ID] });
+    assert.deepStrictEqual(taken, [{ batchId: '21-1', stepId: 'plan' }]);
+  });
+
+  it('names that attempt where its session is not on this machine', async (t) => {
+    const { shell } = takenOver(t, {}, { waits: true });
+    const disk = { home: sep, folders: () => [], exists: () => false };
+
+    const result = await runResume({ batch: '21-1' }, { ...shell, disk });
+
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /the session 7c9e6679-\S+ of 21-1 plan#2 is not on this machine/);
   });
 });

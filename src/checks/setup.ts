@@ -1,8 +1,8 @@
 // How a repository's setup and a check's command line run: killed before the attempt's deadline,
-// in the brewers' environment without claude's login. The sandbox is
+// in the brewers' environment without any agent's login. The sandbox is
 // docs/design/checks/sandbox.md's.
 
-import { CLAUDE_LOGIN } from '../brewers/claude/login.ts';
+import { AGENTS } from '../brewers/agents.ts';
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { envNameKey } from '../platform/env.ts';
@@ -25,21 +25,23 @@ const KILL_MARGIN_MS = 10_000;
 export const SAFE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9_.@+ /-]*$/;
 
 /**
- * claude's login and settings: a check, which has the network on native Windows, gets none of
- * them, whatever base it is handed.
+ * The login and settings of every kind of agent, in use or not: a check, which has the network on
+ * native Windows, gets none of them, whatever base it is handed.
  */
-const forClaude = (key: string): boolean =>
-  CLAUDE_LOGIN.names.includes(key) ||
-  CLAUDE_LOGIN.prefixes.some((prefix) => key.startsWith(prefix));
+const forAnAgent = (key: string): boolean =>
+  AGENTS.some(
+    ({ login }) =>
+      login.names.includes(key) || login.prefixes.some((prefix) => key.startsWith(prefix)),
+  );
 
 /**
- * The environment of a check or a setup: nothing a brewer does not get, and not claude's login
+ * The environment of a check or a setup: nothing a brewer does not get, and no agent's login
  * either; by key, so a forced PATH replaces Path on Windows.
  */
 export function checksEnv(env: { base: Env; forced: Env }, platform: NodeJS.Platform): Env {
   const key = envNameKey(platform);
   const base = Object.fromEntries(
-    Object.entries(env.base).filter(([name]) => !forClaude(key(name))),
+    Object.entries(env.base).filter(([name]) => !forAnAgent(key(name))),
   );
   return buildBrewerEnv({ base, brewer: {}, forced: env.forced, platform });
 }

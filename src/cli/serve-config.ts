@@ -575,8 +575,8 @@ export const checksOfAgents = (
     const levels = steps
       .filter((step) => chainOf(byName, step.agent ?? breweryAgent).includes(name))
       .map(({ model }) => model);
-    // claude's own login, asked for one agent, says nothing of an agent that logs in itself.
-    const { login: _, ...noLogin } = facts;
+    // The program's own login, asked for one agent, says nothing of an agent that logs in itself.
+    const { login: _, logins: __, ...noLogin } = facts;
     const made = agentChecks(
       name,
       agent,

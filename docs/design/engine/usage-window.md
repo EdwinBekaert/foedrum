@@ -44,7 +44,9 @@ An agent of `models.jsonc` may name a [`backup`](../recipes/configuration.md#the
 - Before each brewer attempt whose agent has a backup, the chain is asked in order, and the attempt starts on the first that can serve the step's model level.
   So a step goes back to its own agent by itself, and an agent without a backup is not asked.
 - An agent is passed over when it has no model for the work, when it lacks the effort named for a [review](../humans/commands.md#the-verdict-and-the-review), or when its [agent object](../recipes/how-a-brewer-runs.md#the-agent-object) says it cannot serve it: `claude` is not installed, reports no version or is not logged in, or the event log still holds a limit or a refused key against it.
-- `claude --version` and `claude auth status` run outside any sandbox, with the 10-second deadline, and each answer is kept for a minute.
+  So is one whose program is older than the version its object needs, `claude` older than 2.1.295 ([ADR 2052a](../../adr/2052a-every-run-session-and-check-takes-the-object-of-the-agent-s-kind.md)).
+- Each agent's own program is asked `--version` and, unless the agent logs it in itself, the login check its object names (`claude auth status`).
+  Both run outside any sandbox, with the 10-second deadline, and each answer is kept for a minute.
   An ask cut off at its deadline holds nothing against an agent, and none starts a model.
 - What the log holds is cleared as for doctor (above), and also ends in time.
   A usage window's limit holds until its reset: the moment claude's `rate_limit_event` gave for that window, recorded as `resetsAt`, or else the text, such as `3:45pm`, `Mon 12:00am`, `6pm (Europe/Paris)` or `Dec 28, 2pm (UTC)`.
@@ -83,7 +85,7 @@ They record no limit or refused key, so what they meet holds no agent back.
   It says ` for <levels>` after `out` where not every level asked of that agent is out for the same reason, as with a limit of one model family, one line for each reason, and has no `, running on …` where none of the chain can serve.
   A line of its own, `claude_sub is out for the Barkeeper, running on claude_spare`, says so where the Barkeeper's session passes over the backup that the steps of its level run on, since that one has no word for the session's effort.
   It goes once the agent can serve again.
-- A person must put right an agent in use, backups and the Barkeeper's included, whose `claude` is not installed or not logged in, or else whose key was refused and no later attempt of it recorded output tokens.
+- A person must put right an agent in use, backups and the Barkeeper's included, whose `claude` is not installed, older than 2.1.295 or not logged in, or else whose key was refused and no later attempt of it recorded output tokens.
   Such an agent stands under what waits on the engineer, with why and the fix, also while it is tried again after the 15 minutes.
   An agent that is only out of tokens does not.
 - `status` says which agents are out and no more, and asks claude nothing where no agent has a backup.

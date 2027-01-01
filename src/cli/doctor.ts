@@ -3,7 +3,7 @@
 // facts. The rules are docs/design/platform/isolation.md's.
 
 import type { CommandAnswer, Remembered } from '../brewers/agent.ts';
-import { isolationOf, programOf } from '../brewers/agents.ts';
+import { isolationOf, programOf, tooOld } from '../brewers/agents.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
 import { claudeIgnoredVariables, claudeModelTraffic } from '../brewers/claude/doctor.ts';
 import { loginNames } from '../brewers/claude/kind.ts';
@@ -110,9 +110,12 @@ export interface DoctorFacts {
   github?: GitHubFacts | undefined;
   /**
    * What the agent's own login check answered, by its exit code alone: what it prints names the
-   * account. Absent when the agent logs in itself or the program is not on PATH.
+   * account. Absent when the agent logs in itself or the program is not on PATH. With agents of
+   * several kinds in use, the first one's.
    */
   login?: CommandRun | undefined;
+  /** With agents of several kinds in use, each kind's answer to its own login check. */
+  logins?: Readonly<Record<string, CommandRun | undefined>> | undefined;
   /** Whether the local gate's personal denylist is set, and where; never its words. */
   denylist?: DenylistFact | undefined;
   /** On Linux, whether AppArmor restricts unprivileged user namespaces, which bwrap needs. */
@@ -551,6 +554,11 @@ const requiredProblems = (name: 'git' | 'gh' | 'claude', run: ToolRun | undefine
   return [];
 };
 
+const oldClaudeProblems = (run: ToolRun | undefined): Problem[] => {
+  const old = tooOld(claudeAgent, run);
+  return old === undefined ? [] : [{ required: true, what: old.why, fix: old.fix }];
+};
+
 // Windows: a brewer's processes run in a kill-on-close Job Object, so a stop ends them all; the
 // helper that makes one needs PowerShell in Full Language mode.
 const jobObjectProblems = ({ platform, jobObject }: DoctorFacts): Problem[] => {
@@ -890,6 +898,9 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   const stepLevels = recipes.stepLevels ?? [];
   const used = agentsInUse(agents ?? {}, agent, stepLevels);
   const checks = checksOfAgents(used, agent, stepLevels, settings, facts);
+  // `foedrum barkeeper` opens claude also where no agent in use does, and then no check of an agent
+  // says its version.
+  const claudeChecked = used.some(({ agent: each }) => programOf(each.kind) === claudeAgent);
   const problems: Problem[] = [
     ...(isTooOld(facts.node)
       ? [
@@ -915,6 +926,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(checks !== undefined && tools.claude === undefined
       ? []
       : requiredProblems('claude', tools.claude, CLAUDE_INSTALL)),
+    ...(claudeChecked ? [] : oldClaudeProblems(tools.claude)),
     ...(checks?.problems ?? []),
     // Optional: only a Lab tech's step needs it, and it stops there with the same line.
     ...(tools['agent-browser'] === undefined

@@ -44,7 +44,7 @@ describe('what the commands say of the agents', () => {
   };
   const overviewOf = async (brewery: string, exec: ExecProcess = machine().exec) =>
     JSON.parse(await commandOn(brewery, ['barkeeper', '--json'], exec)) as {
-      waits: { agent?: string; why?: string }[];
+      waits: { agent?: string; why?: string; fix?: string }[];
       agentsOut?: { said: string; why: string }[];
       agentsUnread?: string;
     };
@@ -165,6 +165,31 @@ describe('what the commands say of the agents', () => {
 
     assert.match(refused.waits[0]?.why ?? '', /key was refused/);
     assert.deepEqual(fine, []);
+  });
+
+  it('lists an agent whose claude is older than its object needs, until it is updated', async () => {
+    const claudeAt =
+      (version: string): ExecProcess =>
+      async (file, args, options) =>
+        file.endsWith('claude') && args[0] === '--version'
+          ? answered(0, `${version} (Claude Code)\n`)
+          : machine().exec(file, args, options);
+    const brewery = breweryOf();
+
+    const { waits } = await overviewOf(brewery, claudeAt('2.1.294'));
+    const updated = await waiting(brewery, claudeAt('2.1.295'));
+
+    assert.deepEqual(
+      waits.flatMap(({ agent, why, fix }) => (agent === undefined ? [] : [[agent, why, fix]])),
+      [
+        [
+          'claude_sub',
+          'claude 2.1.294 is older than 2.1.295, which Foedrum needs',
+          'update claude to 2.1.295 or later',
+        ],
+      ],
+    );
+    assert.deepEqual(updated, []);
   });
 });
 

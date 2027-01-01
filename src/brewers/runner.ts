@@ -56,8 +56,9 @@ import { type Git, runGit } from '../workspace/git.ts';
 import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
-import { type ProgramPick, programFor } from './agents.ts';
+import { type ProgramFiles, type ProgramPick, programFileFor, programFor } from './agents.ts';
 import { outDocCopyOf } from './attempt-session.ts';
+import { writeSettingsFile } from './attempt-settings.ts';
 import type { StreamFacts } from './claude/stream.ts';
 import { joinRecords } from './run-record.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
@@ -70,8 +71,10 @@ export interface RunnerDeps {
   agent: AgentProgram;
   /** The object of a plan's kind, picked at each start; without it every plan runs on `agent`. */
   programOf?: ProgramPick['programOf'];
-  /** The program to start. */
+  /** The program of `agent`. */
   program: string;
+  /** Finds the program of another object a plan's kind picks; without it every plan starts `program`. */
+  programPath?: ProgramFiles['programPath'];
   plan: (attempt: AttemptStart) => Promise<AttemptPlan>;
   stream: StreamProcess;
   /**
@@ -164,11 +167,6 @@ export async function scannedIfDone(
 export function writeSystemPromptFile(file: string, text: string): void {
   writeFileSync(file, text);
 }
-
-// The agent object built the content and held it to its program's own shape.
-const writeSettingsFile = (file: string, settings: object): void => {
-  writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
-};
 
 /**
  * The real path of the out doc `file` in `root`, the worktree: a link in its place stays itself,
@@ -465,7 +463,8 @@ export const writeRunFiles = (
   files: Pick<RunnerDeps['files'], 'writeSettings' | 'writeSystemPrompt'>,
   { settings, systemPrompt }: Pick<AgentRun, 'settings' | 'systemPrompt'>,
 ): void => {
-  files.writeSettings(settings.file, settings.content);
+  // The writers take a text as it is: their type names data alone, which every fake of them holds.
+  files.writeSettings(settings.file, settings.content as object);
   if (systemPrompt !== undefined) files.writeSystemPrompt(systemPrompt.file, systemPrompt.text);
 };
 
@@ -496,9 +495,11 @@ const planned = async (
     plan = prepared;
     run.plan = plan;
     const agent = programFor(plan.kind, deps);
-    run.deps = { ...deps, agent };
     const resumes = plan.call.session.kind === 'resume';
-    made = written(run, resumes ? agent.continueTask(plan, plan.prompt) : agent.runTask(plan));
+    const built = resumes ? agent.continueTask(plan, plan.prompt) : agent.runTask(plan);
+    // Before any file is written: a program that is not installed gets none.
+    run.deps = { ...deps, agent, program: programFileFor(agent, deps.agent, deps) };
+    made = written(run, built);
     // A run that starts a fresh session has no out doc before it, but in a worktree it took over.
     if (resumes || plan.takenOver === true) outDocBefore(deps.files, plan, limits.outDoc.file);
   } catch (error) {
@@ -966,7 +967,7 @@ export function brewerRunnerWith(deps: RunnerDeps): BrewerRunner {
 /** What a caller of the real runner chooses; the rest is the machine's. */
 type RunnerOptions = Pick<
   RunnerDeps,
-  'agent' | 'programOf' | 'program' | 'plan' | 'setup' | 'checks'
+  'agent' | 'programOf' | 'program' | 'programPath' | 'plan' | 'setup' | 'checks'
 >;
 
 /** The runner's real process runner, files and clock, with git run through `git`. */
