@@ -172,7 +172,8 @@ Commands:
   file <title> <body> [--repo <alias>]                    Open an issue in the Brewery, or in a repository it names
   label <issue> <labels>...                               Add labels to an issue
   close <issue>                                           Close an issue
-  send-back <pull-request> <note>                         Send a pull request the Brewery opened back to its brewers with a note
+  send-back <pull-request> <note> [--points <number>...]  Send a pull request the Brewery opened back to its brewers with a note
+  point <pull-request> <number>... [--fix] [--always]     Record what was decided about problems a review recorded: fix them, or leave them with why
   fix <pull-request> [<brewer>] [<what>] [--show]         Order one small fix on a pull request, or approve or refuse its change
   ready <pull-request> --head <sha> --reviewed <what>     Record the verdict that a pull request is ready to merge, and what was reviewed
   review <pull-request> [--follow-up] [--show]            Ask for a review of a pull request's head, or with --show read its record
@@ -196,6 +197,12 @@ init takes:
   [--push <y|n>]
   [--shim <n|number>]
   [--repoint <y|n>]
+
+send-back takes:
+  [--points <number>]...
+
+point takes:
+  [--leave <why>]
 
 fix takes:
   [--approve <commit>]

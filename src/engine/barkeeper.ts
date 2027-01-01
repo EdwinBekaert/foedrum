@@ -1,6 +1,6 @@
 // What the Barkeeper, an assistant that runs `foedrum` with FOEDRUM_SURFACE=barkeeper set, may do:
 // each command read as reading, as its own memory, of a kind the engineer hands over, or refused
-// (docs/design/humans/commands.md). Its memory, `ready`, `review` and `merge-after` need no right.
+// (docs/design/humans/commands.md). Its memory, `ready`, `review`, `merge-after` and `point` need no right.
 // Whatever else no kind names is refused. `foedrum once` needs no right for a command of a kind.
 
 import { isDeepStrictEqual } from 'node:util';
@@ -42,7 +42,7 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
   ),
   ...classed('memory', 'note'),
   // The setting that makes it the one to decide what is ready gives these, so no right does.
-  ...classed('memory', 'ready review merge-after'),
+  ...classed('memory', 'ready review merge-after point'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
   ...classed('kind', 'group file label close send-back fix'),
   ...classed(
@@ -212,6 +212,7 @@ const ROWS = [
       'pull_request.review_asked',
       'pull_request.merge_after_set',
       'pull_request.merge_after_cleared',
+      'pull_request.problem_decided',
     ],
     [],
     'gave a verdict, asked for a review or set a wait',

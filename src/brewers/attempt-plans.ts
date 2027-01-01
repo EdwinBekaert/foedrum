@@ -37,6 +37,7 @@ import {
   usageRecordedOn,
 } from '../engine/session-resume.ts';
 import { askedOf } from '../engine/shelf.ts';
+import { agentOfStep } from '../engine/step-agents.ts';
 import { stocktakePlan } from '../engine/stocktake.ts';
 import { walkedFindings } from '../engine/stocktake-decisions.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -91,6 +92,8 @@ import { sendBackChecks } from './send-back.ts';
 export interface AttemptPlans {
   /** The plan of an attempt the driver started; rejects when it cannot be made. */
   plan(attempt: AttemptStart): Promise<AttemptPlan>;
+  /** The agent the step of an attempt names in that recipe, if it names one. */
+  stepAgent(ref: AttemptRef): string | undefined;
   /** The limits of an attempt, from the brewer of its step in the recipe it was scheduled under. */
   limits(ref: AttemptRef): AttemptLimits;
   /**
@@ -389,7 +392,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         instructions: found.instructions,
         worktree: scratch ?? worktree.path,
         inputs,
-        models: options.models,
+        models: agentOfStep(found.agent, options.models, options.agents),
         repoTools: own === undefined ? [] : options.repoTools(own.repo),
         sandbox: options.sandbox,
         settingsFile,
@@ -625,6 +628,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       };
     },
     outDoc: outDocOf,
+    stepAgent: (ref) => brewerOf(ref)?.agent,
     otherRepositories: (ref) => {
       const found = brewerOf(ref);
       const batch = state().batches.get(ref.batchId);

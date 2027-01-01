@@ -26,7 +26,7 @@ claude --print --verbose --output-format stream-json
   A bare tool name in `deny` removes the tool, a scoped rule denies matching calls.
 - The file sets `crossSessionInbound: "accept"`, for a headless, resumed, interactive and review session alike, so `claude` delivers a message of another session to the model instead of deciding by both sessions' permission modes ([ADR 2430a](../../adr/2430a-a-started-session-accepts-messages-and-status-reads-a-project-s-recipe.md)).
   What such a text may make the session do is held by its permission rules and sandbox.
-- The agent the Brewery runs on may add its login to the file: its `settings` in models.jsonc, an `apiKeyHelper` and an `env` of variables, written as the Brewery wrote them beside the runner's own keys, never in place of one.
+- The agent the attempt runs on may add its login to the file: its `settings` in models.jsonc, an `apiKeyHelper` and an `env` of variables, written as the Brewery wrote them beside the runner's own keys, never in place of one.
   The schema takes no other key, and in `env`, apart from the `ANTHROPIC_*` names, no name the runner forces or sets on a brewer (its minimal base and its forced variables, such as `TEMP` and `DISABLE_AUTOUPDATER`, and the names a brewer's own `env` may not set, and the GitHub tokens, whatever the case), and of the `ANTHROPIC_*` names not `ANTHROPIC_MODEL`: claude applies a settings file's `env` over the brewer's minimal environment, so an agent adds a login and never undoes that environment or changes the model.
   The sandbox hides each variable the `env` sets from sandboxed commands by name, and no other.
   Foedrum stores no key, reads none and runs no helper ([ADR 1597](../../adr/1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md)).
@@ -119,7 +119,9 @@ claude --print --verbose --output-format stream-json
 What the runners, `foedrum resume`, doctor and serve's setup ask of an agent program is one object, `AgentProgram` (`src/brewers/agent.ts`); `claude`'s is `claudeAgent` (`src/brewers/claude/agent.ts`), and the headless runner drives any object the same way ([ADR 1600a](../../adr/1600a-each-agent-is-one-object-and-claude-is-the-first.md)).
 The program is this code; the named agent is a block of `models.jsonc`, whose models, efforts and login settings reach the object in the attempt's plan.
 `claude` is the only kind.
-Doctor and serve's setup take the object of the block's `kind` (`programOf`, `src/brewers/agents.ts`); the headless runner is still always given `claudeAgent` (`headlessRunner`, `src/brewers/interactive-runner.ts`).
+An attempt's block is its step's, else `foedrum.jsonc`'s (`agentOfStep`, `src/engine/step-agents.ts`; [ADR 1599a](../../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
+Doctor and serve's setup take the object of the block's `kind` (`programOf`, `src/brewers/agents.ts`).
+The headless and interactive runners pick it by the plan's `kind` at each start (`programFor`), and the plan's `--tools` list comes from the same object; `foedrum resume` is still given `claudeAgent`.
 
 - `name` is the program's, as a refusal to start and the summaries and reasons of `settleAttempt` name it.
 - `permissions` gives the program's allow rules, deny rules and tool list for an attempt's rights, its brewer's rules.

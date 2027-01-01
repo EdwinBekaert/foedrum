@@ -127,6 +127,27 @@ const notedOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of a problem's outcome and of a missed review, spread in the same way.
+const reviewPointOverrides = {
+  'pull_request.problem_decided': {
+    batchId: 'b-over',
+    pullRequest,
+    number: 4,
+    outcome: 'fix',
+    why: 'it loses money',
+    always: true,
+    by: 'grace',
+    via: 'dashboard' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'pull_request.missed': {
+    batchId: 'b-over',
+    pullRequest,
+    repo: 'acme/web',
+    issue: 4242,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+};
 // The overrides of a wait for another pull request, spread in the same way.
 const waitOverride = {
   batchId: 'b-over',
@@ -151,6 +172,7 @@ const mergeAfterOverrides = {
 const overrides: OverrideTable = {
   ...mergeAfterOverrides,
   ...notedOverrides,
+  ...reviewPointOverrides,
   ...attemptReadOverrides,
   ...attemptSessionOverrides,
   ...proofChosenOverrides,

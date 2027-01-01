@@ -3,6 +3,13 @@
 
 import type { FollowUp, ReviewPromptInput } from '../brewers/review-session.ts';
 import type { ReviewAnswer } from '../schemas/review.ts';
+import type { BreweryFile } from './recipe-files.ts';
+
+/** The Brewery's house-yeast files, and where the reviewed repository keeps its rules. */
+export interface ReviewRules {
+  files: readonly BreweryFile[];
+  keptIn: 'repo' | 'brewery';
+}
 
 export interface ReviewRequest {
   /** The texts serve read of the order and its pull request, which reach the session as data. */
@@ -14,6 +21,10 @@ export interface ReviewRequest {
   files?: readonly string[];
   /** For a follow-up, which reviews what changed since an earlier one. */
   followUp?: FollowUp;
+  /** Problems of earlier reviews that were left, which this one is not to report again. */
+  left?: ReviewPromptInput['left'];
+  /** The rules as they are when the review starts; without them, those serve started with. */
+  rules?: ReviewRules;
 }
 
 /** What the session says it did; only what its events show is taken as shown. */

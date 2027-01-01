@@ -288,6 +288,11 @@
                 "full"
               ]
             },
+            "agent": {
+              "description": "The agent of models.jsonc the step runs on; left out, foedrum.jsonc's",
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+            },
             "interactive": {
               "description": "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt",
               "type": "boolean",
@@ -827,6 +832,11 @@
                       "larger",
                       "full"
                     ]
+                  },
+                  "agent": {
+                    "description": "The agent of models.jsonc the step runs on; left out, foedrum.jsonc's",
+                    "type": "string",
+                    "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
                   },
                   "interactive": {
                     "description": "Runs as a person's session in `foedrum brew`'s terminal; needs a prompt",

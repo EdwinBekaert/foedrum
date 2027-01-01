@@ -74,8 +74,10 @@ describe('doctor and the models of the levels in use', () => {
       breweryOf({ models: { claude_sub: { models: { strong: 'sonnet' } } } }),
       machine().exec,
     );
-    const same = ({ lines }: Report) => lines.filter((line) => /runs on .*the same as/.test(line));
-    assert.deepEqual(same(shared), ['strong runs on sonnet, the same as standard']);
+    const same = ({ lines }: Report) => lines.filter((line) => / runs .*the same as/.test(line));
+    assert.deepEqual(same(shared), [
+      'The agent claude_sub runs strong on sonnet, the same as standard',
+    ]);
     assert.deepEqual(same(await doctorOn(breweryOf(), machine().exec)), []);
   });
 

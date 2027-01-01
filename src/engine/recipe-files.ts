@@ -147,6 +147,8 @@ export type ShelvedBrewer = Omit<StepBrewer, 'brewer'> & { brewer: BrewerFrontma
 export interface StepBrewer {
   /** Its brewer, with the model level and effort its step names. */
   brewer: BrewerOnStep;
+  /** The agent of models.jsonc its step names; without one it runs on foedrum.jsonc's. */
+  agent?: string;
   instructions: string;
   /** The lenses its inputs name, by name. */
   lenses?: ReadonlyMap<string, Lens>;
@@ -241,13 +243,15 @@ export interface Catalog {
   stepLevels: readonly StepLevels[];
 }
 
-/** A brewer step's model level and effort, which models.jsonc must translate. */
+/** A brewer step's model level and effort, which models.jsonc must translate for its agent. */
 export interface StepLevels {
   path: string;
   stepId: string;
   brewer: string;
   model: ModelLevel;
   effort: Effort;
+  /** The agent the step names, if it names one. */
+  agent?: string;
 }
 
 /** The brewers of the loaded recipes' steps. */
@@ -1514,6 +1518,7 @@ function brewerLine(
   const found: StepBrewer = {
     ...shelved,
     brewer: { ...shelved.brewer, model, effort, houseYeast },
+    ...(step.agent === undefined ? {} : { agent: step.agent }),
   };
   const { brewer } = found;
   const refused = unplannable(brewer);
@@ -2166,9 +2171,16 @@ export function loadRecipes(
     const order = [...walk(value.steps, ['steps'])].map(({ step }) => step);
     for (const step of order) {
       if (!('brewer' in step)) continue;
-      const { model, effort } = step;
+      const { model, effort, agent } = step;
       if (model === undefined || effort === undefined) continue;
-      stepLevels.push({ path, stepId: stepId(step), brewer: step.brewer, model, effort });
+      stepLevels.push({
+        path,
+        stepId: stepId(step),
+        brewer: step.brewer,
+        model,
+        effort,
+        ...(agent === undefined ? {} : { agent }),
+      });
     }
     const named = order.map((step) => stepBrewerName(step));
     for (const name of named) if (name !== undefined) namedBrewers.add(name);

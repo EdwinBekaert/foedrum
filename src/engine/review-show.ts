@@ -2,11 +2,20 @@
 // and how that head merges with main and with the other open pull requests. Pure. A record's
 // texts are a model's, so each stays on its line.
 
+import { placeOf } from '../schemas/out-doc.ts';
 import type { ReviewDone } from '../schemas/review.ts';
-import { type Batch, baseChecksOn, type HeadReview, type State } from './fold.ts';
+import {
+  type Batch,
+  baseChecksOn,
+  type HeadReview,
+  type ProblemOutcome,
+  type State,
+} from './fold.ts';
 import { pairsWith } from './pull-request-pairs.ts';
+import { outcomeOf } from './review-follow-up.ts';
 import { presentHead } from './review-verdict.ts';
 import { shortSha } from './status-comment.ts';
+import { decider } from './typed-by.ts';
 
 const line = (text: string): string => text.replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
 
@@ -16,7 +25,25 @@ const section = (title: string, lines: readonly string[]): string[] =>
 const marked = (command: string, notShown: boolean | undefined): string =>
   `${line(command)}${notShown ? ' (not shown)' : ''}`;
 
-const recordLines = (end: ReviewDone): string[] => {
+/** How sure the review is of a problem, and whether it ran its case; nothing of an older record. */
+const scored = ({ confidence, checked, command, notShown }: ReviewDone['problems'][number]) => {
+  if (confidence === undefined || checked === undefined) return '';
+  const named = command === undefined ? '' : `: ${line(command)}`;
+  const how =
+    checked === 'read' ? 'read' : `${notShown ? 'said to be run, not shown' : 'run'}${named}`;
+  return `; score ${confidence}, ${how}`;
+};
+
+const decided = (said: ProblemOutcome | undefined): string => {
+  if (said === undefined) return '';
+  const by = decider(said.by, said.via);
+  const why = said.why === undefined ? '' : `: ${line(said.why)}`;
+  return `; ${said.outcome === 'leave' ? 'left' : 'marked fix'} by ${by}${why}`;
+};
+
+type OutcomeOfProblem = (number: number) => ProblemOutcome | undefined;
+
+const recordLines = (end: ReviewDone, outcome: OutcomeOfProblem): string[] => {
   const claimed = new Set(end.files.map(({ path }) => path));
   const files = [
     ...end.files.map(({ path, read, why, notShown }) => {
@@ -50,9 +77,9 @@ const recordLines = (end: ReviewDone): string[] => {
     ...section(
       'Problems',
       end.problems.map((problem) => {
-        const at = problem.line === undefined ? '' : `:${problem.line}`;
-        const where = `${line(problem.path)}${at}`;
-        return `Problem ${problem.number}, ${where}: ${line(problem.what)} (${line(problem.evidence)})`;
+        const where = placeOf({ file: line(problem.path), line: problem.line });
+        const said = `${line(problem.what)} (${line(problem.evidence)})`;
+        return `Problem ${problem.number}, ${where}: ${said}${scored(problem)}${decided(outcome(problem.number))}`;
       }),
     ),
     ...section(
@@ -72,14 +99,14 @@ const reviewedOf = ({ files, since, head }: HeadReview): string => {
     : `Review of named files only: ${files.map(line).join(', ')}`;
 };
 
-const reviewLines = (review: HeadReview): string[] => {
+const reviewLines = (review: HeadReview, outcome: OutcomeOfProblem): string[] => {
   const { started, end } = review;
   const of = reviewedOf(review);
   if (end === undefined) {
     return ['', of, started ? 'It runs.' : 'It waits for `foedrum serve` to start it.'];
   }
   if (end.kind === 'failed') return ['', of, `It failed: ${line(end.reason)}`];
-  return ['', of, ...recordLines(end)];
+  return ['', of, ...recordLines(end, outcome)];
 };
 
 const mergeLine = (conflicts: readonly string[] | undefined): string =>
@@ -111,7 +138,9 @@ export const reviewShown = (state: State, batch: Batch, url: string): string => 
     ...(presentHead(state, batch, url) === head
       ? []
       : ['The pull request has another head now: this counts for none of it.']),
-    ...asked.filter((review) => review.head === head).flatMap(reviewLines),
+    ...asked
+      .filter((review) => review.head === head)
+      .flatMap((review) => reviewLines(review, (number) => outcomeOf(batch, url, number))),
     ...mergeLines(state, batch, url, head),
     '',
   ].join('\n');

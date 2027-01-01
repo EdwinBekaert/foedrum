@@ -85,7 +85,7 @@ import type { Asked, Recipes } from '../engine/recipes.ts';
 import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { askedOf, recipesFor } from '../engine/shelf.ts';
-import { siblingEffects } from '../engine/sibling-pull-requests.ts';
+import { siblingEffects, type VisibilityOf } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
@@ -244,6 +244,7 @@ export const learningPlan = (
   destinations: LearningDestinations,
   clock: () => Date,
   say: (line: string) => void,
+  visibility?: VisibilityOf,
 ) => {
   const { brewery, repositories, files } = destinations;
   const planned = new Map<string, LearningChanges>();
@@ -287,6 +288,14 @@ export const learningPlan = (
         houseYeast: repositoryIn(setup, destination.repo)?.houseYeast ?? 'repo',
         files: held?.get(destination),
       })),
+      readers:
+        visibility === undefined
+          ? undefined
+          : {
+              visibility,
+              brewery: setup.brewery,
+              named: [...setup.repositories.map(({ repo }) => repo), setup.brewery],
+            },
     });
     planned.set(key, changes);
     read.delete(key);
@@ -814,7 +823,7 @@ export const wireDriver = async (
             // As a setup runs: the brewers' environment, without a token variable.
             env: checksEnv(setup.brewerEnv, process.platform),
             now: clock,
-            ...learningPlan(setup, learning, clock, say),
+            ...learningPlan(setup, learning, clock, say, visibilities.of),
           });
     // The writeReport action: the comment always, and the findings file where the shell has the
     // Brewery's clone to commit it in.
@@ -876,6 +885,7 @@ export const wireDriver = async (
       brewers: setup.brewers,
       recipes: setup.recipes,
       models: setup.models,
+      agents: setup.agents,
       repoTools: (repo) =>
         setup.repositories
           .filter((repository) => sameRepo(repository.repo, repo))
@@ -1267,6 +1277,8 @@ export const wireDriver = async (
     get agent() {
       return live().agent;
     },
+    // Read at each start, so a step's changed agent counts from its next attempt.
+    stepAgent: (ref) => built.of(ref).plans.stepAgent(ref),
     // A brewer that only reads plans a Brewery order in a checkout of every repository, in the
     // recipe its attempt was scheduled under.
     reads: (ref) => built.of(ref).attempts.reads(ref),

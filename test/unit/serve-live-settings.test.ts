@@ -8,14 +8,14 @@ import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { QUIET_MS } from '../../src/cli/live-settings.ts';
-import { runServe } from '../../src/cli/serve.ts';
+import { runServe, type ServeShell } from '../../src/cli/serve.ts';
 import { type ServeInputs, serveSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { repositoryChecks } from '../helpers/brewery-config.ts';
-import { recipeText } from '../helpers/brewery-files.ts';
+import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders } from '../helpers/events.ts';
 import { type FakeApiIssue, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
@@ -85,6 +85,8 @@ interface Attempt {
   start: AttemptStart;
   plan: () => Promise<AttemptPlan>;
   succeed: () => void;
+  /** Ends it failed after claude started, as one a retry can pass. */
+  fail: () => void;
   stopped: boolean;
 }
 
@@ -130,6 +132,7 @@ describe('runServe: the settings taken over while serve runs', () => {
     issues: FakeApiIssue[] = [order(12)],
     platform: NodeJS.Platform = 'linux',
     routedOver: Files = start,
+    overrides: Partial<ServeShell> = {},
   ) => {
     const setupOf = (given: Files) => {
       const result = serveSetup(serveInputs({ files: given, platform }));
@@ -170,6 +173,15 @@ describe('runServe: the settings taken over while serve runs', () => {
                 output: { status: 'done', summary: 'Brewed', assumptions: [] },
               },
             }),
+          fail: () =>
+            end({
+              ending: { kind: 'failed', retryable: true, reason: 'tests fail' },
+              session: {
+                sessionId: 'reported',
+                claudeVersion: '2.1.310',
+                model: 'claude-sonnet-5-5',
+              },
+            }),
           stopped: false,
         };
         attempts.push(attempt);
@@ -200,6 +212,7 @@ describe('runServe: the settings taken over while serve runs', () => {
             parked = resolve;
             arrived();
           }),
+        ...overrides,
       }),
     );
     const waiting = (next: Promise<void>): Promise<void> =>
@@ -242,6 +255,195 @@ describe('runServe: the settings taken over while serve runs', () => {
       until(`a line like ${pattern}`, () => lines(pattern).length > 0);
     return { watched, attempts, commands, tick, ticks, until, attempt, line, matching, stop };
   };
+
+  describe("a step's own agent", () => {
+    const SUB_HELPER = '/home/ann/bin/sub-key-helper';
+    const API_HELPER = '/home/ann/bin/api-key-helper';
+    /** A brewer step `id` of the cellarman that names the agent `agent`. */
+    const onAgent = (id: string, agent: string) =>
+      brewerStep(id, 'cellarman', { model: 'light', effort: 'small', agent });
+    /** claude_sub and claude_api, each with its own models, effort word and `settings`. */
+    const twoAgents = (
+      api: Record<string, unknown> = { settings: { apiKeyHelper: API_HELPER } },
+      models: Record<string, string> = API,
+    ): string =>
+      modelsFile(
+        { settings: { apiKeyHelper: SUB_HELPER } },
+        { claude_api: { models, efforts: { small: 'medium' }, ...api } },
+      );
+    const brewing = (...steps: readonly unknown[]) => ({
+      recipes: [stout(...steps)],
+      brewers: [cellarman('Brew the order in')],
+    });
+    const givenTo = (plan: AttemptPlan) => ({
+      model: plan.call.model,
+      effort: plan.call.effort,
+      settings: plan.permissions.agentSettings,
+    });
+    const onSub = { model: 'sub-light', effort: 'low', settings: { apiKeyHelper: SUB_HELPER } };
+    const onApi = { model: 'api-light', effort: 'medium', settings: { apiKeyHelper: API_HELPER } };
+
+    it("a step's agent wins over the default", async () => {
+      const serve = await serving(
+        files(
+          { agent: 'claude_sub' },
+          { models: twoAgents(), brewery: brewing(onAgent('first', 'claude_api')) },
+        ),
+      );
+
+      const plan = await (await serve.attempt(0)).plan();
+
+      assert.deepStrictEqual(givenTo(plan), onApi);
+      assert.equal(plan.asked?.agent, 'claude_api');
+      assert.deepStrictEqual(agents(), ['claude_api']);
+    });
+
+    it('a step that names no agent runs on the agent of foedrum.jsonc', async () => {
+      const serve = await serving(
+        files(
+          { agent: 'claude_api' },
+          {
+            models: twoAgents(),
+            brewery: brewing(onAgent('first', 'claude_sub'), step('second')),
+          },
+        ),
+      );
+      const first = await serve.attempt(0);
+      assert.deepStrictEqual(givenTo(await first.plan()), onSub);
+      first.succeed();
+
+      const second = await serve.attempt(1);
+
+      assert.deepStrictEqual(givenTo(await second.plan()), onApi);
+      assert.deepStrictEqual(agents(), ['claude_sub', 'claude_api']);
+    });
+
+    it("a step whose agent has no login settings gets none of the default agent's", async () => {
+      const serve = await serving(
+        files({}, { models: twoAgents({}), brewery: brewing(onAgent('first', 'claude_api')) }),
+      );
+
+      const plan = await (await serve.attempt(0)).plan();
+
+      assert.deepStrictEqual(givenTo(plan), {
+        model: 'api-light',
+        effort: 'medium',
+        settings: undefined,
+      });
+    });
+
+    /** `brewing` with a cellarman whose retry resumes its session. */
+    const resuming = (...steps: readonly unknown[]) => {
+      const file = cellarman('Brew the order in');
+      const text = file.text.replace(
+        '"maxAttempts": 1',
+        '"maxAttempts": 2,\n  "retryMode": "resume"',
+      );
+      return { recipes: [stout(...steps)], brewers: [{ ...file, text }] };
+    };
+
+    it("a retry that resumes its session takes the settings of the step's agent", async () => {
+      const serve = await serving(
+        files({}, { models: twoAgents(), brewery: resuming(onAgent('first', 'claude_api')) }),
+      );
+      const first = await serve.attempt(0);
+      await first.plan();
+      first.fail();
+
+      const plan = await (await serve.attempt(1)).plan();
+
+      assert.equal(plan.call.session.kind, 'resume');
+      assert.deepStrictEqual(givenTo(plan), onApi);
+      assert.deepStrictEqual(agents(), ['claude_api', 'claude_api']);
+    });
+
+    it("a step's changed agent counts from the next attempt, without a restart", async () => {
+      const serve = await serving(
+        files({}, { models: twoAgents(), brewery: resuming(step('first')) }),
+      );
+      const first = await serve.attempt(0);
+      assert.deepStrictEqual(givenTo(await first.plan()), onSub);
+      serve.watched.write({ brewery: resuming(onAgent('first', 'claude_api')) });
+      await serve.line('recipe stout changed');
+      first.fail();
+
+      const plan = await (await serve.attempt(1)).plan();
+
+      assert.deepStrictEqual(givenTo(plan), onApi);
+      assert.deepStrictEqual(agents(), ['claude_sub', 'claude_api']);
+      assert.deepStrictEqual(lines(/restart/), []);
+    });
+
+    it("a changed model of a step's agent counts from the next attempt", async () => {
+      const serve = await serving(
+        files({}, { models: twoAgents(), brewery: resuming(onAgent('first', 'claude_api')) }),
+      );
+      const first = await serve.attempt(0);
+      await first.plan();
+      serve.watched.write({ models: twoAgents(undefined, { ...API, light: 'api-newer' }) });
+      await serve.matching(/api-light.*->.*api-newer/);
+      first.fail();
+
+      const plan = await (await serve.attempt(1)).plan();
+
+      assert.equal(plan.call.model, 'api-newer');
+    });
+
+    it('a brewer in a parallel group runs on the agent its own step names', async () => {
+      const taster = {
+        path: 'brewers/taster.md',
+        text: brewerText('taster', { output: { doc: 'taste.md', schema: 'tasting' } }),
+      };
+      const taste = (lens: string, more: { agent?: string } = {}) =>
+        brewerStep(lens, 'taster', {
+          lens: `diff/${lens}`,
+          model: 'light',
+          effort: 'small',
+          ...more,
+        });
+      const group = {
+        id: 'taste',
+        parallel: [taste('correctness', { agent: 'claude_api' }), taste('security')],
+        onFindings: { goto: 'first', maxRounds: 1 },
+      };
+      // The Tasters read the change, which git gives: an empty one.
+      const git: ServeShell['git'] = async (_cwd, args) => ({
+        code: 0,
+        stdout:
+          args[0] === 'merge-base' && args[1] !== '--is-ancestor' ? `${'b'.repeat(40)}\n` : '',
+        stderr: '',
+      });
+      const serve = await serving(
+        files(
+          {},
+          {
+            models: twoAgents(),
+            brewery: {
+              recipes: [stout(step('first'), group)],
+              brewers: [cellarman('Brew the order in'), taster],
+              lenses: [
+                { path: 'lenses/diff/correctness.md', text: 'Correctness.' },
+                { path: 'lenses/diff/security.md', text: 'Security.' },
+              ],
+            },
+          },
+        ),
+        undefined,
+        undefined,
+        undefined,
+        { git },
+      );
+      (await serve.attempt(0)).succeed();
+      await serve.attempt(2);
+      const planOf = async (stepId: string) => {
+        const found = serve.attempts.find(({ start }) => start.ref.stepId === stepId);
+        return (found ?? assert.fail(`no attempt of ${stepId}`)).plan();
+      };
+
+      assert.deepStrictEqual(givenTo(await planOf('correctness')), onApi);
+      assert.deepStrictEqual(givenTo(await planOf('security')), onSub);
+    });
+  });
 
   describe('from the next step on', () => {
     it('a changed default agent counts from the next step, without a restart', async () => {

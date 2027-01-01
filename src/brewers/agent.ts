@@ -40,6 +40,8 @@ export interface AttemptPlan {
    * switched model's reason says; every plan of a recipe's brewer step has them.
    */
   asked?: { level: ModelLevel; agent: string };
+  /** The kind of that agent, whose program the runner drives; every plan `planAttempt` makes has it. */
+  kind?: string;
   permissions: AttemptPermissions;
   /** Where the runner writes the attempt's settings file. */
   settingsFile: string;

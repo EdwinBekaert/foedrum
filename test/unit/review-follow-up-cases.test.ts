@@ -118,7 +118,16 @@ describe('a follow-up review, beside its specification', () => {
       brief: 'the brief',
       followUp: {
         since: H1,
-        problems: [{ number: 3, path: 'src/price.js', what: 'no rounding', evidence: 'ran it' }],
+        problems: [
+          {
+            number: 3,
+            path: 'src/price.js',
+            what: 'no rounding',
+            evidence: 'ran it',
+            confidence: 0.5,
+            checked: 'read',
+          },
+        ],
       },
     });
 

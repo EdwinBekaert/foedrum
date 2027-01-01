@@ -1,7 +1,8 @@
 // What the claude session of a review is started with: its command line, its settings and its
 // prompt. It runs a pull request's code, so it gets no tool that reaches past its working copy.
 
-import { ReviewAnswer } from '../schemas/review.ts';
+import { placeOf } from '../schemas/out-doc.ts';
+import { ReviewAnswer, type ReviewDone } from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import type { Toolchain } from './attempt-settings.ts';
 import type { ClaudeEffort } from './claude/kind.ts';
@@ -75,15 +76,21 @@ export interface ReviewPromptInput {
   /** The files to review; every changed file without it. */
   files?: readonly string[];
   followUp?: FollowUp;
+  /** The kept house-yeast rules for the files the pull request changes. */
+  rules?: readonly PromptInput[];
+  /** Problems of earlier reviews that were left, each with why. */
+  left?: readonly LeftProblem[];
 }
 
 /** What a follow-up review starts from. */
 export interface FollowUp {
   /** The commit the last finished review read. */
   since: string;
-  /** What earlier reviews recorded and none answered as solved. */
-  problems: ReviewAnswer['problems'];
+  /** What earlier reviews recorded, none answered as solved and none left. */
+  problems: ReviewDone['problems'];
 }
+
+type LeftProblem = ReviewDone['problems'][number] & { why: string };
 
 const followUpInstructions = (since: string): string =>
   [
@@ -120,10 +127,22 @@ const INSTRUCTIONS = [
   '- files: each changed file by the path `git diff --name-only` gives, whether you read it, and',
   '  if not why',
   '- runs: each command, exactly as you ran it, and how it ended',
-  '- problems: each with a number, the file, the line, what is wrong and the evidence',
+  '- problems: each with a number, the file, the line, what is wrong, the evidence, your',
+  '  confidence, and in checked "run" when you ran its case, with that command in command, exactly',
+  '  as you ran it, or "read" when you only read the code',
   '- notDone: what you did not review or run, and why',
   '- rules: for each changed rule the command you ran on the base and on the branch; none when no',
   '  rule changed',
+  '',
+  '## What is a problem',
+  '',
+  'Something goes wrong, the issue is not met, or a text is untrue. Leave out what is taste or',
+  'style that no rule asks for. Each input of a house-yeast rule is a rule that is kept here:',
+  'follow it, and report nothing that a rule already settles. Each input "a problem that was left"',
+  'was reported before and left on purpose, for the reason it gives: do not report it again.',
+  '',
+  "A problem's confidence is a number from 0 to 1 for how sure you are that it is real, however",
+  'big it is: 1 is certain, 0 is a guess. It moves nothing.',
 ].join('\n');
 
 const input = (what: string, text: string): PromptInput => ({
@@ -131,8 +150,20 @@ const input = (what: string, text: string): PromptInput => ({
   text,
 });
 
+const problemText = ({ number, path, line, what, evidence }: ReviewDone['problems'][number]) =>
+  `Problem ${number}, ${placeOf({ file: path, line })}: ${what}\nEvidence: ${evidence}`;
+
 export function reviewPrompt(
-  { issue, pullRequest, comments, brief, files, followUp }: ReviewPromptInput,
+  {
+    issue,
+    pullRequest,
+    comments,
+    brief,
+    files,
+    followUp,
+    rules = [],
+    left = [],
+  }: ReviewPromptInput,
   random?: RandomBytes,
 ): string {
   const assembled = assembleBrewerPrompt(
@@ -143,11 +174,12 @@ export function reviewPrompt(
       ...comments.map((comment) => input('a comment on the pull request', comment)),
       input('the merge brief', brief),
       ...(files === undefined ? [] : [input('the files to review', files.join('\n'))]),
-      ...(followUp?.problems ?? []).map(({ number, path, line, what, evidence }) =>
-        input(
-          'a problem of an earlier review',
-          `Problem ${number}, ${path}${line === undefined ? '' : `:${line}`}: ${what}\nEvidence: ${evidence}`,
-        ),
+      ...rules,
+      ...(followUp?.problems ?? []).map((problem) =>
+        input('a problem of an earlier review', problemText(problem)),
+      ),
+      ...left.map((problem) =>
+        input('a problem that was left', `${problemText(problem)}\nLeft because: ${problem.why}`),
       ),
     ],
     random,

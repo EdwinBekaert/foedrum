@@ -25,6 +25,8 @@ export interface StepInUse {
   brewer: string;
   level: ModelLevel;
   effort: Effort;
+  /** The tasted list of the agent the step names, in place of the one the suggestions are given. */
+  tasted?: readonly TastedEntry[];
 }
 
 /** A model in use that no tasted entry of its brewers covers, with those brewers. */
@@ -131,14 +133,15 @@ export const tastingSuggestions = (inputs: TastingInputs): TastingSuggestions =>
     const step = stepOf(recipe, stepId);
     if (step === undefined) continue;
     const { brewer, level, effort } = step;
+    const list = step.tasted ?? tasted;
     // Any Flight of the brewer on that exact model covers it.
-    if (!tasted.some((entry) => entry.brewer === brewer && entry.model === model)) {
+    if (!list.some((entry) => entry.brewer === brewer && entry.model === model)) {
       untasted.set(model, (untasted.get(model) ?? new Set()).add(brewer));
     }
     const to = below(level);
     if (to === undefined) continue;
     const of = (at: ModelLevel) =>
-      tasted.find(
+      list.find(
         (entry) =>
           entry.brewer === brewer &&
           entry.recipe === recipe &&

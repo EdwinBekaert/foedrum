@@ -20,16 +20,20 @@ import { standingWaits } from './merge-after.ts';
 import type { MergeBriefHost } from './merge-brief-post.ts';
 import { plainWithin, withoutClosingKeywords } from './plain-within.ts';
 import type { Recipes } from './recipes.ts';
-import { finishedReviews } from './review-follow-up.ts';
+import { finishedReviews, leftProblems, undecidedProblems } from './review-follow-up.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
-import { mayName } from './sibling-pull-requests.ts';
+import { mayHold } from './sibling-pull-requests.ts';
 import { shortSha } from './status-comment.ts';
 
 /** The most unread files and commands a message names, and the longest of one. */
 const MOST_UNREAD = 30;
 const MOST_RUN = 20;
 const LONGEST = 200;
+/** The most problems left, or without an outcome, that a message names. */
+const MOST_PROBLEMS = 20;
+/** What stands for a text that names a repository the pull request may not name. */
+const NOT_NAMEABLE = '[left out: it names a repository this pull request may not name]';
 /** The longest what a person says was reviewed or left out is shown. */
 export const LONGEST_SAID = 2_000;
 
@@ -112,6 +116,25 @@ const shownLines = (reviews: ReturnType<typeof reviewsDone>, may: May): string[]
   ];
 };
 
+/** A section that names `problems` of the reviews, each with why it was left when it was. */
+const problemLines = (
+  title: string,
+  problems: readonly { number: number; what: string; why?: string }[],
+  may: May,
+): string[] => {
+  const line = (text: string) => plainWithin(withoutClosingKeywords(text), LONGEST);
+  const named = problems.slice(0, MOST_PROBLEMS).map(({ number, what, why }) => {
+    if (!may(`${what} ${why ?? ''}`)) {
+      return `- Problem ${number}: ${NOT_NAMEABLE}`;
+    }
+    const because = why === undefined ? '' : `, left because: ${line(why)}`;
+    return `- Problem ${number}: ${line(what)}${because}`;
+  });
+  const more = problems.length - named.length;
+  if (more > 0) named.push(`- and ${more} more`);
+  return named.length === 0 ? [] : ['', `**${title}**`, ...named];
+};
+
 /**
  * The message of `verdict`, on the pull request of `batch` it was given on; `fixed` are the small
  * fixes pushed on it.
@@ -123,9 +146,7 @@ export const verdictText = (
   fixed: readonly Pick<Fix, 'order' | 'brewer'>[] = [],
 ): string => {
   const said = (text: string): string =>
-    may(text)
-      ? plainWithin(withoutClosingKeywords(text), LONGEST_SAID)
-      : '[left out: it names a repository this pull request may not name]';
+    may(text) ? plainWithin(withoutClosingKeywords(text), LONGEST_SAID) : NOT_NAMEABLE;
   const { pullRequest, head, name, reviewed, leftOut } = verdict;
   return cutForComment(
     [
@@ -137,6 +158,9 @@ export const verdictText = (
       '',
       `**What the recorded reviews of ${code(shortSha(head))} show**`,
       ...shownLines(reviewsDone(batch, pullRequest, head), may),
+      // Of every head's reviews: neither holds the pull request back, so the message says them.
+      ...problemLines('Problems that were left', leftProblems(batch, pullRequest), may),
+      ...problemLines('Problems without an outcome', undecidedProblems(batch, pullRequest), may),
     ].join('\n'),
   );
 };
@@ -182,14 +206,7 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
     apply: async (key, signal) => {
       const { batch, verdict, fixed, repo, number } = dueFor(key);
       await visibility.read(signal);
-      const own = repo.toLowerCase();
-      const may: May = (text) =>
-        named.every(
-          (other) =>
-            other.toLowerCase() === own ||
-            !text.toLowerCase().includes(other.toLowerCase()) ||
-            mayName(visibility.of, repo, other),
-        );
+      const may: May = (text) => mayHold(visibility.of, repo, named, text);
       const body = markedComment(verdictText(batch, verdict, may, fixed), key);
       return { comment: commentId(await host.create(repo, number, body, signal)) };
     },

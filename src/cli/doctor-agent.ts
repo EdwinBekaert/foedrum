@@ -1,4 +1,4 @@
-// What doctor and serve's start say of the agent in use: whether it can serve each level, what its
+// What doctor and serve's start say of an agent in use: whether it can serve each level, what its
 // own attempts remember and what it cannot do. The rules are docs/design/platform/isolation.md's and
 // docs/design/recipes/configuration.md's.
 
@@ -57,7 +57,7 @@ export const agentChecks = (
   for (const { level, model } of levels) {
     const first = firstOn.get(model);
     if (first === undefined) firstOn.set(model, level);
-    else lines.push(`${level} runs on ${model}, the same as ${first}`);
+    else lines.push(`The agent ${name} runs ${level} on ${model}, the same as ${first}`);
   }
   for (const { level, model } of levels) {
     const note = program.modelNote?.(model);

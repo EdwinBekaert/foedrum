@@ -14,7 +14,7 @@ import { counted, testRunsOf, timeOf } from '../engine/receipt.ts';
 import { reviewedAt } from '../engine/scope-review.ts';
 import { issueNumbers } from '../engine/status-comment.ts';
 import { notedSurvivors } from '../engine/survivors.ts';
-import { typedByBarkeeper } from '../engine/typed-by.ts';
+import { decider, typedByBarkeeper } from '../engine/typed-by.ts';
 import { messageOf } from '../platform/errors.ts';
 import {
   type Event,
@@ -433,6 +433,12 @@ const commandLine = (
         event.batchId,
         `the pull request's wait for ${event.other} taken back by ${plain(event.by)}`,
       );
+    case 'pull_request.problem_decided': {
+      // Named with no --as too, as the lines of a verdict and a review are.
+      const marked = `problem ${event.number} of the pull request marked ${event.outcome}`;
+      const by = plain(decider(event.by, event.via));
+      return ofBatch(event.batchId, `${marked} by ${by}${after(plain(event.why))}`);
+    }
     case 'effect.applied': {
       // Only a command on an issue names a giver, and the Barkeeper's is said by its decision.
       const { by, via, key, result } = event;
@@ -484,6 +490,7 @@ const commandLine = (
     case 'pull_request.review_started':
     case 'pull_request.review_ended':
     case 'pull_request.awaited_read':
+    case 'pull_request.missed':
       return undefined;
     default: {
       const unhandled: never = event;
