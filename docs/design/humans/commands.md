@@ -514,7 +514,7 @@ It needs no right and takes no `--reason`, and the terminal and the Barkeeper ru
 It holds until the issue's title, text, labels or comments change.
 Recording one also records each earlier one found ended, so no later session's start reads that ticket; the start itself records nothing.
 A closed issue, a pull request, a number with no issue and an unknown alias record nothing, and recording one needs an event store.
-Without an issue it prints those that hold and records nothing; one GitHub could not tell of is printed with a line saying so.
+Without an issue it prints those that hold and records nothing; one whose read of GitHub failed is printed with a line saying so, and one GitHub answers it has no issue for is left out but not ended, since GitHub answers so to a login without access too.
 
 ### A discussion's commands
 
