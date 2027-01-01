@@ -12,7 +12,7 @@ The Barkeeper's session already has its own key in `foedrum.jsonc`.
 
 - **One key, `review`, in `foedrum.jsonc`** names an optional model level and effort. What it leaves out is chosen as before.
 - **`foedrum review --effort <effort>`** sets the effort of that one review, over the key's.
-- **A level or effort the agent does not have is never replaced by another**: doctor and serve's start name one the key names, the command refuses one `--effort` names, and a review whose settings lost it before it started fails.
+- **A level or effort the agent does not have is never replaced by another**: doctor and serve's start name one the key names that the Brewery's agent lacks, and the command refuses one `--effort` names that it lacks. As a review starts, a backup with no model for the level is passed over, and a review on an agent that lacks the level or effort fails.
 - **The record of a finished review names the level and effort it ran at**, and `--show` prints them.
 - **No rule raises the effort of a large or security-related pull request**: nothing shows yet that today's reviews miss problems on those.
 
