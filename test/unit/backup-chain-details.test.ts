@@ -21,7 +21,11 @@ import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import { agentsJustMet, resumedRun, resumeOf } from '../../src/engine/session-resume.ts';
+import {
+  agentsJustMet,
+  resumeOf,
+  unresumedOnAnotherAgent,
+} from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -29,6 +33,7 @@ import { type Agents, backupProblems, chainOf } from '../../src/schemas/models.t
 import { AUTH, answered } from '../helpers/agent-checks.ts';
 import { brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
 import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { agentsFile, CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { projectGit } from '../helpers/project-git.ts';
@@ -433,11 +438,46 @@ describe('the agents a step just met', () => {
     assert.deepEqual(met(15), []);
     assert.deepEqual([...agentsJustMet(undefined, 3, local(4, 10), RETRY_MS)], []);
   });
+
+  /** The agents met before attempt 3, when `second` followed a move off sub. */
+  const metPast = (second: Event[]): string[] => {
+    const batch = batchOf([...moved(1, 'sub'), scheduled(2), ...second, scheduled(3)]);
+    return [...agentsJustMet(batch.steps.get('plan'), 3, local(4, 10, 1), RETRY_MS)];
+  };
+  const ended = (more: Partial<Parameters<(typeof eventBuilders)['step.finished']>[0]>): Event =>
+    eventBuilders['step.finished']({ ...plan(2), at: monday, outcome: crashed, ...more });
+  // The start of an attempt that ended before it had a session.
+  const unrun = eventBuilders['step.started']({ ...plan(2), at: monday });
+  const ranOnApi = (resumes: { resumes?: string }): Event =>
+    eventBuilders['step.started']({
+      ...plan(2),
+      at: monday,
+      session: { id: id(1), agent: 'api', worktree: worktree(1).path, ...resumes },
+      worktree: worktree(1),
+    });
+
+  // The next try starts fresh at no cost, so ending the run of moves here would send it back.
+  it('are still met past a resume another agent lost', () => {
+    const lost = ended({ outcome: { ...crashed, lostSession: true } });
+    assert.deepEqual(metPast([ranOnApi({ resumes: id(1) }), lost]), ['sub']);
+  });
+
+  it('are still met past a try that could not reach GitHub', () => {
+    assert.deepEqual(metPast([unrun, ended({ outcome: unreachableOutcome() })]), ['sub']);
+  });
+
+  it('are forgotten past an attempt no agent could serve', () => {
+    assert.deepEqual(metPast([unrun, ended({ unserved: true })]), []);
+  });
+
+  it('are forgotten past an attempt that ran and failed', () => {
+    assert.deepEqual(metPast([ranOnApi({}), ended({})]), []);
+  });
 });
 
 describe('a session an agent could not resume', () => {
-  it('is judged by the latest agent and claude that ran it', () => {
-    const on = (n: number, agent: string, version: string): Event[] => [
+  it('is judged by the latest agent that ran it', () => {
+    const on = (n: number, agent: string): Event[] => [
       scheduled(n, n > 1),
       eventBuilders['step.started']({
         ...plan(n),
@@ -449,21 +489,16 @@ describe('a session an agent could not resume', () => {
         },
         worktree: worktree(1),
       }),
-      eventBuilders['step.finished']({
-        ...plan(n),
-        outcome: crashed,
-        program: { version, model: 'claude-sonnet-5-5' },
-      }),
+      eventBuilders['step.finished']({ ...plan(n), outcome: { ...crashed, lostSession: true } }),
     ];
-    const step = batchOf([
-      ...on(1, 'sub', '2.1.340'),
-      ...on(2, 'api', '2.1.341'),
-      ...on(3, 'api', '2.1.350'),
-    ]).steps.get('plan');
-    const third = step?.attempts.get(3);
-    assert.ok(step && third && third.phase !== 'scheduled');
+    const step = batchOf([...on(1, 'sub'), ...on(2, 'api'), ...on(3, 'api')]).steps.get('plan');
+    const onAnother = (n: number): boolean => {
+      const attempt = step?.attempts.get(n);
+      assert.ok(step && attempt?.phase === 'finished');
+      return unresumedOnAnotherAgent(step, attempt);
+    };
 
-    assert.deepEqual(resumedRun(step, third), { agent: 'api', version: '2.1.341' });
+    assert.deepEqual([onAnother(2), onAnother(3)], [true, false]);
   });
 
   // An agent may report its program and still have lost the session.
@@ -546,27 +581,36 @@ describe('a resumed session whose agent is another than before', () => {
   });
 });
 
-describe('a session that moves to a backup, by the claude that ran it', () => {
+describe('a session that moves to a backup, by the claude that resumes it', () => {
   const f = serveFixture();
 
+  /** claude_sub with claude_too behind it, which brings its own login. */
+  const backed = (files?: ReturnType<typeof brewery>) => {
+    const setup = projectSetup(f.dir.path, {
+      ...(files === undefined ? {} : { files }),
+      models: agentsFile({
+        claude_sub: { ...PROJECT_SUB, backup: 'claude_too' },
+        claude_too: { ...PROJECT_SUB, settings: { apiKeyHelper: '/home/ann/bin/key-helper' } },
+      }),
+    });
+    return projectCellar(f, {
+      setup,
+      project: projectGit({ [WEB_CLONE]: { [FIRST]: folder() } }),
+    });
+  };
+  const claudeOf =
+    (version: string, login = AUTH.loggedIn): ExecProcess =>
+    async (_file, args) =>
+      args[0] === 'auth' ? login : answered(0, `${version} (Claude Code)\n`);
+
   // An older claude rejects the flag as unknown, and resumes another login's session without it.
-  for (const [version, leave] of [
-    ['2.1.340', false],
-    ['2.1.341', true],
+  for (const [ran, resumes, leave] of [
+    ['2.1.341', '2.1.340', false],
+    ['2.1.340', '2.1.341', true],
   ] as const) {
-    it(`${leave ? 'gets' : 'gets no'} leave to switch the account after claude ${version}`, async () => {
-      const setup = projectSetup(f.dir.path, {
-        models: agentsFile({
-          claude_sub: { ...PROJECT_SUB, backup: 'claude_too' },
-          claude_too: { ...PROJECT_SUB, settings: { apiKeyHelper: '/home/ann/bin/key-helper' } },
-        }),
-      });
-      const cellar = projectCellar(f, {
-        setup,
-        project: projectGit({ [WEB_CLONE]: { [FIRST]: folder() } }),
-      });
-      const exec: ExecProcess = async (_file, args) =>
-        args[0] === 'auth' ? AUTH.loggedIn : answered(0, `${version} (Claude Code)\n`);
+    it(`${leave ? 'gets' : 'gets no'} leave to switch the account on claude ${resumes}`, async () => {
+      const cellar = backed();
+      const exec = claudeOf(resumes);
       cellar.order('12-1', { issue: 12 });
 
       await cellar.serve({
@@ -581,7 +625,7 @@ describe('a session that moves to a backup, by the claude that ran it', () => {
                   summary: 'out of tokens',
                   outOfTokens: { kind: 'credit' },
                 },
-                session: { sessionId: call.session.id, model: call.model, claudeVersion: version },
+                session: { sessionId: call.session.id, model: call.model, claudeVersion: ran },
               }
             : succeeded(session);
         },
@@ -593,6 +637,36 @@ describe('a session that moves to a backup, by the claude that ran it', () => {
       assert.equal(args.includes('--allow-account-switch'), leave, args.join(' '));
     });
   }
+
+  it('gets leave to switch the account after a run that a restart cut off', async () => {
+    const cellar = backed(
+      brewery({
+        brewers: [
+          {
+            path: 'brewers/cellarman.md',
+            text: brewer.replace('"maxAttempts": 1', '"maxAttempts": 2'),
+          },
+        ],
+      }),
+    );
+    cellar.order('12-1', { issue: 12 });
+
+    // The first serve stops while the run goes on, so no report of it is ever recorded.
+    await cellar.serve({
+      overrides: { exec: claudeOf('2.1.350') },
+      play: () => new Promise<AttemptEnd>(() => {}),
+      until: () => cellar.sessionsOf('12-1').length === 1,
+    });
+    cellar.advance(60 * 60_000);
+    await cellar.serve({
+      overrides: { exec: claudeOf('2.1.350', AUTH.loggedOut) },
+      until: () => cellar.sessionsOf('12-1').length === 2,
+    });
+
+    const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 2).plan);
+    assert.ok(args.includes('--resume'), args.join(' '));
+    assert.ok(args.includes('--allow-account-switch'), args.join(' '));
+  });
 });
 
 describe('foedrum resume of an attempt that ran on a backup', () => {
