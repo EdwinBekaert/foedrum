@@ -60,8 +60,9 @@ An agent of `models.jsonc` may name a [`backup`](../recipes/configuration.md#the
   An attempt passes over the agents of the moves right before it that ended in the last 15 minutes, whatever the log holds against them.
   A try that could not reach GitHub, or that lost the session on another agent, does not end that run of moves; any other attempt does, an `unserved` one too, so a person's retry then asks each agent again.
 - The attempt after it resumes the session in its worktree, whatever the brewer's `retryMode`.
+  On an agent of another kind than the session started on, it starts a new session there instead, which [takes the worktree over](../recipes/how-a-brewer-runs.md#a-worktree-taken-over) ([ADR 1599c](../../adr/1599c-a-new-session-takes-over-the-worktree-of-one-that-cannot-go-on.md)).
   A run that moved on before claude opened its session, as when a backup's key is refused at the start, is passed over: the attempt after it resumes and is told what that run would have, the comments and reviews that run was told included.
-  A resume that finds no session, on another agent than one whose login the session may be under, costs no try, and the next attempt starts a fresh one there.
+  A resume that finds no session, on another agent than one whose login the session may be under, costs no try, and the next attempt starts a fresh one there, which takes the worktree over.
 - The session may be under the login of each earlier run of it, back to the latest one claude reported.
   A resume that never reached claude is left out, and one that was cut off, which may have reached it, keeps the login before it too.
 - A resume gives claude `--allow-account-switch` when one of those logins is another agent than the one it runs on, all of them are of the asked agent's chain, and claude, asked for its version before that start (an answer kept for a minute), reports 2.1.341 or later; an older one rejects the flag.
