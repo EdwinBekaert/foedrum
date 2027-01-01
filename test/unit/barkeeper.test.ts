@@ -57,12 +57,14 @@ describe('the Barkeeper’s table of commands', () => {
       'fix',
       'group',
       'label',
+      'milestone',
       'pause',
       'recipe',
       'retry',
       'rewind',
       'send-back',
       'skip',
+      'ticket',
     ]);
   });
 

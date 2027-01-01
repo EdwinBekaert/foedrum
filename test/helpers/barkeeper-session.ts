@@ -13,6 +13,7 @@ import { cannedGhLogin, MADE_UP_GH, noDenylist } from './canned-gh.ts';
 import { ghOver } from './fake-gh.ts';
 import {
   type FakeApiIssue,
+  type FakeApiMilestone,
   type FakeApiVisibility,
   fakeGitHubApi,
   type Instead,
@@ -153,6 +154,7 @@ export const barkeeperSession = (
     visibilities,
     login = 'ann',
     instead,
+    milestones,
   }: {
     models?: string;
     claudeVersion?: string;
@@ -166,6 +168,8 @@ export const barkeeperSession = (
     login?: string;
     /** What that GitHub answers in place of its own answer. */
     instead?: (method: string, url: URL) => Instead | undefined;
+    /** The milestones of each repository there, by `owner/name` in lower case. */
+    milestones?: Record<string, FakeApiMilestone[]>;
   } = {},
 ) => {
   const dir = makeTempDir('barkeeper-session');
@@ -246,6 +250,7 @@ export const barkeeperSession = (
     issues: { ...targets, 'acme/brewery': issues },
     ...(visibilities === undefined ? {} : { visibilities }),
     ...(instead === undefined ? {} : { instead }),
+    ...(milestones === undefined ? {} : { milestones }),
   });
   const gh = ghOver(github.fetch).exec;
   const ghLogin = cannedGhLogin(async (file) => fail(`${file} has no answer`));

@@ -18,6 +18,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { ALL_KINDS, grantsOf, REASON } from '../helpers/barkeeper.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
 import {
+  brewing,
   commentsOf,
   discussing,
   GH_LOGIN,
@@ -31,7 +32,7 @@ import {
   talkBrewery,
   ticket,
 } from '../helpers/discussion.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 afterEach(removeBreweries);
 
@@ -74,17 +75,6 @@ const talked = (made: BarkeeperSession, ...argv: string[]) =>
     ok(await talk('read'));
     ok(await talk(...argv));
   });
-
-/** The batch `batchId` of `order`, whose step runs. */
-const brewing = (batchId: string, order: { issue: number; repo?: string }): Event[] => {
-  const ref = { batchId, stepId: 'brew', attempt: 1 };
-  return [
-    eventBuilders['batch.ordered']({ batchId, order, routeBy: at }),
-    recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'label' }),
-    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
-    eventBuilders['step.started']({ ...ref, at }),
-  ];
-};
 
 describe('the four commands of a discussion', () => {
   it('a discussion runs its four commands and is refused every other foedrum command and gh', async () => {

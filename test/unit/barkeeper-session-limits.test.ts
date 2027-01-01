@@ -19,6 +19,7 @@ import { runGitWith } from '../../src/workspace/git.ts';
 import { type BarkeeperSession, barkeeperSession } from '../helpers/barkeeper-session.ts';
 import { stopRecipes } from '../helpers/barkeeper-stops.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
+import { ruled } from '../helpers/discussion.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const opened: (BarkeeperSession | TempDir)[] = [];
@@ -250,7 +251,13 @@ describe("the login and the environment of the Barkeeper's session", () => {
     const env: Record<string, string> = settings.env;
     assert.equal(env.ANTHROPIC_BASE_URL, 'https://a.test');
     assert.equal(env.FOEDRUM_SURFACE, 'barkeeper');
-    assert.deepEqual(settings.permissions.ask, ['Bash(foedrum once *)']);
+    const ask: readonly string[] = settings.permissions.ask;
+    assert.ok(ask.includes('Bash(foedrum once *)'), ask.join(' '));
+    assert.ok(ruled(ask, "foedrum ticket rewrite 12 'New text.'"), ask.join(' '));
+    assert.deepEqual(
+      ask.filter((rule) => !rule.startsWith('Bash(foedrum ')),
+      [],
+    );
   });
 
   it('has no GitHub token, no login of the shell and no mode that would leave the hook out', () => {
