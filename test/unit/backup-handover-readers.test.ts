@@ -86,6 +86,34 @@ describe('the testMapOnly guard of a survey in a worktree it took over', () => {
     ending: { kind: 'succeeded', output: { status: 'done', summary: 'P', map: 'new' } },
   };
 
+  it('leaves the end of an attempt the state has no record of, reading no commits', async () => {
+    const listed: string[] = [];
+    const survey = surveyed({
+      runner: {
+        start: () => ({ ended: Promise.resolve(proposed), stop: () => {} }),
+        progress: () => undefined,
+      },
+      state: () => fold([]),
+      surveys: () => true,
+      mapOnly: () => true,
+      testMap: async () => ({ kind: 'none' }),
+      keptIn: () => 'repo',
+      git: async (_cwd, args) => {
+        listed.push(args.join(' '));
+        return { code: 0, stdout: 'src/app.ts\0', stderr: '' };
+      },
+      clone: () => join('/clones', 'api'),
+    });
+
+    const end = await survey.start({
+      ref: { batchId: '12-1', stepId: 'survey', attempt: 1 },
+      limits: { outDoc: { file: 'survey.md', schema: SurveyOutDoc } },
+    }).ended;
+
+    assert.deepEqual(end, proposed);
+    assert.deepEqual(listed, []);
+  });
+
   for (const [what, resumedAfter, attempt] of [
     ['a session that took it over', false, 2],
     ['a session that resumes that one', true, 3],

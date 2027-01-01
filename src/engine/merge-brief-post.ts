@@ -852,10 +852,10 @@ const briefRest = (
  */
 const surveyLines = ({ batch, ids }: Steps, told: Told): string[] => {
   const proposals = (batch.path ?? []).flatMap(({ stepId, attempt: n }) => {
-    const step = ids.includes(stepId) ? batch.steps.get(stepId) : undefined;
-    const attempt = step?.attempts.get(n);
+    const attempt = ids.includes(stepId) ? batch.steps.get(stepId)?.attempts.get(n) : undefined;
     if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'succeeded') return [];
     const survey = surveyOf(attempt.outcome.output);
+    const step = batch.steps.get(stepId);
     const repo = step && ranIn(step, attempt)?.worktree.repo;
     return survey === undefined || repo === undefined ? [] : [{ survey, repo, stepId }];
   });
