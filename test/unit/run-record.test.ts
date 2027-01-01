@@ -231,6 +231,19 @@ describe('a new session that takes over the working copy', () => {
     assert.equal(saidOf(text, 'npm run typecheck', words), 'succeeded', text);
   });
 
+  it('holds the last messages of the old agent in the handover', () => {
+    const before = 'The parser now takes the flag, but its help text is missing.';
+    const last = 'The clamp is half built; wire the flag into the parser next.';
+    const text = handed([
+      assistantLine('m1', [{ type: 'text', text: before }]),
+      ...ran('t1', 'npm run lint'),
+      assistantLine('m2', [{ type: 'text', text: last }]),
+    ]);
+
+    assert.ok(text.includes(before), text);
+    assert.ok(text.includes(last), text);
+  });
+
   it('says of no command without an answer that it succeeded', () => {
     const text = handed([
       ...ran('t1', 'npm run lint', true),

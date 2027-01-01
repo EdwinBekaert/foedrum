@@ -276,19 +276,6 @@ describe('a new session that takes over the working copy', () => {
     assert.doesNotMatch(String(c.session(1).plan.prompt), heading);
   });
 
-  it('holds the last messages of the old agent in the handover', async (t) => {
-    const before = 'The parser now takes the flag, but its help text is missing.';
-    const c = cellarWith(
-      t,
-      movedPast(() => [says('m1', before), ...ran('t1', 'npm run lint'), says('m2', LAST_WORDS)]),
-    );
-
-    await c.serve(2);
-
-    const { text } = inputHolding(c.session(2), LAST_WORDS);
-    assert.ok(text.includes(before), text);
-  });
-
   it('keeps the handover of a long session within its limit, its newest work kept', async (t) => {
     const first = 'FIRST-MESSAGE of a long session';
     const latest = 'LATEST-MESSAGE of a long session';
