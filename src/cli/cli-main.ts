@@ -264,6 +264,19 @@ export const cliFromCheckout = async (
       pinFiles,
       brewers: () => brewerSource(loadBrewery(cwd)),
       lenses: () => lensSource(loadBrewery(cwd)),
+      // claude is asked outside any sandbox, which would hide the login.
+      standing: async (events, waiting) => {
+        const machine = {
+          cwd,
+          env,
+          platform: process.platform,
+          exec: options?.exec,
+          resolve: options?.resolve,
+          clock: now,
+        };
+        const { readStanding } = await import('./agent-standing.ts');
+        return readStanding(machine, events, waiting);
+      },
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
       surface: surface === '' ? 'terminal' : 'barkeeper',
       ...(talking ? { talk: env[TALK_FILE] ?? '' } : {}),

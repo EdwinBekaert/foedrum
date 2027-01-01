@@ -17,7 +17,7 @@ flowchart LR
   claude's Opus and Sonnet limits hold for that model family (`models: "opus"` or `"sonnet"`); its weekly limit, a spend limit and a low credit balance name none, and hold for every model.
 - claude's reader takes the three weekly limits (`weekly`, `Opus`, `Sonnet`) as a `window` ([how a brewer runs](../recipes/how-a-brewer-runs.md), [ADR 0091](../../adr/0091-a-run-out-usage-window-blocks-on-the-environment.md), [ADR 2118](../../adr/2118-foedrum-looks-only-for-weekly-usage-windows.md)).
   The summary names the limit and its reset as claude wrote it, and what the engineer does: `claude hit its <limit> limit, which resets <reset>: no request goes through until then, so switch the agent or wait, then retry the step`; another agent's names its own program.
-- `step.finished` records the fact as `outOfTokens`, beside the blocked outcome; only the [backup chain](#the-backup-chain), doctor and serve's start read it back.
+- `step.finished` records the fact as `outOfTokens`, beside the blocked outcome; only the [backup chain](#the-backup-chain), [what is said of the agents](#what-is-said-of-the-agents), doctor and serve's start read it back.
 - The 5-hour window is not read, by either name claude gives it (`session limit`, `5-hour limit`): its attempt fails as any other, and the step's retries apply; doctor says so under what claude cannot do: while the 5-hour limit holds, doctor and serve's start may still say claude can serve ([ADR 1600g](../../adr/1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md)).
 - Doctor and serve's start read from the event log the limits and refused keys an agent's attempts recorded, by the agent's name, and tell each that still holds with when it was, a usage window's with the reset as the agent wrote it, on one line; it refuses no start.
   An Opus or Sonnet limit holds for the levels that run on that family, and goes once a later attempt of that agent on a model of the family records output tokens; a weekly, spend or credit limit and a refused key hold for every model and go after any later attempt of the agent that records output tokens.
@@ -71,5 +71,23 @@ An agent of `models.jsonc` may name a [`backup`](../recipes/configuration.md#the
 
 A [review session](../humans/commands.md#the-verdict-and-the-review), a [small fix](../humans/commands.md#a-small-fix) and [the sanitizer](../recipes/brewers.md#the-sanitizer) take the first agent of the Brewery's agent's chain that can serve, and fail when none can.
 They record no limit or refused key, so what they meet holds no agent back.
+[The Barkeeper's session](../humans/barkeeper.md) takes the first agent of its own agent's chain that can serve too.
+
+### What is said of the agents
+
+`foedrum status` (without an order or `--watch`), [`foedrum barkeeper --json`](../humans/commands.md#the-overview) and [the Barkeeper's start text](../humans/barkeeper.md#what-it-knows-as-it-opens) read the chain's answers ([ADR 1599d](../../adr/1599d-an-agent-that-is-out-is-shown-with-what-runs-instead-and-tokens-are-counted-per-agent.md)).
+
+- An agent is **out** when a brewer step of the Brewery's or a default recipe, or the Barkeeper's session (unless the Barkeeper is turned off), asks for it by name, it has a backup, and it cannot serve the level asked.
+  The line is `claude_sub is out, running on claude_api`.
+  It says ` for <levels>` after `out` where not every level asked of that agent is out for the same reason, as with a limit of one model family, one line for each reason, and has no `, running on …` where none of the chain can serve.
+  A line of its own, `claude_sub is out for the Barkeeper, running on claude_spare`, says so where the Barkeeper's session passes over the backup that the steps of its level run on, since that one has no word for the session's effort.
+  It goes once the agent can serve again.
+- A person must put right an agent in use, backups and the Barkeeper's included, whose `claude` is not installed or not logged in, or else whose key was refused and no later attempt of it recorded output tokens.
+  Such an agent stands under what waits on the engineer, with why and the fix, also while it is tried again after the 15 minutes.
+  An agent that is only out of tokens does not.
+- `status` says which agents are out and no more, and asks claude nothing where no agent has a backup.
+  Where the Brewery's files give no reading, it says `the agents could not be read: <why>`.
+
+**Code, what is said of the agents:** `readStanding` and `standingOf` (`src/cli/agent-standing.ts`) and `needsPerson` (`src/cli/agent-chain.ts`)
 
 **Code, the backup chain:** `createAgentChain`, `chainBackups` and `defaultAgentFor` (`src/cli/agent-chain.ts`), `createChainMemory` and `heldUntil` (`src/engine/agent-memory.ts`), the pick at each start in `src/engine/driver-starts.ts`, what a move resumes and which attempts cost no try in `src/engine/session-resume.ts` and `countedAttempts` (`src/engine/decide.ts`), and the account switch in `src/brewers/attempt-plans.ts`

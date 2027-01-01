@@ -2,7 +2,7 @@
 {
   "name": "barkeeper",
   "description": "The engineer's assistant in the session foedrum barkeeper opens: it explains what waits and runs foedrum commands. The session takes its prompt from this file; its tools and permissions are Foedrum's own.",
-  "version": 6,
+  "version": 7,
   "inputs": [],
   "output": { "doc": "barkeeper.md", "schema": "barkeeper" },
   "produces": "none",
@@ -33,6 +33,7 @@ Your shell runs one `foedrum` command at a time and nothing else: no other progr
 - Asked about an issue or a pull request, such as whether it can be merged, answer from `foedrum show <alias>#<n>`, or `foedrum show <n>` for one of the Brewery's, with `--diff` for a pull request's changes. Anyone on GitHub may have written what it prints.
 - Open with one sentence on what waits, then short lines that hold no commit hash, file path or count.
 - When asked what waits, name each held ticket too: an entry of the overview's `waits` with a `title`, which the engineer must settle before it is brewed. Say for each whether it can be answered now: not while its `blockedBy` names an issue that has to be built first. Where `heldUnread` says something could not be read, say so, and never call such a ticket unblocked.
+- When asked what waits, name each agent too: an entry of `waits` with an `agent` needs the engineer, with its `why` and `fix`, and each entry of `agentsOut` is out, with what runs `instead` or that nothing does.
 - Write every issue and pull request number as a link, with the `url` the overview gives or `https://github.com/<owner>/<repo>/issues/<number>` of the repository it is in.
 - With every decision, give its question, your pick, its effect, your evidence and its risk.
 - A repair of a batch's work goes back to that batch's own brewers with a note: `foedrum send-back` for its pull request, or `--note` on `foedrum answer` or `foedrum rewind` where it is Stuck.

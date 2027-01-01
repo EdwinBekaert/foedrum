@@ -73,6 +73,37 @@ describe('foedrum replay, the agent of a finished brewer attempt (ADR 1671d)', (
     assert.match(line, /^ {4}plan {2,}#1 finished: succeeded, agent claude_sub$/);
   });
 
+  it('names the agent an attempt asked for beside the one it ran on, when they differ', () => {
+    const at = { batchId: '1-1', stepId: 'plan', attempt: 1 };
+    const events = [
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt }),
+      eventBuilders['step.scheduled']({ ...at, deadlineAt }),
+      eventBuilders['step.started']({
+        at: when,
+        ...at,
+        session: {
+          id: id(1),
+          agent: 'claude_api',
+          asked: 'claude_sub',
+          worktree: 'work/1-1/plan/1',
+        },
+      }),
+      eventBuilders['step.finished']({ at: when, ...at, outcome: succeeded }),
+    ].map((event) => Event.parse(event));
+    const batch = fold(events).batches.get('1-1');
+    assert.ok(batch);
+
+    const text = formatReplay(
+      batch,
+      events.map((event, i) => ({ id: i + 1, event })),
+    );
+
+    assert.match(
+      stepLine(text, 'plan'),
+      /finished: succeeded, agent claude_api\b.*\basked(?: for)?:? claude_sub\b/,
+    );
+  });
+
   it('puts the agent after the outcome’s own text of a failed attempt', () => {
     const line = stepLine(
       replayOf({ stepId: 'plan', agent: 'claude_api', outcome: crashed }),

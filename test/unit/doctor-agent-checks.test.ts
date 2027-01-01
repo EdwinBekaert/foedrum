@@ -117,6 +117,51 @@ describe('doctor and the models of the levels in use', () => {
   });
 });
 
+describe('doctor and the backups of each step’s agent', () => {
+  /** The lines of doctor's report on the step `step`: its own, and those indented under it. */
+  const stepBlock = (report: string, step: string): string => {
+    const lines = report.split('\n');
+    const at = lines.findIndex((line) => line.startsWith(`  ${step}:`));
+    assert.ok(at >= 0, report);
+    const end = lines.findIndex((line, index) => index > at && !line.startsWith('    '));
+    return lines.slice(at, end === -1 ? lines.length : end).join('\n');
+  };
+
+  it('lists the backups of each step’s agent in their order', async () => {
+    const think = (id: string, agent?: string) =>
+      brewerStep(id, 'thinker', {
+        model: 'light',
+        effort: 'small',
+        ...(agent === undefined ? {} : { agent }),
+      });
+    const brewery = breweryOf({
+      // A chain whose order is not that of its names.
+      models: {
+        claude_sub: { backup: 'claude_spare' },
+        claude_spare: { ...WHOLE_AGENT, backup: 'claude_api' },
+        claude_api: WHOLE_AGENT,
+        codex_sub: { ...WHOLE_AGENT, backup: 'codex_api' },
+        codex_api: WHOLE_AGENT,
+      },
+      files: {
+        'recipes/think.jsonc': recipeText('think', [
+          think('first'),
+          think('second', 'codex_sub'),
+          think('third', 'codex_api'),
+        ]),
+        'brewers/thinker.md': brewerText('thinker'),
+      },
+    });
+
+    const { report } = await doctorOn(brewery, machine().exec);
+
+    assert.match(stepBlock(report, 'think first'), /\bclaude_spare\b[\s\S]*\bclaude_api\b/);
+    assert.doesNotMatch(stepBlock(report, 'think first'), /codex_/);
+    assert.match(stepBlock(report, 'think second'), /\bcodex_sub\b[\s\S]*\bcodex_api\b/);
+    assert.doesNotMatch(stepBlock(report, 'think third'), /claude_|codex_sub/);
+  });
+});
+
 describe('doctor and what the agent cannot do', () => {
   const MARKED = 'keep a brewer from the network';
   const marked = (t: TestContext): void => {

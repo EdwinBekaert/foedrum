@@ -24,6 +24,9 @@ export const ASK_KEPT_MS = 60_000;
 
 const ASK_TIMEOUT_MS = 10_000;
 
+/** A version answer that says nothing of the agent, for when the real one is not what is asked. */
+const ANY_VERSION = { exitCode: 0, output: '0.0' };
+
 /** An agent of a chain that an attempt does not start on, why, and when it is tried again. */
 interface Passed {
   name: string;
@@ -53,13 +56,22 @@ interface Asked {
 
 export type Choose = (asked: Asked) => Promise<Choice>;
 
-type AgentChain = Choose & {
+export type AgentChain = Choose & {
   /** The version claude reports, kept as the chain's other answers are. */
   claudeVersion: () => Promise<string | undefined>;
+  /**
+   * Why a person must put `agent` right: no program or no login, or else a key among `remembered`
+   * that was refused; undefined when neither.
+   */
+  needsPerson: (
+    agent: Agent,
+    remembered: readonly Remembered[],
+  ) => Promise<{ why: string; fix: string } | undefined>;
 };
 
 interface AgentChainDeps {
-  setup: Pick<ServeSetup, 'claude' | 'brewerEnv' | 'workRoot'>;
+  /** `claude` is absent where none is on the PATH. */
+  setup: Pick<ServeSetup, 'brewerEnv' | 'workRoot'> & { claude: string | undefined };
   /** Runs claude's version and login asks, outside any sandbox: one would hide the login. */
   exec: ExecProcess;
   clock: () => Date;
@@ -75,7 +87,8 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     const at = clock().getTime();
     const known = kept.get(key);
     if (known !== undefined && at - known.at < ASK_KEPT_MS) return known.answer;
-    const answer = exec(setup.claude, args, {
+    // Asked only once `factsOf` found a claude.
+    const answer = exec(setup.claude as string, args, {
       cwd: setup.workRoot,
       env: buildBrewerEnv({ ...setup.brewerEnv, brewer: {}, platform: process.platform }),
       timeoutMs: ASK_TIMEOUT_MS,
@@ -84,13 +97,26 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
     return answer;
   };
   const factsOf = async (agent: Agent): Promise<Omit<ServeFacts, 'remembered'>> => {
+    if (setup.claude === undefined) return { version: undefined, login: undefined };
     const version = await ask(['--version']);
     const login = hasOwnLogin(agent.settings) ? undefined : await ask(LOGIN_CHECK_ARGS);
     // An ask cut off at its deadline says nothing of the agent, so it holds nothing against it.
-    return {
-      version: version.killed === undefined ? version : { exitCode: 0, output: '0.0' },
-      login,
-    };
+    return { version: version.killed === undefined ? version : ANY_VERSION, login };
+  };
+  const programOfAgent = (agent: Agent) =>
+    programFor(agent.kind, { agent: claudeAgent, programOf });
+  const needsPerson: AgentChain['needsPerson'] = async (agent, remembered) => {
+    const program = programOfAgent(agent);
+    const ready = program.canServe('', { ...(await factsOf(agent)), remembered: [] });
+    if (!ready.serves && ready.fix !== undefined) return { why: ready.why, fix: ready.fix };
+    // A refused key waits on a person until a reply, however long ago it was refused: asked of the
+    // memory alone, so that nothing else answers for it.
+    const key = program.canServe('', {
+      version: ANY_VERSION,
+      login: undefined,
+      remembered: remembered.filter((each) => 'refusedKey' in each),
+    });
+    return key.serves ? undefined : { why: key.why, fix: 'put the key of its login right' };
   };
 
   const choose: Choose = async ({ asked, agents, model, lacks, batchId, met }) => {
@@ -111,7 +137,7 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
         passed.push({ name, why: lacking });
         continue;
       }
-      const program = programFor(agent.kind, { agent: claudeAgent, programOf });
+      const program = programOfAgent(agent);
       const facts = await factsOf(agent);
       const remembered = memory(clock(), batchId)(name);
       const answer = program.canServe(on, { ...facts, remembered });
@@ -132,17 +158,19 @@ export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps)
   };
   return Object.assign(choose, {
     claudeVersion: async () => printedVersion(await ask(['--version'])),
+    needsPerson,
   });
 };
 
+/** Why an agent was passed over, and when it is tried again where that is known. */
+export const passedWhy = ({ why, until }: Passed): string =>
+  until === undefined
+    ? why
+    : `${why}; it is tried again after ${utcMinute(new Date(until).toISOString())}`;
+
 /** What serve says of an agent passed over, on one line. */
-const passedLine = ({ name, why, until }: Passed): string => {
-  const again =
-    until === undefined
-      ? ''
-      : `; it is tried again after ${utcMinute(new Date(until).toISOString())}`;
-  return `the agent ${name} cannot serve: ${why}${again}`;
-};
+const passedLine = (passed: Passed): string =>
+  `the agent ${passed.name} cannot serve: ${passedWhy(passed)}`;
 
 /** Why nothing of the chain of `asked` can run the work, a line for each of its agents. */
 export const noneServes = (asked: string, passed: readonly Passed[]): string =>
