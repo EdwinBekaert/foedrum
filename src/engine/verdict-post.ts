@@ -23,7 +23,7 @@ import type { Recipes } from './recipes.ts';
 import { finishedReviews, leftProblems, undecidedProblems } from './review-follow-up.ts';
 import { checkedHead, verdictOn } from './review-verdict.ts';
 import { type Repositories, recipesFor } from './shelf.ts';
-import { mayName } from './sibling-pull-requests.ts';
+import { mayHold } from './sibling-pull-requests.ts';
 import { shortSha } from './status-comment.ts';
 
 /** The most unread files and commands a message names, and the longest of one. */
@@ -206,14 +206,7 @@ export const verdictEffects = (options: VerdictEffectsOptions): DriverEffects =>
     apply: async (key, signal) => {
       const { batch, verdict, fixed, repo, number } = dueFor(key);
       await visibility.read(signal);
-      const own = repo.toLowerCase();
-      const may: May = (text) =>
-        named.every(
-          (other) =>
-            other.toLowerCase() === own ||
-            !text.toLowerCase().includes(other.toLowerCase()) ||
-            mayName(visibility.of, repo, other),
-        );
+      const may: May = (text) => mayHold(visibility.of, repo, named, text);
       const body = markedComment(verdictText(batch, verdict, may, fixed), key);
       return { comment: commentId(await host.create(repo, number, body, signal)) };
     },

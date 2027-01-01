@@ -3,13 +3,14 @@
 
 import type { ReviewPromptInput } from '../brewers/review-session.ts';
 import { messageOf } from '../platform/errors.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import type { ReviewEnd } from '../schemas/review.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { Batch, HeadReview, State } from './fold.ts';
 import { knownCommits } from './pull-request.ts';
 import { leftProblems, unsolvedProblems } from './review-follow-up.ts';
 import { keptText, reviewEnd } from './review-record.ts';
-import type { ReviewSession } from './review-session.ts';
+import type { ReviewRules, ReviewSession } from './review-session.ts';
 
 const STOPPED = 'serve stopped while it ran';
 const ENDED = 'the pull request was merged or closed before it ran';
@@ -26,6 +27,8 @@ export interface ReviewRunsOptions {
   session: ReviewSession;
   /** The texts a review of the pull request `url` of `batch` reads. */
   inputs: (batch: Batch, url: string, signal: AbortSignal) => Promise<ReviewPromptInput>;
+  /** The house-yeast rules of `repo` as they are now, read as a review of it starts. */
+  rules?: (repo: string) => ReviewRules;
   /** How many may run at once, read at each poll. */
   limit: () => number;
   /** Stops the reviews that run. */
@@ -40,6 +43,7 @@ export const createReviewRuns = ({
   clock,
   session,
   inputs,
+  rules,
   limit,
   signal,
   failed,
@@ -73,6 +77,7 @@ export const createReviewRuns = ({
         head,
         ...(files === undefined ? {} : { files }),
         ...(followUp === undefined ? {} : { followUp }),
+        ...(rules === undefined ? {} : { rules: rules(pullRequestOf(pullRequest).repo) }),
       };
       const result = await session(request, signal);
       signal.throwIfAborted();

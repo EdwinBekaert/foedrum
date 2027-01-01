@@ -9,9 +9,10 @@ import type { Surface } from '../schemas/events.ts';
 import { BREWERY, Lesson } from '../schemas/lesson.ts';
 import type { State } from './fold.ts';
 import { editGuidance } from './guidance-edit.ts';
-import { evidenceOfSources, ruleExcepted } from './learning-list.ts';
+import { evidenceOfSources, type MayQuote, ruleExcepted } from './learning-list.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { unlinked } from './pull-request.ts';
+import { mayHold, mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 
 /** Files by their path from the root of the repository or Brewery that holds them. */
 export type BaseFiles = Readonly<Record<string, string>>;
@@ -25,6 +26,15 @@ export interface TargetRepository {
   /** Where its rules are kept: in the repository's own `.foedrum/house-yeast/`, or in the Brewery. */
   houseYeast: 'repo' | 'brewery';
   files: BaseFiles | undefined;
+}
+
+/** Who reads the pull requests a plan opens. */
+export interface Readers {
+  visibility: VisibilityOf;
+  /** The Brewery's `owner/name`, which the change of `brewery` goes to. */
+  brewery: string;
+  /** The Brewery's repositories and itself, which a text is read for. */
+  named: readonly string[];
 }
 
 export interface PlanInput {
@@ -41,6 +51,8 @@ export interface PlanInput {
   /** The Brewery's files at its base; undefined where its clone reads none. */
   brewery: BaseFiles | undefined;
   repositories: readonly TargetRepository[];
+  /** Without it no pull request quotes what a lesson says. */
+  readers?: Readers | undefined;
 }
 
 export interface ChangedFile {
@@ -112,9 +124,22 @@ export const planLearningChanges = ({
   today,
   brewery,
   repositories,
+  readers,
 }: PlanInput): LearningChanges => {
   const pending = new Map<string, Pending>();
   const leftOut: LearningChanges['leftOut'] = [];
+
+  /** What the pull request of the change to `to` may quote of a lesson. */
+  const mayQuoteIn =
+    (to: string): MayQuote =>
+    (from, text) => {
+      if (readers === undefined) return false;
+      const { visibility, brewery, named } = readers;
+      const at = to === BREWERY ? brewery : to;
+      // The lesson is about `from`'s code, so its text counts as naming it.
+      const own = from.toLowerCase() === at.toLowerCase() || mayName(visibility, at, from);
+      return own && mayHold(visibility, at, named, text);
+    };
 
   // A case-insensitive file system holds one file for two spellings, so a base is read that way.
   /** The path `base` holds the file of `path` by, in whatever case; undefined when it holds none. */
@@ -303,7 +328,7 @@ export const planLearningChanges = ({
     change.entries.push(
       [
         `- ${placed.line}: ${unlinked(quoted(withoutLeaks(lesson.text)))}`,
-        ...evidenceOfSources(state, sources, ruleExcepted(lesson)).map(
+        ...evidenceOfSources(state, sources, ruleExcepted(lesson), mayQuoteIn(placed.repo)).map(
           (line) => `  - ${unlinked(withoutLeaks(line))}`,
         ),
       ].join('\n'),

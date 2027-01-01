@@ -73,7 +73,7 @@ export const reviewSessionOf = ({
   platform,
 }: ReviewSessionDeps): ReviewSession => {
   const { workRoot, models, brewerEnv } = setup;
-  return async ({ inputs, pullRequest, head, files, followUp, left }, signal) => {
+  return async ({ inputs, pullRequest, head, files, followUp, left, rules }, signal) => {
     try {
       // The setup runs the pull request's code, and a request may be in the log without the
       // command's own check of this machine.
@@ -95,17 +95,14 @@ export const reviewSessionOf = ({
         signal,
       );
       // Read where the branch merges into, so a rule the pull request adds holds nothing for it.
-      const fromBrewery = breweryRules(
-        setup.houseYeast ?? [],
-        repo,
-        repository.houseYeast ?? 'repo',
-      );
+      const { files: breweryFiles, keptIn } = rules ?? {
+        files: setup.houseYeast ?? [],
+        keptIn: repository.houseYeast ?? 'repo',
+      };
+      const fromBrewery = breweryRules(breweryFiles, repo, keptIn);
       const why = rulesNotRead(repo);
       const read = createCloneReads({ git, clone: () => clone }).gitIn(repo, why);
-      const kept =
-        repository.houseYeast === 'brewery'
-          ? fromBrewery.repository
-          : await rulesAt(read, why, tip);
+      const kept = keptIn === 'brewery' ? fromBrewery.repository : await rulesAt(read, why, tip);
       const layers = { brewery: fromBrewery.brewery, repository: kept };
       const tree = openPullRequestTree({ git, clone, own });
       const at = { number, head, tip, baseFolder: BASE_FOLDER, from: followUp?.since };

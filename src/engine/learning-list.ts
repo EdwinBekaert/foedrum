@@ -3,7 +3,7 @@
 // accepted. Pure: no process starts.
 
 import { quoted } from '../checks/quoted.ts';
-import type { AttemptReads, Receipt } from '../schemas/events.ts';
+import { type AttemptReads, pullRequestOf, type Receipt } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
 import type {
   Lesson,
@@ -102,19 +102,31 @@ export const lessonsOf = (batch: Batch) => {
   }));
 };
 
+/** Whether an evidence line may quote `text` of a lesson from the repository `from`. */
+export type MayQuote = (from: string, text: string) => boolean;
+
+/** What stands for the problem and reason of a lesson its readers may not see. */
+const NOT_QUOTED = '[left out: this pull request may not name what it is about]';
+
 /**
  * What a person said in the lesson a proposal cites; none when the store holds no such lesson. The
  * line reaches GitHub and the log holds the computer's user name only, so it names no one.
  */
-const lessonEvidence = (state: State, { batch, lesson }: LessonCite): string[] => {
+const lessonEvidence = (
+  state: State,
+  { batch, lesson }: LessonCite,
+  mayQuote: MayQuote,
+): string[] => {
   const found = state.batches.get(batch);
   const cited = found === undefined ? undefined : lessonsOf(found)[lesson - 1];
   if (cited === undefined) return [];
   const { said, problem } = cited;
   const why = said.why === undefined ? '' : `: ${quotedWithoutSecrets(said.why)}`;
-  return [
-    `evidence ${batch} lesson#${lesson}: ${quotedWithoutSecrets(problem.what)} (always ${said.outcome}${why}), said by ${decider('a person', said.via)}`,
-  ];
+  const { repo } = pullRequestOf(said.pullRequest);
+  const told = mayQuote(repo, `${problem.what} ${said.why ?? ''}`)
+    ? `${quotedWithoutSecrets(problem.what)} (always ${said.outcome}${why})`
+    : `${NOT_QUOTED} (always ${said.outcome})`;
+  return [`evidence ${batch} lesson#${lesson}: ${told}, said by ${decider('a person', said.via)}`];
 };
 
 /** The sources among `sources` that are attempts, which alone can be proved. */
@@ -127,8 +139,13 @@ export const attemptSources = (sources: readonly LessonSource[]): ProposalSource
  * then the counts of its receipt, then, for an exception to `rule`, its dismissals of that rule.
  * None for an attempt that did not finish, or that the store does not hold.
  */
-const evidenceOf = (state: State, source: LessonSource, rule: string | undefined) => {
-  if ('lesson' in source) return lessonEvidence(state, source);
+const evidenceOf = (
+  state: State,
+  source: LessonSource,
+  rule: string | undefined,
+  mayQuote: MayQuote,
+) => {
+  if ('lesson' in source) return lessonEvidence(state, source, mayQuote);
   const { batch, step, attempt } = source;
   const found = state.batches.get(batch)?.steps.get(step)?.attempts.get(attempt);
   if (found?.phase !== 'finished') return [];
@@ -155,18 +172,20 @@ const evidenceOf = (state: State, source: LessonSource, rule: string | undefined
 /**
  * The evidence an option quotes for `sources`: each distinct source once, where it is first cited,
  * the first `MOST_SOURCES_SHOWN` that have evidence as one part each, then how many more sources
- * there were, those without evidence included. `rule` is the one an exception is for.
+ * there were, those without evidence included. `rule` is the one an exception is for, and
+ * `mayQuote` holds back what a lesson says from readers who may not see where it comes from.
  */
 export const evidenceOfSources = (
   state: State,
   sources: readonly LessonSource[],
   rule?: string,
+  mayQuote: MayQuote = () => true,
 ): string[] => {
   const distinct = sources.filter(
     (source, at) => sources.findIndex((first) => sameSource(first, source)) === at,
   );
   const shown = distinct
-    .flatMap((source) => evidenceOf(state, source, rule))
+    .flatMap((source) => evidenceOf(state, source, rule, mayQuote))
     .slice(0, MOST_SOURCES_SHOWN);
   const more = distinct.length - shown.length;
   return [...shown, ...(more > 0 ? [`and ${more} more source${more === 1 ? '' : 's'}`] : [])];

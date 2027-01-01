@@ -742,6 +742,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
               const brief = latestBrief(log.state(), batch.id).latest?.comment;
               return reviewInputs(url, await issueOf(batch, stopped), brief, stopped);
             },
+            rules: (repo) => ({
+              files: live.setup().houseYeast ?? [],
+              keptIn: repositoryIn(live.setup(), repo)?.houseYeast ?? 'repo',
+            }),
             limit: () => atOnce() - (fixing?.sessions() ?? 0),
             signal: runs,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),

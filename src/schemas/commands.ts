@@ -509,6 +509,11 @@ export const SendBackCommand = z
   .refine(
     ({ points, numbers }) => points !== undefined || numbers.length === 0,
     'Give the numbers of problems after --points',
+  )
+  // With the note forgotten, a number of the list would be read as it.
+  .refine(
+    ({ points, note }) => points === undefined || !/^\d+$/.test(note),
+    'The note is only a number: give the note before --points',
   );
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
 

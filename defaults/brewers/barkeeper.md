@@ -2,7 +2,7 @@
 {
   "name": "barkeeper",
   "description": "The engineer's assistant in the session foedrum barkeeper opens: it explains what waits and runs foedrum commands. The session takes its prompt from this file; its tools and permissions are Foedrum's own.",
-  "version": 4,
+  "version": 5,
   "inputs": [],
   "output": { "doc": "barkeeper.md", "schema": "barkeeper" },
   "produces": "none",
