@@ -228,6 +228,22 @@ describe('a start that may take over a worktree', () => {
     assert.equal(start.worktree, undefined);
   });
 
+  it('names the attempt that ran on the other kind when a worktree is taken over again', async () => {
+    // claude made the worktree, the other kind took it over, and claude takes it over again.
+    const events = [...takenOver().slice(1), scheduled(3)];
+    const backups = {
+      backed: () => true,
+      pick: async () => ({ agent: 'claude_sub' }),
+      kindOf: (agent: string) => KINDS[agent],
+    };
+
+    const start = await startOf(3, events, { backups });
+
+    assert.equal(start.session?.agent, 'claude_sub');
+    assert.equal(start.session?.workingCopyOf, 1);
+    assert.equal(start.session?.fallback, 'plan#2 ran on another kind of agent');
+  });
+
   it('merges no base into a worktree it takes over for a step that was not sent back', async () => {
     const manager = fakeWorktrees();
     const merged: string[] = [];
