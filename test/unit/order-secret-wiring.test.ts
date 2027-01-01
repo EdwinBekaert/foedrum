@@ -152,7 +152,7 @@ describe('wireDriver: the secret scan of a claimed issue', () => {
         kind: 'failed',
         retryable: false,
         reason:
-          'the input "order" was not read: the issue changed after it was approved, before the brewer read it',
+          'the brewer could not start: the input "order" was not read: the issue changed after it was approved, before the brewer read it',
       },
     ]);
     assert.equal(laneOf(driver)?.kind, 'stuck');

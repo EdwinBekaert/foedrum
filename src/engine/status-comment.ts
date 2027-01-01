@@ -55,6 +55,7 @@ import {
   stuckOnFailing,
 } from './fold.ts';
 import { handoversOf } from './handover.ts';
+import { groupedLabel } from './issue-claims.ts';
 import { keptRound } from './lens-rounds.ts';
 import { awaitingOf, namedIn } from './merge-after.ts';
 import { briefLine } from './merge-brief.ts';
@@ -163,7 +164,7 @@ const scanned = 1_000;
  */
 const longestOption = 4_000;
 const optionsBudget = 30_000;
-/** How many assumptions of one step the comment shows. */
+/** How many assumptions of one step the comment shows, beside each report left out. */
 const mostAssumptions = 10;
 /** How many questions of a batch Stuck for input the comment shows, and options of each. */
 const mostQuestions = 10;
@@ -1546,13 +1547,24 @@ const learningsLeftOut = (batch: Batch): string[] =>
     });
   });
 
-/** The assumptions of the latest out doc of `stepId` that succeeded. */
-const assumptionsOf = (batch: Batch, stepId: string, told: Told): string[] => {
+/** Whether an assumption names a report left out of a ticket of several, by the label it says to take off. */
+const isLeftOutReport = (text: string): boolean => text.includes(groupedLabel);
+
+/** The assumptions of the latest out doc of `stepId` that succeeded, those `wanted` keeps. */
+const assumptionsOf = (
+  batch: Batch,
+  stepId: string,
+  told: Told,
+  wanted: (text: string) => boolean,
+): string[] => {
   const done = latestSucceeded(batch, stepId);
   if (done === undefined) return [];
   const parsed = OutDocAssumptions.safeParse(done.output);
   if (!parsed.success) return [];
-  return parsed.data.assumptions.map((text) => told(text, stepId)).filter((text) => text !== '');
+  return parsed.data.assumptions
+    .filter(wanted)
+    .map((text) => told(text, stepId))
+    .filter((text) => text !== '');
 };
 
 /** The first `most` of `all` as lines of `stepId`, and a line that counts the rest, as `rest`. */
@@ -1617,12 +1629,13 @@ const assumptionLines = (
       planOf(latestSucceeded(batch, stepId)?.output) === undefined
         ? told
         : (text, of, most) => told(text, of, most, summaryOf);
-    const shown = capped(
-      stepId,
-      assumptionsOf(batch, stepId, summed),
-      mostAssumptions,
-      (text) => text,
-    );
+    // Each, and first: a person must take the label off it before the merge.
+    const leftOut = assumptionsOf(batch, stepId, summed, isLeftOutReport);
+    const others = assumptionsOf(batch, stepId, summed, (text) => !isLeftOutReport(text));
+    const shown = [
+      ...capped(stepId, leftOut, leftOut.length, (text) => text),
+      ...capped(stepId, others, mostAssumptions, (text) => text),
+    ];
     return shown.length === 0
       ? []
       : [...shown, ...fullPlanLine(batch, stepId, stateBranchUrl, planComment)];
