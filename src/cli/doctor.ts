@@ -926,10 +926,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(checks !== undefined && tools.claude === undefined
       ? []
       : requiredProblems('claude', tools.claude, CLAUDE_INSTALL)),
-    // With agents known and none claude's, it stops no start: that session refuses an old one itself.
-    ...(claudeChecked
-      ? []
-      : oldClaudeProblems(tools.claude).map((old) => ({ ...old, required: checks === undefined }))),
+    ...(claudeChecked ? [] : oldClaudeProblems(tools.claude)),
     ...(checks?.problems ?? []),
     // Optional: only a Lab tech's step needs it, and it stops there with the same line.
     ...(tools['agent-browser'] === undefined

@@ -30,7 +30,7 @@ describe('doctor on a claude older than its object needs', () => {
     ]);
   });
 
-  it("says it for the Barkeeper, stopping no start, where no agent in use is claude's object", (t: TestContext) => {
+  it("says it for the Barkeeper where no agent in use is claude's object", (t: TestContext) => {
     // Found before claude's own under its kind's name, the one kind models.jsonc takes: the agent
     // in use then runs on another object than the Barkeeper's.
     const known = AGENTS as AgentProgram[];
@@ -39,6 +39,6 @@ describe('doctor on a claude older than its object needs', () => {
       known.shift();
     });
 
-    assert.deepStrictEqual(saidOfOldClaude(), [{ required: false, what: OLD }]);
+    assert.deepStrictEqual(saidOfOldClaude(), [{ required: true, what: OLD }]);
   });
 });
