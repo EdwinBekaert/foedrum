@@ -3,8 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { retryInputOf } from '../../src/brewers/attempt-retries.ts';
 import { ranIn } from '../../src/engine/ran-in.ts';
-import { afterOverrun, resumeOf } from '../../src/engine/session-resume.ts';
+import { afterAnswer, afterOverrun, resumeOf } from '../../src/engine/session-resume.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
@@ -50,6 +51,48 @@ describe('resumeOf', () => {
       session: id(1),
       from: plan(1),
       worktree: worktree(1),
+    });
+  });
+
+  describe('after a move to a backup whose session claude never opened', () => {
+    /** Attempt 2, scheduled by `second`, whose key was refused as it resumed the first session. */
+    const refused = (second: Event): Event[] => [
+      second,
+      eventBuilders['step.started']({
+        ...plan(2),
+        session: { id: id(1), agent: 'api', worktree: worktree(1).path, resumes: id(1) },
+      }),
+      eventBuilders['step.finished']({
+        ...plan(2),
+        outcome: { kind: 'failed', retryable: false, reason: 'the key was refused' },
+        refusedKey: true,
+        movedOn: true,
+      }),
+    ];
+    const first = {
+      kind: 'resume',
+      session: id(1),
+      from: plan(1),
+      worktree: worktree(1),
+    } as const;
+
+    it('resumes the session that run was to resume, and is told why the run before it failed', () => {
+      const batch = batchOf([...fresh(1), ...refused(scheduled(2)), scheduled(3)]);
+
+      assert.deepStrictEqual(resumeOf(batch, plan(3)), first);
+      assert.match(retryInputOf(batch, plan(3))?.text ?? '', /crashed/);
+    });
+
+    it('resumes the session that asked, still as the attempt that gets the answers', () => {
+      const asked: StepOutcome = {
+        kind: 'needs_input',
+        questions: [{ q: 'Which flag?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' }],
+      };
+      const answered = eventBuilders['step.scheduled']({ ...plan(2), deadlineAt, answered: true });
+      const batch = batchOf([...fresh(1, asked), ...refused(answered), scheduled(3)]);
+
+      assert.deepStrictEqual(resumeOf(batch, plan(3)), first);
+      assert.equal(afterAnswer(batch, plan(3)), true);
     });
   });
 

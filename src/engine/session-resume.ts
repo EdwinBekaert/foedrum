@@ -44,15 +44,23 @@ export const unreached = (attempt: Attempt | undefined): boolean =>
   lackedGitHub(attempt) || (attempt?.phase === 'finished' && attempt.unserved === true);
 
 /**
+ * Whether `attempt` did no work its retry could go on with: it never ran, or it moved on to a
+ * backup before claude opened its session, as when its key was refused at the start.
+ */
+const openedNothing = (attempt: Attempt): boolean =>
+  unreached(attempt) ||
+  (attempt.phase === 'finished' && attempt.movedOn === true && !claudeStarted(attempt));
+
+/**
  * The attempt that attempt `n` of `step` starts as: `n` itself, or, for the retry of an attempt
- * that never ran, the first of the attempts that never did. That one never ran, so what `n`
- * resumes and is told is what that one would have.
+ * that opened no session, the first of the attempts in a row that opened none: what `n` resumes and
+ * is told is what that one would have.
  */
 export const startsAs = (step: Step | undefined, n: number): number => {
   let start = n;
   while (step?.attempts.get(start)?.retry === true) {
     const before = attemptBefore(step, start);
-    if (before === undefined || !unreached(before)) break;
+    if (before === undefined || !openedNothing(before)) break;
     start = before.attempt;
   }
   return start;
@@ -390,12 +398,12 @@ export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
 export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
   if (answeredAttemptOf(batch, ref)?.answered !== true) return false;
   const step = batch.steps.get(ref.stepId);
-  // A try that never ran is passed over: the first after it, in its place, is judged.
+  // A try that opened no session is passed over: the first after it, in its place, is judged.
   let ran = step?.attempts.get(ref.attempt);
   let attempt = ran;
   while (step !== undefined && attempt?.retry === true) {
     attempt = attemptBefore(step, attempt.attempt);
-    if (!unreached(attempt)) ran = attempt;
+    if (attempt !== undefined && !openedNothing(attempt)) ran = attempt;
   }
   return ran?.phase !== 'scheduled' && ran?.session?.resumes !== undefined && claudeStarted(ran);
 }

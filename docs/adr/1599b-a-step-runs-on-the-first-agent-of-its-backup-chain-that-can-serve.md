@@ -32,6 +32,7 @@ An agent that hits a usage limit or has its key refused stops the batch until th
 - An `unserved` attempt never ran, like one that could not reach GitHub: its retry resumes and is told what it would have, and the status comment lists only the first of a run of attempts that never ran.
   The driver waits only for GitHub.
 - The attempt after a move resumes the session in its worktree.
+  A run that moved on before claude opened its session did no work, so the attempt after it resumes and is told what that run would have.
   A resume that finds no session, on another agent than one whose login the session may be under, costs no try, and the next attempt starts a fresh one there.
 
 ### The account switch

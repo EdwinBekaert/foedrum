@@ -110,8 +110,15 @@ const replied = (session: Session): AttemptEnd => ({
   usage,
   session: report(session),
 });
-/** The end the runner would record of a run that showed `facts`. */
-const stopped = (session: Session, facts: Partial<AttemptFacts>): AttemptEnd => ({
+/**
+ * The end the runner would record of a run that showed `facts`. A key is refused before claude
+ * opens the session, so that run reports none, unless it `opened` one first.
+ */
+const stopped = (
+  session: Session,
+  facts: Partial<AttemptFacts>,
+  opened = facts.refusedKey !== true,
+): AttemptEnd => ({
   ending: settleAttempt(
     {
       exit: { kind: 'unstartable', reason: 'claude ended' },
@@ -123,7 +130,7 @@ const stopped = (session: Session, facts: Partial<AttemptFacts>): AttemptEnd => 
     },
     session.limits,
   ),
-  session: report(session),
+  ...(opened ? { session: report(session) } : {}),
 });
 
 /** `at` as claude writes a reset, in this machine's time zone. */
@@ -270,6 +277,38 @@ describe('a step and its agent’s backup chain', () => {
     c.onTap('12-1');
   });
 
+  it('goes on with the session of the first agent past a backup whose key was refused at its start', async () => {
+    const c = cellarWith(TRIO);
+
+    await c.brew(12, (session, agent) => {
+      if (agent === 'claude_sub') {
+        return stopped(session, { outOfTokens: windowLimit(resetsIn(2 * HOUR)) });
+      }
+      return agent === 'claude_api' ? stopped(session, { refusedKey: true }) : undefined;
+    });
+
+    assert.deepStrictEqual(c.agents('12-1'), ['claude_sub', 'claude_api', 'claude_spare']);
+    const [first, , third] = c.started('12-1');
+    assert.equal(third?.id, first?.id);
+    assert.equal(third?.resumes, first?.id);
+    const { args } = claudeAgent.runTask(c.cellar.session('12-1', 'brew', 3).plan);
+    assert.ok(args.includes('--allow-account-switch'), args.join(' '));
+    c.onTap('12-1');
+  });
+
+  it('starts a new session on the backup when the first agent never opened one', async () => {
+    const c = cellarWith();
+
+    await c.brew(12, (session, agent) =>
+      agent === 'claude_sub' ? stopped(session, { refusedKey: true }) : undefined,
+    );
+
+    const [first, second] = c.started('12-1');
+    assert.equal(second?.resumes, undefined);
+    assert.notEqual(second?.id, first?.id);
+    c.onTap('12-1');
+  });
+
   it('a chain of three uses the first that can serve', async () => {
     const c = cellarWith(TRIO);
     c.claude.state.loggedIn = false;
@@ -367,7 +406,9 @@ describe('a step and its agent’s backup chain', () => {
     // Two tries: a second one is left after the retry only when the unserved attempt cost none.
     const twoTries = brewer.replace('"maxAttempts": 1', '"maxAttempts": 2');
     const c = cellarWith(PAIR, [['brew']], [{ path: 'brewers/cellarman.md', text: twoTries }]);
-    await c.brew(12, (session) => stopped(session, { refusedKey: true }));
+    await c.brew(12, (session, agent) =>
+      stopped(session, { refusedKey: true }, agent === 'claude_sub'),
+    );
     assert.equal(c.lane('12-1')?.kind, 'stuck', c.cellar.story());
 
     const decision = c.cellar
