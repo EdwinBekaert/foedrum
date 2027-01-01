@@ -115,7 +115,7 @@ It says `waiting_for_github` at each wait, with its length and why.
 While a batch waits, a read before its next start that cannot reach GitHub makes it wait again, and is no failed reading.
 The wait holds the scheduled attempt's deadline (`take`, `step.rescheduled`), and counts toward the mark at every tick, but never as a failed reading, so the batch is marked after an hour and never goes Stuck for it.
 It ends once a try works, or the batch is paused or no longer brewing, or another driver takes it over.
-The status comment's path lists only the first of a run of attempts that could not reach GitHub.
+The status comment's path lists only the first of a run of attempts that never ran: those that could not reach GitHub, and those no agent of a [backup chain](usage-window.md#the-backup-chain) could serve, which the driver does not wait for.
 A state-branch stop still rejects the tick, a stop signal is read between ticks, a lost lease is `batch_lost`, a lost lock is not seen in a tick at all, and a fault in the tick's own uses of the store is `tick_failed`.
 `foedrum brew` also reads its stop signal inside a tick: the one under way begins no further start or effect, with a lauter session or without one ([ADR 2256a](../../adr/2256a-a-stopped-brew-records-its-lauter-session-s-end-before-it-closes.md)).
 A serve that stops with Ctrl+C records no end of its running attempts: the next serve of the same owner expires their leases at its start, loses them, and starts them again without a person and without spending an attempt until a step has lost two in a row, saying so in its first lines ([ADR 0529](../../adr/0529-an-attempt-lost-because-its-driver-stopped-counts-against-no-attempt-and-the-next-serve-starts-it-again.md)).

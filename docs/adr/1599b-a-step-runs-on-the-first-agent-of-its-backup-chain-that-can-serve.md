@@ -1,6 +1,6 @@
 # 1599b. A step runs on the first agent of its backup chain that can serve, and goes back by itself
 
-Date: 2027-01-01 · Status: Accepted · Amends [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md) (a usage limit or a refused key of an agent with a backup no longer waits for the engineer), [0091](0091-a-run-out-usage-window-blocks-on-the-environment.md) and [0129](0129-a-spend-limit-or-a-too-low-credit-balance-blocks-on-the-environment.md) (such an attempt still ends blocked, but its step goes on on the backup), [0117](0117-a-retry-resumes-the-session-of-the-attempt-before-it-in-that-attempt-s-worktree.md) (the attempt after a move resumes whatever `retryMode` says), [0688a](0688a-only-the-named-agent-s-login-reaches-a-brewer.md) (a backup's login reaches a brewer too, since the named agent names it), [1599a](1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md) (a step, a review session, a small fix and the sanitizer may run on a backup of their agent, and doctor and serve's start ask the backups too), [1600g](1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md) (a chain asks again before each start, and an agent that cannot serve refuses serve's start only when none of a chain can) and [1671c](1671c-a-brewer-attempt-records-its-agent-and-no-login-source.md) (`step.started` also records the agent the attempt asked for, when it ran on another)
+Date: 2027-01-01 · Status: Accepted · Amends [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md) (a usage limit or a refused key of an agent with a backup no longer waits for the engineer), [0091](0091-a-run-out-usage-window-blocks-on-the-environment.md) and [0129](0129-a-spend-limit-or-a-too-low-credit-balance-blocks-on-the-environment.md) (such an attempt still ends blocked, but its step goes on on the backup), [0117](0117-a-retry-resumes-the-session-of-the-attempt-before-it-in-that-attempt-s-worktree.md) (the attempt after a move resumes whatever `retryMode` says), [0688a](0688a-only-the-named-agent-s-login-reaches-a-brewer.md) (a backup's login reaches a brewer too, since the named agent names it), [1599a](1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md) (a step, a review session, a small fix and the sanitizer may run on a backup of their agent, and doctor and serve's start ask the backups too), [1600g](1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md) (a chain asks again before each start, and an agent that cannot serve refuses serve's start only when none of a chain can) and [1671c](1671c-a-brewer-attempt-records-its-agent-and-no-login-source.md) (`step.started` also records the agent the attempt asked for, when it ran on another) and [2131](2131-an-attempt-that-cannot-reach-github-at-its-start-waits-and-tries-again-and-spends-no-attempt.md) (an attempt no agent could serve is passed over as one that could not reach GitHub is, with no wait)
 
 ## Context
 An agent that hits a usage limit or has its key refused stops the batch until the engineer switches the agent or waits (ADR 1597), though `models.jsonc` may name another login that could do the work.
@@ -27,13 +27,17 @@ An agent that hits a usage limit or has its key refused stops the batch until th
 ### A limit or a refused key costs no try
 - An attempt that met one, whose asked agent has a backup, is marked `movedOn` and its step is scheduled again at once.
   Neither it nor an `unserved` attempt counts against the step's attempts.
-- The agents it moved off within the last 15 minutes are passed over, so a move cannot repeat on an agent whose limit the log holds for another model.
+- The agents of the moves right before an attempt that ended within the last 15 minutes are passed over, so a move cannot repeat on an agent whose limit the log holds for another model.
+  A try that could not reach GitHub, or that lost the session on another agent, costs no try either and leaves those moves counted; any other attempt ends them, an `unserved` one too, so a person's retry asks each agent again.
+- An `unserved` attempt never ran, like one that could not reach GitHub: its retry resumes and is told what it would have, and the status comment lists only the first of a run of attempts that never ran.
+  The driver waits only for GitHub.
 - The attempt after a move resumes the session in its worktree.
   A session that the other agent cannot resume costs no try, and the next attempt starts a fresh one there.
 
 ### The account switch
 - claude 2.1.341 and later refuses to resume a session of another account or key without `--allow-account-switch`.
-  The flag is given only when the resumed session ran on another agent of the same backup chain, and only when the claude that ran it reported 2.1.341 or later, since an older one rejects the flag.
+  The flag is given only when the resumed session ran on another agent of the same backup chain, and only when claude, asked for its version before that start, reports 2.1.341 or later, since an older one rejects the flag.
+  The version the earlier run reported is not read: a run that was cut off reported none.
   A change of a step's or the Brewery's agent consents to nothing and gets no flag.
 
 ### What runs beside the recipe

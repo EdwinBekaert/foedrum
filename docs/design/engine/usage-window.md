@@ -30,6 +30,7 @@ flowchart LR
 - A running serve takes the switch over with no restart ([while serve runs](../recipes/configuration.md#while-serve-runs), [ADR 2235](../../adr/2235-serve-takes-over-changed-brewery-files-while-it-runs.md)): a retry after its line `agent claude_sub -> claude_api` is a new attempt on the new agent.
   A step that [names its own agent](../recipes/recipes.md) is switched in its recipe instead, and the line is `recipe <name> changed` ([ADR 1599a](../../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
   After either switch, a brewer that resumes ([ADR 0117](../../adr/0117-a-retry-resumes-the-session-of-the-attempt-before-it-in-that-attempt-s-worktree.md)) asks claude to resume the session of the attempt before it under that agent's login.
+  Such a switch gives claude no `--allow-account-switch` ([moving on](#moving-on)).
   Whether another login finds that session is claude's, not tested here; an attempt that cannot resume ends as ADR 0117 says, and the next one starts a fresh session.
 - The status comment and `foedrum status` show the Stuck batch with its summary, as for any blocked batch, and no line of their own.
 - The usage window's two events, its fold, the supervisor's reopen and the driver's hold of ADR 0206 and ADR 0215 are gone.
@@ -55,10 +56,12 @@ An agent of `models.jsonc` may name a [`backup`](../recipes/configuration.md#the
 ### Moving on
 
 - An attempt that ends with a run-out limit or balance or a refused key, whose asked agent has a backup, is recorded `movedOn`, costs no try, and its step is scheduled again at once.
-  The agents the step moved off in the last 15 minutes are passed over, whatever the log holds against them.
+  The agents of the moves right before an attempt that ended in the last 15 minutes are passed over, whatever the log holds against them.
+  A try that could not reach GitHub, or that lost the session on another agent, does not end that run of moves; any other attempt does, an `unserved` one too, so a person's retry then asks each agent again.
 - The attempt after it resumes the session in its worktree, whatever the brewer's `retryMode`.
   A resume on another agent that finds no session costs no try, and the next attempt starts a fresh one there.
-- A resume on another agent of the same chain gives claude `--allow-account-switch`, when the claude that ran the session reported 2.1.341 or later.
+- A resume on another agent of the same chain gives claude `--allow-account-switch`, when claude, asked for its version before that start (an answer kept for a minute), reports 2.1.341 or later; an older one rejects the flag.
+  What the run before reported is not read, since a run that was cut off reported nothing.
   No other resume gets it, so a changed agent of a step or of the Brewery consents to no account switch.
 - The 5-hour limit is not read, so it moves nothing.
 
