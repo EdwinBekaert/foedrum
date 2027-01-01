@@ -10,6 +10,7 @@ import type { CliResult } from '../../src/cli/run.ts';
 import { closeStillDue } from '../../src/engine/brewery-closes.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { issueKey } from '../../src/engine/issue-ledger.ts';
 import { createOrderCheck } from '../../src/engine/order-changes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
@@ -81,7 +82,10 @@ const made = ({
       },
     },
   );
-  seed(session, grantsOf(['size', 'milestone', 'file', 'nipper', 'label', 'close', 'group']));
+  seed(
+    session,
+    grantsOf(['size', 'milestone', 'file', 'nipper', 'label', 'close', 'group', 'cancel', 'pause']),
+  );
   return session;
 };
 
@@ -300,6 +304,85 @@ describe('a command of the Barkeeper on a ticket of the Brewery, by its number a
     });
   }
 
+  const [byNumber, byAlias] = BY_EACH_NAME.map(([batchId, order]) => ({ batchId, order }));
+  for (const [typed, here, there] of [
+    ['12', byNumber, byAlias],
+    ['own#12', byAlias, byNumber],
+  ] as const) {
+    assert.ok(here && there);
+    /** A batch the router chose the recipe of, so nothing a person decided stands on it. */
+    const routed = ({ batchId, order }: typeof here) =>
+      brewing(batchId, order).map((event) =>
+        event.type === 'batch.recipe_chosen'
+          ? recipeChosenBy.router({ batchId, recipe: 'pale' })
+          : event,
+      );
+    const decided: [string, RegExp, Event[]][] = [
+      ['rank', /ann ranked/, [eventBuilders['order.ranked']({ order: there.order, by: 'ann' })]],
+      ['pause', /ann paused/, [eventBuilders['order.paused']({ order: there.order, by: 'ann' })]],
+      [
+        'continue',
+        /ann continued/,
+        [
+          ...routed(there),
+          eventBuilders['order.paused']({ order: there.order, by: 'ann' }),
+          eventBuilders['order.continued']({ order: there.order, by: 'ann' }),
+        ],
+      ],
+    ];
+    for (const [what, stands, events] of decided) {
+      const undoing = [
+        ['cancel', typed],
+        ['pause', typed],
+        // A pause of every order undoes none of an order.
+        ...(what === 'pause' ? [] : [['pause', '--all']]),
+      ];
+      for (const argv of undoing) {
+        it(`${argv.join(' ')} leaves ${typed} while a person's ${what} by its other name stands`, async () => {
+          const session = made({ brewery: [ticket(12)] });
+          seed(session, [...routed(here), ...events]);
+
+          refused(await say(session, ...argv), stands);
+        });
+      }
+    }
+
+    it(`continue of ${typed} leaves it paused while a person's pause by its other name stands`, async () => {
+      const session = made({ brewery: [ticket(12)] });
+      seed(session, [
+        ...routed(here),
+        eventBuilders['order.paused']({ order: here.order, by: 'ada', via: 'barkeeper' }),
+        eventBuilders['order.paused']({ order: there.order, by: 'ann' }),
+      ]);
+
+      refused(await say(session, 'continue', typed), /ann paused/);
+    });
+
+    it(`pause of ${typed} goes through with a rank of another ticket`, async () => {
+      const session = made({ brewery: [ticket(12)] });
+      const order = { ...there.order, issue: 13 };
+      seed(session, [...routed(here), eventBuilders['order.ranked']({ order, by: 'ann' })]);
+
+      ok(await say(session, 'pause', typed));
+    });
+
+    it(`recipe orders none the log holds as filed by the other name of ${typed}`, async () => {
+      const session = made({ brewery: [ticket(12)] });
+      // As `file` kept it before an entry held the Brewery's name.
+      seed(session, [
+        eventBuilders['effect.applied']({
+          key: effectKey.encode(issueKey('file', 'one')),
+          result: { ticket: there.order, originals: [] },
+        }),
+      ]);
+
+      refused(
+        await say(session, 'recipe', typed.replace(/^12$/, '#12'), 'nip', 'a small fix'),
+        /a person orders it/,
+      );
+    });
+  }
+
   it('recipe orders none it filed itself', async () => {
     for (const repo of [[], ['--repo', 'own']]) {
       const session = made();
@@ -423,6 +506,62 @@ describe('a repository the words of foedrum file name', () => {
 
     assert.match(filed(session, 'acme/api')[0] ?? '', /As in acme\/web\./);
     assert.match(filed(session, 'acme/web')[0] ?? '', /As in acme\/web\./);
+  });
+});
+
+describe('a repository the words of foedrum group, label and close name', () => {
+  const NAMES = 'As in Acme/API, it broke.';
+  const open = () =>
+    made({
+      web: [ticket(7), ticket(8)],
+      visibilities: { 'acme/web': 'public', 'acme/api': 'private' },
+    });
+  const places: [string, string[], string][] = [
+    ['the title of group', ['group', NAMES, 'web#7', 'web#8'], REASON],
+    ['the reason of group', ['group', 'One', 'web#7', 'web#8'], NAMES],
+    ['a label', ['label', 'web#7', 'acme/api'], REASON],
+    ['the reason of label', ['label', 'web#7', 'bug'], NAMES],
+    ['the reason of close', ['close', 'web#7'], NAMES],
+  ];
+  const saying = (argv: string[]) =>
+    new RegExp(`^foedrum ${argv[0]}: .*acme/web.*acme/api.*say it without the name`);
+
+  for (const [place, argv, reason] of places) {
+    it(`goes onto no issue others read: in ${place}`, async () => {
+      const session = open();
+
+      for (const once of [[], ['once']]) {
+        refused(await run(session, ...once, ...argv, '--reason', reason), saying(argv));
+      }
+
+      assert.deepEqual(writes(session), []);
+      assert.ok(!recorded(session).some(({ type }) => type === 'effect.applied'));
+    });
+  }
+
+  it("nor in a person's own title of group", async () => {
+    const session = open();
+    const argv = ['group', NAMES, 'web#7', 'web#8'];
+
+    const result = await session.command(argv, { PATH: '/made-up/bin', HOME: session.home });
+
+    refused(result, saying(argv));
+    assert.deepEqual(writes(session), []);
+  });
+
+  it('goes onto an issue whose readers can all read it', async () => {
+    const session = made({
+      web: [ticket(7), ticket(8)],
+      visibilities: { 'acme/web': 'private', 'acme/api': 'public' },
+    });
+
+    for (const argv of [
+      ['label', 'web#7', 'bug'],
+      ['group', NAMES, 'web#7', 'web#8'],
+      ['close', 'web#8'],
+    ]) {
+      ok(await run(session, ...argv, '--reason', NAMES));
+    }
   });
 });
 
