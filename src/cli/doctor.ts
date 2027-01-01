@@ -20,6 +20,7 @@ import {
   INVALID_RECIPES,
   loadRecipes,
   replacedDefaults,
+  type StepLevels,
 } from '../engine/recipe-files.ts';
 import { rolesOf } from '../engine/roles.ts';
 import { missingSchedules } from '../engine/schedules.ts';
@@ -42,19 +43,19 @@ import type { AwakeMechanism } from '../platform/keep-awake.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import { agentEnv } from '../schemas/attempt-settings.ts';
 import { BreweryConfig, type TurnedOff } from '../schemas/brewery-config.ts';
-import { agentOf, type ModelLevel } from '../schemas/models.ts';
+import { type Agents, agentOf, type ModelLevel } from '../schemas/models.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { agentInUse } from './agent-in-use.ts';
+import { readAgents } from './agent-in-use.ts';
 import { columns } from './columns.ts';
-import { agentChecks } from './doctor-agent.ts';
 import type { DoctorHouseYeast } from './doctor-house-yeast.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
 import { oneLine, printable } from './printable.ts';
 import {
+  agentsInUse,
   breweryFileProblems,
+  checksOfAgents,
   githubHostname,
   joinedLines,
-  levelsInUse,
   mergedModels,
 } from './serve-config.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
@@ -211,17 +212,19 @@ export interface Diagnosis {
   /** The environment's variables no brewer is given, when it sets any; never a problem. */
   ignoredVariables?: string;
   /**
-   * Where brewers' model traffic goes, when the settings of the agent in use name an address for
+   * Where brewers' model traffic goes, when the settings of an agent in use name an address for
    * it; never a problem.
    */
   modelTraffic?: string;
-  /** The agent every brewer step runs on, when foedrum.jsonc reads; never a problem. */
+  /** The agent a brewer step that names none runs on, when foedrum.jsonc reads; never a problem. */
   agent?: string;
   /**
-   * What the agent in use says of its levels, of what its attempts remember and of what it cannot
-   * do, when doctor read it whole; never a problem.
+   * What each agent in use says of its levels, of what its attempts remember and of what it cannot
+   * do, when doctor read them whole; never a problem.
    */
   agentLines?: readonly string[];
+  /** Each brewer step's agent and model, and who named the agent; never a problem. */
+  brewerSteps?: readonly string[];
   /** How this machine is kept awake while an attempt runs; never a problem. */
   keepAwake?: AwakeMechanism;
   /** What could be tasted next, in one line, when doctor read the event log. */
@@ -735,6 +738,17 @@ const testLinesOf = (
   return { problems, notices };
 };
 
+/** A step that ran, as the recipes have it today, with the agent it names. */
+type StepOf = (recipe: string, stepId: string) => (StepInUse & { agent?: string }) | undefined;
+
+interface ListedStep {
+  recipe: string;
+  stepId: string;
+  level: ModelLevel;
+  /** The agent the step names, if it names one. */
+  named: string | undefined;
+}
+
 // The recipe and brewer files, when doctor read them: files that do not load stop every command
 // that needs recipes, with this same line. With a foedrum.jsonc to read the Brewery by, every file
 // the brew setup refuses is a problem, with the setup's line.
@@ -748,9 +762,11 @@ const recipesOf = ({
   defaults?: string[];
   prompts?: PromptSize[];
   notices?: string[];
-  steps?: (recipe: string, stepId: string) => StepInUse | undefined;
-  /** The model levels the recipes' brewer steps name. */
-  levels?: ModelLevel[];
+  steps?: StepOf;
+  /** The level and the named agent of each brewer step file, as serve's start reads them. */
+  stepLevels?: readonly StepLevels[];
+  /** Each brewer step by recipe and step id, for the report's lines. */
+  listed?: readonly ListedStep[];
 } => {
   if (brewery === undefined) return { problems: [] };
   const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
@@ -761,7 +777,7 @@ const recipesOf = ({
   );
   const refused: string[] = [];
   if (config !== undefined) {
-    breweryFileProblems(read?.valid ? read.value : undefined, { models, brewery }, loaded, refused);
+    breweryFileProblems(settings, { models, brewery }, loaded, refused);
   }
   // The setup's lines are `<what>: <fix>`, which the report prints as one problem.
   const files = refused.map((line) => {
@@ -789,12 +805,24 @@ const recipesOf = ({
         ...replacements,
         ...lines.notices,
       ],
-      levels: loaded.catalog.stepLevels.map(({ model }) => model),
+      stepLevels: loaded.catalog.stepLevels,
+      // Each name's recipe is there: the filter only tells the types so.
+      listed: loaded.recipeNames.flatMap((recipe) =>
+        [loaded.recipes.find(recipe)]
+          .filter((line) => line !== undefined)
+          .flatMap(({ steps }) => steps)
+          .flatMap((stepId) => {
+            const found = loaded.brewers.find(recipe, stepId);
+            if (found === undefined) return [];
+            return [{ recipe, stepId, level: found.brewer.model, named: found.agent }];
+          }),
+      ),
       steps: (recipe, stepId) => {
-        const step = loaded.brewers.find(recipe, stepId)?.brewer;
-        return step === undefined
-          ? undefined
-          : { brewer: step.name, level: step.model, effort: step.effort };
+        const found = loaded.brewers.find(recipe, stepId);
+        if (found === undefined) return undefined;
+        const { brewer, agent } = found;
+        const step = { brewer: brewer.name, level: brewer.model, effort: brewer.effort };
+        return agent === undefined ? step : { ...step, agent };
       },
     };
   }
@@ -840,13 +868,18 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     houseYeast.notices.length === 0
       ? recipes.notices
       : [...(recipes.notices ?? []), ...houseYeast.notices];
-  const read = facts.config === undefined ? undefined : readJsonc(facts.config, BreweryConfig);
-  const { name: agent, agent: inUse } = agentInUse(
+  // Every agent, when the files read whole: with one unread, which login a step gets is unknown.
+  const {
+    settings,
+    name: agent,
+    agents,
+  } = readAgents(
     facts.config,
     facts.models,
     facts.brewery?.defaults?.models,
     facts.modelsUnreadable,
   );
+  const inUse = agentOf(agents ?? {}, agent);
   // The level is the program's to say; with no agent known, claude's, the one kind models.jsonc takes.
   const program = inUse === undefined ? claudeAgent : programOf(inUse.kind);
   const { isolation, advice: levelAdvice, problems: sandboxProblems } = isolationOf(program, facts);
@@ -854,8 +887,9 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     facts.platform === 'linux' && facts.restrictsUserns === true
       ? [...levelAdvice, USERNS_ADVICE]
       : levelAdvice;
-  const levels = levelsInUse(recipes.levels ?? [], read?.valid ? read.value : undefined, agent);
-  const checks = inUse === undefined ? undefined : agentChecks(agent, inUse, levels, facts);
+  const stepLevels = recipes.stepLevels ?? [];
+  const used = agentsInUse(agents ?? {}, agent, stepLevels);
+  const checks = checksOfAgents(used, agent, stepLevels, settings, facts);
   const problems: Problem[] = [
     ...(isTooOld(facts.node)
       ? [
@@ -903,7 +937,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
             fix: `make it a file Foedrum can read, or remove it (${oneLine(printable(facts.modelsUnreadable))})`,
           },
         ]),
-    ...envLoginProblems(agent, inUse?.settings),
+    ...used.flatMap(({ name, agent: each }) => envLoginProblems(name, each.settings)),
     ...recipes.problems,
     ...houseYeast.problems,
     ...systemRunProblems(facts),
@@ -916,17 +950,22 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   const ignored = facts.ignoredVariables;
   const ignoredVariables =
     ignored === undefined ? undefined : claudeIgnoredVariables(ignored, namesOf(ignored));
-  const modelTraffic = claudeModelTraffic(agent, agentEnv(inUse?.settings), facts.platform);
-  const testGates = read?.valid
-    ? Object.entries(read.value.repositories).map(
-        ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
-      )
-    : [];
-  const checkConcurrency = !read?.valid
-    ? undefined
-    : read.value.checkConcurrency === undefined
-      ? 'Check steps at once: no cap (checkConcurrency unset)'
-      : `Check steps at once: at most ${read.value.checkConcurrency} (checkConcurrency)`;
+  const traffic = used.flatMap(
+    ({ name, agent: each }) =>
+      claudeModelTraffic(name, agentEnv(each.settings), facts.platform) ?? [],
+  );
+  const listed = recipes.listed ?? [];
+  const brewerSteps = agents === undefined ? [] : brewerStepLines(listed, agents, agent);
+  const anotherNamed = listed.some(({ named }) => named !== undefined && named !== agent);
+  const testGates = Object.entries(settings?.repositories ?? {}).map(
+    ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
+  );
+  const checkConcurrency =
+    settings === undefined
+      ? undefined
+      : settings.checkConcurrency === undefined
+        ? 'Check steps at once: no cap (checkConcurrency unset)'
+        : `Check steps at once: at most ${settings.checkConcurrency} (checkConcurrency)`;
   return {
     tools: [
       { name: 'node', version: facts.node, path: undefined },
@@ -941,15 +980,18 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ],
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
     ...(ignoredVariables === undefined ? {} : { ignoredVariables }),
-    ...(modelTraffic === undefined ? {} : { modelTraffic }),
-    ...(read?.valid ? { agent: agentLine(agent, facts.tasting?.used.at(-1)?.agent) } : {}),
+    ...(traffic.length === 0 ? {} : { modelTraffic: traffic.join('\n') }),
+    ...(settings === undefined
+      ? {}
+      : { agent: agentLine(agent, anotherNamed, facts.tasting?.used.at(-1)?.agent) }),
     isolation,
     sandboxedMachine: machineSandboxed(facts),
     advice,
     ...(checks === undefined ? {} : { agentLines: checks.lines }),
+    ...(brewerSteps.length === 0 ? {} : { brewerSteps }),
     problems,
     ...(recipes.defaults === undefined ? {} : { defaults: recipes.defaults }),
-    ...(read?.valid && read.value.turnedOff ? { turnedOff: read.value.turnedOff } : {}),
+    ...(settings?.turnedOff ? { turnedOff: settings.turnedOff } : {}),
     ...(recipes.prompts === undefined ? {} : { prompts: recipes.prompts }),
     ...(notices === undefined ? {} : { notices }),
     ...(facts.denylist === undefined ? {} : { denylist: facts.denylist }),
@@ -985,13 +1027,33 @@ const denylistLine = (denylist: DenylistFact): string => {
 };
 
 /**
- * The agent every brewer step runs on, then the agent of the last run the event log holds, which
- * can differ right after a switch; it never shows claude's login.
+ * The agent of the brewer steps that name none, then the agent of the last run the event log holds,
+ * which can differ right after a switch; it never shows claude's login.
  */
-const agentLine = (agent: string, lastRun: string | undefined): string =>
-  `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below)${
-    lastRun === undefined ? '' : `; last run: ${lastRun}`
-  }`;
+const agentLine = (agent: string, anotherNamed: boolean, lastRun: string | undefined): string => {
+  const runs = anotherNamed
+    ? 'a brewer step that names none runs on it; a step is held against the tasted list of its own agent'
+    : 'every brewer step runs on it; its tasted list is the one below';
+  return `Agent: ${agent} (${runs})${lastRun === undefined ? '' : `; last run: ${lastRun}`}`;
+};
+
+/** Each brewer step's agent, its model and whether foedrum.jsonc or the step named the agent. */
+const brewerStepLines = (
+  steps: readonly ListedStep[],
+  agents: Agents,
+  breweryAgent: string,
+): string[] =>
+  steps.length === 0
+    ? []
+    : [
+        'Brewer steps (the agent, its model, and whether the default or the recipe named the agent):',
+        ...steps.map(({ recipe, stepId, level, named }) => {
+          const name = named ?? breweryAgent;
+          const model = agentOf(agents, name)?.models[level] ?? `no model for the level "${level}"`;
+          const source = named === undefined ? 'default' : 'recipe';
+          return `  ${recipe} ${stepId}: ${name}, ${model} (${source})`;
+        }),
+      ];
 
 // A Brewery has no docs/ of Foedrum's, so the page is named by its address.
 const EVALUATION_PAGE =
@@ -999,11 +1061,12 @@ const EVALUATION_PAGE =
 
 /**
  * What could be tasted next, in one line, from the models brewer attempts reported and the merged
- * tasted list of the agent `agent`; none when doctor read no event log or the recipes do not load.
+ * tasted list of each step's agent, `agent` for one that names none; none when doctor read no event
+ * log or the recipes do not load.
  */
 const tastingLine = (
   facts: DoctorFacts,
-  steps: ((recipe: string, stepId: string) => StepInUse | undefined) | undefined,
+  steps: StepOf | undefined,
   agent: string,
 ): string | undefined => {
   const { tasting } = facts;
@@ -1022,7 +1085,11 @@ const tastingLine = (
   if (agents === undefined) return `Tasting: ${oneLine(printable(problems.join('; ')))}`;
   const { untasted, cheaper } = tastingSuggestions({
     attempts: tasting.used,
-    stepOf: steps,
+    stepOf: (recipe, stepId) => {
+      const step = steps(recipe, stepId);
+      if (step?.agent === undefined) return step;
+      return { ...step, tasted: agentOf(agents, step.agent)?.tasted ?? [] };
+    },
     // An agent no models.jsonc defines is a required problem of its own: nothing is tasted on it.
     tasted: agentOf(agents, agent)?.tasted ?? [],
     now: tasting.at,
@@ -1099,6 +1166,7 @@ export const formatDiagnosis = ({
   isolation,
   advice,
   agentLines = [],
+  brewerSteps = [],
   problems,
   defaults,
   turnedOff = {},
@@ -1132,6 +1200,7 @@ export const formatDiagnosis = ({
     `Isolation: ${isolation.level} (${isolation.why})`,
     ...advice.map((line) => `  ${line}`),
     ...agentLines,
+    ...brewerSteps,
     ...(defaults === undefined
       ? []
       : [

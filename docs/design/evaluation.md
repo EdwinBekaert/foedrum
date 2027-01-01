@@ -235,7 +235,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
 
   Each time the report says why in one line.
 - **Tasting suggestions** (#1142): what is worth tasting next?
-  `foedrum doctor` prints two kinds on one `Tasting:` line, from the models the Brewery's brewer attempts reported in the last 30 days and the merged `tasted` list ([ADR 0419](../adr/0419-doctor-lists-the-untasted-models-in-use-and-the-cheaper-levels-a-tasting-could-try.md)):
+  `foedrum doctor` prints two kinds on one `Tasting:` line, from the models the Brewery's brewer attempts reported in the last 30 days and the merged `tasted` list of the agent each one's step names, else of `foedrum.jsonc`'s ([ADR 0419](../adr/0419-doctor-lists-the-untasted-models-in-use-and-the-cheaper-levels-a-tasting-could-try.md), [ADR 1599a](../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)):
   - a model in use that no entry of its brewer names, never tasted;
   - a cheaper level that might be enough: a step whose entry on the model in use did no worse than its baseline, with the level below never tasted for that brewer, recipe and effort.
 

@@ -331,7 +331,7 @@ It takes `<alias>#<n>` or the pull request's URL, runs from a terminal, an assis
 
 Ordering, approving and refusing are taken only while the pull request is open and its batch is on tap.
 One fix of a pull request runs at a time.
-`foedrum serve` starts the named brewer in a session and a worktree of its own at the head, with that brewer's tools, turns, deadline, level and effort: those of its file in the Brewery or the default, never a repository's own, at the level and effort of its first step in the recipes, else `standard` and `moderate`.
+`foedrum serve` starts the named brewer in a session and a worktree of its own at the head, with that brewer's tools, turns, deadline, level and effort: those of its file in the Brewery or the default, never a repository's own, at the level and effort of its first step in the recipes that runs on [the Brewery's agent](../recipes/configuration.md), on which the fix runs, else `standard` and `moderate`.
 The repository's `setup` runs first, and the brewer is given the order and the repository's `testChanged` line when it has one, but no input of a recipe.
 Fixes and review sessions share the limit `reviewConcurrency`, take no brewing slot, and none starts while the Brewery winds down.
 The commit stays on the machine until it is approved.

@@ -63,10 +63,13 @@ export const sessionAgent = () => {
   return { agent, opened, looked };
 };
 
-/** Makes the second agent a kind Foedrum knows for the test `t`, beside claude, which stays in use. */
-export const knowSecondAgent = (t: TestContext): void => {
+/**
+ * Makes the second agent, with `over` on top, a kind Foedrum knows for the test `t`, beside claude,
+ * which stays in use.
+ */
+export const knowSecondAgent = (t: TestContext, over: Partial<AgentProgram> = {}): void => {
   const known = AGENTS as AgentProgram[];
-  const { agent } = sessionAgent();
+  const agent = { ...sessionAgent().agent, ...over };
   known.push(agent);
   t.after(() => {
     known.splice(known.indexOf(agent), 1);

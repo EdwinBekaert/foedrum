@@ -29,7 +29,7 @@ import {
 } from '../platform/processes.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import { agentOf } from '../schemas/models.ts';
+import { agentOf, undefinedAgent } from '../schemas/models.ts';
 import { headsOf, openSessionFolder, SESSION_FOLDER } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { startText } from './barkeeper-start.ts';
@@ -47,7 +47,6 @@ import {
   mergedModels,
   readBreweryConfig,
   storePath,
-  undefinedAgent,
   workRootOfFiles,
 } from './serve-config.ts';
 import { listenWhileServing, type SignalSource } from './serve-shell.ts';

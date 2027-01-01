@@ -56,6 +56,7 @@ import { type Git, runGit } from '../workspace/git.ts';
 import { type BranchCommit, openBranchCommit } from '../workspace/merge-tree-git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
+import { type ProgramPick, programFor } from './agents.ts';
 import { outDocCopyOf } from './attempt-session.ts';
 import type { StreamFacts } from './claude/stream.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
@@ -64,8 +65,10 @@ import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-
 export type OutDocRead = BoundedRead;
 
 export interface RunnerDeps {
-  /** The object of the agent whose program the runner starts. */
+  /** The object of the agent whose program the runner starts, unless the plan's kind picks one. */
   agent: AgentProgram;
+  /** The object of a plan's kind, picked at each start; without it every plan runs on `agent`. */
+  programOf?: ProgramPick['programOf'];
   /** The program to start. */
   program: string;
   plan: (attempt: AttemptStart) => Promise<AttemptPlan>;
@@ -383,7 +386,8 @@ export function outDocBefore(
 
 /** What the steps of one attempt's run share; its stall clock reads it too. */
 interface AttemptRun {
-  readonly deps: RunnerDeps;
+  /** The runner's, its agent the one of the plan's kind once there is a plan. */
+  deps: RunnerDeps;
   readonly attempt: AttemptStart;
   /** Aborted by a stop, from outside or by a line of the stream. */
   readonly stopping: AbortController;
@@ -490,11 +494,10 @@ const planned = async (
     if (prepared === undefined) return cancelled(run);
     plan = prepared;
     run.plan = plan;
+    const agent = programFor(plan.kind, deps);
+    run.deps = { ...deps, agent };
     const resumes = plan.call.session.kind === 'resume';
-    made = written(
-      run,
-      resumes ? deps.agent.continueTask(plan, plan.prompt) : deps.agent.runTask(plan),
-    );
+    made = written(run, resumes ? agent.continueTask(plan, plan.prompt) : agent.runTask(plan));
     // A run that starts a fresh session has no out doc before it.
     if (resumes) outDocBefore(deps.files, plan, limits.outDoc.file);
   } catch (error) {
@@ -954,7 +957,10 @@ export function brewerRunnerWith(deps: RunnerDeps): BrewerRunner {
 }
 
 /** What a caller of the real runner chooses; the rest is the machine's. */
-type RunnerOptions = Pick<RunnerDeps, 'agent' | 'program' | 'plan' | 'setup' | 'checks'>;
+type RunnerOptions = Pick<
+  RunnerDeps,
+  'agent' | 'programOf' | 'program' | 'plan' | 'setup' | 'checks'
+>;
 
 /** The runner's real process runner, files and clock, with git run through `git`. */
 export function realRunnerDeps(options: RunnerOptions, git: Git = runGit): RunnerDeps {

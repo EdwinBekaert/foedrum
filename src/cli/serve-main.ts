@@ -66,7 +66,7 @@ export const serveSetupIn = async (
     execPath: process.execPath,
     cwd,
     githubHost: githubHostOfConfig(files.config),
-    askLogin: agentAsksLogin(files.config, files.models, files.brewery.defaults?.models),
+    askLogin: agentAsksLogin(files.config, files.models, files.brewery),
     tasting: () => readTasting(cwd),
   });
   return serveSetup({

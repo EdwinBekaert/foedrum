@@ -34,6 +34,7 @@ import {
 import { resumeOf } from '../engine/session-resume.ts';
 import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
+import { agentOfStep } from '../engine/step-agents.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -55,7 +56,7 @@ export type ResumeSetup = Pick<
   ServeSetup,
   'workRoot' | 'repositories' | 'models' | 'brewers' | 'claude' | 'sandbox' | 'brewerEnv'
 > &
-  Partial<Pick<ServeSetup, 'recipes' | 'projects'>>;
+  Partial<Pick<ServeSetup, 'recipes' | 'projects' | 'agents'>>;
 
 /** What resume needs from the machine. */
 export interface ResumeShell {
@@ -416,6 +417,13 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     }
     const found = setup.brewers.find(recipe, of.stepId, asked);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
+    // The settings of the step's agent, as its attempts get them.
+    let models: typeof setup.models;
+    try {
+      models = agentOfStep(found.agent, setup.models, setup.agents);
+    } catch (error) {
+      return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${messageOf(error)}`);
+    }
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
@@ -488,7 +496,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
           'worktree' in target && own !== undefined ? own.repository.tools : [],
           setup.sandbox,
           setup.brewerEnv.base,
-          setup.models,
+          models,
         ),
         // The session keeps the limits of the attempt it resumes.
         ...(found.held === undefined ? {} : { held: true as const }),
@@ -496,8 +504,8 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       const settingsFile = settingsFileOf(setup.workRoot, ref);
       const opened = shell.agent.openSession({
         cwd: folder,
-        model: modelOf(setup.models, found.brewer),
-        effort: effortOf(setup.models, found.brewer),
+        model: modelOf(models, found.brewer),
+        effort: effortOf(models, found.brewer),
         rights: permissions,
         rules: attemptSystemPrompt(found.brewer, permissions.allow, settingsFile),
         session: { kind: 'resume', id: session },

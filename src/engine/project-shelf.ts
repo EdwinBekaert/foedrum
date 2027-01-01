@@ -24,6 +24,7 @@ import {
 } from './recipe-files.ts';
 import { type Asked, type Recipes, recipeVersion } from './recipes.ts';
 import { type Shelf, shelfOf } from './shelf.ts';
+import type { StepAgents } from './step-agents.ts';
 
 /** The files read of each repository at each commit: every setup of a serve answers from them. */
 export interface ProjectReads {
@@ -68,6 +69,8 @@ export interface ProjectShelfOptions {
   reads: ProjectReads;
   /** The brewer that cleans claimed issues, which a project's file of its name must fit. */
   sanitizer?: string | undefined;
+  /** The agents of models.jsonc, which a step of a project's recipe that names one must fit. */
+  stepAgents?: StepAgents | undefined;
 }
 
 /** What is said when the files of `repo` at `commit` cannot be read, for `why`. */
@@ -106,7 +109,7 @@ export const ownFilesAsked = (
  * as replaced by an answer.
  */
 export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf {
-  const { brewery, turnedOff, unsandboxed, counts, reads, sanitizer } = options;
+  const { brewery, turnedOff, unsandboxed, counts, reads, sanitizer, stepAgents } = options;
   const own = shelfOf(house, turnedOff);
   // One load for each commit and for each way of asking: a new order's, or a running batch's.
   const loads = new Map<string, { load: LoadedRecipes; shelf?: Shelf }>();
@@ -147,7 +150,13 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
           };
     }
     return kept(`${keyFor(repo, commit, asked)} ${running}`, () =>
-      loadProject(brewery, repo, files, { turnedOff, unsandboxed, running, sanitizer }),
+      loadProject(brewery, repo, files, {
+        turnedOff,
+        unsandboxed,
+        running,
+        sanitizer,
+        stepAgents,
+      }),
     );
   };
   /** The files of its repository that count for what `asked` asks, when they were read. */
@@ -238,7 +247,7 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
       const { repo, files, key } = own;
       // Kept, since every pass that holds an order asks it again.
       if (!broken.has(key)) {
-        const settings = { turnedOff, unsandboxed, sanitizer };
+        const settings = { turnedOff, unsandboxed, sanitizer, stepAgents };
         broken.set(key, brokenProject(brewery, repo, files, settings));
       }
       return broken.get(key);

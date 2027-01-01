@@ -11,7 +11,7 @@ import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/resume.ts';
-import type { ServeRepository } from '../../src/cli/serve-config.ts';
+import { type ServeRepository, serveSetup } from '../../src/cli/serve-config.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { RecordedEvent } from '../../src/engine/decide.ts';
@@ -21,14 +21,19 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
-import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
 import { attemptSessionEvent, eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { answeringGiven, given } from '../helpers/given-permissions.ts';
 import { LATE_ID, lateIdAgent } from '../helpers/late-id-agent.ts';
-import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
+import { agentsFile, CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-import { agentSetup, anthropicNames, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
+import {
+  agentSetup,
+  anthropicNames,
+  MACHINE_ANTHROPIC_ENV,
+  serveInputs,
+} from '../helpers/serve-brewery.ts';
 import { claudeOnDisk, knowSecondAgent, sessionAgent } from '../helpers/session-agent.ts';
 import { assertAllAsked, type Lookup, recordedBrewers } from '../helpers/shelf.ts';
 
@@ -409,6 +414,92 @@ describe('foedrum resume (ADR 0126)', () => {
     const written = settings[0]?.settings as { apiKeyHelper?: string; permissions?: unknown };
     assert.equal(written.apiKeyHelper, helper);
     assert.ok(written.permissions, 'the runner’s own permissions stay');
+  });
+
+  it("opens a session with the model, effort and login settings of its step's agent, not the default's", async () => {
+    const apiHelper = '/home/ann/bin/api-key-helper';
+    const inputs = serveInputs();
+    const result = serveSetup({
+      ...inputs,
+      files: {
+        ...inputs.files,
+        models: agentsFile({
+          claude_sub: {
+            models: { light: 'sub-light' },
+            efforts: { small: 'low' },
+            settings: { apiKeyHelper: '/home/ann/bin/sub-key-helper' },
+          },
+          claude_api: {
+            models: { light: 'api-light' },
+            efforts: { small: 'medium' },
+            settings: { apiKeyHelper: apiHelper },
+          },
+        }),
+        brewery: {
+          ...inputs.files.brewery,
+          recipes: [
+            recipeFile(
+              'pint',
+              [
+                brewerStep('plan', 'cellarman', {
+                  model: 'light',
+                  effort: 'small',
+                  agent: 'claude_api',
+                }),
+                { action: 'openPullRequest' },
+              ],
+              { testFirst: false },
+            ),
+          ],
+        },
+      },
+    });
+    assert.ok(result.kind === 'ready', result.kind === 'refused' ? result.problems.join('\n') : '');
+    // Without the repositories' own files, which no git is here to read.
+    const { recipes: _recipes, projects: _projects, ...real } = result.setup;
+    const given = { ...real, workRoot, repositories: [repository] };
+    const path = pathOf({ batchId: '31-1', stepId: 'plan', attempt: 1 });
+    const log = createCommandLog({ store, recipes });
+    for (const command of [
+      { kind: 'order', batchId: '31-1', order: { issue: 31 } },
+      { kind: 'route', batchId: '31-1', recipe: 'pint', reason: 'label', source: 'label' },
+      {
+        kind: 'record',
+        event: eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '31-1',
+          stepId: 'plan',
+          attempt: 1,
+          session: { id: S1, agent: 'claude_api', worktree: path },
+          worktree: {
+            repo: 'acme/api',
+            path,
+            branch: 'foedrum/31-1/plan/1',
+            commit: commit('8'),
+          },
+        }),
+      },
+      {
+        kind: 'finish',
+        batchId: '31-1',
+        stepId: 'plan',
+        attempt: 1,
+        ending: { kind: 'failed', retryable: false, reason: 'tests fail' },
+      },
+    ] as const) {
+      assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+    }
+
+    const opened = await resumeOf('31-1', undefined, {
+      setup: async () => ({ kind: 'ready', setup: given }),
+    });
+
+    assert.deepEqual(opened, { exitCode: 0, stdout: '', stderr: '' });
+    const written = settings[0]?.settings as { apiKeyHelper?: string };
+    assert.equal(written.apiKeyHelper, apiHelper);
+    const args = started[0]?.args ?? [];
+    assert.equal(args[args.indexOf('--model') + 1], 'api-light');
+    assert.equal(args[args.indexOf('--effort') + 1], 'medium');
   });
 
   it("writes the settings again with the toolchain folders of serve's PATH", async () => {

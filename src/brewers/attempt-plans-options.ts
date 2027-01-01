@@ -12,7 +12,7 @@ import type { Asked, Recipes } from '../engine/recipes.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
 import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event } from '../schemas/events.ts';
-import type { Agent } from '../schemas/models.ts';
+import type { Agent, Agents } from '../schemas/models.ts';
 import type { Command } from '../schemas/primitives.ts';
 import type { Git } from '../workspace/git.ts';
 import type { InputRead } from './attempt-inputs.ts';
@@ -32,8 +32,10 @@ export interface AttemptPlansOptions {
    * listed; a list whose files are not read is shown as broken.
    */
   readFiles?: (asked: Asked) => Promise<unknown>;
-  /** The agent every brewer step of these plans runs on. */
+  /** The agent a brewer step that names none runs on. */
   models: Agent;
+  /** Every agent by name, of which a step may name one; none without it. */
+  agents?: Agents;
   /** The toolchain rules of a repository (`foedrum.jsonc`). */
   repoTools: (repo: string) => readonly string[];
   /** A repository's setup (`foedrum.jsonc`), run before every attempt's brewer. */

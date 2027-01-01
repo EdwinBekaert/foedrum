@@ -43,7 +43,7 @@ flowchart LR
 | Windows process spawning | Every CLI argument validated against a strict pattern; prompts and settings passed via stdin and files, never as arguments |
 | Text of an issue becoming a command, or leaving the machine, through the notify command | The command line comes from `.foedrum/local.jsonc` alone, never a committed file, and serve takes a change of it over while it runs, saying that it changed and never the command; the message goes to its standard input and holds what waits, the order's name and the address, no title and no text of an issue or a model ([ADR 1062](../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md), [configuration](recipes/configuration.md)) |
 
-**Authentication:** Claude — the login the `settings` of the agent in use give, else whatever the user's `claude` CLI is logged in with.
+**Authentication:** Claude — the login the `settings` of the agent an attempt runs on give, else whatever the user's `claude` CLI is logged in with.
 GitHub — the maintainer's `gh` login (`gh auth login`, kept in the OS keyring), for the API through `gh api` and for git pushes with `gh` as git's credential helper (`gh auth setup-git`); `foedrum doctor` checks both, and Foedrum never holds a token ([ADR 0073](../adr/0073-github-only-through-gh-s-own-login.md)).
 A GitHub App comes later, as a second kind of `gh` login.
 
@@ -56,7 +56,8 @@ A file of theirs also takes the place of one a role setting names, the guest tas
 This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)):
 
 - They are read from git's objects at one commit, never from a worktree, and a link or a submodule there is refused.
-- A recipe of theirs reaches no further than a pull request for its own order ([recipes](recipes/recipes.md)).
+- A recipe of theirs reaches no further than a pull request for its own order ([recipes](recipes/recipes.md)), except for the login its steps spend, below.
+- Its steps may name any agent of `models.jsonc`, and so run on that agent's login: whoever merges into a repository chooses which of the Brewery's logins its steps spend, limited only by which agents the file defines ([ADR 1599a](../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
 - A brewer of theirs with an allow rule for a path outside the worktree, or one longer than 500 characters, is broken, and a `file:` input follows no link out of the worktree.
 - A batch that uses one is [held](recipes/brewers.md#held-batches): its inputs and plans are cut to its own repository, and its attempts' settings keep the file tools from reading outside the worktree, with or without a sandbox.
   What the cut and that block leave in reach is listed there.

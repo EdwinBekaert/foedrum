@@ -30,6 +30,7 @@ import {
 import { runGit } from '../workspace/git.ts';
 import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentSession, AttemptPlan } from './agent.ts';
+import { type ProgramPick, programFor, programOf } from './agents.ts';
 import { writeAttemptSettings } from './attempt-settings.ts';
 import { claudeAgent } from './claude/agent.ts';
 import {
@@ -51,8 +52,10 @@ import {
 export interface InteractiveRunnerDeps {
   /** The agent's program to start. */
   claude: string;
-  /** The object of the agent whose sessions open here. */
+  /** The object of the agent whose sessions open here, unless the plan's kind picks one. */
   agent: AgentProgram;
+  /** The object of a plan's kind, picked at each start; without it every plan runs on `agent`. */
+  programOf?: ProgramPick['programOf'];
   /**
    * Whether an attempt that resumes a session opens it in the foreground: `foedrum resume`'s, by
    * default; `foedrum brew`'s runs it headless and opens only interactive steps.
@@ -193,6 +196,8 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
     const run = async (): Promise<AttemptEnd> => {
       let plan: AttemptPlan;
       let session: AgentSession;
+      // The one of the plan's kind, picked at each start.
+      let agent: AgentProgram;
       try {
         plan = await deps.plan(attempt);
         // By the step: an interactive step's session opens; a resumed one only in resume's runner.
@@ -214,12 +219,13 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         };
         if (stopped) return cancelled();
         const { model, effort, session: asked } = plan.call;
+        agent = programFor(plan.kind, deps);
         // A resumed session's id is from the log: checked before anything is written or started. A
         // new session of an agent that picks its own has none yet.
-        if (asked.id !== '' && !deps.agent.takesSessionId(asked.id)) {
-          throw new Error(`${deps.agent.name} takes no session id ${JSON.stringify(asked.id)}`);
+        if (asked.id !== '' && !agent.takesSessionId(asked.id)) {
+          throw new Error(`${agent.name} takes no session id ${JSON.stringify(asked.id)}`);
         }
-        session = deps.agent.openSession({
+        session = agent.openSession({
           cwd: plan.cwd,
           model,
           effort,
@@ -293,7 +299,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       const { id } = plan.call.session;
       const named = id === '' ? 'session' : `session ${id}`;
       deps.say(
-        `foedrum ${command}: opening ${named} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave ${deps.agent.name}; the batch goes on from its next step`,
+        `foedrum ${command}: opening ${named} of ${label} in ${plan.cwd}: ${what}, then press Ctrl+D twice to leave ${agent.name}; the batch goes on from its next step`,
       );
       open.add(key);
       let code: number;
@@ -303,7 +309,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         const opened = { cwd: plan.cwd, startedAt: deps.now() };
         const running = deps.foreground(deps.claude, session.args, plan.cwd, session.env);
         // Once it opens: its id is asked for while the person works in it.
-        if (id === '') watched = watchSessionId(deps, opened, attempt.recordSession);
+        if (id === '') watched = watchSessionId({ ...deps, agent }, opened, attempt.recordSession);
         code = await running;
       } catch (error) {
         return { ...unstartable(error), ...readings };
@@ -382,6 +388,7 @@ export const headlessRunner =
   (plan: (attempt: AttemptStart) => Promise<AttemptPlan>): BrewerRunner =>
     build({
       agent: claudeAgent,
+      programOf,
       program: claude,
       plan,
       setup,
@@ -403,6 +410,7 @@ export function interactiveBrewerRunner(
   return interactiveBrewerRunnerWith({
     ...options,
     agent: claudeAgent,
+    programOf,
     headless: headlessRunner(options.claude, options.setup, options.checks),
     files: {
       writeSettings: writeAttemptSettings,

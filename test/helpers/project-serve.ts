@@ -39,16 +39,15 @@ export const LATER = '2'.repeat(40);
 export const LIGHT = { model: 'light', effort: 'small' } as const;
 
 // The levels and efforts of these recipes, of Foedrum's sanitizer and of its guest tasting.
-const AGENTS = agentsFile({
-  claude_sub: {
-    models: {
-      light: 'claude-haiku-5-5',
-      standard: 'claude-sonnet-5-5',
-      strong: 'claude-opus-5-5',
-    },
-    efforts: { small: 'low', moderate: 'medium' },
+export const PROJECT_SUB = {
+  models: {
+    light: 'claude-haiku-5-5',
+    standard: 'claude-sonnet-5-5',
+    strong: 'claude-opus-5-5',
   },
-});
+  efforts: { small: 'low', moderate: 'medium' },
+};
+const AGENTS = agentsFile({ claude_sub: PROJECT_SUB });
 
 export const defaultSanitizer: Text = {
   path: 'defaults/brewers/sanitizer.md',
@@ -89,11 +88,19 @@ export interface ProjectSetupOptions {
   files?: BreweryFiles;
   /** Other fields of foedrum.jsonc. */
   fields?: Record<string, unknown>;
+  /** The text of models.jsonc. */
+  models?: string;
 }
 
 export const projectSetup = (
   workRoot: string,
-  { repositories = [WEB], settings = {}, files = brewery(), fields = {} }: ProjectSetupOptions = {},
+  {
+    repositories = [WEB],
+    settings = {},
+    files = brewery(),
+    fields = {},
+    models = AGENTS,
+  }: ProjectSetupOptions = {},
 ): ServeSetup => {
   const entries = repositories.map((repo) => [
     repo,
@@ -108,7 +115,7 @@ export const projectSetup = (
       files: {
         config: config({ repositories: Object.fromEntries(entries), pollEvery: '30s', ...fields }),
         local: local({ workRoot, clones: { [WEB]: WEB_CLONE, [API]: API_CLONE } }),
-        models: AGENTS,
+        models,
         brewery: files,
       },
     }),

@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
+import { programFor, programOf } from '../../src/brewers/agents.ts';
 import { inputsOf } from '../../src/brewers/attempt-inputs.ts';
 import { answersOf, readNote } from '../../src/brewers/attempt-notes.ts';
 import { planAttempt } from '../../src/brewers/attempt-plan.ts';
@@ -22,6 +23,7 @@ import {
   systemPromptFileOf,
 } from '../../src/brewers/attempt-session.ts';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import type { AttemptSettings } from '../../src/brewers/claude/permissions.ts';
 import { type CommitsSeen, scannedEnding, settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -36,6 +38,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { knowSecondAgent } from '../helpers/session-agent.ts';
 
 // A brewer as its step runs it: its file's fields, and the level and effort the step names.
 const brewer = (fields: Record<string, unknown> = {}): BrewerOnStep => {
@@ -1639,6 +1642,26 @@ describe('planAttempt', () => {
       toolchain: { PATH: '/usr/bin' },
     });
     assert.equal(plan.settingsFile, join('/root', 'attempt-settings', '12-1', 'brew', '1.json'));
+  });
+
+  it("names the tools of the call by the program of its agent's kind", (t) => {
+    knowSecondAgent(t);
+    // models.jsonc takes no other kind than claude yet, so the type has none.
+    const other = { ...models, kind: 'other' } as unknown as Agent;
+
+    const plan = planAttempt({ ...facts(), models: other });
+
+    assert.deepEqual(plan.call.tools, ['other-shell']);
+  });
+
+  it("names its agent's kind, so a second kind's plan never silently runs claude's program", (t) => {
+    knowSecondAgent(t);
+    const other = { ...models, kind: 'other' } as unknown as Agent;
+
+    const plan = planAttempt({ ...facts(), models: other });
+
+    // A runner falls back to claude's program for a plan that names no kind.
+    assert.equal(programFor(plan.kind, { agent: claudeAgent, programOf }).name, 'other');
   });
 
   // The session holds the task and the work done; the run gets the whole budget again.
