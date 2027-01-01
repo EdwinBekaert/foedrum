@@ -137,6 +137,7 @@ The record is what a run did: the files it changed and read, its commands with `
 claude's reader takes a file from a file tool's call that did not fail, on a path in the worktree, and messages from the main thread alone, so what a shell command changed is not among the files.
 It keeps the latest 80 files changed, 80 read, 40 commands and 5 messages, a path at most 200 bytes, a command 300 and a message 2,000, each on one line and read for a secret before it is cut.
 `step.finished` keeps it as `runRecord` on an attempt that did not succeed, one record for both runs of an attempt sent back once.
+An attempt lost with its driver has no record, nor has one stopped at its deadline or for a hung process, whose end is not recorded, an interactive one or one stopped while its result was read.
 The prompt joins the records of the step's earlier attempts in that worktree, under the same limits, as an untrusted input; it is read from the event log, so a restart of serve loses nothing.
 
 **Code:** `resumption` in `src/engine/driver-starts.ts`, `ranIn` in `src/engine/ran-in.ts`, the record in `src/brewers/run-record.ts`, its input in `createAttemptPlans` (`src/brewers/attempt-plans.ts`), the fixed section in `TAKEN_OVER_TEXT` (`src/brewers/attempt-rounds.ts`)

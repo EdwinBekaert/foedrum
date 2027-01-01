@@ -31,7 +31,7 @@ flowchart LR
   A step that [names its own agent](../recipes/recipes.md) is switched in its recipe instead, and the line is `recipe <name> changed` ([ADR 1599a](../../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
   After either switch, a brewer that resumes ([ADR 0117](../../adr/0117-a-retry-resumes-the-session-of-the-attempt-before-it-in-that-attempt-s-worktree.md)) asks claude to resume the session of the attempt before it under that agent's login.
   Such a switch gives claude no `--allow-account-switch` ([moving on](#moving-on)).
-  Whether another login finds that session is claude's, not tested here; an attempt that cannot resume ends as ADR 0117 says, and the next one starts a fresh session.
+  Whether another login finds that session is claude's, not tested here; an attempt that cannot resume ends as ADR 0117 says, and the next one starts a fresh session, which [takes the worktree over](../recipes/how-a-brewer-runs.md#a-worktree-taken-over) when the session may be under another agent's login.
 - The status comment and `foedrum status` show the Stuck batch with its summary, as for any blocked batch, and no line of their own.
 - The usage window's two events, its fold, the supervisor's reopen and the driver's hold of ADR 0206 and ADR 0215 are gone.
 

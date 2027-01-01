@@ -41,7 +41,8 @@ The fresh attempt that followed got a worktree of its own, so the uncommitted wo
 - An existing Brewery need do nothing.
 - The earlier agent's messages, commands and file names reach the login of the agent that takes over, and the event log, also where no backup is named.
 - What a shell command changed is not among the files changed: the worktree itself holds it.
-- An attempt lost with its driver has no record, nor has an interactive one or one stopped while its result was read.
+- An attempt lost with its driver has no record, nor has one stopped at its deadline or for a hung process, whose end is not recorded, an interactive one or one stopped while its result was read.
+  A session that takes over after one of them has its work in the worktree, but nothing of its run.
 - `claude` is the only kind, so today a worktree is taken over only after a session that could not be resumed.
 - The out doc's `handover` ([ADR 0340](0340-a-brewer-s-handover-is-kept-as-a-proposal-and-reaches-no-later-prompt.md)) is another thing and still reaches no later prompt.
 
