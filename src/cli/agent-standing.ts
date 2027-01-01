@@ -37,7 +37,7 @@ export interface Standing {
 }
 
 /** What of this machine claude is asked on. */
-export interface AgentMachine {
+interface AgentMachine {
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;

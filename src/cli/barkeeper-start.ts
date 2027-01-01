@@ -49,8 +49,8 @@ const heldLines = ({ held, unread }: HeldRead): string =>
     .join('\n');
 
 /** A line per agent; its reason may quote the agent's own words, cut as a ticket's text is. */
-const agentLines = (entries: readonly (readonly [said: string, why: string])[]): string =>
-  entries.map(([said, why]) => `- ${said}: ${short(why)}`).join('\n');
+const agentLines = (entries: readonly { said: string; why: string }[]): string =>
+  entries.map(({ said, why }) => `- ${said}: ${short(why)}`).join('\n');
 
 /**
  * The start text written from `events`, the state they fold to, the held tickets and the agents'
@@ -89,7 +89,9 @@ export const startText = (
       : [
           data(
             'foedrum barkeeper --json',
-            agentLines(waiting.map(({ agent, why, fix }) => [agent, `${why} (${fix})`])),
+            agentLines(
+              waiting.map(({ agent, why, fix }) => ({ said: agent, why: `${why} (${fix})` })),
+            ),
           ),
         ]),
     '### Running batches',
@@ -99,10 +101,7 @@ export const startText = (
     ),
     ...(out.length === 0
       ? []
-      : [
-          '### Agents that are out',
-          data('foedrum status', agentLines(out.map(({ said, why }) => [said, why]))),
-        ]),
+      : ['### Agents that are out', data('foedrum status', agentLines(out))]),
     '### Rights handed to you',
     listed(
       rights.map(({ kind, by, since }) => `${kind}, by ${by} since ${since}`),

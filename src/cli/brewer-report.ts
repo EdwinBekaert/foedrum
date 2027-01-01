@@ -6,6 +6,7 @@
 import { attemptKey } from '../engine/attempt-key.ts';
 import type { Attempt, State } from '../engine/fold.ts';
 import type { LoadedRecipes } from '../engine/recipe-files.ts';
+import { NO_USAGE } from '../engine/usage.ts';
 import { wallClock } from '../engine/wall-clock.ts';
 import type { Event, Usage } from '../schemas/events.ts';
 
@@ -154,7 +155,7 @@ export const brewerReport = (
         const started = attempt.phase !== 'scheduled';
         if (period !== undefined && started && !within(attempt.startedAt, period)) continue;
         if (attempt.phase === 'finished' && attempt.session !== undefined) {
-          const spent = agents.get(attempt.session.agent) ?? counts().usage;
+          const spent = agents.get(attempt.session.agent) ?? { ...NO_USAGE };
           addUsage(spent, attempt.usage);
           agents.set(attempt.session.agent, spent);
         }
