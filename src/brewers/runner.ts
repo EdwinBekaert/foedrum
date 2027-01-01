@@ -654,11 +654,8 @@ const settle = async (
     ...(exit.kind === 'unstartable' ? {} : { receipt }),
     ...(seen.session === undefined ? {} : { session: seen.session }),
   };
-  const did = record === undefined ? {} : { runRecord: record };
   // A stop while counting kills git: the attempt was stopped, git did not fail.
-  if (!stopped && stopping.signal.aborted) {
-    return { end: { ...cancelled(run), ...reported, ...did } };
-  }
+  if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
   const environment = run.refusedId ?? environmentOf(deps.agent.name, seen, exit, ran.stderr);
   // Its stderr refusal of a key is that fact too.
   const keyRefused =
@@ -710,13 +707,11 @@ const settle = async (
       : await placesChecked(deps.places, touched, plan.reviewed, stopping.signal);
   // A stop while scanning or reading the plan's paths or the findings' files kills git: the
   // attempt was stopped, git did not fail.
-  if (!stopped && stopping.signal.aborted) {
-    return { end: { ...cancelled(run), ...reported, ...did } };
-  }
+  if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(run), ...reported } };
   // The text as read, valid or not, for the state branch.
   const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
   // No session takes over from an attempt that succeeded, so the log keeps none of what it did.
-  const kept = ending.kind === 'succeeded' ? {} : did;
+  const kept = ending.kind === 'succeeded' || record === undefined ? {} : { runRecord: record };
   return { end: { ending, ...reported, ...outDoc, ...kept }, facts };
 };
 
