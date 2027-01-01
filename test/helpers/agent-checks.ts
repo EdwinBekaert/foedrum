@@ -2,8 +2,10 @@
 // status` among them, a throwaway Brewery with the attempts its event log holds, and doctor's report
 // and serve's start on them. No process starts.
 
+import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { doctorFromCheckout } from '../../src/cli/doctor-main.ts';
 import { storePath } from '../../src/cli/serve-config.ts';
@@ -100,6 +102,30 @@ export const WEEKLY_LIMIT: OutOfTokens = {
 
 const batchOf = (run: Ran): string => run.batch ?? 'b1';
 
+/** A block for an agent Foedrum's defaults do not name, on claude's own login, `more` on top. */
+export const wholeAgent = (more: Record<string, unknown> = {}): Record<string, unknown> => ({
+  models: { light: 'haiku', standard: 'sonnet', strong: 'opus', extreme: 'fable' },
+  efforts: { small: 'low', moderate: 'medium', larger: 'high', full: 'xhigh' },
+  ...more,
+});
+
+/** Such an agent with a key helper of its own, so claude's login says nothing of it. */
+export const keyedAgent = (more: Record<string, unknown> = {}): Record<string, unknown> =>
+  wholeAgent({ settings: { apiKeyHelper: '/home/ann/bin/key-helper' }, ...more });
+
+/** The log of `runs`: their batches ordered and routed, then each attempt. */
+export const eventsOfRuns = (runs: readonly Ran[]): Event[] => [
+  ...[...new Set(['b1', ...runs.map(batchOf)])].flatMap((batchId, index) => [
+    eventBuilders['batch.ordered']({
+      batchId,
+      order: { issue: index + 1 },
+      routeBy: '2026-12-31T00:00:00.000Z',
+    }),
+    recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
+  ]),
+  ...attemptsOf(runs),
+];
+
 /** The events of the attempts, in the order of `runs`, numbered within each batch. */
 const attemptsOf = (runs: readonly Ran[]): Event[] =>
   runs.flatMap((run, index) => {
@@ -175,18 +201,7 @@ export const agentBrewery = (parts: BreweryParts = {}): TempDir => {
     const store = openSqliteEventStore(storePath(dir.path));
     try {
       store.withTransaction((tx) => {
-        const batches = new Set(['b1', ...(parts.runs ?? []).map(batchOf)]);
-        for (const [index, batchId] of [...batches].entries()) {
-          tx.append(
-            eventBuilders['batch.ordered']({
-              batchId,
-              order: { issue: index + 1 },
-              routeBy: '2026-12-31T00:00:00.000Z',
-            }),
-          );
-          tx.append(recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }));
-        }
-        for (const event of attemptsOf(parts.runs ?? [])) tx.append(event);
+        for (const event of eventsOfRuns(parts.runs ?? [])) tx.append(event);
       });
     } finally {
       // Closed before the folder goes: Windows cannot delete an open file.
@@ -194,6 +209,25 @@ export const agentBrewery = (parts: BreweryParts = {}): TempDir => {
     }
   }
   return dir;
+};
+
+/** `foedrum <argv>` in the Brewery, as the engineer's terminal runs it. */
+export const commandOn = async (
+  cwd: string,
+  argv: string[],
+  exec: ExecProcess,
+  find: (name: string) => string | undefined = resolve,
+): Promise<string> => {
+  const result = await cliFromCheckout(argv, cwd, {
+    exec,
+    resolve: find,
+    env: { PATH: '/usr/bin', HOME: '/home/ann' },
+    denylist: () => ({ kind: 'none', path: '/made-up/denylist.txt' }),
+    user: () => 'ann',
+    checkout: () => undefined,
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  return result.stdout;
 };
 
 /** Doctor's report on the Brewery, as its lines and its problems. */

@@ -11,9 +11,13 @@ import {
   type LoadedBrewers,
   recipesRun,
 } from '../../src/cli/brewer-report.ts';
+import { runCli } from '../../src/cli/run.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { StepBrewer } from '../../src/engine/recipe-files.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
+import { append } from '../helpers/barkeeper.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -437,6 +441,126 @@ describe('formatBrewerReport', () => {
 
   it('says so when the Brewery has no brewer', () => {
     assert.equal(formatBrewerReport(report([], { ...source, brewers: [] })), 'No brewers.\n');
+  });
+});
+
+describe('foedrum brewers, the tokens by agent and over a period', () => {
+  interface Spent {
+    batch: string;
+    step: 'plan' | 'implement';
+    agent: string;
+    /** The agent the attempt asked for, when it ran on a backup of it. */
+    asked?: string;
+    input: number;
+    /** When the attempt ran; the period counts by it. */
+    on?: string;
+  }
+  /** `foedrum brewers <flags>` over a log holding one attempt for each of `spent`. */
+  const brewers = async (spent: readonly Spent[], ...flags: string[]) => {
+    // Each batch is ordered once, before its first attempt.
+    const batches = [...new Set(spent.map(({ batch }) => batch))];
+    const attempts = spent.flatMap(
+      ({ batch, step, agent, asked, input, on = '2026-10-05' }): Event[] => {
+        const ref = { batchId: batch, stepId: step, attempt: 1 };
+        const at = `${on}T12:00:00.000Z`;
+        const session = {
+          id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          agent,
+          ...(asked === undefined ? {} : { asked }),
+          worktree: `work/${batch}/${step}/1`,
+        };
+        return [
+          eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+          eventBuilders['step.started']({ ...ref, at, session }),
+          eventBuilders['step.finished']({
+            ...ref,
+            at,
+            outcome: { kind: 'succeeded', output: {} },
+            usage: usage(input, 0, 0, 0),
+          }),
+        ];
+      },
+    );
+    const store = openSqliteEventStore(':memory:');
+    append(store, [
+      ...batches.flatMap((batch) => ordered(batch, Number(batch.slice(1)), 'pint')),
+      ...attempts,
+    ]);
+    const context = storeCliContext(store, fakeRecipes({}), { brewers: () => source });
+    return runCli(['brewers', ...flags], context);
+  };
+  const printed = async (spent: readonly Spent[], ...flags: string[]): Promise<string> => {
+    const result = await brewers(spent, ...flags);
+    assert.equal(result.exitCode, 0, result.stderr);
+    return result.stdout;
+  };
+  /** The tokens of the agent `name`: on the line that names it, or on the next. */
+  const ofAgent = (name: string, input: string): RegExp =>
+    new RegExp(`\\b${name}\\b[^\\n]*(?:\\n[ \\t]+tokens:)?[^\\n]*\\b${input} input\\b`);
+  const ofBrewer = (name: string, input: string): RegExp =>
+    new RegExp(`^${name} {2}\\S+\\n(?: {2}.*\\n)*? {2}tokens: ${input} input,`, 'm');
+
+  it('gives the tokens per agent and per brewer', async () => {
+    const text = await printed([
+      { batch: 'b1', step: 'plan', agent: 'claude_sub', input: 111 },
+      { batch: 'b2', step: 'plan', agent: 'claude_api', input: 2000 },
+      { batch: 'b1', step: 'implement', agent: 'claude_api', input: 30_000 },
+    ]);
+
+    assert.match(text, ofAgent('claude_sub', '111'));
+    assert.match(text, ofAgent('claude_api', '32,000'));
+    assert.match(text, ofBrewer('planner', '2,111'));
+    assert.match(text, ofBrewer('coder', '30,000'));
+  });
+
+  it('counts an attempt that moved to a backup for the agent it ran on', async () => {
+    const text = await printed([
+      { batch: 'b1', step: 'plan', agent: 'claude_api', asked: 'claude_sub', input: 4000 },
+    ]);
+
+    assert.match(text, ofAgent('claude_api', '4,000'));
+    assert.doesNotMatch(text, /claude_sub/);
+  });
+
+  it('counts only the attempts of the period the engineer names, its first and last day included', async () => {
+    const spent: Spent[] = [
+      { batch: 'b1', step: 'plan', agent: 'claude_sub', input: 1, on: '2026-10-09' },
+      { batch: 'b2', step: 'plan', agent: 'claude_sub', input: 20, on: '2026-10-10' },
+      { batch: 'b3', step: 'plan', agent: 'claude_sub', input: 300, on: '2026-10-12' },
+      { batch: 'b4', step: 'plan', agent: 'claude_sub', input: 4000, on: '2026-10-13' },
+    ];
+
+    const between = await printed(spent, '--since', '2026-10-10', '--until', '2026-10-12');
+    const since = await printed(spent, '--since', '2026-10-10');
+    const until = await printed(spent, '--until', '2026-10-12');
+
+    assert.match(until, ofAgent('claude_sub', '321'));
+    assert.match(until, ofBrewer('planner', '321'));
+    assert.match(between, ofAgent('claude_sub', '320'));
+    assert.match(between, ofBrewer('planner', '320'));
+    assert.match(since, ofAgent('claude_sub', '4,320'));
+    assert.match(since, ofBrewer('planner', '4,320'));
+  });
+
+  it('refuses a period whose day is not a date, and says the form of one', async () => {
+    for (const flag of ['--since', '--until']) {
+      // A word, a day its month lacks, a month no year has, and a month with no day.
+      for (const day of ['yesterday', '2026-02-30', '2026-13-01', '2026-10']) {
+        const result = await brewers([], flag, day);
+
+        assert.notEqual(result.exitCode, 0, `${flag} ${day}`);
+        assert.match(result.stderr, /YYYY-MM-DD/, `${flag} ${day}`);
+      }
+    }
+  });
+
+  it('refuses a period whose first day is after its last, and names both days', async () => {
+    const result = await brewers([], '--since', '2027-02-01', '--until', '2026-01-01');
+    const oneDay = await brewers([], '--since', '2026-01-01', '--until', '2026-01-01');
+
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.stderr, /2027-02-01.*2026-01-01/);
+    assert.equal(oneDay.exitCode, 0, oneDay.stderr);
   });
 });
 

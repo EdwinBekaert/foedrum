@@ -515,6 +515,12 @@ export const barkeeperChoice = ({ agent, barkeeper }: BreweryConfig) => ({
   } as const,
 });
 
+/** The model the Barkeeper's session runs on with an agent; none where it lacks the level or the effort. */
+export const barkeeperModel =
+  ({ model, effort }: ReturnType<typeof barkeeperChoice>['brewer']) =>
+  ({ models, efforts }: Agent): string | undefined =>
+    efforts[effort] === undefined ? undefined : models[model];
+
 /**
  * The model levels in use on the agent `agent`: those of the recipes' brewer steps, and the
  * Barkeeper's when its session runs on that agent.

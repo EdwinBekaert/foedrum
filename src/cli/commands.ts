@@ -220,6 +220,7 @@ import {
   readHeldTickets,
 } from './overview.ts';
 import { stopInstant } from './pause-time.ts';
+import { printable } from './printable.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
 import type { CliContext, CliResult } from './run.ts';
@@ -334,6 +335,18 @@ const limitsHeld = async (state: State, context: CliContext): Promise<string[]> 
     return [`the limits could not be read: ${first}`];
   }
   return [...unread, ...limitLines(state, limits)];
+};
+
+/** The lines of the agents that are out, and one when the Brewery's files give no reading. */
+const agentsOut = async (
+  events: readonly StoredEvent[],
+  { standing }: CliContext,
+): Promise<string[]> => {
+  const found = await standing?.(events, false);
+  if (found === undefined) return [];
+  const unread =
+    found.unread === undefined ? [] : [`the agents could not be read: ${found.unread}`];
+  return [...found.out.map(({ said }) => said), ...unread].map(printable);
 };
 
 /**
@@ -1911,7 +1924,7 @@ export const commands: readonly RegisteredCommand[] = [
       return readBrewery(
         'status',
         context,
-        async (_events, state, store) => {
+        async (events, state, store) => {
           // The task-tree branches the cleanup keeps, read only when there are any.
           const unpushed = worktreeClaims(state, []).unpushed ?? new Map<string, string>();
           const readings =
@@ -1936,7 +1949,7 @@ export const commands: readonly RegisteredCommand[] = [
             await asWaitingNow(state, context),
             kept,
             interactive,
-            await limitsHeld(state, context),
+            [...(await limitsHeld(state, context)), ...(await agentsOut(events, context))],
             context.now(),
             openOrdersLimit(context),
             slots,
@@ -1981,16 +1994,19 @@ export const commands: readonly RegisteredCommand[] = [
     summary: "Report each brewer's attempts, outcomes, Stuck batches and tokens",
     changesState: false,
     positionals: [],
+    options: { since: 'YYYY-MM-DD', until: 'YYYY-MM-DD' },
     schema: BrewersCommand,
-    handler: async (_input, context) => {
+    handler: async ({ since, until }, context) => {
       // Files that do not load refuse it with doctor's line, before the store is opened.
       const source = context.brewers();
-      const show = (state: State, events: readonly StoredEvent[]) =>
-        done(
-          formatBrewerReport(
-            brewerReport(state, source, recipesRun(events.map(({ event }) => event))),
-          ),
-        );
+      const period =
+        since === undefined && until === undefined
+          ? undefined
+          : { since, until, zone: context.zone() };
+      const show = (state: State, events: readonly StoredEvent[]) => {
+        const ran = recipesRun(events.map(({ event }) => event));
+        return done(formatBrewerReport(brewerReport(state, source, ran, period)));
+      };
       // A fresh Brewery: every brewer, none with an attempt yet.
       return readBrewery(
         'brewers',
@@ -3136,9 +3152,11 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async ({ json, 'new-window': newWindow }, context) => {
       if (json) {
         const held = await readHeldTickets(context);
-        const show = (events: readonly StoredEvent[], state: State) =>
-          done(`${JSON.stringify(overviewOf(events, state, held))}\n`);
-        return readBrewery('barkeeper', context, show, show([], emptyState));
+        const show = async (events: readonly StoredEvent[], state: State) => {
+          const agents = await context.standing?.(events, true);
+          return done(`${JSON.stringify(overviewOf(events, state, held, agents))}\n`);
+        };
+        return readBrewery('barkeeper', context, show, () => show([], emptyState));
       }
       if (typedByBarkeeper(context.surface)) {
         return failed(

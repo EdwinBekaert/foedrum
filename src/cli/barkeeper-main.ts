@@ -8,7 +8,7 @@ import { effortOf, modelOf } from '../brewers/attempt-session.ts';
 import { barkeeperEnv, barkeeperSettings, SHIPPED_DOCS } from '../brewers/barkeeper-session.ts';
 import { claudeAgent } from '../brewers/claude/agent.ts';
 import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
-import { FOEDRUM_DEFAULTS, loadBrewery, readBreweryFiles } from '../engine/brewery-files.ts';
+import { FOEDRUM_DEFAULTS, loadBrewery } from '../engine/brewery-files.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
@@ -32,7 +32,7 @@ import {
 } from '../platform/processes.ts';
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import { agentOf, undefinedAgent } from '../schemas/models.ts';
+import { type Agent, agentOf, undefinedAgent } from '../schemas/models.ts';
 import {
   type Checkout,
   headsOf,
@@ -40,6 +40,8 @@ import {
   SESSION_FOLDER,
 } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
+import type { AgentChain } from './agent-chain.ts';
+import { breweryAgents, chainOn, standingOf } from './agent-standing.ts';
 import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
 import { done, failed } from './command-parts.ts';
@@ -49,10 +51,10 @@ import type { CliResult } from './run.ts';
 import {
   attemptClone,
   barkeeperChoice,
+  barkeeperModel,
   barkeeperTurnedOff,
   baseRef,
   githubHostname,
-  mergedModels,
   readBreweryConfig,
   storePath,
   workRootOfFiles,
@@ -215,13 +217,30 @@ export const writeSettings = (folder: string, settings: object): string => {
 export const stoppedBeforeOpen = (command: string): CliResult =>
   said(command, 130, 'stopped before the session opened');
 
+/**
+ * The agents and what the session asks of them, with what the asked agent gives; throws before any
+ * process starts when that agent is not defined or lacks the level or the effort.
+ */
 export const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
-  const problems: string[] = [];
-  const agents = mergedModels(models, readBreweryFiles(cwd).defaults?.models, problems);
-  if (agents === undefined) throw new Error(problems.join(' '));
+  const agents = breweryAgents(cwd, models);
   const { agent: name, brewer } = barkeeperChoice(config);
   const agent = agentOf(agents, name);
   if (agent === undefined) throw new Error(undefinedAgent(agents, name));
+  const model = modelOf(agent, brewer);
+  const effort = effortOf(agent, brewer);
+  return { agents, name, brewer, model, effort, agentSettings: agent.settings };
+};
+
+/**
+ * What the session runs as: the first agent of the asked one's backup chain that can serve it. With
+ * none, the asked one, whose program says itself what is wrong.
+ */
+const sessionOn = async (
+  chain: AgentChain,
+  { agents, name, brewer }: ReturnType<typeof modelAndEffort>,
+) => {
+  const picked = await chain({ asked: name, agents, model: barkeeperModel(brewer) });
+  const agent = agentOf(agents, picked.agent ?? name) as Agent;
   return {
     model: modelOf(agent, brewer),
     effort: effortOf(agent, brewer),
@@ -318,13 +337,26 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       'foedrum.jsonc: turnedOff names the brewer barkeeper, so no session opens; take it out of turnedOff to open one',
     );
   }
-  const { model, effort, agentSettings } = modelAndEffort(cwd, config, readText('models.jsonc'));
+  const asks = modelAndEffort(cwd, config, readText('models.jsonc'));
   const workRoot = workRootOfFiles(files, shell.home);
   if (workRoot === undefined) return ends(1, NO_WORK_ROOT);
   const claude = resolve('claude');
   if (claude === undefined) return ends(1, NO_CLAUDE);
   const env = barkeeperEnv(run.env, shell.platform);
+  const { catalog } = loadBrewery(cwd);
   const instructions = instructionsOf(cwd, 'barkeeper');
+  // One chain for the pick and the start text, so claude is asked once for both. Its events are
+  // those read last.
+  let log: readonly StoredEvent[] = [];
+  const machine = {
+    cwd,
+    env: run.env,
+    platform: shell.platform,
+    exec: run.exec ?? execProcess,
+    resolve,
+    clock: () => new Date(),
+  };
+  const chain = chainOn(machine, workRoot, () => log);
   const sources = repositorySources(config, files, shell.home);
 
   // Listened for from before the first process starts: with no listener a signal ends this one,
@@ -342,6 +374,8 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         shell.say(`foedrum barkeeper: ${line}`),
       );
       if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
+      log = (await logOf(cwd)).events;
+      const { model, effort, agentSettings } = await sessionOn(chain, asks);
       const webAccess = config.webAccess ?? true;
       // A Brewery with no log has opened no pull request whose head could be checked out.
       const heads = existsSync(storePath(cwd)) ? [headsOf(folder.path)] : [];
@@ -361,12 +395,20 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
       // read for them is not in the start text.
       const { events, state } = await logOf(cwd);
       const talks = await readTalks(state, githubTalkDesk(client), config);
+      log = events;
+      const standing = await standingOf(
+        chain,
+        { config, agents: asks.agents },
+        catalog.stepLevels,
+        events,
+        true,
+      );
       const sections = [
         instructions,
         guide.trim(),
         `## Shipped docs\n\nThe folder ${SHIPPED_DOCS} holds Foedrum's design pages, its glossary and its architecture page.`,
         checkoutSection(checkouts),
-        startText(events, state, tickets, talks),
+        startText(events, state, tickets, talks, standing),
       ];
       // A signal during the read of GitHub or of a long log only aborts `stopped`.
       if (stopped.aborted) return stoppedBeforeOpen('barkeeper');

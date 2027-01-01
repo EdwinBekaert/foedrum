@@ -17,18 +17,19 @@ The prompt is the text of the brewer file `brewers/barkeeper.md`, the Brewery's 
 The tools and rules of that file are not read: the session's limits below are Foedrum's own.
 A Brewery whose [`turnedOff`](../recipes/configuration.md#turning-a-file-off) names the brewer `barkeeper` gets no session: `foedrum barkeeper` says so and exits 1, though the load accepts the name ([ADR 2349b](../../adr/2349b-turning-off-the-brewer-barkeeper-stops-its-session.md)).
 It runs on the agent, model level and effort of the [`barkeeper` key of foedrum.jsonc](../recipes/configuration.md), with that agent's login `settings` of models.jsonc.
+While that agent cannot serve, the session opens on the first agent of its [backup chain](../engine/usage-window.md#the-backup-chain) that can, with that agent's model, effort and `settings`; a backup without a model for the level or a word for the effort is passed over, and with none that can serve it opens on its own agent ([ADR 1599d](../../adr/1599d-an-agent-that-is-out-is-shown-with-what-runs-instead-and-tokens-are-counted-per-agent.md)).
 Where the Brewery has that key and does not turn the brewer `barkeeper` off, `foedrum serve`, `brew`, `resume` and `doctor` check it too, and refuse or report what `models.jsonc` does not define, the session's default level and effort included ([ADR 2349c](../../adr/2349c-the-setup-and-doctor-check-the-barkeeper-key-of-foedrum-jsonc.md)).
 
 ## What it knows as it opens
 
 claude gets a first message in Foedrum's own words, which asks for the opening, so the session speaks first: what waits on the engineer, or that nothing does.
 
-Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes, and from GitHub and the log the [talks to suggest and the not nows](#suggesting-a-talk).
-What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
-A held ticket's title and its `Not ready:` line are each cut to 300 characters.
+Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket, then each agent a person must put right), the running batches, [the agents that are out](../engine/usage-window.md#what-is-said-of-the-agents), the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes, and from GitHub and the log the [talks to suggest and the not nows](#suggesting-a-talk).
+What an issue's author, a brewer, an agent's program or an earlier session wrote stands in tags named with a nonce made for that session, as data; an agent's own words on its limit, its reset included, stand nowhere else.
+A held ticket's title, its `Not ready:` line and an agent's reason are each cut to 300 characters.
 `foedrum barkeeper` says that it reads the held tickets from GitHub before it does, and the whole read of the held tickets, the talks and the not nows has one deadline of 60 seconds: what it has not read by then, the start text says could not be read or checked, and the session opens ([ADR 2372a](../../adr/2372a-the-label-notify-message-watch-board-and-rack-follow-a-learning-batch-s-pull-requests.md)).
 The blockers of the held tickets are read ten tickets at a time, and the tickets keep the order GitHub lists them in.
-It says that nothing waits only where no batch is Stuck or marked failing and no ticket is held; where GitHub could not be read it says that instead, and the session opens all the same.
+It says that nothing waits only where no batch is Stuck or marked failing, no ticket is held and no agent waits on the engineer; where GitHub could not be read it says that instead, and the session opens all the same.
 A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
 The start text does not list the pull requests that wait, so the default brewer file tells it to run [`foedrum show`](commands.md#foedrum-show) before it says that nothing waits, in its opening too ([ADR 2362a](../../adr/2362a-the-barkeeper-reads-github-through-foedrum-show.md)).
 
@@ -104,7 +105,7 @@ It is made as the other checkouts are, with no hook run and no link leading out,
 ## A discussion about one ticket
 
 `foedrum discuss <issue>` opens a session that talks one ticket through with the engineer: `<n>` for a Brewery issue, `<alias>#<n>` for a target repository's ([ADR 1211f](../../adr/1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md)).
-It opens as the Barkeeper's session does: it needs a terminal, takes `--new-window`, which the plugin's [`/foedrum:discuss`](plugin.md) runs, needs Claude Code 2.1.295 and runs on the `barkeeper` key's agent, level and effort.
+It opens as the Barkeeper's session does: it needs a terminal, takes `--new-window`, which the plugin's [`/foedrum:discuss`](plugin.md) runs, needs Claude Code 2.1.295 and runs on the `barkeeper` key's agent, level and effort, with no backup.
 A Brewery whose `turnedOff` names the brewer `barkeeper-discussion` gets none.
 A number that is a pull request's, or that GitHub has no issue for, opens nothing, and the read of the ticket has one deadline of 60 seconds.
 claude gets the [environment of the Barkeeper's session](#its-environment), with `FOEDRUM_SURFACE=discussion`, with `FOEDRUM_TALK` naming the file that binds its commands to the ticket and without `FOEDRUM_BARKEEPER_SESSION`, and its settings set no status line.
@@ -147,4 +148,4 @@ The hook and the rules are Claude Code's to apply, and no test runs a real claud
 The organisation's managed settings still apply, and can widen what the session may do.
 The [status line](#its-status-line)'s input is written by hand in its tests, so its field names are not checked against a running claude.
 
-**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/brewers/barkeeper-session.ts` (settings, environment), `src/brewers/claude/barkeeper.ts` (command line, rules, tools), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.
+**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/cli/agent-standing.ts` (the agents' standing), `src/brewers/barkeeper-session.ts` (settings, environment), `src/brewers/claude/barkeeper.ts` (command line, rules, tools), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.
