@@ -221,6 +221,8 @@ export interface ServeShell {
   fixSession?: FixSession;
   /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
+  /** What claude's version and login are asked through, which no sandbox may hold; default `exec`. */
+  asks?: ExecProcess;
   /** The process runner a repository's setup runs through: the check sandbox, network kept. */
   setup: ExecProcess;
   /** The process runner gh runs through, for GitHub. */

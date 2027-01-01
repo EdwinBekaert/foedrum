@@ -182,7 +182,7 @@ import {
 import { ownRepoOf } from './repository-of.ts';
 import { notRecorded, recordedProblems } from './review-follow-up.ts';
 import { atScope, scopeAt } from './scope-review.ts';
-import { unreached, unresumedAfterDriverStop } from './session-resume.ts';
+import { unreached, unresumedAfterDriverStop, unresumedOnAnotherAgent } from './session-resume.ts';
 import {
   askedOf as askedOfBatch,
   type Repositories,
@@ -325,6 +325,8 @@ export type Ending =
       outOfTokens?: OutOfTokens;
       /** The provider refused the agent's key, which `step.finished` records. */
       refusedKey?: true;
+      /** No agent of the backup chain could serve, so the attempt never ran. */
+      unserved?: true;
       /** The push the secret scan refused, on an openPullRequest action's end. */
       refused?: PushRefusal;
       /** The push the remote refused or another pull request's branch held, on an openPullRequest action's end: a retry pushes it again. */
@@ -442,6 +444,8 @@ export type EngineCommand =
       wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt. */
       paused?: true;
+      /** The agent it asked for names a backup, so a limit or a refused key moves the step on. */
+      movesOn?: true;
     }
   /** The supervisor found the attempt past its deadline (invariant I5). */
   | { kind: 'expire'; batchId: string; stepId: string; attempt: number }
@@ -1817,6 +1821,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     missing,
     wroteOutDoc,
     paused,
+    movesOn,
   } = command;
   // The cancelled end of an attempt a person's stop abandoned is recorded, and the batch stays
   // Stuck: its retry resumes the session and spends no attempt.
@@ -1888,6 +1893,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   // runs there, so the step's next attempt runs them again.
   const past =
     onSurvivors && !survivorsNoted ? ranPastTestFirst(recipe, waiting, stepId) : undefined;
+  // A limit or a refused key: the next start asks the chain, and stops the batch if none can serve.
+  const movedOn =
+    movesOn === true &&
+    ending.kind === 'blocked' &&
+    (ending.outOfTokens !== undefined || ending.refusedKey === true);
   if (read !== undefined) {
     draft.push({ type: 'attempt.read', batchId, stepId, attempt, at: draft.after(0), ...read });
   }
@@ -1916,6 +1926,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(ending.kind !== 'blocked' || ending.refusedKey === undefined
       ? {}
       : { refusedKey: ending.refusedKey }),
+    ...(movedOn ? { movedOn } : {}),
+    ...(ending.kind !== 'blocked' || ending.unserved === undefined
+      ? {}
+      : { unserved: ending.unserved }),
     ...(receipt === undefined ? {} : { receipt }),
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
@@ -1945,7 +1959,8 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   });
   if (recipe === undefined || leftRecipe(draft, recipe, batchId, stepId)) return;
   // A pause is a person's choice, no failure: the step runs again whatever attempts it has left.
-  if (stopped) {
+  // So does a step that moves on to a backup.
+  if (stopped || movedOn) {
     schedule(draft, batchId, stepId, { retry: true, of: attempt });
     return;
   }
@@ -4985,9 +5000,9 @@ const MAX_UNCOUNTED_LOSSES = 2;
 /**
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped, those a
  * Stuck abandoned before they started, those a person's stop abandoned, whether their end was
- * recorded or not, those that could not reach GitHub, those lost because their driver stopped
- * until the step has lost two in a row, and the resume of one of those that claude could not set
- * up.
+ * recorded or not, those that never ran, those lost because their driver stopped until the step
+ * has lost two in a row, the resume of one of those that claude could not set up, those that moved
+ * on to a backup, and a resume on a backup that could not be made.
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
@@ -4996,7 +5011,7 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
   let lossesInARow = 0;
   // Nor does one a Stuck abandoned before it started, a wait for a session's too.
   const attempts = [...step.attempts].filter(([, attempt]) => {
-    // Before the losses are counted: an attempt that never reached GitHub ends no run of them.
+    // Before the losses are counted: an attempt that never ran ends no run of them.
     if (unreached(attempt)) return false;
     const lost = attempt.phase === 'finished' && lostToStoppedDriver(attempt.outcome);
     lossesInARow = lost ? lossesInARow + 1 : 0;
@@ -5004,8 +5019,10 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
       attempt.stopped !== true &&
       (attempt.phase === 'finished'
         ? attempt.paused !== true &&
+          attempt.movedOn !== true &&
           (!lost || lossesInARow > MAX_UNCOUNTED_LOSSES) &&
-          !unresumedAfterDriverStop(step, attempt)
+          !unresumedAfterDriverStop(step, attempt) &&
+          !unresumedOnAnotherAgent(step, attempt)
         : attempt.phase !== 'scheduled' || attempt.abandoned !== true)
     );
   });

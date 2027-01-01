@@ -325,6 +325,10 @@ export type Attempt =
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
       stopped?: true;
+      /** Met a limit or a refused key with a backup to go on with: it counts against no retry. */
+      movedOn?: true;
+      /** No agent of its backup chain could serve, so it never ran. */
+      unserved?: true;
       /** A survivor round the red proof refused for killing none, which the batch went on past. */
       wentOn?: true;
       /** A blocking Brett attempt whose survivors the batch only recorded, and went on past. */
@@ -1967,6 +1971,8 @@ function apply(state: State, event: Event): State {
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
+          ...(event.movedOn === undefined ? {} : { movedOn: event.movedOn }),
+          ...(event.unserved === undefined ? {} : { unserved: event.unserved }),
           ...(event.wentOn === undefined ? {} : { wentOn: event.wentOn }),
           ...(event.survivorsNoted === undefined ? {} : { survivorsNoted: event.survivorsNoted }),
           ...(event.survivorsSentPast === undefined

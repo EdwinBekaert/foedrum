@@ -26,6 +26,7 @@ import {
   afterAnswer,
   afterDriverStop,
   afterLimitStop,
+  afterMove,
   afterOverrun,
   afterRefusedOutDoc,
   checkoutsOf,
@@ -34,6 +35,7 @@ import {
   lostSessionFolder,
   mapsReadIn,
   startsAs,
+  switchesLogin,
   usageRecordedOn,
 } from '../engine/session-resume.ts';
 import { askedOf } from '../engine/shelf.ts';
@@ -45,6 +47,7 @@ import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import { chainOf, type ModelLevel } from '../schemas/models.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
 import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
 import { type RecipesOf, STOCKTAKE_PLAN } from '../schemas/plan.ts';
@@ -84,6 +87,7 @@ import {
   scoutFolderOf,
   settingsFileOf,
 } from './attempt-session.ts';
+import { knowsAccountSwitch } from './claude/command.ts';
 import { createCloneReads } from './clone-reads.ts';
 import { breweryLayers } from './house-yeast.ts';
 import type { PromptInput } from './prompt.ts';
@@ -94,6 +98,8 @@ export interface AttemptPlans {
   plan(attempt: AttemptStart): Promise<AttemptPlan>;
   /** The agent the step of an attempt names in that recipe, if it names one. */
   stepAgent(ref: AttemptRef): string | undefined;
+  /** The model level of the brewer of an attempt's step, undefined without one. */
+  level(ref: AttemptRef): ModelLevel | undefined;
   /** The limits of an attempt, from the brewer of its step in the recipe it was scheduled under. */
   limits(ref: AttemptRef): AttemptLimits;
   /**
@@ -317,10 +323,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
                 : found.interactive !== undefined && afterRefusedOutDoc(batch, ref)
                   ? 'refused'
                   : 'retry';
-      // So does a retry after a deadline, a hung process or a stopped driver, which killed the run.
+      // So does a retry after a deadline, a hung process or a stopped driver, which killed the run,
+      // and one after a move to a backup.
+      const cutOff =
+        afterLimitStop(batch, ref) || afterMove(batch, ref) || afterDriverStop(batch, ref);
       const outDocFrom =
-        resumes === 'turns' ||
-        (resumes !== undefined && (afterLimitStop(batch, ref) || afterDriverStop(batch, ref)))
+        resumes === 'turns' || (resumes !== undefined && cutOff)
           ? outDocCopyOf(settingsFileOf(workRoot, { ...ref, attempt: startsAs(step, attempt) - 1 }))
           : undefined;
       // A retry's session is told why the attempt before it failed.
@@ -392,7 +400,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         instructions: found.instructions,
         worktree: scratch ?? worktree.path,
         inputs,
-        models: agentOfStep(found.agent, options.models, options.agents),
+        // On a backup, the block of the agent that runs; else the step's.
+        models: agentOfStep(
+          session.asked === undefined ? found.agent : session.agent,
+          options.models,
+          options.agents,
+        ),
         repoTools: own === undefined ? [] : options.repoTools(own.repo),
         sandbox: options.sandbox,
         settingsFile,
@@ -422,9 +435,22 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         found.interactive === undefined || step === undefined
           ? undefined
           : lostSessionFolder(step, attempt);
+      // claude refuses to resume a session of another login: allowed only from one agent of a backup
+      // chain to another, which naming the backup consented to. The claude that takes the flag is
+      // the one asked now: a run that was cut off reported no version.
+      const switches =
+        step !== undefined &&
+        started !== undefined &&
+        switchesLogin(
+          step,
+          started,
+          chainOf(options.agents ?? {}, session.asked ?? session.agent),
+        ) &&
+        knowsAccountSwitch(await options.claudeVersion?.());
       // The rules it was given go with its end onto its step.finished.
       const plan = {
         ...planned,
+        ...(switches ? { call: { ...planned.call, allowAccountSwitch: true as const } } : {}),
         // What a refused or a switched model's reason says.
         asked: { level: found.brewer.model, agent: session.agent },
         ...(lostIn === undefined ? {} : { lostIn }),
@@ -629,6 +655,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     },
     outDoc: outDocOf,
     stepAgent: (ref) => brewerOf(ref)?.agent,
+    level: (ref) => brewerOf(ref)?.brewer.model,
     otherRepositories: (ref) => {
       const found = brewerOf(ref);
       const batch = state().batches.get(ref.batchId);

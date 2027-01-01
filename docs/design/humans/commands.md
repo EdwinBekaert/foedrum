@@ -337,6 +337,7 @@ It takes `<alias>#<n>` or the pull request's URL, runs from a terminal, an assis
 Ordering, approving and refusing are taken only while the pull request is open and its batch is on tap.
 One fix of a pull request runs at a time.
 `foedrum serve` starts the named brewer in a session and a worktree of its own at the head, with that brewer's tools, turns, deadline, level and effort: those of its file in the Brewery or the default, never a repository's own, at the level and effort of its first step in the recipes that runs on [the Brewery's agent](../recipes/configuration.md), on which the fix runs, else `standard` and `moderate`.
+While that agent cannot serve, the fix runs on [its backup](../engine/usage-window.md#the-backup-chain).
 The repository's `setup` runs first, and the brewer is given the order and the repository's `testChanged` line when it has one, but no input of a recipe.
 Fixes and review sessions share the limit `reviewConcurrency`, take no brewing slot, and none starts while the Brewery winds down.
 The commit stays on the machine until it is approved.
@@ -376,6 +377,7 @@ Foedrum starts none by itself.
 It is refused for a pull request the Brewery did not open or that ended, and where no OS sandbox is available, since a review runs the pull request's code; `--show` still prints the reviews of one that ended.
 `foedrum serve` runs each in a fresh claude session, at most `reviewConcurrency` at once and none while the Brewery winds down; `foedrum review <pull-request> --show` prints the reviews of the head last asked about.
 The session runs on the first of the model levels `strong`, `standard` and `light` that the Brewery's agent (`agent` of foedrum.jsonc) names in `models.jsonc`, at effort `moderate` or else `small`, and is stopped after 30 minutes or 300 turns; serve takes the agent, its models and the repository's `setup` and `tools` [as they are when the review starts](../recipes/configuration.md#while-serve-runs).
+While that agent cannot serve, the review runs on [its backup](../engine/usage-window.md#the-backup-chain), on the same choice of level and effort.
 
 The session works in a working copy of its own at the head, the base's files beside it in `.foedrum-base/`, after the repository's `setup`; [the security model](../security.md#a-review-session) says what it can reach.
 Its record holds the commit, each item of the issue, each changed file, what it ran, the problems with a number, place and evidence, what was not reviewed or not run, and for each changed rule the command run on the base and on the branch.

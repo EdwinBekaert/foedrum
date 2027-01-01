@@ -54,7 +54,7 @@ import { stopsNow } from './pauses.ts';
 import { knownCommits } from './pull-request.ts';
 import type { PullRequestHeadCheck } from './pull-request-claims.ts';
 import type { Recipes } from './recipes.ts';
-import { unreached } from './session-resume.ts';
+import { lackedGitHub } from './session-resume.ts';
 import { askedOf, type Repositories } from './shelf.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { Committed } from './step-files.ts';
@@ -223,6 +223,8 @@ export interface DriverOptions {
   agent?: string;
   /** The agent the step of `attempt` names, if it names one: its session records that one. */
   stepAgent?: (attempt: AttemptRef) => string | undefined;
+  /** The agents' backups; without it every attempt runs on the agent it asks for. */
+  backups?: Backups;
   /**
    * Which of the batches its owner held at its start it drives on: every one by default. An
    * interactive driver keeps none, so a batch it left earlier lapses within a lease instead of
@@ -344,6 +346,17 @@ export interface DriverOptions {
   timed?: (part: LoopPart) => void;
 }
 
+/** What the driver asks of the agents' backup chains. */
+export interface Backups {
+  /** Whether `agent` names a backup. */
+  backed: (agent: string) => boolean;
+  /**
+   * The agent attempt `ref`, which asks for `agent`, starts on: that one or a backup of it, or why
+   * none of them can serve.
+   */
+  pick: (ref: AttemptRef, agent: string) => Promise<{ agent: string } | { none: string }>;
+}
+
 export interface Driver {
   /** The driver's owner, its lock's: the name its leases carry. */
   readonly owner: string;
@@ -454,6 +467,7 @@ const finishOf = (
   end: AttemptEnd,
   paused: boolean,
   tip: string | undefined,
+  movesOn: boolean,
 ): EngineCommand => {
   const { session, receipt, ...rest } = end;
   const report = ProgramReport.safeParse({
@@ -471,6 +485,7 @@ const finishOf = (
     ...(took.success ? { receipt: took.data } : {}),
     // Stopped as its batch's pause reached its stopAt: no retry is spent on it.
     ...(paused && end.ending.kind === 'cancelled' ? { paused: true as const } : {}),
+    ...(movesOn ? { movesOn } : {}),
   };
 };
 
@@ -959,7 +974,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (attempt?.phase !== 'finished') return;
     const { batchId } = ref;
     const { outcome } = attempt;
-    if (outcome.kind === 'failed' && unreached(attempt)) waitForGitHub(batchId, outcome.reason);
+    if (outcome.kind === 'failed' && lackedGitHub(attempt)) waitForGitHub(batchId, outcome.reason);
     else if (outcome.kind !== 'cancelled' && waits.isTry(batchId, attemptKey.encode(ref))) {
       waits.over(batchId);
     }
@@ -1181,6 +1196,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     return moved;
   };
 
+  /** Whether the agent attempt `ref` asked for names a backup. */
+  const movesOn = (ref: AttemptRef): boolean => {
+    const attempt = attemptOf(log.state(), ref);
+    return (
+      attempt?.phase !== 'scheduled' &&
+      attempt?.session !== undefined &&
+      options.backups?.backed(attempt.session.asked ?? attempt.session.agent) === true
+    );
+  };
+
   /**
    * The step boundary: an attempt that ended is recorded, also in a batch another driver took
    * meanwhile, and lets its lease go, also when Stuck abandoned it and its finish is refused (I2).
@@ -1197,7 +1222,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     let command: EngineCommand | undefined;
     try {
       const read = await attempts.tipOf(ref, end);
-      command = finishOf(ref, read.end, paused, read.tip);
+      command = finishOf(ref, read.end, paused, read.tip, movesOn(ref));
       if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
       noteReach(ref);
       cleaning.attemptEnded(ref.batchId);
@@ -1388,6 +1413,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     limits,
     sessionId,
     agent,
+    pick: options.backups?.pick,
     actions,
     attemptOf,
     interactive: (ref) => interactiveOf(log.state(), recipes, ref, options.repositories),

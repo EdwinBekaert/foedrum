@@ -12,6 +12,7 @@ import { serveShell } from '../../src/cli/serve-shell.ts';
 import type { ReviewRecord, ReviewRequest } from '../../src/engine/review-session.ts';
 import { pathInside } from '../../src/platform/paths.ts';
 import type { ExecOptions, ExecResult } from '../../src/platform/processes.ts';
+import { AUTH, answered as claudeSays } from '../helpers/agent-checks.ts';
 import { fakeGit, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { agentsFile } from '../helpers/models.ts';
@@ -355,7 +356,8 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
   /**
    * Serve with the review session of `serveShell`, started on the settings of `w.f.setup`; the
    * files are then `changed`, and a review is asked for once serve has read them. Gives the
-   * command line and settings of its claude, and every command its setup's sandbox ran.
+   * command line and settings of its claude, which is not logged in, and every command its setup's
+   * sandbox ran.
    */
   const reviewedAfter = async (changed: Partial<ServeInputs['files']>) => {
     await w.serve();
@@ -377,6 +379,8 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
       gh: async () => ({ exitCode: 1, stdout: '', stderr: 'no GitHub here', output: '' }),
       checks: {
         exec: async (file, args) => {
+          if (args[0] === '--version') return claudeSays(0, '2.1.350 (Claude Code)\n');
+          if (args[0] === 'auth') return AUTH.loggedOut;
           ran.push([file, ...args].join(' '));
           return { exitCode: 0, stdout: '', stderr: '', output: '' };
         },
@@ -437,6 +441,20 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
     });
 
     assert.equal(optionValue(args, '--model'), 'the-new-model');
+  });
+
+  it('runs on the backup models.jsonc gives its agent now, while that agent is logged out', async () => {
+    const apiKeyHelper = '/home/ann/bin/backup-key-helper';
+    const efforts = { small: 'low' };
+    const { args, settings } = await reviewedAfter({
+      models: agentsFile({
+        claude_sub: { models: { light: 'the-first-model' }, efforts, backup: 'claude_api' },
+        claude_api: { models: { light: 'the-backup-model' }, efforts, settings: { apiKeyHelper } },
+      }),
+    });
+
+    assert.equal(optionValue(args, '--model'), 'the-backup-model');
+    assert.equal((JSON.parse(settings) as ClaudeRun['settings']).apiKeyHelper, apiKeyHelper);
   });
 
   it("gives claude the agent's own settings as models.jsonc holds them now", async () => {

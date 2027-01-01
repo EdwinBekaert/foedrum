@@ -20,6 +20,7 @@ import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { AS_COMMITTED } from '../workspace/clone-commits.ts';
 import { aborts, gitOutput, inClone } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
+import { type Choose, defaultAgentFor } from './agent-chain.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
 
 export interface FixSessionDeps {
@@ -28,6 +29,8 @@ export interface FixSessionDeps {
   platform: NodeJS.Platform;
   worktrees: (repository: ServeRepository) => Promise<AttemptWorktrees>;
   runner: (claude: string, plan: () => Promise<AttemptPlan>) => BrewerRunner;
+  /** The backup chain the Brewery's agent is picked from. */
+  choose?: Choose | undefined;
 }
 
 const whyNot = (ending: Exclude<Ending, { kind: 'succeeded' }>): string => {
@@ -44,7 +47,7 @@ const whyNot = (ending: Exclude<Ending, { kind: 'succeeded' }>): string => {
 };
 
 export const fixSessionOf =
-  ({ setup, git, platform, worktrees, runner }: FixSessionDeps): FixSession =>
+  ({ setup, git, platform, worktrees, runner, choose }: FixSessionDeps): FixSession =>
   async (request, signal): Promise<FixResult> => {
     const { batchId, pullRequest, head } = request;
     const found = setup.fixBrewer(request.brewer);
@@ -54,6 +57,8 @@ export const fixSessionOf =
     if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
     const { brewer, instructions } = found;
     const ref = { batchId, stepId: FIX_STEP, attempt: request.attempt ?? 1 };
+    // Before the worktree: a fix no agent can serve makes none.
+    const models = await defaultAgentFor(choose, setup, (each) => each.models[brewer.model]);
     const worktree = await (await worktrees(repository)).create(ref, head);
     const clone = worktreeClonePath(setup.workRoot, repository);
     const { testChanged } = repository.checks;
@@ -70,7 +75,7 @@ export const fixSessionOf =
       ].join('\n\n'),
       worktree: worktree.path,
       inputs: [],
-      models: setup.models,
+      models,
       repoTools: repository.tools,
       sandbox: setup.sandbox,
       settingsFile,

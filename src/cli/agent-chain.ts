@@ -1,0 +1,200 @@
+// Which agent of a backup chain an attempt starts on: the first that can serve, asked before each
+// start by its version, its login and what the event log still holds against it. The rules are
+// docs/design/engine/usage-window.md's.
+
+import type { Remembered, ServeFacts } from '../brewers/agent.ts';
+import { programFor, programOf } from '../brewers/agents.ts';
+import { claudeAgent } from '../brewers/claude/agent.ts';
+import { hasOwnLogin, LOGIN_CHECK_ARGS } from '../brewers/claude/kind.ts';
+import { createChainMemory, heldUntil, RETRY_MS } from '../engine/agent-memory.ts';
+import type { AttemptRef } from '../engine/attempt-key.ts';
+import { buildBrewerEnv } from '../engine/brewer-env.ts';
+import type { Backups } from '../engine/driver.ts';
+import type { Step } from '../engine/fold.ts';
+import { agentsJustMet } from '../engine/session-resume.ts';
+import { utcMinute } from '../engine/wall-clock.ts';
+import type { ExecProcess, ExecResult } from '../platform/processes.ts';
+import { printedVersion } from '../platform/tool-versions.ts';
+import type { Event } from '../schemas/events.ts';
+import { type Agent, type Agents, agentOf, chainOf, type ModelLevel } from '../schemas/models.ts';
+import type { ServeSetup } from './serve-config.ts';
+
+/** How long what the program answered about its version and its login is kept. */
+export const ASK_KEPT_MS = 60_000;
+
+const ASK_TIMEOUT_MS = 10_000;
+
+/** An agent of a chain that an attempt does not start on, why, and when it is tried again. */
+interface Passed {
+  name: string;
+  why: string;
+  until?: number;
+}
+
+/** The agent to start on, none when no agent of the chain can serve, and those passed over. */
+interface Choice {
+  agent: string | undefined;
+  passed: readonly Passed[];
+}
+
+interface Asked {
+  /** The agent the attempt asks for. */
+  asked: string;
+  agents: Agents;
+  /** The model an agent would run the work on; undefined when it has none for it. */
+  model: (agent: Agent) => string | undefined;
+  /** The batch the work is for: a person's retry of it tries refused keys again. */
+  batchId?: string;
+  /** The agents this step just met a limit or a refused key on. */
+  met?: ReadonlySet<string>;
+}
+
+export type Choose = (asked: Asked) => Promise<Choice>;
+
+type AgentChain = Choose & {
+  /** The version claude reports, kept as the chain's other answers are. */
+  claudeVersion: () => Promise<string | undefined>;
+};
+
+interface AgentChainDeps {
+  setup: Pick<ServeSetup, 'claude' | 'brewerEnv' | 'workRoot'>;
+  /** Runs claude's version and login asks, outside any sandbox: one would hide the login. */
+  exec: ExecProcess;
+  clock: () => Date;
+  /** The events of the log after an id; none for what runs without a log. */
+  events: (after: number) => readonly { id: number; event: Event }[];
+}
+
+export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps): AgentChain => {
+  const memory = createChainMemory(events);
+  const kept = new Map<string, { at: number; answer: Promise<ExecResult> }>();
+  const ask = (args: readonly string[]): Promise<ExecResult> => {
+    const key = args.join(' ');
+    const at = clock().getTime();
+    const known = kept.get(key);
+    if (known !== undefined && at - known.at < ASK_KEPT_MS) return known.answer;
+    const answer = exec(setup.claude, args, {
+      cwd: setup.workRoot,
+      env: buildBrewerEnv({ ...setup.brewerEnv, brewer: {}, platform: process.platform }),
+      timeoutMs: ASK_TIMEOUT_MS,
+    });
+    kept.set(key, { at, answer });
+    return answer;
+  };
+  const factsOf = async (agent: Agent): Promise<Omit<ServeFacts, 'remembered'>> => {
+    const version = await ask(['--version']);
+    const login = hasOwnLogin(agent.settings) ? undefined : await ask(LOGIN_CHECK_ARGS);
+    // An ask cut off at its deadline says nothing of the agent, so it holds nothing against it.
+    return {
+      version: version.killed === undefined ? version : { exitCode: 0, output: '0.0' },
+      login,
+    };
+  };
+
+  const choose: Choose = async ({ asked, agents, model, batchId, met }) => {
+    const chain = chainOf(agents, asked);
+    // No backup, no chain: the attempt starts and says itself what is wrong.
+    if (chain.length === 1) return { agent: asked, passed: [] };
+    const passed: Passed[] = [];
+    for (const name of chain) {
+      // A chain holds defined agents only.
+      const agent = agentOf(agents, name) as Agent;
+      const on = model(agent);
+      if (on === undefined) {
+        passed.push({ name, why: 'it has no model for this work' });
+        continue;
+      }
+      const program = programFor(agent.kind, { agent: claudeAgent, programOf });
+      const facts = await factsOf(agent);
+      const remembered = memory(clock(), batchId)(name);
+      const answer = program.canServe(on, { ...facts, remembered });
+      if (answer.serves) {
+        if (met?.has(name) !== true) return { agent: name, passed };
+        passed.push({ name, why: 'it met a limit or a refused key on this step a moment ago' });
+      } else if (answer.fix !== undefined) {
+        passed.push({ name, why: `${answer.why} (${answer.fix})` });
+      } else {
+        const holds = (each: Remembered): boolean =>
+          !program.canServe(on, { ...facts, remembered: [each] }).serves;
+        const ends = remembered.filter(holds).map(heldUntil);
+        const until = ends.length === 0 ? {} : { until: Math.max(...ends) };
+        passed.push({ name, why: answer.why, ...until });
+      }
+    }
+    return { agent: undefined, passed };
+  };
+  return Object.assign(choose, {
+    claudeVersion: async () => printedVersion(await ask(['--version'])),
+  });
+};
+
+/** What serve says of an agent passed over, on one line. */
+const passedLine = ({ name, why, until }: Passed): string => {
+  const again =
+    until === undefined
+      ? ''
+      : `; it is tried again after ${utcMinute(new Date(until).toISOString())}`;
+  return `the agent ${name} cannot serve: ${why}${again}`;
+};
+
+/** Why nothing of the chain of `asked` can run the work, a line for each of its agents. */
+export const noneServes = (asked: string, passed: readonly Passed[]): string =>
+  [
+    `no agent of the backup chain of ${asked} can serve: wait or mend one, then retry`,
+    ...passed.map((each) => `- ${passedLine(each)}`),
+  ].join('\n');
+
+interface ChainBackupsDeps {
+  choose: Choose;
+  /** The agents of the moment. */
+  agents: () => Agents;
+  /** The agents and the model level an attempt began with; no level without a brewer. */
+  began: (ref: AttemptRef) => { agents: Agents; level: ModelLevel | undefined };
+  step: (ref: AttemptRef) => Step | undefined;
+  clock: () => Date;
+  say: (line: string) => void;
+}
+
+/** The backup chain as the driver asks it for each brewer's attempt. */
+export const chainBackups = ({
+  choose,
+  agents,
+  began,
+  step,
+  clock,
+  say,
+}: ChainBackupsDeps): Backups => ({
+  backed: (agent) => chainOf(agents(), agent).length > 1,
+  pick: async (ref, asked) => {
+    const { agents: of, level } = began(ref);
+    // Nothing to choose by without a brewer: the attempt starts and says itself what is wrong.
+    if (level === undefined) return { agent: asked };
+    const { agent, passed } = await choose({
+      asked,
+      agents: of,
+      model: (each) => each.models[level],
+      batchId: ref.batchId,
+      met: agentsJustMet(step(ref), ref.attempt, clock(), RETRY_MS),
+    });
+    if (agent === undefined) return { none: noneServes(asked, passed) };
+    for (const each of passed) {
+      say(`batch ${ref.batchId} step ${ref.stepId}: ${passedLine(each)}; it runs on ${agent}`);
+    }
+    return { agent };
+  },
+});
+
+/**
+ * The block a session outside any recipe runs on: the Brewery's agent, or the first of its backups
+ * that can serve. Throws when none can. Without a chain to ask, the Brewery's agent.
+ */
+export const defaultAgentFor = async (
+  choose: Choose | undefined,
+  { agent, agents, models }: Pick<ServeSetup, 'agent' | 'agents' | 'models'>,
+  model: Asked['model'],
+): Promise<Agent> => {
+  if (choose === undefined) return models;
+  const picked = await choose({ asked: agent, agents, model });
+  if (picked.agent === undefined) throw new Error(noneServes(agent, picked.passed));
+  return picked.agent === agent ? models : (agentOf(agents, picked.agent) as Agent);
+};

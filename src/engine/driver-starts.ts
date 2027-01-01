@@ -24,7 +24,7 @@ import {
 } from './base-merge.ts';
 import { type AttemptEnd, type AttemptLimits, leavesCode } from './brewer-runner.ts';
 import type { Ending, EngineCommand, RecordedEvent } from './decide.ts';
-import type { DriverActions, DriverOptions, RepositoryWorktrees } from './driver.ts';
+import type { Backups, DriverActions, DriverOptions, RepositoryWorktrees } from './driver.ts';
 import { applyEffect, type Ledger } from './effects.ts';
 import type { EffectKey, EventStore, EventStoreTransaction } from './event-store.ts';
 import {
@@ -44,6 +44,7 @@ import {
   afterAnswer,
   afterDriverStop,
   afterLimitStop,
+  afterMove,
   afterOverrun,
   madeBy,
   type Resumption,
@@ -77,8 +78,10 @@ export interface AttemptStartsOptions {
   resumes: (attempt: AttemptRef) => boolean;
   limits: DriverOptions['limits'];
   sessionId: () => string | undefined;
-  /** The agent `ref` runs on, read at each start: it follows its step and foedrum.jsonc. */
+  /** The agent `ref` asks for, read at each start: it follows its step and foedrum.jsonc. */
   agent: (ref: AttemptRef) => string;
+  /** The agent of the backup chain it starts on; without it, the one it asks for. */
+  pick?: Backups['pick'] | undefined;
   actions: DriverActions | undefined;
   attemptOf: (state: State, ref: AttemptRef) => Attempt | undefined;
   /** Whether `ref` is an attempt of an interactive step, a person's session. */
@@ -158,6 +161,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     limits,
     sessionId,
     agent,
+    pick,
     actions,
     attemptOf,
     interactive,
@@ -224,10 +228,24 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     return false;
   };
 
+  /** What a session records of its agent: the one it runs on, and the asked one when another. */
+  interface On {
+    agent: string;
+    asked?: string;
+  }
+
+  /** The agent a brewer's attempt `ref` starts on, or why no agent of its chain can serve. */
+  const pickFor = async (ref: AttemptRef): Promise<On | { none: string }> => {
+    const asked = agent(ref);
+    if (!brews(ref) || pick === undefined) return { agent: asked };
+    const picked = await pick(ref, asked);
+    return 'none' in picked || picked.agent === asked ? picked : { agent: picked.agent, asked };
+  };
+
   /** A new session in `worktree`, with why it starts fresh when its brewer would have resumed one. */
-  const newSession = (ref: AttemptRef, worktree: string, fallback: string | undefined) => ({
+  const newSession = (on: On, worktree: string, fallback: string | undefined) => ({
     id: sessionId(),
-    agent: agent(ref),
+    ...on,
     worktree,
     ...(fallback === undefined ? {} : { fallback }),
   });
@@ -257,10 +275,16 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       return true;
     });
     if (!leased) return false;
+    // Before any worktree: an attempt no agent can serve makes none.
+    const on = await pickFor(ref);
+    if ('none' in on) {
+      const ending = { kind: 'blocked', blockerKind: 'environment', summary: on.none } as const;
+      return endUnrun(ref, key, started, { ...ending, unserved: true });
+    }
     // A prove attempt of a Brewery order runs in its source's repository, never in checkouts.
     const proof = proofOf(currentState(), ref);
     if (proof === undefined && inCheckouts(currentState(), ref.batchId)) {
-      return startInCheckouts(ref, key, started);
+      return startInCheckouts(ref, key, started, on);
     }
     let repository: RepositoryWorktrees;
     let made: AttemptWorktree;
@@ -278,7 +302,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       const batch = state.batches.get(ref.batchId);
       if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
       const { recreate } = repository.manager;
-      const resumed = await resumption(batch, ref, (found) =>
+      const resumed = await resumption(batch, ref, on, (found) =>
         recreate === undefined || !('worktree' in found)
           ? undefined
           : async () => {
@@ -346,7 +370,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       const reason = `the base of another repository could not be read: ${messageOf(error)}`;
       return endUnrun(ref, key, started, unstarted(reason));
     }
-    const session = brews(ref) ? { session: newSession(ref, made.path, fallback) } : {};
+    const session = brews(ref) ? { session: newSession(on, made.path, fallback) } : {};
     const read = bases.length > 0 ? { bases: [...bases] } : {};
     const record = { ...started, ...session, worktree, ...read, ...(await filesOf(ref)) };
     if (!recordOrRelease(key, record)) return false;
@@ -390,6 +414,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     ref: AttemptRef,
     key: string,
     started: Extract<RecordedEvent, { type: 'step.started' }>,
+    on: On,
   ): Promise<boolean> => {
     const fail = (ending: Ending): false => endUnrun(ref, key, started, ending);
     if (!reads(ref)) {
@@ -401,7 +426,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     try {
       const batch = currentState().batches.get(ref.batchId);
       if (batch === undefined) throw new Error(`no batch ${ref.batchId}`);
-      const resumed = await resumption(batch, ref, (found) =>
+      const resumed = await resumption(batch, ref, on, (found) =>
         'checkouts' in found
           ? async () => {
               const back = await checkOut(found.from, ({ repo }) => {
@@ -424,7 +449,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
       const reason = `the attempt could not get its checkouts: ${messageOf(error)}`;
       return fail(unstarted(reason));
     }
-    const session = newSession(ref, made.folder, fallback);
+    const session = newSession(on, made.folder, fallback);
     const record = { ...started, session, checkouts: made.checkouts, ...(await filesOf(ref)) };
     return recordOrRelease(key, record);
   };
@@ -577,6 +602,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
   const resumption = async (
     batch: Batch,
     ref: AttemptRef,
+    on: On,
     back: (
       found: Extract<Resumption, { kind: 'resume' }>,
     ) => (() => Promise<{ path: string; start?: string }>) | undefined,
@@ -594,6 +620,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
         (afterAnswer(batch, ref) && !interactive(ref)) ||
         afterOverrun(batch, ref) ||
         afterLimitStop(batch, ref) ||
+        afterMove(batch, ref) ||
         afterDriverStop(batch, ref))
         ? resumeOf(batch, ref)
         : undefined;
@@ -647,7 +674,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
     }
     try {
       const { path, start } = await giveBack();
-      const resumedIn = { id: session, agent: agent(ref), resumes: session, worktree: path };
+      const resumedIn = { id: session, ...on, resumes: session, worktree: path };
       const at = start === undefined ? {} : { start };
       return { kind: 'resumed', session: resumedIn, from, ...at };
     } catch (error) {

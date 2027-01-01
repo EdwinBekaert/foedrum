@@ -23,6 +23,7 @@ export const CLAUDE_WORDS: AgentWords = {
     '--max-turns',
     '--session-id',
     '--resume',
+    '--allow-account-switch',
     '--settings',
     '--setting-sources',
     '--tools',

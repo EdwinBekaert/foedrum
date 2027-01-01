@@ -131,6 +131,7 @@ import { BREWERY_DIR_VAR, TEST_RUN_OWNER_VAR } from '../schemas/runner-env.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchRestore } from '../workspace/branch-restore-git.ts';
 import { cloneCommits } from '../workspace/clone-commits.ts';
+import { type Choose, chainBackups, createAgentChain, defaultAgentFor } from './agent-chain.ts';
 import { attemptBrewers } from './attempt-brewers.ts';
 import { generations } from './generations.ts';
 import { type ProjectLoader, projectLoader } from './project-loader.ts';
@@ -317,6 +318,7 @@ export const sanitizerOf = (
   setup: ServeSetup,
   shell: Pick<ServeShell, 'runner' | 'clock'>,
   askedBy?: (batchId: string) => Asked,
+  choose?: Choose,
 ): OrderSanitizer => {
   // One run for each brewer file, so a failure's cooldown holds for the files that failed.
   const runs = new Map<object, OrderSanitizer>();
@@ -326,7 +328,8 @@ export const sanitizerOf = (
     const made = brewerSanitizer({
       brewer: sanitizer,
       ...(sanitizer.path?.startsWith('.foedrum/') === true ? { held: true as const } : {}),
-      models: setup.models,
+      // The block of the Brewery's agent, or of its backup while that agent is out.
+      models: () => defaultAgentFor(choose, setup, (each) => each.models.standard),
       sandbox: setup.sandbox,
       env: setup.brewerEnv,
       workRoot: setup.workRoot,
@@ -554,6 +557,13 @@ export const wireDriver = async (
   };
   const clone = (repo: string) => worktreeClonePath(setup.workRoot, repositoryCalled(repo));
   const baseOf = projects.pinning(remoteBases(branches));
+  // One for the driver: it keeps what claude answered and what the log holds against each agent.
+  const choose = createAgentChain({
+    setup,
+    exec: shell.asks ?? shell.exec,
+    clock,
+    events: (after) => store.eventsAfter(after),
+  });
   /** Everything a step works with that comes from the Brewery's files, built from one setup. */
   const build = (setup: ServeSetup) => {
     const { repositories } = setup;
@@ -886,6 +896,7 @@ export const wireDriver = async (
       recipes: setup.recipes,
       models: setup.models,
       agents: setup.agents,
+      claudeVersion: choose.claudeVersion,
       repoTools: (repo) =>
         setup.repositories
           .filter((repository) => sameRepo(repository.repo, repo))
@@ -1139,6 +1150,7 @@ export const wireDriver = async (
       runner,
       isCheck,
       plans,
+      agents: setup.agents,
       attempts,
       checkTree: checks.checkTree,
       effects,
@@ -1186,7 +1198,7 @@ export const wireDriver = async (
         parts: githubOrderParts(reads, client, { login, ...approvers }),
         commits: (repo, words, signal) => cloneCommits(shell.git, clone(repo))(words, signal),
         // Then the sanitizer brewer over what the scan passed, and Foedrum's edit of what it changed.
-        sanitize: shell.sanitize ?? sanitizerOf(setup, shell, askedBy),
+        sanitize: shell.sanitize ?? sanitizerOf(setup, shell, askedBy, choose),
         edit: githubOrderEdit(client),
       }),
     };
@@ -1201,8 +1213,20 @@ export const wireDriver = async (
   const actionOwners = keyOwners();
   let unlooked = false;
   const orderCheck: OrderCheck = (...args) => built.current().orderCheck(...args);
+  const backups = chainBackups({
+    choose,
+    agents: () => live().agents,
+    began: (ref) => {
+      const { plans, agents } = built.begin(ref);
+      return { agents, level: plans.level(ref) };
+    },
+    step: (ref) => batchOf(state(), ref.batchId).steps.get(ref.stepId),
+    clock,
+    say,
+  });
   const inner = await openDriver({
     store,
+    backups,
     // Each out doc read is kept for the state branch before its step.finished.
     runner: keepOutDocs({
       runner: markOutDocs(shell.awake === undefined ? dispatch : heldAwake(dispatch, shell.awake)),

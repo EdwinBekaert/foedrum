@@ -13,8 +13,10 @@ import {
   limitResults,
   otherLimitTexts,
   otherSpendTexts,
+  rateLimitEvent,
   rejectedRateLimit,
   shortWindowTexts,
+  zonedResets,
 } from '../fixtures/claude-usage-limits.ts';
 import {
   assistantLine as assistant,
@@ -276,6 +278,55 @@ describe('readClaudeStream', () => {
         }
       }
     }
+  });
+
+  it('keeps a reset with a date and a time zone as claude wrote it', () => {
+    for (const resets of zonedResets) {
+      for (const end of limitResults(`You've hit your weekly limit · resets ${resets}`)) {
+        const { facts } = readAll([init(), end], asked);
+        assert.deepEqual(facts.outOfTokens, { kind: 'window', limit: 'weekly', resets });
+      }
+    }
+  });
+
+  describe('the reset of a usage limit as a moment', () => {
+    const seconds = Date.parse('2026-10-13T13:00:00.000Z') / 1000;
+    const resetsAt = '2026-10-13T13:00:00.000Z';
+    /** The moment read for the limit `limit` after the events that say `infos`. */
+    const read = (limit: string, ...infos: Record<string, unknown>[]): string | undefined => {
+      const [end = ''] = limitResults(`You've hit your ${limit} limit · resets 10am`);
+      const { facts } = readAll([init(), ...infos.map(rateLimitEvent), end], asked);
+      assert.ok(facts.outOfTokens?.kind === 'window');
+      return facts.outOfTokens.resetsAt;
+    };
+    const rejected = (rateLimitType?: string, at: unknown = seconds) => ({
+      status: 'rejected',
+      resetsAt: at,
+      ...(rateLimitType === undefined ? {} : { rateLimitType }),
+    });
+
+    it('is that of the event that refused the call for the same window, or for none named', () => {
+      assert.equal(read('weekly', rejected()), resetsAt);
+      assert.equal(read('weekly', rejected('seven_day')), resetsAt);
+      assert.equal(read('Opus', rejected('seven_day_opus')), resetsAt);
+      assert.equal(read('Sonnet', rejected('seven_day_sonnet')), resetsAt);
+      assert.equal(
+        read('weekly', rejected('seven_day'), rejected('five_hour', seconds - 9000)),
+        resetsAt,
+      );
+    });
+
+    it('is not taken from another window, nor from a call that was allowed', () => {
+      assert.equal(read('weekly', rejected('five_hour')), undefined);
+      assert.equal(read('Opus', rejected('seven_day_sonnet')), undefined);
+      assert.equal(read('weekly', { status: 'allowed_warning', resetsAt: seconds }), undefined);
+    });
+
+    it('is left out when the event gives none that can be read', () => {
+      for (const at of [null, 'soon', 1e300, -1e12]) {
+        assert.equal(read('weekly', rejected('seven_day', at)), undefined, `${at}`);
+      }
+    });
   });
 
   // Foedrum looks only for weekly windows: a 5-hour hit is an attempt that failed.

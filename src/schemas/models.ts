@@ -67,6 +67,8 @@ export interface Agent {
   models: Partial<Record<ModelLevel, string>>;
   efforts: Partial<Record<Effort, ClaudeEffort>>;
   tasted: TastedEntry[];
+  /** The agent that runs an attempt while this one cannot serve. */
+  backup?: string;
 }
 
 /** The agent a brewer step runs on when neither it nor foedrum.jsonc names one. */
@@ -83,6 +85,43 @@ export const agentOf = (agents: Agents, name: string): Agent | undefined =>
 export const undefinedAgent = (agents: Agents, name: string): string => {
   const defined = Object.keys(agents).sort().join(', ');
   return `the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`;
+};
+
+/**
+ * The agent `name`, then each backup behind it in turn. It ends before an agent `agents` lacks and
+ * before one it already holds, so a chain that comes back to itself ends too.
+ */
+export const chainOf = (agents: Agents, name: string): string[] => {
+  const chain = [name];
+  let next = agentOf(agents, name)?.backup;
+  while (next !== undefined && !chain.includes(next) && agentOf(agents, next) !== undefined) {
+    chain.push(next);
+    next = agentOf(agents, next)?.backup;
+  }
+  return chain;
+};
+
+/** One line for each backup `agents` does not define, and for each ring of backups. */
+export const backupProblems = (agents: Agents): string[] => {
+  const undefinedOnes: string[] = [];
+  const rings = new Map<string, string>();
+  for (const [name, { backup }] of Object.entries(agents)) {
+    if (backup !== undefined && agentOf(agents, backup) === undefined) {
+      undefinedOnes.push(`models.jsonc: ${name}: backup: ${undefinedAgent(agents, backup)}`);
+    }
+    const chain = chainOf(agents, name);
+    const back = agentOf(agents, chain.at(-1) ?? name)?.backup;
+    if (back === undefined || !chain.includes(back)) continue;
+    // One line for a ring, from whichever of its agents it was found.
+    const ring = chain.slice(chain.indexOf(back));
+    rings.set([...ring].sort().join(' '), [...ring, back].join(' → '));
+  }
+  return [
+    ...undefinedOnes,
+    ...[...rings.values()].map(
+      (ring) => `models.jsonc: the backups come back to themselves: ${ring}`,
+    ),
+  ];
 };
 
 /** What models.jsonc takes of one kind of agent. */
@@ -136,6 +175,9 @@ const agentBlock = <
         }
       })
       .describe('The latest Flight of each brewer, recipe, level and effort'),
+    backup: PathSafeId.optional().describe(
+      'The agent that runs an attempt while this one cannot serve: its login then gets the work',
+    ),
   });
 
 /** models.jsonc's file, each of its agents one `block`. */

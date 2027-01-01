@@ -14,6 +14,14 @@ export const documentedUsageLimits = [
   { text: "You've hit your Sonnet limit · resets 3:45pm", limit: 'Sonnet', resets: '3:45pm' },
 ] as const;
 
+/** The resets claude writes in a run, which name their time zone and may name a date. */
+export const zonedResets = [
+  '6pm (Europe/Paris)',
+  'Oct 13 at 10am (America/Buenos_Aires)',
+  'Jul 31, 2am (UTC)',
+  'Dec 28, 2pm (UTC)',
+] as const;
+
 /**
  * The documented message of the 5-hour window, by its older and its newer name. Foedrum looks
  * only for weekly windows, so each is an ordinary error.
@@ -102,13 +110,17 @@ export const otherSpendTexts = [
 
 const SESSION = '00000000-0000-4000-8000-000000000001';
 
-/** The rejection `SDKRateLimitEvent` documents; the reader ignores it. */
-export const rejectedRateLimit = JSON.stringify({
-  type: 'rate_limit_event',
-  rate_limit_info: { status: 'rejected' },
-  uuid: '00000000-0000-4000-8000-000000000101',
-  session_id: SESSION,
-});
+/** An `SDKRateLimitEvent` that says `info`. */
+export const rateLimitEvent = (info: Record<string, unknown>): string =>
+  JSON.stringify({
+    type: 'rate_limit_event',
+    rate_limit_info: info,
+    uuid: '00000000-0000-4000-8000-000000000101',
+    session_id: SESSION,
+  });
+
+/** The rejection `SDKRateLimitEvent` documents, without the reset it may carry. */
+export const rejectedRateLimit = rateLimitEvent({ status: 'rejected' });
 
 const totals = {
   session_id: SESSION,

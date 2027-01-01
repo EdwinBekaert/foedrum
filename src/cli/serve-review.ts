@@ -19,7 +19,7 @@ import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import { ModelLevel } from '../schemas/models.ts';
+import { type Agent, ModelLevel } from '../schemas/models.ts';
 import { ReviewAnswer } from '../schemas/review.ts';
 import { z } from '../schemas/zod.ts';
 import { ownRemote } from '../workspace/attempt-worktrees.ts';
@@ -27,6 +27,7 @@ import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
 import type { Git } from '../workspace/git.ts';
 import { CommitGone, openPullRequestTree } from '../workspace/merge-tree-git.ts';
+import { type Choose, defaultAgentFor } from './agent-chain.ts';
 import { branchOf, repositoryIn, type ServeSetup } from './serve-config.ts';
 
 /** How long one review may take. */
@@ -64,6 +65,8 @@ export interface ReviewSessionDeps {
   /** Runs the repository's setup, as before a brewer's attempt. */
   setupExec: ExecProcess;
   platform: NodeJS.Platform;
+  /** The backup chain the Brewery's agent is picked from. */
+  choose?: Choose | undefined;
 }
 
 export const reviewSessionOf = ({
@@ -72,6 +75,7 @@ export const reviewSessionOf = ({
   exec,
   setupExec,
   platform,
+  choose,
 }: ReviewSessionDeps): ReviewSession => {
   const { workRoot, brewerEnv } = setup;
   return async (
@@ -87,12 +91,15 @@ export const reviewSessionOf = ({
       const { repo, number } = pullRequestOf(pullRequest);
       // Where the repository lives is bound at start; its setup and tools and the agent are not.
       const repository = repositoryIn(setup, repo);
-      const { models, repositories } = asNow ?? setup;
-      const now = repositories.find((each) => sameRepo(each.repo, repo));
+      const current = asNow ?? setup;
+      const now = current.repositories.find((each) => sameRepo(each.repo, repo));
       if (repository === undefined || now === undefined) {
         throw new Error(`${repo} is no repository of this Brewery`);
       }
-      const model = LEVELS.map((level) => models.models[level]).find((each) => each !== undefined);
+      const levelled = (each: Agent) =>
+        LEVELS.map((level) => each.models[level]).find((name) => name !== undefined);
+      const models = await defaultAgentFor(choose, current, levelled);
+      const model = levelled(models);
       const effort = models.efforts.moderate ?? models.efforts.small;
       if (model === undefined || effort === undefined) {
         throw new Error('models.jsonc names no claude model and effort for a review');

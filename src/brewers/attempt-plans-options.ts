@@ -36,6 +36,11 @@ export interface AttemptPlansOptions {
   models: Agent;
   /** Every agent by name, of which a step may name one; none without it. */
   agents?: Agents;
+  /**
+   * The version claude reports now, asked for a resume on another agent of a backup chain; without
+   * it, no such resume gets leave to switch the account.
+   */
+  claudeVersion?: () => Promise<string | undefined>;
   /** The toolchain rules of a repository (`foedrum.jsonc`). */
   repoTools: (repo: string) => readonly string[];
   /** A repository's setup (`foedrum.jsonc`), run before every attempt's brewer. */

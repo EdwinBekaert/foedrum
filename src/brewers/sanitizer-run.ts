@@ -43,7 +43,8 @@ const realFiles: SanitizerFiles = {
 export interface SanitizerRunOptions {
   /** The sanitizer brewer's file: its frontmatter and its body. */
   brewer: Pick<ShelvedBrewer, 'brewer' | 'instructions'>;
-  models: Agent;
+  /** The agent's block, or what picks it before each run. */
+  models: Agent | (() => Promise<Agent>);
   sandbox: boolean;
   env: { base: Env; forced: Env };
   workRoot: string;
@@ -113,6 +114,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
           text,
         }),
       );
+      const block = typeof models === 'function' ? await models() : models;
       planned.set(
         key,
         planAttempt({
@@ -120,7 +122,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
           instructions,
           worktree: folder,
           inputs,
-          models,
+          models: block,
           repoTools: [],
           sandbox,
           settingsFile,
