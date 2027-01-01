@@ -4,10 +4,9 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AttemptPlan } from '../brewers/agent.ts';
-import { newSessionId, programFor, programOf } from '../brewers/agents.ts';
+import { plannedSessionId } from '../brewers/agents.ts';
 import { planAttempt } from '../brewers/attempt-plan.ts';
 import { attemptLimits, settingsFileOf } from '../brewers/attempt-session.ts';
-import { claudeAgent } from '../brewers/claude/agent.ts';
 import { fixTask } from '../brewers/fix-prompt.ts';
 import { testChangedLine } from '../checks/gravity.ts';
 import { checksEnv, setupRunOf } from '../checks/setup.ts';
@@ -80,7 +79,7 @@ export const fixSessionOf =
       repoTools: repository.tools,
       sandbox: setup.sandbox,
       settingsFile,
-      sessionId: newSessionId(programFor(models.kind, { agent: claudeAgent, programOf })) ?? '',
+      sessionId: plannedSessionId(models.kind),
       env: { ...setup.brewerEnv, platform },
       ...(line === undefined ? {} : { testChanged: line }),
     });

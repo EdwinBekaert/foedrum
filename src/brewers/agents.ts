@@ -114,6 +114,10 @@ export const isolationOf = (
 export const newSessionId = (agent: AgentProgram): string | undefined =>
   agent.sessionId === undefined ? randomUUID() : undefined;
 
+/** The session id a new attempt on the kind `kind` is planned with: empty where there is none. */
+export const plannedSessionId = (kind: string): string =>
+  newSessionId(programFor(kind, { agent: claudeAgent, programOf })) ?? '';
+
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** Whether this process runs inside an agent's session that keeps the terminal. */

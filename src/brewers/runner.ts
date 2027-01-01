@@ -58,6 +58,7 @@ import { readPathsAt } from '../workspace/plan-paths-git.ts';
 import type { AgentProgram, AgentRun, AttemptPlan, OutputReader } from './agent.ts';
 import { type ProgramFiles, type ProgramPick, programFileFor, programFor } from './agents.ts';
 import { outDocCopyOf } from './attempt-session.ts';
+import { writeSettingsFile } from './attempt-settings.ts';
 import type { StreamFacts } from './claude/stream.ts';
 import { afterSendBack, type Ran, sendBackLines, sendBackMessage } from './send-back.ts';
 
@@ -165,15 +166,6 @@ export async function scannedIfDone(
 export function writeSystemPromptFile(file: string, text: string): void {
   writeFileSync(file, text);
 }
-
-// The agent object built the content and held it to its program's own shape: a text is the file's
-// own, in its program's format.
-const writeSettingsFile = (file: string, settings: object | string): void => {
-  writeFileSync(
-    file,
-    typeof settings === 'string' ? settings : `${JSON.stringify(settings, null, 2)}\n`,
-  );
-};
 
 /**
  * The real path of the out doc `file` in `root`, the worktree: a link in its place stays itself,

@@ -49,15 +49,23 @@ export const attemptSettings = (permissions: AttemptPermissions): AttemptSetting
   claudeSettings(permissions, claudeAgent.permissions(permissions));
 
 /**
- * Writes a session's settings. A text is another program's own format, which its object gives and is
- * written as it is. Data is claude's, written as JSON once it passes the schema; throws, writing
- * nothing, otherwise.
+ * Writes settings an agent's object built: a text is the file's own, in its program's format, and
+ * data is written as JSON.
  */
-export function writeAttemptSettings(file: string, settings: object | string): void {
+export function writeSettingsFile(file: string, settings: object | string): void {
   writeFileSync(
     file,
-    typeof settings === 'string'
-      ? settings
-      : `${JSON.stringify(validSettings(AttemptSettings, settings), null, 2)}\n`,
+    typeof settings === 'string' ? settings : `${JSON.stringify(settings, null, 2)}\n`,
+  );
+}
+
+/**
+ * Writes a session's settings. A text is another program's own format. Data is claude's, written
+ * only once it passes the schema; throws, writing nothing, otherwise.
+ */
+export function writeAttemptSettings(file: string, settings: object | string): void {
+  writeSettingsFile(
+    file,
+    typeof settings === 'string' ? settings : validSettings(AttemptSettings, settings),
   );
 }

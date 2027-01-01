@@ -17,10 +17,9 @@ import type { Agent } from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { SanitizedOutDoc } from '../schemas/sanitized.ts';
 import type { AttemptPlan } from './agent.ts';
-import { newSessionId, programFor, programOf } from './agents.ts';
+import { plannedSessionId } from './agents.ts';
 import { planAttempt } from './attempt-plan.ts';
 import { attemptLimits, settingsFileOf } from './attempt-session.ts';
-import { claudeAgent } from './claude/agent.ts';
 import type { PromptInput } from './prompt.ts';
 
 /** How long after a failed run the sanitizer is not run again. */
@@ -128,7 +127,7 @@ export const brewerSanitizer = (options: SanitizerRunOptions): OrderSanitizer =>
           repoTools: [],
           sandbox,
           settingsFile,
-          sessionId: newSessionId(programFor(block.kind, { agent: claudeAgent, programOf })) ?? '',
+          sessionId: plannedSessionId(block.kind),
           env: { ...env, platform },
           ...(options.held === undefined ? {} : { held: options.held }),
         }),
