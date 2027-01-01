@@ -576,8 +576,9 @@ const ReviewedPath = z
   );
 
 /**
- * `foedrum review <pull-request> [--files <paths>...] [--effort <effort>] [--follow-up] [--show]`:
- * a review of its present head, or with `--follow-up` of what changed since the last recorded one.
+ * `foedrum review <pull-request> [--files <paths>...] [--follow-up] [--show]`: a review of its
+ * present head, or with `--follow-up` of what changed since the last recorded one, at the `effort`
+ * named for it alone.
  */
 export const ReviewCommand = z
   .strictObject({
