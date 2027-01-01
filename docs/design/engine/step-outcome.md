@@ -15,3 +15,4 @@ An exhaustive `switch` makes an unhandled outcome a compile error ([ADR 0005](..
 How a brewer attempt reaches its outcome: [how a brewer runs](../recipes/how-a-brewer-runs.md).
 A refused login key, a refused model, a run on another model than the one asked for and a run-out limit or balance are each `blocked` on the environment ([ADR 1600b](../../adr/1600b-a-step-whose-model-differs-from-the-one-asked-for-stops.md)).
 Beside the outcome, `step.finished` records `refusedKey: true` for a refused key and `outOfTokens` for a run-out limit or balance, and neither on any other end.
+With a backup to go on with, such an end does not make the batch Stuck ([the backup chain](usage-window.md#the-backup-chain)).
