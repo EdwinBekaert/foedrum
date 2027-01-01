@@ -106,6 +106,9 @@ export function claudeSettings(
     },
     // No Co-Authored-By trailer, pull request footer or session URL from the tool.
     attribution: { commit: '', pr: '', sessionUrl: false },
+    // Left unset, claude may hold or drop a message from another session, by the two sessions'
+    // permission modes.
+    crossSessionInbound: 'accept',
     // By default a sandbox that cannot start lets commands run unsandboxed, and it runs every
     // sandboxed command whatever the allow rules say. It names no login file, and hides by name the
     // variables the agent's settings set, which a sandboxed command inherits. The block also takes

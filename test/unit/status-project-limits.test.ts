@@ -137,6 +137,14 @@ describe("foedrum status: the limit of a project's recipe", () => {
     assert.match(result.stdout, /^recipe stout: 1 of 1 at once \(21-1\); its next orders wait$/m);
   });
 
+  it('says it once for two recipes of one repository whose files cannot be read', async () => {
+    const events = [...brewing(12, WEB), ...brewing(13, WEB, 'porter')];
+
+    const result = await status(events, { [WEB]: undefined });
+
+    assert.equal(result.stdout.match(/cannot be read: /g)?.length, 1);
+  });
+
   it("says in one line that a project's files cannot be read, and still prints the board", async () => {
     const result = await status(brewing(12, WEB), { [WEB]: undefined });
 

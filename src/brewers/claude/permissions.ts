@@ -234,6 +234,8 @@ export const AttemptSettings = z
         sessionUrl: z.literal(false),
       })
       .optional(),
+    // Any other value, `hold` and `refuse` included, keeps a message from the session.
+    crossSessionInbound: z.literal('accept').optional(),
   })
   .refine(
     ({ permissions: { allow, deny } }) => alwaysDenied(allow).every((rule) => deny.includes(rule)),
