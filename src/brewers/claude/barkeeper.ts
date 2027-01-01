@@ -51,9 +51,14 @@ export interface DiscussionRules {
   brewery: string;
 }
 
-// As a path rule writes an absolute path: `//` then forward slashes, a Windows drive as `/c`.
-const ruleFolder = (folder: string): string =>
-  folder.replaceAll('\\', '/').replace(/^([A-Za-z]):/, '/$1');
+// As a path rule writes an absolute path: `//` then forward slashes, a Windows drive as `/c`. Both
+// spellings of the drive's letter, since claude does not document whether its case counts.
+const ruleFolders = (folder: string): string[] => {
+  const path = folder.replaceAll('\\', '/');
+  const drive = /^([A-Za-z]):/.exec(path)?.[1];
+  if (drive === undefined) return [path];
+  return [...new Set([drive, drive.toLowerCase()])].map((letter) => `/${letter}${path.slice(2)}`);
+};
 
 /** A discussion's rules: `foedrum talk` alone runs, and a rewrite always asks. */
 export const discussionRules = ({ webAccess, commentAsks, doneAsks, brewery }: DiscussionRules) => {
@@ -67,7 +72,11 @@ export const discussionRules = ({ webAccess, commentAsks, doneAsks, brewery }: D
       ...(doneAsks ? [end] : []),
       ...(webAccess ? WEB_TOOLS : []),
     ],
-    deny: [...DENIED_FILES, `Read(/${ruleFolder(brewery)}/**)`, 'mcp__*'],
+    deny: [
+      ...DENIED_FILES,
+      ...ruleFolders(brewery).map((folder) => `Read(/${folder}/**)`),
+      'mcp__*',
+    ],
   };
 };
 
