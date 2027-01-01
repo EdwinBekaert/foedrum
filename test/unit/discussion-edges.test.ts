@@ -149,14 +149,12 @@ describe('which tickets an order holds', () => {
     const is = (ticket: { issue: number; repo?: string }, labels: string[] = []) =>
       isSubOrder(state, ticket, labels, brewery);
     assert.equal(is({ issue: 5 }), false);
-    assert.equal(is({ issue: 91, repo: 'acme/web' }), true);
-    assert.equal(is({ issue: 91, repo: 'acme/api' }), false);
+    // A target's ticket that shares the number is none, whatever label it has.
+    assert.equal(is({ issue: 91, repo: 'acme/web' }, ['foedrum:sub-order']), false);
     assert.equal(is({ issue: 91 }), false);
     assert.equal(is({ issue: 91 }, ['foedrum:sub-order']), true);
     const own = fold([ordered('90-1', { issue: 90 }), split('90-1', 91, brewery)]);
     assert.equal(isSubOrder(own, { issue: 91 }, [], brewery), true);
-    const dropped = fold([split('90-1', 92, 'acme/web')], state);
-    assert.equal(isSubOrder(dropped, { issue: 91, repo: 'acme/web' }, [], brewery), false);
   });
 
   it("holds a claimed order's target issue while one of its sub-orders runs", () => {
@@ -173,12 +171,6 @@ describe('which tickets an order holds', () => {
     assert.equal(runningBatch(state, { issue: 7, repo: 'acme/web' })?.id, '91-1');
     assert.equal(runningBatch(state, { issue: 90 })?.id, '91-1');
     assert.equal(runningBatch(state, { issue: 8 }), undefined);
-  });
-
-  it("takes no target repository's ticket for a sub-order, whatever number or label it has", () => {
-    const state = fold([ordered('90-1', { issue: 90 }), split('90-1', 91, 'acme/web')]);
-    const ticket = { issue: 91, repo: 'acme/web' };
-    assert.equal(isSubOrder(state, ticket, ['foedrum:sub-order'], brewery), false);
   });
 
   it('takes no Brewery issue a later breakdown dropped for a sub-order', () => {
@@ -501,28 +493,6 @@ describe('what a discussion and not-now say at their edges', () => {
       eventBuilders['batch.cancelled']({ batchId: '90-1' }),
     ]);
     assert.equal(runningBatch(state, { issue: 90 })?.id, '91-1');
-  });
-
-  it('done asks, and takes needs-refinement off, on a Brewery sub-issue of an approved plan', async () => {
-    const labels = ['needs-refinement', 'foedrum:sub-order'];
-    const made = talkBrewery({ issues: [ticket(91, { labels })] });
-    seed(made, [
-      eventBuilders['batch.ordered']({
-        batchId: '90-1',
-        order: { issue: 90 },
-        routeBy: '2026-10-15T12:00:00.000Z',
-      }),
-      eventBuilders['order.decomposed']({
-        batchId: '90-1',
-        subOrders: [{ issue: 91, repo: 'acme/web' }],
-        dependencies: [],
-      }),
-    ]);
-    const start = await discussing(made, '#91', async (talk) => {
-      assert.match((await talk('done')).stdout, /the part can now start/);
-    });
-    assert.ok(ruled(start.settings.permissions?.ask ?? [], 'foedrum talk done'));
-    assert.deepEqual(issueOf(made, 'acme/brewery', 91).labels, ['foedrum:sub-order']);
   });
 
   it('done says so where there is no label to take off', async () => {

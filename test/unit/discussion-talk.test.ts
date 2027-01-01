@@ -507,8 +507,9 @@ describe('the four commands of a discussion', () => {
   });
 
   it('done asks before it takes needs-refinement off a sub-order', async () => {
+    // The Brewery sub-issue of a plan's part for a target: its label tells it is one.
     const made = talkBrewery({
-      targets: { 'acme/web': [ticket(91, { labels: ['bug', 'needs-refinement'] })] },
+      issues: [ticket(91, { labels: ['bug', 'needs-refinement', 'foedrum:sub-order'] })],
     });
     seed(made, [
       eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: at }),
@@ -519,15 +520,15 @@ describe('the four commands of a discussion', () => {
       }),
     ]);
     let said = '';
-    const start = await discussing(made, 'web#91', async (talk) => {
+    const start = await discussing(made, '#91', async (talk) => {
       said = ok(await talk('done')).stdout;
     });
     assert.ok(
       ruled(start.settings.permissions?.ask ?? [], 'foedrum talk done'),
       'done does not ask',
     );
-    assert.match(said, /\bstart/i);
-    assert.deepEqual(issueOf(made, 'acme/web', 91).labels, ['bug']);
+    assert.match(said, /\bpart can now start\b/);
+    assert.deepEqual(issueOf(made, 'acme/brewery', 91).labels, ['bug', 'foedrum:sub-order']);
   });
 
   it('a talk that stops halfway leaves both labels on', async () => {
