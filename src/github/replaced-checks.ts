@@ -16,11 +16,37 @@ export const ofSeveralRuns = (runs: readonly CheckRun[]): boolean =>
   new Set(runs.map(suiteOf).filter((suite) => suite !== undefined)).size > 1;
 
 /**
- * `runs` without those a newer run of the same workflow for the same event replaced. The runs of
- * two events both stand, as a push's and a pull request's do. A newer run counts once a check of it
- * is listed. It replaces the checks whose job it ran, by name, and all of them when it skipped no
- * job: a skipped job judged nothing, and the names of two runs can differ, since a matrix job that
- * was skipped or cancelled early has no matrix in its name.
+ * Whether two runs of one event judge the same tree. Two pull requests can have one head commit and
+ * different bases, so their runs do only when each names the same single pull request.
+ */
+const sameTree = (one: WorkflowRun, other: WorkflowRun): boolean => {
+  if (!one.event.startsWith('pull_request')) return true;
+  const [mine, ...more] = one.pull_requests ?? [];
+  const [theirs, ...others] = other.pull_requests ?? [];
+  return (
+    mine !== undefined && mine.number === theirs?.number && more.length === 0 && others.length === 0
+  );
+};
+
+/**
+ * Whether `checks` of a newer run hold the jobs the cancelled `old` check would have become: a job
+ * cancelled before its matrix or called workflow is made has its bare name, `package` for
+ * `package (linux)` or `package / build`. Not when one was skipped, or a job has the bare name still.
+ */
+const ranExpanded = (old: CheckRun, checks: readonly CheckRun[]): boolean => {
+  if (old.conclusion !== 'cancelled' || checks.some(({ name }) => name === old.name)) return false;
+  const made = checks.filter(
+    ({ name }) => name.startsWith(`${old.name} (`) || name.startsWith(`${old.name} / `),
+  );
+  return made.length > 0 && made.every(({ conclusion }) => conclusion !== 'skipped');
+};
+
+/**
+ * `runs` without those a newer run of the same workflow for the same event and pull request
+ * replaced. The runs of two events both stand, as a push's and a pull request's do. A newer run
+ * counts once a check of it is listed. It replaces the checks whose job it ran, by name, and all
+ * of them when it skipped no job: a skipped job judged nothing, and the names of two runs can differ, since a matrix job that
+ * was skipped or cancelled early has no matrix in its name (`ranExpanded`).
  */
 export const withoutReplaced = (
   runs: readonly CheckRun[],
@@ -31,11 +57,14 @@ export const withoutReplaced = (
     runs.filter((run) => suiteOf(run) !== undefined),
     suiteOf,
   );
-  const replaces = (newer: WorkflowRun, name: string): boolean => {
+  const replaces = (newer: WorkflowRun, old: CheckRun): boolean => {
     const checks = listed.get(newer.check_suite_id) ?? [];
     const ran = checks.filter(({ conclusion }) => conclusion !== 'skipped');
     return (
-      checks.length > 0 && (ran.length === checks.length || ran.some((run) => run.name === name))
+      checks.length > 0 &&
+      (ran.length === checks.length ||
+        ran.some(({ name }) => name === old.name) ||
+        ranExpanded(old, checks))
     );
   };
   return runs.filter((run) => {
@@ -48,7 +77,8 @@ export const withoutReplaced = (
           other.workflow_id === own.workflow_id &&
           other.event === own.event &&
           other.run_number > own.run_number &&
-          replaces(other, run.name),
+          sameTree(own, other) &&
+          replaces(other, run),
       )
     );
   });

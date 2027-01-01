@@ -14,8 +14,10 @@ When the newer run cancels the older one, or the older one failed on a title tha
 - The checks of a workflow run are left out once a newer run of the same workflow for the same event replaced them (`withoutReplaced`, `src/github/replaced-checks.ts`).
 - Newer is the higher run number, which GitHub gives a workflow's runs in the order they were made.
 - The runs of two events both stand: a push's and a pull request's run judge different trees.
+- A pull request's run replaces only a run of the same pull request: two with one head commit and different bases judge different trees. When GitHub names none for a run, as for a fork's, or several, it cannot be told and both runs' checks stand.
 - A newer run replaces nothing until a check of it is listed, so a head never reads as having no checks in between.
 - A newer run that skipped a job replaces only the checks, by name, of the jobs it ran. One that skipped none replaces all, since a matrix job cancelled early has no matrix in its name.
+- A newer run that skipped a job also replaces a cancelled check with the bare name of a job it ran expanded (`package` for `package (linux)` or `package / build`), unless it skipped one of those or lists a check with the bare name. A cancelled check whose own job the newer run skipped stands, since neither run judged it.
 - The workflow runs of the head are read (`GET /repos/{repo}/actions/runs?head_sha=…`) only when its Actions checks are of more than one suite and not all of them passed.
 - The checks of other apps, and commit statuses, count as before.
 

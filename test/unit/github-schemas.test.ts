@@ -688,12 +688,18 @@ describeSchema(
   [
     ['a run of a suite, a workflow, an event and a number', workflowRun],
     ['a run without a suite', without(workflowRun, 'check_suite_id')],
+    ['a run of a pull request', { ...workflowRun, pull_requests: [{ number: 12 }] }],
   ],
   [
     ['a suite that is a string', { ...workflowRun, check_suite_id: '7' }, ['check_suite_id']],
     ['a missing workflow', without(workflowRun, 'workflow_id'), ['workflow_id']],
     ['a missing event', without(workflowRun, 'event'), ['event']],
     ['a missing number', without(workflowRun, 'run_number'), ['run_number']],
+    [
+      'a pull request without a number',
+      { ...workflowRun, pull_requests: [{}] },
+      ['pull_requests', 0, 'number'],
+    ],
   ],
 );
 

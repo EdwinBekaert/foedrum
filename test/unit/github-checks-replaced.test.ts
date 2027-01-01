@@ -21,6 +21,8 @@ interface WorkflowRun {
   number: number;
   workflow?: number;
   event?: string;
+  /** The pull requests GitHub names for the run. */
+  pulls?: number[];
 }
 type Listed = [suite: number, name: string, conclusion: string | null, slug?: string];
 
@@ -51,14 +53,17 @@ const readOf = async (listed: Listed[], workflowRuns?: WorkflowRun[] | Answer) =
           Array.isArray(workflowRuns)
             ? page(
                 'workflow_runs',
-                workflowRuns.map(({ suite, number, workflow = 5, event = 'pull_request' }) => ({
-                  id: suite,
-                  check_suite_id: suite,
-                  workflow_id: workflow,
-                  event,
-                  run_number: number,
-                  run_attempt: 1,
-                })),
+                workflowRuns.map(
+                  ({ suite, number, workflow = 5, event = 'pull_request', pulls = [12] }) => ({
+                    id: suite,
+                    check_suite_id: suite,
+                    workflow_id: workflow,
+                    event,
+                    run_number: number,
+                    run_attempt: 1,
+                    pull_requests: pulls.map((pull) => ({ number: pull })),
+                  }),
+                ),
               )
             : workflowRuns,
         ]),
@@ -143,6 +148,41 @@ describe('githubCheckReader: a workflow that ran more than once on the head (#24
     );
     assert.deepEqual(checks, ['11 test success', '12 test skipped']);
   });
+
+  it('leaves out a cancelled job a newer run ran under its full names, though it skipped another', async () => {
+    const { checks } = await readOf(
+      [
+        [10, 'package', 'cancelled'],
+        [10, 'check', 'cancelled'],
+        [11, 'package / package (ubuntu-latest)', 'success'],
+        [11, 'check (linux)', 'failure'],
+        [11, 'keep the package', 'skipped'],
+      ],
+      [
+        { suite: 10, number: 1 },
+        { suite: 11, number: 2 },
+      ],
+    );
+    assert.deepEqual(checks, [
+      '11 package / package (ubuntu-latest) success',
+      '11 check (linux) failure',
+      '11 keep the package skipped',
+    ]);
+  });
+
+  it("leaves out a push's replaced check, whatever pull requests its runs name", async () => {
+    const { checks } = await readOf(
+      [
+        [10, 'build', 'failure'],
+        [11, 'build', 'success'],
+      ],
+      [
+        { suite: 10, number: 1, event: 'push', pulls: [] },
+        { suite: 11, number: 2, event: 'push', pulls: [12, 13] },
+      ],
+    );
+    assert.deepEqual(checks, ['11 build success']);
+  });
 });
 
 describe('githubCheckReader: checks no newer run replaced (regression tests, #2411)', () => {
@@ -172,6 +212,72 @@ describe('githubCheckReader: checks no newer run replaced (regression tests, #24
       ],
     );
     assert.deepEqual(checks, ['10 build failure', '11 build success']);
+  });
+
+  it('keeps the failure of a run not known to be of the same pull request', async () => {
+    // Two open pull requests can share a head commit, and GitHub names none for a fork's run.
+    const cases: [older: number[], newer: number[]][] = [
+      [[12], [13]],
+      [
+        [12, 13],
+        [12, 13],
+      ],
+      [[12], [12, 13]],
+      [[12], []],
+      [[], []],
+    ];
+    for (const [older, newer] of cases) {
+      const { checks } = await readOf(
+        [
+          [10, 'build', 'failure'],
+          [11, 'build', 'success'],
+        ],
+        [
+          { suite: 10, number: 1, pulls: older },
+          { suite: 11, number: 2, pulls: newer },
+        ],
+      );
+      assert.deepEqual(checks, ['10 build failure', '11 build success']);
+    }
+  });
+
+  it('keeps a check no job of the newer run clearly corresponds to', async () => {
+    const cases: [old: string, conclusion: string, newer: [string, string][]][] = [
+      // A failure is no job cancelled before its names were made.
+      ['test', 'failure', [['test (linux)', 'success']]],
+      ['test', 'cancelled', [['test-docs (linux)', 'success']]],
+      // The newer run skipped one of its jobs, or has a job of the bare name too.
+      [
+        'test',
+        'cancelled',
+        [
+          ['test (linux)', 'success'],
+          ['test (mac)', 'skipped'],
+        ],
+      ],
+      [
+        'test',
+        'cancelled',
+        [
+          ['test (linux)', 'success'],
+          ['test', 'skipped'],
+        ],
+      ],
+    ];
+    for (const [old, conclusion, newer] of cases) {
+      const { checks } = await readOf(
+        [
+          [10, old, conclusion],
+          ...newer.map(([name, ended]): Listed => [11, name, ended]),
+          [11, 'deploy', 'skipped'],
+        ],
+        [
+          { suite: 10, number: 1 },
+          { suite: 11, number: 2 },
+        ],
+      );
+      assert.equal(checks[0], `10 ${old} ${conclusion}`);
+    }
   });
 
   it('keeps the failure of a job the newer run skipped', async () => {

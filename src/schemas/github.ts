@@ -277,13 +277,18 @@ export const GitHubCheckRun = z.object({
 
 /**
  * One item of `GET /repos/{owner}/{repo}/actions/runs`: the check suite its jobs are in, and its
- * place among the runs of its workflow, which a rerun keeps.
+ * place among the runs of its workflow, which a rerun keeps. `pull_requests` names every open pull
+ * request of its head branch and commit, and none of a fork's.
  */
 export const GitHubWorkflowRun = z.object({
   check_suite_id: z.number().optional(),
   workflow_id: z.number(),
   event: z.string(),
   run_number: z.number(),
+  pull_requests: z
+    .array(z.object({ number: z.number() }))
+    .nullable()
+    .optional(),
 });
 
 /** `GET /repos/{owner}/{repo}/actions/jobs/{job_id}`: the steps of an Actions job, `conclusion` null until one ends. */
