@@ -379,6 +379,7 @@ A new note, or a new review on GitHub that asks for changes, ends the verdicts g
 Foedrum starts none by itself.
 It is refused for a pull request the Brewery did not open or that ended, and where no OS sandbox is available, since a review runs the pull request's code; `--show` still prints the reviews of one that ended.
 `foedrum serve` runs each in a fresh claude session, at most `reviewConcurrency` at once and none while the Brewery winds down; `foedrum review <pull-request> --show` prints the reviews of the head last asked about.
+A review runs on `claude` alone: where the agent it would run on, the Brewery's or its backup, is of another kind, it is recorded as failed with that reason, and nothing is fetched or started ([ADR 2052a](../../adr/2052a-every-run-session-and-check-takes-the-object-of-the-agent-s-kind.md)).
 The session runs on the first of the model levels `strong`, `standard` and `light` that the Brewery's agent (`agent` of foedrum.jsonc) names in `models.jsonc`, at effort `moderate` or else `small`, and is stopped after 30 minutes or 300 turns; serve takes the agent, its models and the repository's `setup` and `tools` [as they are when the review starts](../recipes/configuration.md#while-serve-runs).
 While that agent cannot serve, the review runs on [its backup](../engine/usage-window.md#the-backup-chain), on the same choice of level and effort.
 

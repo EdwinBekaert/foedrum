@@ -28,7 +28,8 @@ flowchart LR
   What the person types is never recorded; only the out doc reaches the log.
 - A session opens and goes on through the agent's object (`AgentProgram`, `src/brewers/agent.ts`; [ADR 1600e](../../adr/1600e-a-session-with-the-engineer-opens-through-the-agent-object.md)), for brew and for `foedrum resume` alike.
   `openSession` takes the worktree, model, effort, rights, rules, first message, session, settings file and environment and gives the command line, settings file, system prompt file and environment.
-  Brew and `foedrum resume` write that settings file through `writeAttemptSettings`, which holds it to `claude`'s `AttemptSettings`.
+  Brew and `foedrum resume` write that settings file through `writeAttemptSettings`: a text is written as the object gave it, and data is held to `claude`'s `AttemptSettings` first, so another program's object gives its text.
+  The object is that of the plan's `kind`, or in resume of the agent the session ran on, and the program started is that object's; where it is not installed, no session opens and the reason names it ([ADR 2052a](../../adr/2052a-every-run-session-and-check-takes-the-object-of-the-agent-s-kind.md)).
   `takesSessionId` refuses an id from the log before it reaches a path or a command line, `hasSession` says whether the agent keeps a session on this machine, and `insideSession` says whether a process runs inside a session of that agent, whether that session keeps the terminal and under which id.
   `insideSession` is asked of every kind of agent Foedrum knows (`src/brewers/agents.ts`), not only the one in use.
 - An agent that picks its own session ids has `sessionId`, and its new session opens with no id, which the line that opens it leaves out ([ADR 1600f](../../adr/1600f-an-agent-that-picks-its-own-session-id-gets-it-recorded-after-the-start.md)).
