@@ -132,7 +132,9 @@ The program started is the picked object's: for another object than the one in u
 - `sessionsKept`, which an object may leave out, is how long the program keeps a session, which `foedrum resume` says of one that is not on this machine.
 - `permissions` gives the program's allow rules, deny rules and tool list for an attempt's rights, its brewer's rules.
   The rights are in Foedrum's words, which each object turns into its program's own ([ADR 1600d](../../adr/1600d-a-brewer-s-rules-are-written-in-foedrum-s-own-words.md)).
-  The attempt's plan and the system prompt of a run or a session take the tool names of the agent's object, the system prompt asking `claude`'s for the brewer's rights alone, since its names are the rules' own (`toolNamesOf`); `attemptSettings` asks `claude`'s by name ([ADR 1600c](../../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)); a session's tools and settings come from the object that opens it.
+  The attempt's plan takes its tool list from the agent's object.
+  The system prompt of a run or a session asks another agent's object than `claude`'s to name the writing tools (`toolNamesOf`), and else takes them from `claudePermissions`, so `claude`'s object is asked for the brewer's rights alone.
+  `attemptSettings` asks `claude`'s by name ([ADR 1600c](../../adr/1600c-claude-s-permission-rules-are-made-and-checked-by-its-own-object.md)); a session's tools and settings come from the object that opens it.
 - `login` names the variables its login needs, by name and by the start of a name.
   `claude`'s are `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_GIT_BASH_PATH` and every `ANTHROPIC_*` name; a check's and a setup's environment hold the login variables of no agent Foedrum knows, in use or not.
 - `lastingRefusal` says whether what the program wrote on stderr is a refusal its next start would meet again.
