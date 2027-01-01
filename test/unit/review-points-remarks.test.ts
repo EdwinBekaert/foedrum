@@ -366,6 +366,15 @@ describe('the shipped brewers after the review', () => {
     assert.match(kept[0] ?? '', /person's lesson/);
   });
 
+  it("the Cropper holds no rule of a person's lesson to a count of batches", () => {
+    const counted = shippedBrewer('cropper')
+      .instructions.split('\n')
+      .filter((line) => line.includes('enough distinct batches'));
+
+    assert.equal(counted.length, 1, counted.join('\n'));
+    assert.match(counted[0] ?? '', /person's lesson/);
+  });
+
   it('the Barkeeper, whose text changed, is past version 4', () => {
     assert.ok(shippedBrewer('barkeeper').brewer.version > 4);
   });
