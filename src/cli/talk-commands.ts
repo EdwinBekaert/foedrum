@@ -10,7 +10,6 @@ import { postTalkComment } from '../engine/issue-commands.ts';
 import { issueKey } from '../engine/issue-ledger.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
 import {
-  isTalkComment,
   type NotNow,
   notNowMark,
   notNows,
@@ -18,6 +17,7 @@ import {
   runningBatch,
   TALK_LABEL,
 } from '../engine/talk.ts';
+import { isTalkComment } from '../engine/talk-comment.ts';
 import type { Rewrite } from '../engine/talk-rewrites.ts';
 import { harmless, rewritten, typedText } from '../engine/talk-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -28,7 +28,7 @@ import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { NotNowCommand, TalkCommand } from '../schemas/commands.ts';
 import type { OrderRef } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
-import { done, failed, placeOf, readBrewery, writeBrewery } from './commands.ts';
+import { done, failed, placeOf, readBrewery, writeBrewery } from './command-parts.ts';
 import type { CliContext, CliResult } from './run.ts';
 
 /** What a discussion's session folder keeps of the one ticket it is about. */

@@ -17,7 +17,7 @@ import { wallClock } from '../engine/wall-clock.ts';
 import { type ExecProcess, whyKilled } from '../platform/processes.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { done, failed } from './commands.ts';
+import { done, failed } from './command-parts.ts';
 import type { CliResult } from './run.ts';
 
 /** What a thing that waits asks of the engineer, as a hand-over names it. */

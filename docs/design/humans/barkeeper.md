@@ -135,7 +135,7 @@ The Barkeeper suggests `foedrum discuss`, one ticket at a time, and never opens 
 Its start text lists the open issues labelled `discuss first` of the Brewery and every configured repository as talks to suggest, or one line saying they could not be read.
 [`foedrum not-now`](commands.md#not-now) takes a ticket out of that list until it changes, and the start text lists it as a not now.
 
-**Code:** `src/cli/discuss-main.ts`, `src/cli/talk-commands.ts`, `src/engine/talk.ts`, `src/engine/talk-text.ts`, `src/engine/talk-rewrites.ts` and `src/github/talk-desk.ts`.
+**Code:** `src/cli/discuss-main.ts`, `src/cli/talk-commands.ts`, `src/engine/talk.ts`, `src/engine/talk-comment.ts`, `src/engine/talk-text.ts`, `src/engine/talk-rewrites.ts` and `src/github/talk-desk.ts`.
 
 ## Limits
 

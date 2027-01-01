@@ -41,7 +41,7 @@ import {
 import { runGitWith } from '../workspace/git.ts';
 import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
-import { done, failed } from './commands.ts';
+import { done, failed } from './command-parts.ts';
 import { type HeldRead, readHeldTickets } from './overview.ts';
 import { oneLine, printable } from './printable.ts';
 import type { CliResult } from './run.ts';

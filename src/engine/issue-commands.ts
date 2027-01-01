@@ -20,7 +20,7 @@ import type { MutantsIssueHost } from './mutants-cap.ts';
 import { withoutSecretLines } from './out-doc-text.ts';
 import { MAX_BODY } from './pull-request.ts';
 import { recipeLabels } from './recipe-labels.ts';
-import { talkKey } from './talk.ts';
+import { talkKey } from './talk-comment.ts';
 
 /** What the commands read and write of a repository's issues. */
 export type Desk = IssueMarks &

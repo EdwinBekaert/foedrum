@@ -36,7 +36,7 @@ import {
   trust,
   writeSettings,
 } from './barkeeper-main.ts';
-import { placeOf } from './commands.ts';
+import { placeOf } from './command-parts.ts';
 import type { CliResult } from './run.ts';
 import { readBreweryConfig, workRootOfFiles } from './serve-config.ts';
 import { listenWhileServing } from './serve-shell.ts';

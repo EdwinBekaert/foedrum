@@ -3,11 +3,8 @@
 
 import { createHash } from 'node:crypto';
 import { OrderRef } from '../schemas/events.ts';
-import { ISSUE_LEDGER } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
-import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf, claimOfOrder } from './claim-order-of.ts';
-import { effectKey } from './effect-key.ts';
 import { type Batch, type Lane, orderKey, type State } from './fold.ts';
 import { same } from './issue-claims.ts';
 import { SUB_ORDER } from './plan-issues.ts';
@@ -16,14 +13,6 @@ import { sameRepo } from './task-tree.ts';
 
 /** The label of a ticket that waits for a talk. */
 export const TALK_LABEL = 'discuss first';
-
-/** The key in the marker of every comment a discussion posts: it is the Barkeeper's. */
-export const talkKey = (): string =>
-  effectKey.encode({ batchId: ISSUE_LEDGER, effect: 'talk.comment' });
-
-/** Whether a comment's `body` ends as a discussion ends its comments. */
-export const isTalkComment = (body: string): boolean =>
-  body.trimEnd().endsWith(effectMarker(talkKey()));
 
 const digest = (value: unknown): string =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');

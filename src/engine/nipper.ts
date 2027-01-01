@@ -6,7 +6,7 @@ import { hasMarkerLine } from './claim-effects.ts';
 import { same } from './issue-claims.ts';
 import { isFoedrums, MAINTAINERS, type OrderActivity } from './order-changes.ts';
 import { recipeLabels } from './recipe-labels.ts';
-import { isTalkComment } from './talk.ts';
+import { isTalkComment } from './talk-comment.ts';
 
 /** barkeeperRecipe's default: the one recipe of an order the Barkeeper gives. */
 export const NIP = 'nip';

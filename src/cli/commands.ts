@@ -20,11 +20,7 @@ import {
   orderSaid,
   saidAs,
 } from '../engine/claim-orders.ts';
-import {
-  type CommandLog,
-  createCommandLog,
-  type FoldingCommandLog,
-} from '../engine/command-log.ts';
+import type { CommandLog, FoldingCommandLog } from '../engine/command-log.ts';
 import {
   type HumanCommand,
   hasCommitted,
@@ -194,6 +190,15 @@ import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
 import { columns } from './columns.ts';
+import {
+  done,
+  failed,
+  placeOf,
+  readBrewery,
+  repositoriesOf,
+  repositoryOf,
+  writeBrewery,
+} from './command-parts.ts';
 import { counted, recordedChange, setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
@@ -218,12 +223,7 @@ import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import { commitLacking, commitOffBatch } from './rewind-commits.ts';
 import type { CliContext, CliResult } from './run.ts';
-import {
-  DEFAULT_LESSON_REPEATS,
-  githubHostname,
-  NAME_THE_BREWERY,
-  storePath,
-} from './serve-config.ts';
+import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
 import { behindOrNothing, notRunningLine, scheduleLinesOrNothing } from './serve-seen.ts';
 import { lastSlowLoopLine } from './serve-slow-loop.ts';
 import { oneText, waitingOn, waitingText } from './show.ts';
@@ -237,7 +237,6 @@ import {
 } from './status.ts';
 import { formatStuck } from './stuck.ts';
 import { runNotNow, runTalk } from './talk-commands.ts';
-import { readFolded, reading } from './wait-mark.ts';
 
 /** A command as surfaces see it: its schema and handler behind `run`. */
 export interface RegisteredCommand {
@@ -311,14 +310,6 @@ const define = <S extends z.ZodType>({
   },
 });
 
-export const done = (stdout: string): CliResult => ({ exitCode: 0, stdout, stderr: '' });
-
-export const failed = (command: string, message: string): CliResult => ({
-  exitCode: 1,
-  stdout: '',
-  stderr: `foedrum ${command}: ${message}\n`,
-});
-
 /**
  * The lines of the limits that hold now, from foedrum.jsonc and the recipes, read only
  * while a limit can hold; one line when they do not load, and one for each repository whose own
@@ -343,27 +334,6 @@ const limitsHeld = async (state: State, context: CliContext): Promise<string[]> 
     return [`the limits could not be read: ${first}`];
   }
   return [...unread, ...limitLines(state, limits)];
-};
-
-/**
- * The `lessonRepeats` foedrum.jsonc gives, or undefined while it cannot be read: a skip or an answer
- * of a held proof asks its list, and serve marks that list by the same setting.
- */
-const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
-  try {
-    return config().lessonRepeats ?? DEFAULT_LESSON_REPEATS;
-  } catch {
-    return undefined;
-  }
-};
-
-/** The repositories foedrum.jsonc names; none while it cannot be read. */
-export const repositoriesOf = ({ config }: Pick<CliContext, 'config'>): Repositories => {
-  try {
-    return configuredRepositories(config());
-  } catch {
-    return [];
-  }
 };
 
 /**
@@ -536,38 +506,6 @@ const formatPicks = (events: readonly StoredEvent[]): string => {
   return lines.length === 0 ? NO_PICKS : `${lines.join('\n')}\n`;
 };
 
-// Reads every event of the Brewery's store and folds them; one line when there is no store (or
-// `none`, for a command that has an answer without one) or the fold refuses the log. Never writes.
-// The store closes once `show` is done.
-export const readBrewery = async (
-  command: string,
-  { cwd, openStore, mark }: CliContext,
-  show: (
-    events: readonly StoredEvent[],
-    state: State,
-    store: EventStore,
-  ) => CliResult | Promise<CliResult>,
-  none?: CliResult,
-): Promise<CliResult> => {
-  const path = storePath(cwd);
-  const store = openStore(path);
-  if (store === undefined) return none ?? failed(command, `no event store at ${path}`);
-  try {
-    let events: StoredEvent[];
-    let state: State;
-    try {
-      // The mark is cleared before `show` answers.
-      ({ events, state } = await readFolded(mark, store));
-    } catch (error) {
-      if (error instanceof InvalidLogError) return failed(command, error.message);
-      throw error;
-    }
-    return await show(events, state, store);
-  } finally {
-    store.close();
-  }
-};
-
 /**
  * What the Barkeeper's cancel or recipe tells of a batch not yet routed: whether its issue holds a
  * recipe's label, which the intake would take as a person's choice. Labels it cannot read count.
@@ -689,37 +627,6 @@ const laneLine = (state: State, batchId: string): string => {
   return `${saidAs(state, batch)} ${lane}${detail === '' ? '' : `: ${detail}`}`;
 };
 
-// Runs `use` on the command log of the Brewery's store, opened for writing and closed after, once
-// the log has folded every event under the mark; one line when there is no store or the fold
-// refuses the log. Never creates a store.
-export const writeBrewery = async (
-  command: string,
-  context: CliContext,
-  use: (log: FoldingCommandLog, store: EventStore) => Promise<CliResult>,
-): Promise<CliResult> => {
-  const { cwd, openWritableStore, recipes, mark } = context;
-  const path = storePath(cwd);
-  const store = openWritableStore(path);
-  if (store === undefined) return failed(command, `no event store at ${path}`);
-  try {
-    const log = createCommandLog({
-      store,
-      recipes: recipes(),
-      repositories: repositoriesOf(context),
-      lessonRepeats: lessonRepeatsOf(context),
-      barkeeperReason: context.barkeeperReason,
-      pick: context.picking,
-    });
-    await reading(mark, () => log.catchUp());
-    return await use(log, store);
-  } catch (error) {
-    if (error instanceof InvalidLogError) return failed(command, error.message);
-    throw error;
-  } finally {
-    store.close();
-  }
-};
-
 // The close of the Brewery issues of the sub-orders a person recorded goes out before the command
 // returns, as recipe's effects do: `result` with what applying each order batch's effects said.
 const withSubOrderCloses = async (
@@ -734,37 +641,6 @@ const withSubOrderCloses = async (
     );
   }
   return { ...result, stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}` };
-};
-
-/** The repository foedrum.jsonc names with `alias`, by `owner/name`, or that there is none. */
-const repositoryOf = (
-  alias: string,
-  config: BreweryConfig,
-):
-  | { repo: string; intake: BreweryConfig['repositories'][string]['intake'] }
-  | { refused: string } => {
-  const found = Object.entries(config.repositories).find(
-    ([, repository]) => repository.alias === alias,
-  );
-  if (found === undefined)
-    return { refused: `foedrum.jsonc names no repository with the alias ${alias}` };
-  const [repo, { intake }] = found;
-  return { repo, intake };
-};
-
-/** The repository a command on issues names: the Brewery's without an alias. */
-export const placeOf = (
-  alias: string | undefined,
-  config: BreweryConfig,
-): Place | { refused: string } => {
-  if (alias === undefined) {
-    const { brewery } = config;
-    return brewery === undefined ? { refused: NAME_THE_BREWERY } : { host: brewery, intake: [] };
-  }
-  const found = repositoryOf(alias, config);
-  if ('refused' in found) return found;
-  const { repo, intake } = found;
-  return { host: repo, repo, alias, intake: intake?.labels ?? [] };
 };
 
 const NO_GITHUB = 'nothing here reaches GitHub';
