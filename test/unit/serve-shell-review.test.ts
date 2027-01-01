@@ -324,6 +324,20 @@ describe('serveShell: the session of a review of a pull request', () => {
     assert.equal(optionValue(run.args, '--model'), 'the-strong');
   });
 
+  it("allows the tools of the pull request's own repository, not of another one", async () => {
+    const [web] = setup.repositories;
+    assert.ok(web, 'the setup names no repository');
+    // The other one comes first, so taking whichever is named first gives the wrong tools.
+    const api = { ...web, repo: 'acme/api', tools: ['run(npm run api-tool*)'] };
+    setup = { ...setup, repositories: [api, web] };
+
+    const { run } = await reviewed();
+
+    const given = `${run.args.join(' ')} ${JSON.stringify(run.settings)}`;
+    assert.match(given, /npm test/);
+    assert.doesNotMatch(given, /api-tool/);
+  });
+
   // The folders are named to claude's sandbox as POSIX paths; native Windows runs no review.
   it("lets the sandbox read the git folders behind the review's working copy", {
     skip: process.platform === 'win32',
