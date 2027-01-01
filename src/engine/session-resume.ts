@@ -205,8 +205,9 @@ export const startOf = (step: Step, id: string): Attempt | undefined =>
   [...step.attempts.values()].find((each) => each.phase !== 'scheduled' && each.session?.id === id);
 
 /**
- * The attempt whose worktree and branch `ref` ran in: its own, or for a resumed attempt the one
- * whose session it continues; `ref` itself when `batch` holds no worktree for it.
+ * The attempt whose worktree and branch `ref` ran in: its own, the one its session took over, or
+ * for a resumed attempt that of the session it continues; `ref` itself when `batch` holds no
+ * worktree for it.
  */
 export function madeBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
   const step = batch?.steps.get(ref.stepId);

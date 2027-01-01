@@ -139,8 +139,8 @@ const startedOf = (batch: Batch | undefined, ref: AttemptRef) => {
 
 /**
  * The worktree the attempt runs in, and the attempt that made it: the one the driver recorded when
- * it started the attempt, or for a resumed attempt with none of its own, the worktree of the
- * session it continues; none before it started.
+ * it started the attempt, or for one with none of its own, the worktree its session took over or
+ * continues; none before it started.
  */
 const worktreeOf = (
   batch: Batch | undefined,
@@ -150,7 +150,7 @@ const worktreeOf = (
   const step = batch?.steps.get(ref.stepId);
   const ran = started === undefined || step === undefined ? undefined : ranIn(step, started);
   if (started === undefined || ran === undefined) return undefined;
-  // A resumed attempt runs where the driver recreated that worktree.
+  // An attempt with no worktree of its own runs where the driver recreated that one.
   const path = started.session?.worktree ?? ran.worktree.path;
   return { worktree: { ...ran.worktree, path }, madeBy: { ...ref, attempt: ran.attempt } };
 };

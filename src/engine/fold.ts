@@ -1952,8 +1952,8 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'step.finished': {
-      // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
-      // the one whose session it continues.
+      // The worktree it ran in, and the attempt that made it: its own, the one its session took
+      // over, or for a resumed attempt the one of the session it continues.
       let ran: { attempt: number; worktree: WorktreeRef } | undefined;
       const next = updateAttempt(state, event, (current, step) => {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');

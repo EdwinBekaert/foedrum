@@ -1,6 +1,6 @@
-// The worktree an attempt ran in, read from the folded state alone: its own, or the one of the
-// session it resumes. Apart from session-resume, whose reads of the brewer runner would loop back
-// to the learning list.
+// The worktree an attempt ran in, read from the folded state alone: its own, the one its session
+// took over, or the one of the session it resumes. Apart from session-resume, whose reads of the
+// brewer runner would loop back to the learning list.
 
 import type { WorktreeRef } from '../schemas/events.ts';
 import type { Attempt, Step } from './fold.ts';

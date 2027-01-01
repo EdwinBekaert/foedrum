@@ -606,7 +606,7 @@ export const createAttemptStarts = (options: AttemptStartsOptions) => {
    * The tip of the branch a brewer's attempt `ref` succeeded or ended blocked on findings on, read
    * before the cleanup removes the branch, so its step's commits end there once it is gone,
    * and the Gauger's round routed back starts there: the branch of the
-   * attempt whose worktree a resumed one ran in. No tip for any other end, and for an attempt
+   * attempt that made the worktree it ran in. No tip for any other end, and for an attempt
    * in a folder of checkouts, which has no worktree record. A branch git cannot read twice (a lock,
    * a scanner holding the file) fails the end retryably with git's words, so the work is not spent
    * on a lost attempt.

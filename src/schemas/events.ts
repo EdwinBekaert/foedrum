@@ -349,7 +349,7 @@ export type OutOfTokens = z.infer<typeof OutOfTokens>;
 
 /**
  * The worktree an attempt was given: in which repository, where, on which branch and at which
- * commit, so it survives restarts and a resumed attempt can get it back. The path and branch say
+ * commit, so it survives restarts and a later attempt can get it back. The path and branch say
  * where it was and nothing acts on them: `recreate` builds both from the attempt again and takes
  * only the commit.
  */
@@ -1321,8 +1321,8 @@ export const Event = z.discriminatedUnion('type', [
     stands: z.literal(true).optional(),
   }),
   // `session` is required for brewer steps; the schema cannot tell the step kind.
-  // `worktree` is the one this attempt was given; a resumed session's attempt runs in the
-  // worktree of the attempt it continues, named by `session.worktree`, and has none.
+  // `worktree` is the one this attempt was given; one whose session resumes or took over an
+  // earlier attempt's worktree runs in that, named by `session.worktree`, and has none.
   // `checkouts`, in place of a worktree, are a Brewery order's read-only attempt's, one per
   // repository, in the folder `session.worktree` names. `bases` are the commits the recipes of the
   // other repositories are listed at, for an attempt in one repository's worktree.
