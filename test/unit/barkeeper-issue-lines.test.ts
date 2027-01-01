@@ -243,8 +243,17 @@ describe('the tickets the log holds', () => {
     succeeds(await typed(store, github, ['file', 'A title', 'A text.']));
 
     const log = createCommandLog({ store, recipes: sendBackRecipes() });
-    // The group's ticket with its originals, then the filed one with none.
-    assert.deepEqual([...openedTickets(log.state()).values()], [[3, 5], []]);
+    // The group's ticket with its originals, then the filed one with none, each by both its names.
+    const [grouped, filed] = github.opened(BREWERY).map(({ number }) => number);
+    assert.deepEqual(
+      [...openedTickets(log.state())],
+      [
+        [`#${grouped}`, [3, 5]],
+        [`${BREWERY}#${grouped}`, [3, 5]],
+        [`#${filed}`, []],
+        [`${BREWERY}#${filed}`, []],
+      ],
+    );
   });
 });
 

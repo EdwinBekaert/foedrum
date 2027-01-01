@@ -16,6 +16,7 @@ import {
   type ClaudeStart,
   type StartOptions,
 } from './barkeeper-session.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 import type { FakeApiIssue } from './fake-github-api.ts';
 
 /** The login gh uses, which is not in `users`: what Foedrum posts and edits, it does as this one. */
@@ -51,6 +52,18 @@ export const recorded = (made: BarkeeperSession): Event[] => {
   } finally {
     store.close();
   }
+};
+
+/** The batch `batchId` of `order`, whose step runs. */
+export const brewing = (batchId: string, order: { issue: number; repo?: string }): Event[] => {
+  const ref = { batchId, stepId: 'brew', attempt: 1 };
+  const at = '2026-10-15T12:00:00.000Z';
+  return [
+    eventBuilders['batch.ordered']({ batchId, order, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe: 'pale', reason: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+    eventBuilders['step.started']({ ...ref, at }),
+  ];
 };
 
 const opened: BarkeeperSession[] = [];

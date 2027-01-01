@@ -10,8 +10,9 @@ import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { askedWithAnswer, BROKEN_QUESTION } from '../engine/broken-project.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
-import { breweryIssueOf } from '../engine/claim-order-of.ts';
+import { breweryIssueOf, namesOf } from '../engine/claim-order-of.ts';
 import {
+  batchReached,
   calledAs,
   latestBatch,
   type NamedWork,
@@ -67,6 +68,7 @@ import {
   type IssueOutcome,
   issueThere,
   labelIssue,
+  type Missed,
   type Place,
 } from '../engine/issue-commands.ts';
 import { openedTickets } from '../engine/issue-ledger.ts';
@@ -146,6 +148,7 @@ import {
   MashCommand,
   MergeAfterCommand,
   MergedCommand,
+  MilestoneCommand,
   NoteCommand,
   NotifyCommand,
   NotNowCommand,
@@ -173,6 +176,7 @@ import {
   splitIssue,
   TakeoverCommand,
   TalkCommand,
+  TicketCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
 import {
@@ -246,6 +250,7 @@ import {
 } from './status.ts';
 import { formatStuck } from './stuck.ts';
 import { runNotNow, runTalk } from './talk-commands.ts';
+import { runMilestone, runTicket } from './ticket-commands.ts';
 
 /** A command as surfaces see it: its schema and handler behind `run`. */
 export interface RegisteredCommand {
@@ -690,6 +695,7 @@ const onIssues = async (
           by: context.user(),
           via: context.surface,
           reason: context.barkeeperReason,
+          repositories: [config.brewery ?? [], Object.keys(config.repositories)].flat(),
         },
         place,
       );
@@ -711,6 +717,10 @@ const WAIT_SURFACES =
 /** Why the issue commands are the terminal's. */
 const ISSUE_WRITE =
   "Writes issues with gh's login, which the engineer or the Barkeeper does from a terminal";
+
+/** Why `ticket` and `milestone` are the terminal's. */
+const TICKET_SURFACES =
+  'From a session a person edits tickets on GitHub; this is for the Barkeeper and a terminal';
 
 /** Why a command on problems is not the Barkeeper's once the engineer decides what is ready. */
 const NO_POINTS =
@@ -959,13 +969,15 @@ const followUpFrom = (
 };
 
 /**
- * The pull request `given` names, `<alias>#<n>` or its URL, as `merge-after` records it; `repo`
- * only when it is a repository of this Brewery.
+ * The pull request `given` names, `<alias>#<n>` or its URL, as `merge-after` records it and
+ * `file --missed-in` names it; `repo` only when it is a repository of this Brewery.
  */
 const awaitedAt = (
   given: string,
   config: BreweryConfig,
-): { url: string; repo: string | undefined; named: string } | { refused: string } => {
+):
+  | { url: string; repo: string | undefined; number: number; named: string }
+  | { refused: string } => {
   const host = githubHostname(config);
   const elsewhere = splitIssue(given) === undefined ? hostRefusal(given, host) : undefined;
   if (elsewhere !== undefined) return { refused: elsewhere };
@@ -975,7 +987,24 @@ const awaitedAt = (
     (each) => each !== undefined && sameRepo(each, at.repo),
   );
   const url = `https://${host}/${repo ?? at.repo}/pull/${at.number}`;
-  return { url, repo, named: at.repo };
+  return { url, repo, number: at.number, named: at.repo };
+};
+
+/** The pull request `--missed-in` names, in a repository of the Brewery. */
+const missedIn = (
+  given: string,
+  config: BreweryConfig,
+): { missed: Missed } | { refused: string } => {
+  const target = splitIssue(given);
+  // A number alone says no repository.
+  if (target !== undefined && target.alias === undefined) {
+    return { refused: `--missed-in takes <alias>#<n> or a pull request's URL, not ${given}` };
+  }
+  const found = awaitedAt(given, config);
+  if ('refused' in found) return found;
+  return found.repo === undefined
+    ? { refused: `${given} is in no repository of the Brewery` }
+    : { missed: { repo: found.repo, number: found.number } };
 };
 
 /** `foedrum merge-after`: sets or takes back a pull request's wait for another one. */
@@ -1173,9 +1202,7 @@ const planBlockers = async (
     if ('refused' in place) return refused(place.refused);
     const { host, repo, alias } = place;
     const { issue } = target;
-    // An alias may name the Brewery itself, whose issues are recorded as `#<n>` names them.
-    const foreign =
-      repo === undefined || sameRepo(repo, config.brewery ?? '') ? undefined : { repo, alias };
+    const foreign = repo === undefined ? undefined : { repo, alias };
     const itself =
       foreign === undefined
         ? issue === order
@@ -1731,24 +1758,32 @@ const orderNip = async (
     log.issue({ ...command, refusedText: early.reason }, at);
     return { refused: early.reason };
   }
-  // What it filed or grouped itself is for a person to order.
-  if (openedTickets(log.state()).has(orderKey(order))) {
-    return {
-      refused: `${name} is an issue \`foedrum file\` or \`group\` opened: a person orders it`,
-    };
-  }
-  // The folders of a batch rack archived, which the log holds no more.
-  const of = new RegExp(
-    claim === undefined ? `^${issue}-\\d+$` : `^${claim.alias}-${issue}(-\\d+)?$`,
-  );
-  if ([...archived].some((id) => of.test(id))) {
-    return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
-  }
   const config = claim?.config ?? context.config();
   const nip = rolesOf(config).barkeeperRecipe;
   if (recipe !== nip) return { refused: onlyNip(nip, name) };
   const { brewery } = config;
   if (brewery === undefined) return { refused: NAME_THE_BREWERY };
+  const opened = openedTickets(log.state());
+  // By every name, since an order of a Brewery issue by an alias of the Brewery is one of it too.
+  for (const each of namesOf(order, brewery)) {
+    const { repo } = each;
+    // What it filed or grouped itself is for a person to order.
+    if (opened.has(orderKey(each))) {
+      return {
+        refused: `${name} is an issue \`foedrum file\` or \`group\` opened: a person orders it`,
+      };
+    }
+    const alias =
+      repo && Object.entries(config.repositories).find(([of]) => sameRepo(of, repo))?.[1].alias;
+    const ids = repo === undefined ? `${issue}-\\d+` : alias && `${alias}-${issue}(-\\d+)?`;
+    // The folders of a batch rack archived, which the log holds no more.
+    if (ids !== undefined && [...archived].some((id) => new RegExp(`^${ids}$`).test(id))) {
+      return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
+    }
+    if (batchReached(log.state(), each) !== undefined) return { refused: onlyNip(nip, name) };
+    const decision = log.preview({ ...command, orders: each }, at);
+    if (decision.kind === 'refused') return { refused: decision.reason };
+  }
   let found: NipIssue | undefined;
   try {
     const asked = claim === undefined ? { issue } : { issue, repo: claim.repo };
@@ -1759,7 +1794,7 @@ const orderNip = async (
     };
   }
   if (found === undefined) return { refused: `${name} is not ordered: nothing here reads GitHub` };
-  // A rewrite a discussion made is the engineer's own text.
+  // What a rewrite wrote is the engineer's own text, and `ticket size`'s one sentence Foedrum's.
   const read = withoutRewrites(found, log.state().rewrites?.get(orderKey(order)));
   const why = nipRefusal(name, read, {
     users: config.users ?? [],
@@ -3039,8 +3074,16 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: ISSUE_WRITE,
     schema: GroupCommand,
     handler: async ({ title, issues }, context) => {
-      const [alias, ...others] = new Set(issues.map((each) => each.alias));
-      if (others.length > 0) return failed('group', 'one ticket takes issues of one repository');
+      const config = context.config();
+      const [alias] = issues.map((each) => each.alias);
+      const hosts = issues.map((each) => {
+        const place = placeOf(each.alias, config);
+        // An alias that names none is refused below.
+        return 'refused' in place ? each.alias : place.host;
+      });
+      if (new Set(hosts).size > 1) {
+        return failed('group', 'one ticket takes issues of one repository');
+      }
       const originals = [...new Set(issues.map(({ issue }) => issue))].sort((a, b) => a - b);
       if (originals.length < 2) return failed('group', 'name at least two different issues');
       return onIssues('group', alias, context, (on, place) =>
@@ -3053,11 +3096,16 @@ export const commands: readonly RegisteredCommand[] = [
     summary: 'Open an issue in the Brewery, or in a repository it names',
     changesState: true,
     positionals: ['title', 'body'],
-    options: { repo: 'alias' },
+    options: { repo: 'alias', 'missed-in': 'pull-request' },
     terminalOnly: ISSUE_WRITE,
     schema: FileCommand,
-    handler: async ({ title, body, repo }, context) =>
-      onIssues('file', repo, context, (on, place) => fileIssue(on, place, title, body)),
+    handler: async ({ title, body, repo, 'missed-in': given }, context) => {
+      const found = given === undefined ? undefined : missedIn(given, context.config());
+      if (found !== undefined && 'refused' in found) return failed('file', found.refused);
+      return onIssues('file', repo, context, (on, place) =>
+        fileIssue(on, place, title, body, found?.missed),
+      );
+    },
   }),
   define({
     name: 'label',
@@ -3256,5 +3304,25 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: "A discussion's own, about the one ticket its session was opened on",
     schema: TalkCommand,
     handler: async (input, context) => runTalk(input, context),
+  }),
+  define({
+    name: 'ticket',
+    summary: 'Read, list, rewrite or size any ticket, or put it in a milestone',
+    changesState: true,
+    positionals: ['action'],
+    optional: ['issue', 'value'],
+    options: { title: 'title', part: 'n', milestone: 'name' },
+    terminalOnly: TICKET_SURFACES,
+    schema: TicketCommand,
+    handler: async (input, context) => runTicket(input, context),
+  }),
+  define({
+    name: 'milestone',
+    summary: 'Close a milestone of which no issue is open',
+    changesState: true,
+    positionals: ['action', 'name'],
+    terminalOnly: TICKET_SURFACES,
+    schema: MilestoneCommand,
+    handler: async (input, context) => runMilestone(input, context),
   }),
 ];

@@ -58,10 +58,13 @@ const COLUMNS = {
   close: ['close'],
   'send-back': ['send-back'],
   'small fix': ['fix'],
+  ticket: ['ticket rewrite', 'ticket size', 'ticket milestone'],
+  'milestone close': ['milestone close'],
 } as const;
 const columns = Object.keys(COLUMNS) as (keyof typeof COLUMNS)[];
-/** The columns of the commands on an issue or a pull request, whose cells are the table's own. */
-type OfGitHub = 'group' | 'file' | 'label' | 'close' | 'send-back' | 'small fix';
+/** The columns of the commands on GitHub alone, which run on no batch: their cells are the table's own. */
+type OfGitHub =
+  'group' | 'file' | 'label' | 'close' | 'send-back' | 'small fix' | 'ticket' | 'milestone close';
 const OF_GITHUB: ReadonlySet<string> = new Set<OfGitHub>([
   'group',
   'file',
@@ -69,6 +72,8 @@ const OF_GITHUB: ReadonlySet<string> = new Set<OfGitHub>([
   'close',
   'send-back',
   'small fix',
+  'ticket',
+  'milestone close',
 ]);
 /**
  * The columns with a cell to run on the batch here. A nip is typed on an issue with no batch and

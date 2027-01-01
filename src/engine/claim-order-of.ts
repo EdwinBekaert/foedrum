@@ -108,6 +108,20 @@ export const orderRefOf = (
 };
 
 /**
+ * `ticket` by each name an order of it may have: an alias may name the Brewery `brewery` itself,
+ * whose issue has an order by its number alone, and one claimed by that alias by its repository.
+ */
+export const namesOf = (ticket: OrderRef, brewery: string | undefined): OrderRef[] => {
+  const { issue, repo } = ticket;
+  const own = brewery !== undefined && (repo === undefined || same(repo, brewery));
+  return own ? [{ issue }, { issue, repo: brewery }] : [ticket];
+};
+
+/** What the ledger keeps with `ticket` for `namesOf`: the Brewery `brewery`, of an issue of its own. */
+export const breweryOf = ({ repo }: OrderRef, brewery: string | undefined): { brewery?: string } =>
+  repo === undefined && brewery !== undefined ? { brewery } : {};
+
+/**
  * The Brewery issue that routes a batch and shows its status comment and lane label: a Brewery
  * issue's batch's own, and a claimed batch's order once the ledger records it, never the target
  * issue's number.

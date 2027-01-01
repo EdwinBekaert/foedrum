@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import type { Visibility } from '../../src/engine/sibling-pull-requests.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event, OrderRef } from '../../src/schemas/events.ts';
@@ -51,6 +52,7 @@ export const issueDesk = (github: FakeGitHub) => {
   return {
     ...marks,
     createLabel: async (_repo: string, _label: string): Promise<void> => {},
+    visibility: async (_repo: string): Promise<Visibility> => 'private',
     issueBody: async (repo: string, number: number): Promise<string> =>
       living(repo, number).body ?? '',
     setIssueBody: async (repo: string, number: number, body: string): Promise<void> => {

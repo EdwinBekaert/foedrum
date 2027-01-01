@@ -806,7 +806,7 @@ export const wireDriver = async (
         repositories: pushes,
         brewery: setup.brewery,
         issues: subIssues,
-        log: createCommandLog({ store, recipes, repositories }),
+        log: createCommandLog({ store, recipes, repositories, brewery: setup.brewery }),
         blockers: (issue, signal) =>
           githubTargetTracker(reads).blockers(setup.brewery, issue, signal),
         restore: (repo, revision, base, paths, message, signal) =>
@@ -860,7 +860,7 @@ export const wireDriver = async (
       brewery: setup.brewery,
       isTrial: pilotTrialOf(setup.brewers, repositories),
     });
-    const mapLog = createCommandLog({ store, recipes, repositories });
+    const mapLog = createCommandLog({ store, recipes, repositories, brewery: setup.brewery });
     // Rack's actions beside the pull request's, where the state branch archives.
     const { shelve, dates, drop } = stateBranch;
     const rackOf = (actions: DriverActions): DriverActions =>
@@ -1291,6 +1291,7 @@ export const wireDriver = async (
     get lessonRepeats() {
       return live().lessonRepeats;
     },
+    brewery: setup.brewery,
     outDoc: (ref) => built.of(ref).plans.outDoc(ref),
     worktrees,
     basesOf: (ref) =>

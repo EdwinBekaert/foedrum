@@ -194,6 +194,63 @@ export const TalkCommand = z.discriminatedUnion('action', [
 ]);
 export type TalkCommand = z.infer<typeof TalkCommand>;
 
+/** A whole number from 1, as it is typed; `says` what is wrong with anything else. */
+const wholeNumber = (says: string) =>
+  z
+    .string()
+    .regex(/^[1-9]\d{0,8}$/, says)
+    .transform(Number);
+
+/** A part of a long ticket, or the lines a change is said to take. */
+const Whole = wholeNumber('Must be a whole number from 1');
+
+/** The title of an issue or the name of a milestone, as long as GitHub takes one. */
+const GitHubTitle = NonEmpty.max(256);
+
+/** `foedrum ticket <action>`: any ticket of the Brewery's repositories. */
+export const TicketCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('read'),
+    issue: IssueTarget,
+    part: Whole.optional(),
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('list'),
+    milestone: GitHubTitle,
+    part: Whole.optional(),
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('rewrite'),
+    issue: IssueTarget,
+    value: NonEmpty,
+    title: NonEmpty.optional(),
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('size'),
+    issue: IssueTarget,
+    value: Whole,
+  }),
+  z.strictObject({
+    command: z.literal('ticket'),
+    action: z.literal('milestone'),
+    issue: IssueTarget,
+    value: GitHubTitle,
+  }),
+]);
+export type TicketCommand = z.infer<typeof TicketCommand>;
+
+/** `foedrum milestone close <name>`. */
+export const MilestoneCommand = z.strictObject({
+  command: z.literal('milestone'),
+  action: z.literal('close'),
+  name: GitHubTitle,
+});
+export type MilestoneCommand = z.infer<typeof MilestoneCommand>;
+
 export const ReplayCommand = z.strictObject({ command: z.literal('replay'), issue: BatchOrIssue });
 export type ReplayCommand = z.infer<typeof ReplayCommand>;
 
@@ -498,23 +555,32 @@ export const RevokeCommand = z.strictObject({
 });
 export type RevokeCommand = z.infer<typeof RevokeCommand>;
 
-/** The title of an issue, as long as GitHub takes one. */
-const IssueTitle = NonEmpty.max(256);
-
 /** `foedrum group <title> <issues>...`: one ticket from several issues of one repository. */
 export const GroupCommand = z.strictObject({
   command: z.literal('group'),
-  title: IssueTitle,
+  title: GitHubTitle,
   issues: z.array(IssueTarget),
 });
 export type GroupCommand = z.infer<typeof GroupCommand>;
 
-/** `foedrum file <title> <body> [--repo <alias>]`: an issue of that repository, else the Brewery. */
+/** A pull request as `ready`, `review` and `file --missed-in` take it: `<alias>#<n>` or its URL. */
+const NamedPullRequest = z
+  .string()
+  .refine(
+    (text) => splitIssue(text) !== undefined || PullRequestUrl.safeParse(text).success,
+    'Must be <alias>#<n> or the URL of a pull request',
+  );
+
+/**
+ * `foedrum file <title> <body> [--repo <alias>] [--missed-in <pull-request>]`: an issue of that
+ * repository, else the Brewery.
+ */
 export const FileCommand = z.strictObject({
   command: z.literal('file'),
-  title: IssueTitle,
+  title: GitHubTitle,
   body: NonEmpty,
   repo: RepositoryAlias.optional(),
+  'missed-in': NamedPullRequest.optional(),
 });
 export type FileCommand = z.infer<typeof FileCommand>;
 
@@ -532,10 +598,7 @@ export const CloseCommand = z.strictObject({ command: z.literal('close'), issue:
 export type CloseCommand = z.infer<typeof CloseCommand>;
 
 /** A problem of a review, by the number `foedrum review --show` gives it. */
-const ProblemNumber = z
-  .string()
-  .regex(/^[1-9]\d{0,8}$/, 'Give each problem by its number')
-  .transform(Number);
+const ProblemNumber = wholeNumber('Give each problem by its number');
 
 /**
  * `foedrum send-back <pull-request> <note>`: sends a pull request the Brewery opened, `<alias>#<n>`,
@@ -560,14 +623,6 @@ export const SendBackCommand = z
     'The note is only a number: give the note before --points',
   );
 export type SendBackCommand = z.infer<typeof SendBackCommand>;
-
-/** A pull request Foedrum opened, as `ready` and `review` take it: `<alias>#<n>` or its URL. */
-const NamedPullRequest = z
-  .string()
-  .refine(
-    (text) => splitIssue(text) !== undefined || PullRequestUrl.safeParse(text).success,
-    'Must be <alias>#<n> or the URL of a pull request',
-  );
 
 /**
  * `foedrum fix <pull-request> <brewer> <what>` orders a small fix; `--approve <commit>` or

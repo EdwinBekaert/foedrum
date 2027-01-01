@@ -151,6 +151,14 @@ interface IssueEvent {
 /** Who can read a repository, as `GET /repos/{owner}/{repo}` says. */
 export type FakeApiVisibility = 'public' | 'private' | 'internal';
 
+/** A milestone of a repository, as a test puts it there. */
+export interface FakeApiMilestone {
+  number: number;
+  title: string;
+  /** By default open. */
+  state?: 'open' | 'closed';
+}
+
 /** An answer to send instead of the fake's own; `hang` never answers until its signal aborts. */
 export type Instead = { status: number; body?: unknown; headers?: Record<string, string> } | 'hang';
 
@@ -161,6 +169,8 @@ export interface FakeGitHubApiOptions {
   issues: Record<string, FakeApiIssue[]>;
   /** Who can read each repository, by `owner/name` in lower case; any other is not found. */
   visibilities?: Record<string, FakeApiVisibility>;
+  /** The milestones of each repository, by `owner/name` in lower case; none by default. */
+  milestones?: Record<string, FakeApiMilestone[]>;
   /** The answer to send instead for a request, or undefined for the fake's own. */
   instead?: (method: string, url: URL) => Instead | undefined;
   /**
@@ -267,8 +277,40 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       ...pulls.filter((pull) => pull.repo === key).map((pull) => pull.number),
     ) + 1;
   /** The milestone `number` of `repo`, as one of its issues is in it. */
-  const milestoneOf = (repo: string, number: number) =>
-    repoIssues(repo).find((each) => each.milestone?.number === number)?.milestone;
+  const milestoneOf = (repo: string, number: number) => {
+    const made = options.milestones?.[repo.toLowerCase()]?.find((each) => each.number === number);
+    return made === undefined
+      ? repoIssues(repo).find((each) => each.milestone?.number === number)?.milestone
+      : { number: made.number, title: made.title };
+  };
+  // The milestones a test put there, listed by state and closed, as GitHub's endpoints do.
+  const onMilestones = (
+    method: string,
+    url: URL,
+    repo: string,
+    number: string | undefined,
+    body: unknown,
+  ): Response => {
+    const all = options.milestones?.[repo.toLowerCase()] ?? [];
+    const asMilestone = ({ number, title, state = 'open' }: FakeApiMilestone) => {
+      const held = repoIssues(repo).filter((each) => each.milestone?.number === number);
+      const open = held.filter((each) => (each.state ?? 'open') === 'open').length;
+      return { number, title, state, open_issues: open, closed_issues: held.length - open };
+    };
+    if (number === undefined) {
+      if (method !== 'GET') return notFound();
+      const state = url.searchParams.get('state') ?? 'open';
+      const listed = all.filter((each) => state === 'all' || (each.state ?? 'open') === state);
+      return paged(url, listed.map(asMilestone));
+    }
+    const found = all.find((each) => each.number === Number(number));
+    if (found === undefined) return notFound();
+    if (method === 'PATCH') {
+      const { state } = body as { state?: 'open' | 'closed' };
+      if (state !== undefined) found.state = state;
+    } else if (method !== 'GET') return notFound();
+    return json(200, asMilestone(found));
+  };
   // An issue opened through the API.
   const openIssue = (
     repo: string,
@@ -550,11 +592,20 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       title?: string;
       body?: string;
       state?: 'open' | 'closed';
+      milestone?: number | null;
     };
     const target = labelled;
     if (method === 'GET' && what === '') return json(200, asIssue(repo, target));
     if (method === 'GET' && what === 'events') return paged(url, historyOf(repo, target));
     if (method === 'PATCH' && what === '') {
+      if (fields.milestone === null) delete target.milestone;
+      else if (fields.milestone !== undefined) {
+        const milestone = milestoneOf(repo, fields.milestone);
+        if (milestone === undefined) {
+          return json(422, { message: 'Validation Failed', errors: [{ code: 'invalid' }] });
+        }
+        target.milestone = milestone;
+      }
       if (fields.state !== undefined) target.state = fields.state;
       if (fields.title === undefined && fields.body === undefined) {
         return json(200, asIssue(repo, target));
@@ -855,6 +906,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       const wanted = url.searchParams.get('labels')?.split(',') ?? [];
       const all = url.searchParams.get('state') === 'all';
       const creator = url.searchParams.get('creator');
+      const milestone = url.searchParams.get('milestone');
       // An issue a test gave no time is listed whatever `since` says: the times the fake makes up
       // follow no batch's clock. One given a time was last updated then, or at a later edit of its
       // title or body, as GitHub's `since` reads the update and not the creation.
@@ -872,6 +924,13 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
       const listed = [
         ...repoIssues(repo)
           .filter(updated)
+          .filter(
+            (each) =>
+              milestone === null ||
+              (milestone === '*'
+                ? each.milestone !== undefined
+                : String(each.milestone?.number) === milestone),
+          )
           .map((each) => asIssue(repo, each)),
         ...pulls.filter((pull) => pull.repo === repo.toLowerCase()).map(asPullIssue),
       ].filter(
@@ -898,6 +957,8 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     const [, id] = /^issues\/comments\/(\d+)$/.exec(rest) ?? [];
     if (id !== undefined) return onComment(method, repo, Number(id), body);
     if (rest.startsWith('issues/')) return onIssue(method, url, repo, rest, body);
+    const milestoned = /^milestones(?:\/(\d+))?$/.exec(rest);
+    if (milestoned !== null) return onMilestones(method, url, repo, milestoned[1], body);
     if (rest.startsWith('git/')) return onGit(method, repo, rest, body);
     if (/^pulls(?:\/\d+)?$/.test(rest)) return onPulls(method, repo, url, body);
     if (/^pulls\/\d+\/reviews/.test(rest)) return onReviews(method, url, repo, rest);

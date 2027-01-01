@@ -78,9 +78,11 @@ Commands the engineer can hand over, each with `--reason`:
 - `foedrum continue`: lift a pause.
 - `foedrum concurrency`: set how many batches and checks run at once.
 - `foedrum group`: open one ticket from several issues.
-- `foedrum file`: open an issue.
+- `foedrum file`: open an issue; `--missed-in <pull-request>` names the pull request whose review missed the problem.
 - `foedrum label`: add labels to an issue.
 - `foedrum close`: close an issue.
+- `foedrum ticket`: `read <issue>` prints a ticket in parts and `list --milestone <name>` a milestone's open ones, both with no right and no `--reason`; `rewrite <issue> <text>` replaces its text once it was read whole, and Claude Code asks the engineer each time; `size <issue> <lines>` and `milestone <issue> <name>` each need the right of that name.
+- `foedrum milestone close <name>`: close a milestone with no open issue; only through `foedrum once`.
 - `foedrum send-back`: send a pull request back to its brewers with a note; `--points` names problems of its reviews that go with it.
 - `foedrum fix <pull-request> <brewer> <what>`: order one small fix on a pull request; `--show` prints its change, `--approve <commit>` or `--refuse <why>` answers it, and `foedrum serve` pushes what was approved.
 

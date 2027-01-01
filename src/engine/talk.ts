@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto';
 import { OrderRef } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
-import { breweryIssueOf, claimOfOrder } from './claim-order-of.ts';
-import { type Batch, type Lane, orderKey, type State } from './fold.ts';
+import { breweryIssueOf, claimOfOrder, orderRefOf } from './claim-order-of.ts';
+import { type Batch, brewedOut, type Lane, orderKey, orderOver, type State } from './fold.ts';
 import { same } from './issue-claims.ts';
 import { SUB_ORDER } from './plan-issues.ts';
 import type { Visibility } from './sibling-pull-requests.ts';
@@ -92,11 +92,49 @@ const ticketsOf = (state: State, batch: Batch): string[] => {
   return [own, orderKey({ issue: parent }), ...(claimed ? [orderKey(claimed)] : [])];
 };
 
-/** A batch of an order of `ticket` that runs now, if one does. */
-export const runningBatch = (state: State, ticket: OrderRef): Batch | undefined =>
+/** A batch of an order of `ticket` that runs now, if one does; none of those `idle` says. */
+export const runningBatch = (
+  state: State,
+  ticket: OrderRef,
+  idle: (batch: Batch) => boolean = () => false,
+): Batch | undefined =>
   [...state.batches.values()].find(
-    (batch) => RUNS.has(batch.lane.kind) && ticketsOf(state, batch).includes(orderKey(ticket)),
+    (batch) =>
+      RUNS.has(batch.lane.kind) &&
+      ticketsOf(state, batch).includes(orderKey(ticket)) &&
+      !idle(batch),
   );
+
+/**
+ * Whether `ticket` is ordered: something of its order is left to do. A claim's Brewery issue stands
+ * for the claimed issue's order, and its batches are read too.
+ */
+export const isOrdered = (state: State, ticket: OrderRef): boolean => {
+  const key = orderKey(ticket);
+  const order = ticket.repo === undefined ? orderRefOf(state, ticket.issue) : ticket;
+  return (
+    !orderOver(state, orderKey(order)) ||
+    [...state.batches.values()].some(
+      (batch) => !brewedOut(batch) && ticketsOf(state, batch).includes(key),
+    )
+  );
+};
+
+/** Whether `ticket` is a sub-order no batch has started yet. */
+export const waitsItsTurn = (
+  state: State,
+  ticket: OrderRef,
+  labels: readonly string[],
+  brewery: string,
+): boolean => {
+  const entry = state.subOrders.get(ticket.issue);
+  return (
+    isSubOrder(state, ticket, labels, brewery) &&
+    entry?.batchIds.length === 0 &&
+    entry.merged === undefined &&
+    entry.dropped === undefined
+  );
+};
 
 /**
  * Whether a discussion's comment asks the engineer first: where anyone may read it, or may as far

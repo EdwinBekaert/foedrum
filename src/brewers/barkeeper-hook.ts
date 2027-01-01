@@ -33,6 +33,13 @@ const FOEDRUM_COMMAND =
 const REFUSED =
   "The Barkeeper's shell runs one plain foedrum command and nothing else: foedrum, one space, the command, then its words, with no joining, piping, redirecting, expansion or second line. Put a text in single quotes.";
 
+// The rule that asks for `foedrum ticket rewrite` reads the words as typed, so the action stands
+// where it looks: next, after one space, bare.
+const OTHER_SPELLING = /^foedrum ticket(?! [a-z]+(?: |$))/;
+
+const ACTION_NEXT =
+  'foedrum ticket takes its action next, after one space and as a plain word, such as foedrum ticket read 12.';
+
 // Claude Code cannot parse a longer command and asks for it even where a rule allows it; what auto
 // mode does then is not documented, so no such command gets that far.
 const MAX_COMMAND = 10_000;
@@ -55,6 +62,7 @@ export const barkeeperHook = async ({ input, wait }: HookIo): Promise<HookAnswer
     ]);
     const { command } = ToolCall.parse(JSON.parse(call)).tool_input;
     if (!FOEDRUM_COMMAND.test(command)) return refuse(REFUSED);
+    if (OTHER_SPELLING.test(command)) return refuse(ACTION_NEXT);
     if (command.length > MAX_COMMAND) return refuse(TOO_LONG);
     // Never an allow: the settings' allow and ask rules still decide.
     return { exitCode: 0, stdout: '', stderr: '' };

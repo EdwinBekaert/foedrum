@@ -63,6 +63,7 @@ import {
   type Claims,
   claimOrderOf,
   claimsByOrder,
+  namesOf,
   orderRefOf,
 } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
@@ -73,7 +74,7 @@ import { recipeVersion } from './recipes.ts';
 import { finishedReviews } from './review-follow-up.ts';
 import type { StepFiles } from './step-files.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
-import { Rewrite, type RewriteEdit } from './talk-rewrites.ts';
+import { ApprovedEdits, type RewriteEdit } from './talk-rewrites.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
@@ -919,7 +920,7 @@ export interface Batch {
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
-  /** The changes of its issue a discussion's rewrites made, which the engineer approved. */
+  /** The changes of its issue a rewrite or `ticket size` made, which count as approved. */
   approvedEdits?: readonly RewriteEdit[];
   /**
    * The parts of its claimed issue the secret scan passed or a person kept, each as it stood at its
@@ -1398,7 +1399,7 @@ export interface State {
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
   /** The rights the Barkeeper holds, by kind; absent before the first. */
   rights?: ReadonlyMap<string, Right>;
-  /** By `orderKey`, the changes a discussion's rewrites made; absent before one. */
+  /** By `orderKey`, the changes `talk rewrite` or `ticket rewrite` made; absent before one. */
   rewrites?: ReadonlyMap<string, readonly RewriteEdit[]>;
   /** The refusals recorded since a right last changed, by `refusalKey`; absent while none is. */
   refusals?: ReadonlyMap<string, true>;
@@ -2711,8 +2712,8 @@ function apply(state: State, event: Event): State {
         throw reject(`effect ${event.key} was already applied`);
       }
       const applied = { ...state, effects: put(state.effects, event.key, event.result) };
-      const rewrite = batch === undefined ? Rewrite.safeParse(event.result) : undefined;
-      if (rewrite?.success === true) return withRewrite(applied, rewrite.data);
+      const edited = batch === undefined ? ApprovedEdits.safeParse(event.result) : undefined;
+      if (edited?.success === true) return withEdits(applied, edited.data);
       if (batch !== undefined && /^fix\.\d+\.end$/.test(key.effect)) {
         return pushedFix(applied, key.batchId, event.result);
       }
@@ -2840,16 +2841,18 @@ const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> 
   own(map).set(key, value);
 
 // Kept for the ticket, whose later batches take it too, and on each batch it has.
-const withRewrite = (state: State, { order, edits }: Rewrite): State => {
-  const ticket = orderKey(order);
-  const all = [...(state.rewrites?.get(ticket) ?? []), ...edits];
-  let { batches } = state;
-  for (const batch of state.batches.values()) {
-    if (orderKey(batch) === ticket) {
-      batches = put(batches, batch.id, { ...batch, approvedEdits: all });
+const withEdits = (state: State, { order, edits, brewery }: ApprovedEdits): State => {
+  let { batches, rewrites = new Map() } = state;
+  for (const ticket of namesOf(order, brewery).map(orderKey)) {
+    const all = [...(rewrites.get(ticket) ?? []), ...edits];
+    rewrites = put(rewrites, ticket, all);
+    for (const batch of state.batches.values()) {
+      if (orderKey(batch) === ticket) {
+        batches = put(batches, batch.id, { ...batch, approvedEdits: all });
+      }
     }
   }
-  return { ...state, batches, rewrites: put(state.rewrites ?? new Map(), ticket, all) };
+  return { ...state, batches, rewrites };
 };
 
 const reject = (reason: string): Rejection => new Rejection(reason);
@@ -3545,7 +3548,7 @@ const withoutOrderStands = (state: State, key: string): State => {
  * Whether `batch` brews nothing more: ended, or on tap with no pull request to wait for and no
  * approved plan whose breakdown is still to be recorded.
  */
-const brewedOut = (batch: Batch): boolean =>
+export const brewedOut = (batch: Batch): boolean =>
   batchEnded(batch) ||
   (batch.lane.kind === 'on_tap' &&
     batch.lane.pullRequests.length === 0 &&
@@ -3569,9 +3572,16 @@ const liveOrders = (state: State, claims: Claims): ReadonlySet<string> => {
   ]);
 };
 
+/** The orders of `state` with something left to do, by `orderKey`. */
+export const ordersLeft = (state: State): ReadonlySet<string> =>
+  liveOrders(state, claimsByOrder(state));
+
 /** Whether nothing of the order `key` is left to do. */
-export const orderOver = (state: State, key: string): boolean =>
-  !liveOrders(state, claimsByOrder(state)).has(key);
+export const orderOver = (state: State, key: string): boolean => !ordersLeft(state).has(key);
+
+/** Whether the orders `key` and `other` may be one ticket: a number, and the same by an alias. */
+const maybeSame = (key: string, other: string): boolean =>
+  (key.startsWith('#') && other.endsWith(key)) || (other.startsWith('#') && key.endsWith(other));
 
 /** Whether a batch is still to come for `subOrder`: a person's entry never gets one. */
 const toStart = (subOrder: SubOrder | undefined): boolean =>
@@ -3581,7 +3591,11 @@ const toStart = (subOrder: SubOrder | undefined): boolean =>
   subOrder.dropped === undefined &&
   !forAPerson(subOrder.touches);
 
-/** `after` without what stood on the order of `batchId` once the event of `type` left it over. */
+/**
+ * `after` without what stood on the order of `batchId` once the event of `type` left it over. It
+ * stays while an order that may be of the same ticket is left: no event names the Brewery, so only
+ * `decide` can tell, which ends it with `order.ended`.
+ */
 function withoutEndedOrder(
   after: State,
   type: Event['type'],
@@ -3598,7 +3612,9 @@ function withoutEndedOrder(
     (!brewedOut(was) && brewedOut(batch));
   if (!settles) return after;
   const key = orderKey(orderOfBatch(after, batch));
-  if (!after.orderStands?.has(key) || !orderOver(after, key)) return after;
+  if (!after.orderStands?.has(key)) return after;
+  const left = [...ordersLeft(after)];
+  if (left.some((other) => other === key || maybeSame(key, other))) return after;
   return withoutOrderStands(after, key);
 }
 

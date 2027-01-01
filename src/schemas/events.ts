@@ -248,6 +248,8 @@ export const RightKind = z.enum([
   'close',
   'send-back',
   'fix',
+  'size',
+  'milestone',
 ]);
 export type RightKind = z.infer<typeof RightKind>;
 

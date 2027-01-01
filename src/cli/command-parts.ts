@@ -6,6 +6,7 @@ import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import { InvalidLogError, type State } from '../engine/fold.ts';
 import type { Place } from '../engine/issue-commands.ts';
 import { configuredRepositories, type Repositories } from '../engine/shelf.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import type { CliContext, CliResult } from './run.ts';
 import { DEFAULT_LESSON_REPEATS, NAME_THE_BREWERY, storePath } from './serve-config.ts';
@@ -26,6 +27,15 @@ export const failed = (command: string, message: string): CliResult => ({
 const lessonRepeatsOf = ({ config }: CliContext): number | undefined => {
   try {
     return config().lessonRepeats ?? DEFAULT_LESSON_REPEATS;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The Brewery foedrum.jsonc names; none while it cannot be read. */
+const breweryIn = ({ config }: CliContext): string | undefined => {
+  try {
+    return config().brewery;
   } catch {
     return undefined;
   }
@@ -94,6 +104,7 @@ export const writeBrewery = async (
       recipes: recipes(),
       repositories: repositoriesOf(context),
       lessonRepeats: lessonRepeatsOf(context),
+      brewery: breweryIn(context),
       barkeeperReason: context.barkeeperReason,
       pick: context.picking,
     });
@@ -123,17 +134,24 @@ export const repositoryOf = (
   return { repo, intake };
 };
 
-/** The repository a command on issues names: the Brewery's without an alias. */
+/**
+ * The repository a command on issues names: the Brewery's without an alias. An alias may name the
+ * Brewery itself, whose issue is the same ticket as by its number: both give the same place.
+ */
 export const placeOf = (
   alias: string | undefined,
   config: BreweryConfig,
 ): Place | { refused: string } => {
-  if (alias === undefined) {
-    const { brewery } = config;
-    return brewery === undefined ? { refused: NAME_THE_BREWERY } : { host: brewery, intake: [] };
+  const { brewery } = config;
+  if (alias !== undefined) {
+    const found = repositoryOf(alias, config);
+    if ('refused' in found) return found;
+    const { repo, intake } = found;
+    if (!sameRepo(repo, brewery ?? '')) {
+      return { host: repo, repo, alias, intake: intake?.labels ?? [] };
+    }
   }
-  const found = repositoryOf(alias, config);
-  if ('refused' in found) return found;
-  const { repo, intake } = found;
-  return { host: repo, repo, alias, intake: intake?.labels ?? [] };
+  if (brewery === undefined) return { refused: NAME_THE_BREWERY };
+  const own = Object.entries(config.repositories).find(([repo]) => sameRepo(repo, brewery))?.[1];
+  return { host: brewery, intake: own?.intake?.labels ?? [] };
 };

@@ -100,7 +100,10 @@ export const same = (one: string, other: string): boolean =>
   one.toLowerCase() === other.toLowerCase();
 
 /** Whether `issue` has all of the filter's labels, and its milestone when it names one. */
-export const passesFilter = (issue: TargetIssue, filter: IntakeFilter): boolean =>
+export const passesFilter = (
+  issue: Pick<TargetIssue, 'labels' | 'milestone'>,
+  filter: IntakeFilter,
+): boolean =>
   filter.labels.every((wanted) => issue.labels.some((label) => same(label, wanted))) &&
   (filter.milestone === undefined || issue.milestone === filter.milestone);
 

@@ -8,6 +8,7 @@ import type { OrderRef, Surface } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
 import type { z } from '../schemas/zod.ts';
 import { effectMarker, type IssueMarks, markedComment } from './claim-effects.ts';
+import { breweryOf, namesOf } from './claim-order-of.ts';
 import { batchReached } from './claim-orders.ts';
 import type { FoldingCommandLog } from './command-log.ts';
 import type { IssueCommand } from './decide.ts';
@@ -20,12 +21,17 @@ import type { MutantsIssueHost } from './mutants-cap.ts';
 import { withoutSecretLines } from './out-doc-text.ts';
 import { MAX_BODY } from './pull-request.ts';
 import { recipeLabels } from './recipe-labels.ts';
+import { mayHold, mayName, type Visibility } from './sibling-pull-requests.ts';
 import { talkKey } from './talk-comment.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** What the commands read and write of a repository's issues. */
 export type Desk = IssueMarks &
   Pick<LaneLabelHost, 'createLabel'> &
-  Pick<MutantsIssueHost, 'issueBody'>;
+  Pick<MutantsIssueHost, 'issueBody'> & {
+    /** Who can read `repo`. */
+    visibility: (repo: string) => Promise<Visibility>;
+  };
 
 /** A repository a command names. */
 export interface Place {
@@ -49,6 +55,8 @@ export interface IssueContext {
   via: Surface;
   /** Why, in the Barkeeper's words, which is posted; a person gives none. */
   reason: string | undefined;
+  /** Every repository of the Brewery and its own, `owner/name`. */
+  repositories: readonly string[];
 }
 
 export type IssueOutcome = { said: string } | { refused: string };
@@ -67,10 +75,16 @@ const posted = (text: string): string =>
 
 const named = (place: Place, issue: number): string => givenName({ ...place, issue });
 
-const orderIn = ({ repo }: Place, issue: number): OrderRef => ({
+export const orderIn = ({ repo }: { repo?: string | undefined }, issue: number): OrderRef => ({
   issue,
   ...(repo === undefined ? {} : { repo }),
 });
+
+/** The issue by each name an order of it may have. */
+const names = (place: Place, issue: number): OrderRef[] => {
+  const order = orderIn(place, issue);
+  return namesOf(order, breweryOf(order, place.host).brewery);
+};
 
 const list = (words: readonly string[]): string => words.join(', ');
 
@@ -79,7 +93,10 @@ const because = ({ reason }: IssueContext, did: string): string[] =>
   reason === undefined ? [] : [`${did} because: ${posted(reason)}`];
 
 /** Why `command` may not be given now; a want of a right is recorded. */
-const barred = (context: IssueContext, command: IssueCommand): string | undefined => {
+export const barred = (
+  context: Pick<IssueContext, 'log' | 'now'>,
+  command: IssueCommand,
+): string | undefined => {
   const at = context.now();
   const preview = context.log.preview(command, at);
   if (preview.kind === 'accepted') return undefined;
@@ -88,8 +105,8 @@ const barred = (context: IssueContext, command: IssueCommand): string | undefine
 };
 
 /** Keeps what `command` did in the ledger, and says `said`. */
-const kept = (
-  context: IssueContext,
+export const kept = (
+  context: Pick<IssueContext, 'log' | 'now'>,
   command: IssueCommand,
   effect: NonNullable<IssueCommand['effect']>,
   said: string,
@@ -170,8 +187,10 @@ const originalPart = async (
   if (await isGrouped(desk, place, issue)) {
     return { refused: `${name} is labelled ${groupedLabel}: another ticket holds it` };
   }
-  const batch = batchReached(context.log.state(), orderIn(place, issue));
-  if (batch !== undefined && !batchEnded(batch)) {
+  const batch = names(place, issue)
+    .map((each) => batchReached(context.log.state(), each))
+    .find((each) => each !== undefined && !batchEnded(each));
+  if (batch !== undefined) {
     return { refused: `${name} has the batch ${batch.id}, which has not ended: cancel it first` };
   }
   const title = posted(await desk.title(place.host, issue));
@@ -208,6 +227,8 @@ export const groupIssues = async (
       return { said: `${all} are in ${named(place, last.ticket.issue)} already` };
     }
   }
+  const hidden = await unheld(context, desk, place.host, [title]);
+  if (hidden !== undefined) return { refused: hidden };
   const number = await openOnce(desk, place, key, title, async () => {
     const parts: string[] = [];
     for (const issue of originals) {
@@ -222,32 +243,93 @@ export const groupIssues = async (
   await desk.createLabel(place.host, groupedLabel);
   for (const issue of originals) await desk.addLabel(place.host, issue, groupedLabel);
   const ticket = orderIn(place, number);
-  const effect = { key, result: { ticket, originals } };
+  const effect = { key, result: { ticket, originals, ...breweryOf(ticket, place.host) } };
   return kept(context, { ...command, ticket }, effect, `${named(place, number)} takes over ${all}`);
 };
 
-/** One new issue of `place`, with no label, so nothing orders it. */
+/** The pull request `number` of `repo`, `owner/name`, whose review missed a problem. */
+export interface Missed {
+  repo: string;
+  number: number;
+}
+
+/** Why an issue of `host` may not name the repository `repo`, if not all its readers may know it. */
+const unnamed = async (
+  desk: Pick<Desk, 'visibility'>,
+  host: string,
+  repo: string,
+  instead: string,
+): Promise<string | undefined> => {
+  if (sameRepo(host, repo)) return undefined;
+  const at = await desk.visibility(host);
+  const named = await desk.visibility(repo);
+  return mayName((each) => (each === host ? at : named), host, repo)
+    ? undefined
+    : `not everyone who reads ${host} can read ${repo}, as far as GitHub says, so an issue there does not name it: ${instead}`;
+};
+
+const ELSEWHERE = ', or file it in a repository whose readers can';
+
+/**
+ * Why an issue of `host` may not hold `typed` and the reason, by the repositories of the Brewery
+ * they name.
+ */
+export const unheld = async (
+  { repositories, reason = '' }: Pick<IssueContext, 'repositories' | 'reason'>,
+  desk: Pick<Desk, 'visibility'>,
+  host: string,
+  typed: readonly string[],
+  orElse = '',
+): Promise<string | undefined> => {
+  const text = [...typed, reason].join('\n');
+  for (const repo of repositories) {
+    // As if nobody could read it: what passes so does not name it, and needs no read of GitHub.
+    if (mayHold(() => 'unknown', host, [repo], text)) continue;
+    const why = await unnamed(desk, host, repo, `say it without the name${orElse}`);
+    if (why !== undefined) return why;
+  }
+  return undefined;
+};
+
+/**
+ * One new issue of `place`, with no label, so nothing orders it. `miss`: the pull request whose
+ * review missed what the issue tells of.
+ */
 export const fileIssue = async (
   context: IssueContext,
   place: Place,
   title: string,
   text: string,
+  miss?: Missed,
 ): Promise<IssueOutcome> => {
   const { by, via } = context;
   const command = { kind: 'file', by, via } as const;
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
-  const { key, last } = nextKey(context, issueKey('file', place.host, title, text), OpenedTicket);
+  const missed = miss && `${miss.repo}#${miss.number}`;
+  // The same words about another pull request are another ticket.
+  const about = missed === undefined ? [] : [missed];
+  const base = issueKey('file', place.host, title, text, ...about);
+  const { key, last } = nextKey(context, base, OpenedTicket);
   const desk = await context.desk();
   if (last !== undefined && (await isOpen(desk, place, last.ticket))) {
     return { said: `filed already as ${named(place, last.ticket.issue)}` };
   }
+  const hidden =
+    (miss && (await unnamed(desk, place.host, miss.repo, `leave --missed-in out${ELSEWHERE}`))) ??
+    (await unheld(context, desk, place.host, [title, text], ELSEWHERE));
+  if (hidden !== undefined) return { refused: hidden };
+  const line = missed === undefined ? [] : [`Missed in ${missed}`];
   const number = await openOnce(desk, place, key, title, async () =>
-    [posted(text), ...because(context, 'Filed')].join('\n\n'),
+    [posted(text), ...line, ...because(context, 'Filed')].join('\n\n'),
   );
   if (typeof number !== 'number') return number;
   const order = orderIn(place, number);
-  const effect = { key, result: { ticket: order, originals: [] } };
+  const counts = missed && { miss: { ticket: `${place.host}#${number}`, missed } };
+  const effect = {
+    key,
+    result: { ticket: order, originals: [], ...counts, ...breweryOf(order, place.host) },
+  };
   return kept(context, { ...command, order }, effect, `filed ${named(place, number)}`);
 };
 
@@ -315,6 +397,8 @@ export const labelIssue = async (
       return { said: `${name} carries ${list(labels)} already` };
     }
   }
+  const hidden = await unheld(context, desk, place.host, labels);
+  if (hidden !== undefined) return { refused: hidden };
   await postReason(context, desk, place, issue, key, `Labelled ${list(labels)}`);
   for (const label of labels) await desk.addLabel(place.host, issue, label);
   const effect = { key, result: { order } };
@@ -344,6 +428,8 @@ export const closeIssue = async (
   ) {
     return { refused: `${name} is closed already` };
   }
+  const hidden = await unheld(context, desk, place.host, []);
+  if (hidden !== undefined) return { refused: hidden };
   await postReason(context, desk, place, issue, key, 'Closed');
   await desk.setIssueState(place.host, issue, 'closed');
   return kept(context, command, { key, result: { order } }, `closed ${name}`);

@@ -93,7 +93,7 @@ import {
 } from './broken-project.ts';
 import { checkOf } from './check-of.ts';
 import { passedOn } from './check-readings.ts';
-import { claimOfOrder } from './claim-order-of.ts';
+import { claimOfOrder, namesOf } from './claim-order-of.ts';
 import {
   calledAs,
   claimedName,
@@ -120,6 +120,7 @@ import {
   onFindings,
   orderKey,
   orderOfBatch,
+  ordersLeft,
   type Proof,
   type ProofApproval,
   pauseOf,
@@ -677,6 +678,9 @@ export type IssueCommand = {
   | { kind: 'file'; order?: OrderRef }
   | { kind: 'label'; order: OrderRef; labels: readonly string[] }
   | { kind: 'close'; order: OrderRef }
+  | { kind: 'ticket'; order: OrderRef; change: 'size' | 'milestone'; value: string }
+  /** The close of the milestone `name`. */
+  | { kind: 'milestone'; name: string }
 );
 
 /** A note the Barkeeper keeps for its later sessions. */
@@ -744,6 +748,12 @@ export interface Context {
    * without it the list is asked as its crop made it.
    */
   lessonRepeats?: number | undefined;
+  /**
+   * The Brewery, `owner/name`, which an alias may name too: what a person decided on a ticket by one
+   * of its names stands by the other, against a command of the Barkeeper's, until the orders of both
+   * ended.
+   */
+  brewery?: string | undefined;
 }
 
 /** The options a Stuck batch offers for `reason`. */
@@ -848,20 +858,27 @@ export function decide(state: State, command: Command, context: Context): Decisi
 }
 
 /**
- * Records each order the command left over that had something standing on it. A rank or a continue
- * names no batch, so without this it would stand again once the order's batches are forgotten.
+ * Records each order the command left over that had something standing on it, by each name of its
+ * ticket (`namesOf`) once none of them has anything left. A rank or a continue names no batch, so
+ * without this it would stand again once the order's batches are forgotten.
  */
 function recordEndedOrders(draft: Draft, before: State): void {
-  const ended = [...(before.orderStands?.keys() ?? [])].filter(
-    (key) => !draft.state.orderStands?.has(key),
-  );
-  if (ended.length === 0) return;
-  const orders = [...draft.state.batches.values()].map((batch) => orderOfBatch(draft.state, batch));
-  for (const key of ended) {
-    // Only an event of one of its batches ends an order, so one of them is for it.
-    const order = orders.find((each) => orderKey(each) === key) as OrderRef;
-    draft.push({ type: 'order.ended', order });
+  const stood = before.orderStands ?? new Map();
+  if (stood.size === 0 || draft.events.length === 0) return;
+  const was = ordersLeft(before);
+  const left = ordersLeft(draft.state);
+  const ended = new Map<string, OrderRef>();
+  // Only an event of one of its batches ends an order, so one of them is for it.
+  for (const batch of draft.state.batches.values()) {
+    const order = orderOfBatch(draft.state, batch);
+    const key = orderKey(order);
+    const dropped = stood.has(key) && !draft.state.orderStands?.has(key);
+    if (!dropped && (!was.has(key) || left.has(key))) continue;
+    const names = namesOf(order, draft.context.brewery);
+    if (names.some((each) => left.has(orderKey(each)))) continue;
+    for (const each of names) if (stood.has(orderKey(each))) ended.set(orderKey(each), each);
   }
+  for (const order of ended.values()) draft.push({ type: 'order.ended', order });
 }
 
 /** The Barkeeper's `--reason`; refused when it gave none, or a blank one. */
@@ -882,7 +899,7 @@ function reasonOf({ barkeeperReason }: FromBarkeeper): string {
 function ofBarkeeper(
   state: State,
   command: Extract<Command, { via: Surface }>,
-  { recipes: shelved, repositories, now }: Context,
+  { recipes: shelved, repositories, now, brewery }: Context,
   events: readonly Event[],
 ): Decision {
   const refused = (reason: string): Decision => ({ kind: 'refused', reason });
@@ -916,7 +933,7 @@ function ofBarkeeper(
   if (need.kept !== undefined && !(once && ONCE_MAY.has(need.kept))) {
     return refused(keptText(need.kept));
   }
-  const stands = once ? undefined : standsAgainst(state, recipes, asked);
+  const stands = once ? undefined : standsAgainst(state, recipes, asked, brewery);
   if (stands !== undefined) return refused(stands);
   if (command.kind === 'rewind' && command.refusedCommit !== undefined) {
     return refused(command.refusedCommit);
@@ -931,7 +948,12 @@ function ofBarkeeper(
       {
         type: 'barkeeper.decided',
         // Only `once` gets here for what no kind names.
-        kind: 'kind' in need ? need.kind : command.kind === 'skip' ? 'skip' : 'questions',
+        kind:
+          'kind' in need
+            ? need.kind
+            : command.kind === 'skip' || command.kind === 'milestone'
+              ? command.kind
+              : 'questions',
         command: command.kind,
         ...decisionOf(state, asked, events),
         reason: because,
@@ -1026,6 +1048,13 @@ function decisionOf(
   if (command.kind === 'label' || command.kind === 'close') {
     const asked = command as typeof command & Extract<IssueCommand, { kind: 'label' | 'close' }>;
     return { order: asked.order, answer: asked.kind === 'label' ? [...asked.labels] : [] };
+  }
+  if (command.kind === 'ticket' || command.kind === 'milestone') {
+    const asked = command as typeof command &
+      Extract<IssueCommand, { kind: 'ticket' | 'milestone' }>;
+    return asked.kind === 'ticket'
+      ? { order: asked.order, answer: [asked.change, asked.value] }
+      : { order: 'all', answer: ['close', asked.name] };
   }
   const batch = foldedBatch(state, command.batchId);
   const { issue, repo } = batch;
@@ -1328,7 +1357,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'group':
     case 'file':
     case 'label':
-    case 'close': {
+    case 'close':
+    case 'ticket':
+    case 'milestone': {
       if (command.effect === undefined) break;
       const { by, via, effect } = command;
       const key = effectKey.encode(effect.key);

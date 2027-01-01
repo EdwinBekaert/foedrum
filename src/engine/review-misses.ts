@@ -1,11 +1,13 @@
-// What reviews missed: an issue with the line `Missed in <owner>/<repo>#<n>`, which someone in
-// `users` opened after the review of that pull request finished, is one miss of that review.
+// What reviews missed: an issue with the line `Missed in <owner>/<repo>#<n>`, opened after the
+// review of that pull request finished, is one miss of that review. It counts when someone in
+// `users` opened it, or when `foedrum file --missed-in` named that pull request in it.
 
 import { isDeepStrictEqual } from 'node:util';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
 import type { State } from './fold.ts';
 import { same } from './issue-claims.ts';
+import { filedMisses } from './issue-ledger.ts';
 import { heardKey } from './session-resume.ts';
 
 /** The line of an issue that names a pull request, alone on it. */
@@ -85,10 +87,15 @@ export const recordMisses = async (
       continue;
     }
     const reviewed = reviewedPullRequests(log.state());
+    // A ticket the Barkeeper filed is opened under gh's login, which need not be in `users`.
+    const filed = filedMisses(log.state());
     for (const issue of issues) {
-      if (!users.some((user) => same(user, issue.author))) continue;
+      const ofUser = users.some((user) => same(user, issue.author));
+      const ticket = heardKey({ repo, issue: issue.number });
       for (const [, repository = '', number] of issue.body.matchAll(MISSED)) {
-        const target = reviewed.get(heardKey({ repo: repository, issue: Number(number) }));
+        const missed = heardKey({ repo: repository, issue: Number(number) });
+        if (!ofUser && !filed.has(`${ticket} ${missed}`)) continue;
+        const target = reviewed.get(missed);
         if (target === undefined || Date.parse(issue.created) <= target.at) continue;
         const { batchId, pullRequest } = target;
         // GitHub reads a name in any case: one case keeps one issue one miss.

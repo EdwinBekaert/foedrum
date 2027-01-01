@@ -505,8 +505,17 @@ describe('foedrum: commands that change state', () => {
     // which brews to its question, and lauter, which brews its session; so is resume on a running
     // batch, and on a finished attempt it appends nothing.
     // not-now and talk read GitHub and, for talk, a discussion's environment: their own tests
-    // run them on a real store.
-    const elsewhere = ['brew', 'mash', 'lauter', 'resume', 'not-now', 'talk'];
+    // run them on a real store. ticket and milestone read GitHub too, and are run the same way.
+    const elsewhere = [
+      'brew',
+      'mash',
+      'lauter',
+      'resume',
+      'not-now',
+      'talk',
+      'ticket',
+      'milestone',
+    ];
     const names = commands
       .filter((command) => command.changesState && !elsewhere.includes(command.name))
       .map(({ name }) => name);

@@ -38,6 +38,8 @@ export const MORE_KINDS = [
   'close',
   'send-back',
   'fix',
+  'size',
+  'milestone',
 ] as const;
 /** Every kind the engineer may hand over. */
 export const ALL_KINDS = [...KINDS, ...MORE_KINDS] as const;

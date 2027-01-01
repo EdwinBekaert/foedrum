@@ -48,6 +48,8 @@ export interface SupervisorOptions {
   recipes: Recipes;
   /** The Brewery's repositories, read at every tick and command. */
   repositories?: Repositories | undefined;
+  /** The Brewery, `owner/name`, by which the end of an order is known by each name of its ticket. */
+  brewery?: string | undefined;
   progress: ProgressSource;
   clock: () => Date;
   /** Time between Conditioning and Stuck reminders; default 2 days (architecture §4.3). */
@@ -115,6 +117,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
   const log = createCommandLog({
     store,
     recipes,
+    brewery: options.brewery,
     reminderMs,
     routingMs,
     get repositories() {

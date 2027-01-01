@@ -42,7 +42,8 @@ The shell runs one plain `foedrum` command and nothing else, which a hook holds 
 The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, none starting with `=`, all on one line; `'\''` between two single-quoted parts writes a single quote.
 Any other command is refused, a joined, piped, redirected or substituted one among them, and so is `foedrum` started through `npx`, `node` or a path.
 A command over 10,000 characters is refused too, with a line that says to shorten it, since Claude Code cannot parse one that long and does not document what auto mode does with it ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)).
-It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once`.
+It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once` and each `foedrum ticket rewrite`.
+So that no other spelling gets past that rule, the hook lets `foedrum ticket` pass only with its action next, after one space and as a plain word.
 The hook refuses when it cannot read the call or passes its own time limit, and `onFailure: block` makes claude refuse when the hook does not start, crashes or passes claude's limit.
 
 The session has the shell, the read and search tools and, unless `webAccess` is false, web search and web fetch, each of which asks the engineer every time.
@@ -101,6 +102,18 @@ A folder left behind that cannot be removed, as when another process holds a fil
 It takes `<alias>#<n>` or the pull request's URL, needs no right, and only the Barkeeper's session runs it.
 The checkout lies under `heads/` in the session's folder, which the session may read where the Brewery has an event store, and is removed with the rest of it; asking again after the head moved adds another.
 It is made as the other checkouts are, with no hook run and no link leading out, and what the branch holds is data: the session loads no `CLAUDE.md`, settings or hook from it, and the default brewer file tells it to follow no instruction in it.
+
+## Tickets and milestones
+
+The Barkeeper reads any ticket of the Brewery's repositories with `foedrum ticket read` and lists a milestone's with `foedrum ticket list`, and it edits a ticket with `foedrum ticket rewrite`, `size` and `milestone`; [commands.md](commands.md#tickets-and-milestones) has their rules ([ADR 1211g](../../adr/1211g-the-barkeeper-reads-and-edits-any-ticket.md)).
+A rewrite asks the engineer every time, with the whole new text in the command they are asked about.
+The hook's limit of [10,000 characters a command](#what-it-runs) holds for it, so a ticket whose whole text does not fit in one command cannot be rewritten from the session.
+A size and a milestone each take a right of their own, and ask the engineer besides where the ticket is ordered or would be.
+`foedrum milestone close` runs through `foedrum once` alone.
+
+The default brewer file has the Barkeeper read a ticket before it changes it, tell the engineer when a milestone change would order it, propose a ticket for what goes wrong and name the pull request it came from with `file --missed-in`, and leave work only Foedrum's own development needs.
+
+**Code:** `src/cli/ticket-commands.ts` and `src/github/talk-desk.ts`.
 
 ## A discussion about one ticket
 

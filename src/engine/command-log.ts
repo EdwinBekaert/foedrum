@@ -29,6 +29,8 @@ export interface CommandLogOptions {
    * those commands ask is unmarked.
    */
   lessonRepeats?: number | undefined;
+  /** The Brewery, `owner/name`; a writer whose commands end an order, or are the Barkeeper's, gives it. */
+  brewery?: string | undefined;
   /** Why the Barkeeper runs the commands this log issues; only a writer of its commands gives it. */
   barkeeperReason?: string | undefined;
   /** The commands this log issues are picks of the Barkeeper, recorded and not run. */
@@ -90,7 +92,7 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
   };
 
   const preview = (command: Command, now: Date): Decision => {
-    const { lessonRepeats, barkeeperReason, pick } = options;
+    const { lessonRepeats, brewery, barkeeperReason, pick } = options;
     const asked = {
       ...command,
       ...(barkeeperReason === undefined ? {} : { barkeeperReason }),
@@ -103,6 +105,7 @@ export const createCommandLog = (options: CommandLogOptions): FoldingCommandLog 
       reminderMs,
       routingMs,
       lessonRepeats,
+      brewery,
     });
   };
 
