@@ -102,6 +102,9 @@ export const lessonsOf = (batch: Batch) => {
   }));
 };
 
+/** The name a lesson goes by, in the lines a Cropper reads and in what a list says of it. */
+export const lessonName = ({ batch, lesson }: LessonCite): string => `${batch} lesson#${lesson}`;
+
 /** Whether an evidence line may quote `text` of a lesson from the repository `from`. */
 export type MayQuote = (from: string, text: string) => boolean;
 
@@ -126,7 +129,8 @@ const lessonEvidence = (
   const told = mayQuote(repo, `${problem.what} ${said.why ?? ''}`)
     ? `${quotedWithoutSecrets(problem.what)} (always ${said.outcome}${why})`
     : `${NOT_QUOTED} (always ${said.outcome})`;
-  return [`evidence ${batch} lesson#${lesson}: ${told}, said by ${decider('a person', said.via)}`];
+  const name = lessonName({ batch, lesson });
+  return [`evidence ${name}: ${told}, said by ${decider('a person', said.via)}`];
 };
 
 /** The sources among `sources` that are attempts, which alone can be proved. */
@@ -670,9 +674,7 @@ export interface ProposalCheck {
 
 /** A cite as one text, the same for what cites the same attempt or lesson. */
 const citeKey = (source: LessonSource): string =>
-  'lesson' in source
-    ? `${source.batch} lesson#${source.lesson}`
-    : `${source.batch} ${source.step}#${source.attempt}`;
+  'lesson' in source ? lessonName(source) : `${source.batch} ${source.step}#${source.attempt}`;
 
 const sameSource = (a: LessonSource, b: LessonSource) => citeKey(a) === citeKey(b);
 

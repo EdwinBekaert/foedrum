@@ -8,7 +8,7 @@ import type { Proposed } from '../schemas/learning-list.ts';
 import { BREWERY, type LessonSource } from '../schemas/lesson.ts';
 import { dispositionsOf, placeOf } from '../schemas/out-doc.ts';
 import type { Attempt, Batch, State, Taught } from './fold.ts';
-import { type LessonFacts, lessonsOf, namedIn } from './learning-list.ts';
+import { type LessonFacts, lessonName, lessonsOf, namedIn } from './learning-list.ts';
 import { ranIn } from './ran-in.ts';
 import { receiptParts } from './receipt.ts';
 import { oneLine } from './stuck-text.ts';
@@ -158,7 +158,7 @@ const lessonLines = (batches: readonly Batch[], since: number, until: number): s
       if (at <= since || at > until) return [];
       const place = placeOf({ file: problem.path, line: problem.line });
       const reason = said.why === undefined ? '' : `; reason: ${oneLine(said.why)}`;
-      const line = `${batch} lesson#${lesson}: said by a person (${decider(said.by, said.via)}): always ${said.outcome}: ${oneLine(place)}: ${oneLine(problem.what)}${reason}`;
+      const line = `${lessonName({ batch, lesson })}: said by a person (${decider(said.by, said.via)}): always ${said.outcome}: ${oneLine(place)}: ${oneLine(problem.what)}${reason}`;
       return [{ at, line }];
     })
     .sort((a, b) => a.at - b.at)

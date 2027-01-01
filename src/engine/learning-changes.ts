@@ -13,6 +13,7 @@ import { evidenceOfSources, type MayQuote, ruleExcepted } from './learning-list.
 import { withoutSecrets } from './out-doc-text.ts';
 import { unlinked } from './pull-request.ts';
 import { mayHold, mayName, type VisibilityOf } from './sibling-pull-requests.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** Files by their path from the root of the repository or Brewery that holds them. */
 export type BaseFiles = Readonly<Record<string, string>>;
@@ -137,7 +138,7 @@ export const planLearningChanges = ({
       const { visibility, brewery, named } = readers;
       const at = to === BREWERY ? brewery : to;
       // The lesson is about `from`'s code, so its text counts as naming it.
-      const own = from.toLowerCase() === at.toLowerCase() || mayName(visibility, at, from);
+      const own = sameRepo(from, at) || mayName(visibility, at, from);
       return own && mayHold(visibility, at, named, text);
     };
 
