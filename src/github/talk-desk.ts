@@ -28,12 +28,8 @@ export const githubTalkDesk = (client: GitHubClient) => {
   const marks = githubIssueMarks({ client, reads, login: '' });
   return {
     /** The ticket with every comment; undefined where GitHub has none of that number. */
-    ticket: async (
-      repo: string,
-      issue: number,
-      signal?: AbortSignal,
-    ): Promise<TalkTicket | undefined> => {
-      const answer = await reads.get(issuePath(repo, issue), signal);
+    ticket: async (repo: string, issue: number): Promise<TalkTicket | undefined> => {
+      const answer = await reads.get(issuePath(repo, issue));
       if (answer.status === 404 || answer.status === 410) return undefined;
       const what = `the issue ${repo}#${issue}`;
       const found = checked(GitHubIssue, expect(answer, 200, what).body, what);
@@ -43,12 +39,12 @@ export const githubTalkDesk = (client: GitHubClient) => {
         labels: labelNames(found.labels),
         state: found.state,
         pullRequest: found.pull_request !== undefined,
-        comments: await githubIssueComments(reads)(repo, issue, signal),
+        comments: await githubIssueComments(reads)(repo, issue),
       };
     },
     /** The open issues of `repo` that wait for a talk. */
-    talks: async (repo: string, signal?: AbortSignal) =>
-      (await githubTargetTracker(reads).issues(repo, { labels: [TALK_LABEL] }, signal)).filter(
+    talks: async (repo: string) =>
+      (await githubTargetTracker(reads).issues(repo, { labels: [TALK_LABEL] })).filter(
         ({ pullRequest }) => !pullRequest,
       ),
     /** Who made each change of its title and text, and when. */
@@ -64,9 +60,9 @@ export const githubTalkDesk = (client: GitHubClient) => {
     },
     comment: marks.comment,
     removeLabel: marks.removeLabel,
-    visibility: async (repo: string, signal?: AbortSignal): Promise<Visibility> => {
+    visibility: async (repo: string): Promise<Visibility> => {
       const visibilities = repositoryVisibilities(client, [repo]);
-      await visibilities.read(signal);
+      await visibilities.read();
       return visibilities.of(repo);
     },
   };

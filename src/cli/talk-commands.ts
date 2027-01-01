@@ -248,15 +248,10 @@ export const runTalk = async (input: TalkCommand, context: CliContext): Promise<
 const TICKET_READS = 10;
 
 /** The not nows that hold, those found ended, and those GitHub could not tell of. */
-const checkedNotNows = async (
-  state: State,
-  desk: TalkDesk,
-  brewery: string,
-  signal?: AbortSignal,
-) => {
+const checkedNotNows = async (state: State, desk: TalkDesk, brewery: string) => {
   const check = async ({ order, mark }: NotNow) => {
     try {
-      const ticket = await desk.ticket(order.repo ?? brewery, order.issue, signal);
+      const ticket = await desk.ticket(order.repo ?? brewery, order.issue);
       // A ticket GitHub does not show ends nothing: it answers so to a login without access too.
       if (ticket === undefined) return { order };
       if (notNowMark(ticket) === mark) return { order, title: ticket.title };
@@ -298,11 +293,10 @@ export const readTalks = async (
   state: State,
   desk: TalkDesk,
   config: BreweryConfig,
-  signal?: AbortSignal,
 ): Promise<Talks> => {
   const { brewery = '' } = config;
   const repos = [undefined, ...Object.keys(config.repositories)];
-  const { held, unread } = await checkedNotNows(state, desk, brewery, signal);
+  const { held, unread } = await checkedNotNows(state, desk, brewery);
   const heldBack = new Set([...held.map(({ order }) => order), ...unread].map(orderKey));
   const named = (order: OrderRef, title?: string): Named => ({
     name: ticketName(order, config),
@@ -313,7 +307,7 @@ export const readTalks = async (
   try {
     const listed = await Promise.all(
       repos.map(async (repo) =>
-        (await desk.talks(repo ?? brewery, signal)).map(({ number, title = '' }) => ({
+        (await desk.talks(repo ?? brewery)).map(({ number, title = '' }) => ({
           order: { issue: number, ...(repo === undefined ? {} : { repo }) },
           title,
         })),
