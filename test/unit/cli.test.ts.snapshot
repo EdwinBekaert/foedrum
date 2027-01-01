@@ -131,59 +131,61 @@ exports[`foedrum: the command line > lists the commands for --help and -h 1`] = 
 Usage: foedrum <command> [arguments]
 
 Commands:
-  serve                                                   Run the Cellar: brew the Brewery's batches until Ctrl+C
-  doctor                                                  Check the tools Foedrum needs and the isolation level
-  notify [--test]                                         Send an example message through this machine's notify command (--test)
-  init [--<question> <answer>]... [--no-input]            Set up a Brewery from a few questions, each answerable by its option, then run doctor
-  status [<order>] [--watch] [--all]                      List the open batches and their lanes (--all: every batch), or an order's with its planning and brewing tokens
-  show [<number>] [--diff]                                Show an issue or pull request from GitHub (--diff: with its diff); without a number, the pull requests that wait
-  stuck [--history]                                       List the Stuck batches with their options and questions (--history: every past stop too, by kind)
-  brewers                                                 Report each brewer's attempts, outcomes, Stuck batches and tokens
-  lenses                                                  Report each lens's findings, how they ended, and its tokens
-  handover <issue>                                        List what a batch's brewers handed over, each line a proposal a model wrote
-  decisions                                               List what the Barkeeper decided and why, the newest first
-  picks                                                   Count how often the Barkeeper's picks agreed with your answers, by kind
-  replay <issue>                                          Show a batch's events and its folded state
-  resume <issue> [<step>]                                 Open a brewer attempt's Claude Code session in its worktree; take a running batch over
-  retry <issue>                                           Give the step a Stuck batch stopped at another attempt
-  skip <issue>                                            Go on after the step a Stuck batch stopped at
-  answer <issue> <answers>... [--note <text>]             Answer a Stuck batch's questions, one answer each, in order, or its open findings with fix and ignore by their numbers
-  approve <issue> [--blocked-by <issue>]...               Sign off the plan a Stuck batch waits with a review of; the batch goes on tap
-  lauter <issue> [--as <name>]                            Correct the plan a Stuck batch waits with a review of, with the Brewmaster in a session
-  recipe <target> <recipe> <reason>                       Brew an issue's latest batch with another recipe from its first step; an ended issue is ordered again
-  rewind <issue> <step> <commits>... [--note <text>]      Take a Stuck batch back to a step, each repository at its commit, short or full
-  cancel <issue>                                          Cancel a batch
-  merged <issue>... <pull-request>                        Record that sub-orders' work merged in a pull request none of their batches opened
-  drop <issue>... <reason>                                Record that sub-orders are not built, so they no longer keep their order open
-  pause [<order>] [--by <time>] [--why <reason>] [--all]  Pause an order, or all with --all: nothing new starts; --by stops what runs
-  continue [<order>] [--all]                              Lift the pause of an order, or every pause with --all
-  stop <order> [--why <reason>]                           Stop an order now: what runs of it is killed, and its batches are Stuck until retry
-  wind-down                                               Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops
-  concurrency <count> [--checks <count>]                  Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc
-  order <issue>                                           Order an issue, or an ended one again: <alias>#<n> of a target repository, #<n> of the Brewery
-  pr <pull-request> [--head <sha>]                        Claim an open pull request of a target repository and order it: <alias>#<n>, only at --head <sha> when given
-  brew <issue> [--as <name>] [--take] [--new-window]      Brew an issue's batch here until it is on tap, Stuck or needs input
-  mash <issue> [--as <name>] [--take] [--override]        Ask which recipe brews a Brewery issue, with a suggestion and its reason
-  rank <order> [<place>] [--why <reason>]                 Move an order in the intake's queue to place <n>, or mark it to finish first
-  takeover <issue> [--as <name>]                          Hand a batch from the driver that holds it to another: --as, else this session, else terminal
-  grant [<kind>...]                                       Hand the Barkeeper a right of each kind named; without one, list every kind and who handed it over
-  revoke <kind>...                                        Take the right of each kind named back from the Barkeeper, from its next command
-  group <title> <issues>...                               Open one ticket from several issues, which close once its work merged
-  file <title> <body> [--repo <alias>]                    Open an issue in the Brewery, or in a repository it names
-  label <issue> <labels>...                               Add labels to an issue
-  close <issue>                                           Close an issue
-  send-back <pull-request> <note> [--points <number>...]  Send a pull request the Brewery opened back to its brewers with a note
-  point <pull-request> <number>... [--fix] [--always]     Record what was decided about problems a review recorded: fix them, or leave them with why
-  fix <pull-request> [<brewer>] [<what>] [--show]         Order one small fix on a pull request, or approve or refuse its change
-  ready <pull-request> --head <sha> --reviewed <what>     Record the verdict that a pull request is ready to merge, and what was reviewed
-  review <pull-request> [--follow-up] [--show]            Ask for a review of a pull request's head, or with --show read its record
-  checkout <pull-request>                                 Check out a pull request's head, read-only, for the Barkeeper's session
-  merge-after <pull-request> <other> [--clear]            Keep a pull request from ready until another one is merged
-  barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
-  discuss <issue> [--new-window]                          Open a session that talks one ticket through with you
-  note [<text>]                                           Keep a note of the Barkeeper's, or without a text print the newest 30
-  not-now [<issue>]                                       Record a not now to a suggested talk, or without an issue print those that hold
-  talk <action> [<text>] [--title <title>]                Read, comment on, rewrite or close the talk about a discussion's ticket
+  serve                                                                                    Run the Cellar: brew the Brewery's batches until Ctrl+C
+  doctor                                                                                   Check the tools Foedrum needs and the isolation level
+  notify [--test]                                                                          Send an example message through this machine's notify command (--test)
+  init [--<question> <answer>]... [--no-input]                                             Set up a Brewery from a few questions, each answerable by its option, then run doctor
+  status [<order>] [--watch] [--all]                                                       List the open batches and their lanes (--all: every batch), or an order's with its planning and brewing tokens
+  show [<number>] [--diff]                                                                 Show an issue or pull request from GitHub (--diff: with its diff); without a number, the pull requests that wait
+  stuck [--history]                                                                        List the Stuck batches with their options and questions (--history: every past stop too, by kind)
+  brewers                                                                                  Report each brewer's attempts, outcomes, Stuck batches and tokens
+  lenses                                                                                   Report each lens's findings, how they ended, and its tokens
+  handover <issue>                                                                         List what a batch's brewers handed over, each line a proposal a model wrote
+  decisions                                                                                List what the Barkeeper decided and why, the newest first
+  picks                                                                                    Count how often the Barkeeper's picks agreed with your answers, by kind
+  replay <issue>                                                                           Show a batch's events and its folded state
+  resume <issue> [<step>]                                                                  Open a brewer attempt's Claude Code session in its worktree; take a running batch over
+  retry <issue>                                                                            Give the step a Stuck batch stopped at another attempt
+  skip <issue>                                                                             Go on after the step a Stuck batch stopped at
+  answer <issue> <answers>... [--note <text>]                                              Answer a Stuck batch's questions, one answer each, in order, or its open findings with fix and ignore by their numbers
+  approve <issue> [--blocked-by <issue>]...                                                Sign off the plan a Stuck batch waits with a review of; the batch goes on tap
+  lauter <issue> [--as <name>]                                                             Correct the plan a Stuck batch waits with a review of, with the Brewmaster in a session
+  recipe <target> <recipe> <reason>                                                        Brew an issue's latest batch with another recipe from its first step; an ended issue is ordered again
+  rewind <issue> <step> <commits>... [--note <text>]                                       Take a Stuck batch back to a step, each repository at its commit, short or full
+  cancel <issue>                                                                           Cancel a batch
+  merged <issue>... <pull-request>                                                         Record that sub-orders' work merged in a pull request none of their batches opened
+  drop <issue>... <reason>                                                                 Record that sub-orders are not built, so they no longer keep their order open
+  pause [<order>] [--by <time>] [--why <reason>] [--all]                                   Pause an order, or all with --all: nothing new starts; --by stops what runs
+  continue [<order>] [--all]                                                               Lift the pause of an order, or every pause with --all
+  stop <order> [--why <reason>]                                                            Stop an order now: what runs of it is killed, and its batches are Stuck until retry
+  wind-down                                                                                Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops
+  concurrency <count> [--checks <count>]                                                   Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc
+  order <issue>                                                                            Order an issue, or an ended one again: <alias>#<n> of a target repository, #<n> of the Brewery
+  pr <pull-request> [--head <sha>]                                                         Claim an open pull request of a target repository and order it: <alias>#<n>, only at --head <sha> when given
+  brew <issue> [--as <name>] [--take] [--new-window]                                       Brew an issue's batch here until it is on tap, Stuck or needs input
+  mash <issue> [--as <name>] [--take] [--override]                                         Ask which recipe brews a Brewery issue, with a suggestion and its reason
+  rank <order> [<place>] [--why <reason>]                                                  Move an order in the intake's queue to place <n>, or mark it to finish first
+  takeover <issue> [--as <name>]                                                           Hand a batch from the driver that holds it to another: --as, else this session, else terminal
+  grant [<kind>...]                                                                        Hand the Barkeeper a right of each kind named; without one, list every kind and who handed it over
+  revoke <kind>...                                                                         Take the right of each kind named back from the Barkeeper, from its next command
+  group <title> <issues>...                                                                Open one ticket from several issues, which close once its work merged
+  file <title> <body> [--repo <alias>] [--missed-in <pull-request>]                        Open an issue in the Brewery, or in a repository it names
+  label <issue> <labels>...                                                                Add labels to an issue
+  close <issue>                                                                            Close an issue
+  send-back <pull-request> <note> [--points <number>...]                                   Send a pull request the Brewery opened back to its brewers with a note
+  point <pull-request> <number>... [--fix] [--always]                                      Record what was decided about problems a review recorded: fix them, or leave them with why
+  fix <pull-request> [<brewer>] [<what>] [--show]                                          Order one small fix on a pull request, or approve or refuse its change
+  ready <pull-request> --head <sha> --reviewed <what>                                      Record the verdict that a pull request is ready to merge, and what was reviewed
+  review <pull-request> [--follow-up] [--show]                                             Ask for a review of a pull request's head, or with --show read its record
+  checkout <pull-request>                                                                  Check out a pull request's head, read-only, for the Barkeeper's session
+  merge-after <pull-request> <other> [--clear]                                             Keep a pull request from ready until another one is merged
+  barkeeper [--json] [--new-window]                                                        Open the Barkeeper's session; with --json give the overview
+  discuss <issue> [--new-window]                                                           Open a session that talks one ticket through with you
+  note [<text>]                                                                            Keep a note of the Barkeeper's, or without a text print the newest 30
+  not-now [<issue>]                                                                        Record a not now to a suggested talk, or without an issue print those that hold
+  talk <action> [<text>] [--title <title>]                                                 Read, comment on, rewrite or close the talk about a discussion's ticket
+  ticket <action> [<issue>] [<value>] [--title <title>] [--part <n>] [--milestone <name>]  Read, list, rewrite or size any ticket, or put it in a milestone
+  milestone <action> <name>                                                                Close a milestone of which no issue is open
 
 init takes:
   [--create <y|n>]
