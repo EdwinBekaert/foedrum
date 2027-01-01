@@ -430,7 +430,8 @@ export const createOrderSecretGate =
     });
     // A person may have changed a part while the sanitizer ran, for minutes: nothing read that text.
     // An edit is followed by a stop, after which what else changed is read again, so only the parts
-    // to edit must stand. With none to edit the attempt starts, so every part must.
+    // to edit must stand. With none to edit the attempt starts, so every part the sanitizer was given
+    // must. A part checked before is not compared: the plan refuses a body edited since.
     const mustStand: readonly Pick<CleanedPart, 'part' | 'at' | 'before'>[] =
       changed.length > 0
         ? changed
