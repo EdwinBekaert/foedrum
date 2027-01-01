@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-validate",
   "description": "The Microbiologist's check of a bug report: reads the report and the latest main, and ends done when the report is right, or with the verdict that it is not and its evidence; read-only.",
-  "version": 7,
+  "version": 8,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -63,6 +63,8 @@ An order can group several issues. Its first line, which Foedrum wrote, then say
 ## When `triage` sent the batch back
 
 When {route} holds the findings of `triage`, its failing test could not be written, for any of the reports when there are several: no test failed on the latest main as the report describes. Read what it tried, then end with the verdict `not_reproducible`, and in the evidence say what was tried and why none of it showed the report's behaviour.
+
+{route} also names each report your run before this one left out of an order of several. Name each report left out before in the `evidence`, by its number and why, and in `whyBlocking` say that it stays out when the person answers `brew`, which goes on with the others only.
 
 ## Out doc
 

@@ -3530,6 +3530,22 @@ describe("renderStatus and statusEffects: a link to the plan's out doc (#659)", 
     ]);
   });
 
+  it('shows every report left out of a ticket, first and past the ten assumptions of its step (ADR 2418)', () => {
+    const left = (n: number) => `#${n} does not stand: take the label foedrum:grouped off it`;
+    const plain = Array.from({ length: 12 }, (_, i) => `Kept flag ${i + 1}`);
+    const text = rendered(
+      batch({ steps: new Map([step('brew', done(1, [...plain, left(8), left(9)]))]) }),
+    );
+    assert.deepEqual(section(text), [
+      '**Assumptions**',
+      ...[8, 9].map(
+        (n) => `- \`brew\`: \\#${n} does not stand: take the label foedrum:grouped off it`,
+      ),
+      ...plain.slice(0, 10).map((line) => `- \`brew\`: ${line}`),
+      '- `brew`: and 2 more',
+    ]);
+  });
+
   it('links no step whose out doc is no plan: regression test', () => {
     const text = rendered(
       batch({ steps: new Map([step('brew', done(1, ['Port 8080 is free']))]) }),

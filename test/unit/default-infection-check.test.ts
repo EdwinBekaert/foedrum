@@ -323,6 +323,16 @@ describe('an order that groups several reports (ADR 2228)', () => {
     }
   });
 
+  // The person answers for the whole ticket, and `triage` still reads the run that left a report out.
+  it('has validate, asked again by triage, say which reports a brew answer leaves out, and triage keep them out', () => {
+    const again = said('validate').split('## When `triage` sent the batch back')[1] ?? '';
+    assert.match(again, /left out before[^.]*`evidence`[^.]*`whyBlocking`[^.]*`brew`/);
+    // Validate does not read its own earlier out doc: triage's findings tell it.
+    const none = said('triage').split('## When no test fails')[1] ?? '';
+    assert.match(none, /name each report \{validated\} left out/);
+    assert.match(said('triage'), /stays out when a person answered `brew`/);
+  });
+
   it('has both take the reports from the line Foedrum wrote, never from a heading in a report', () => {
     for (const step of ['validate', 'triage']) assert.match(said(step), /takes over/, step);
   });

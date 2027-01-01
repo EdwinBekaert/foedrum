@@ -2,7 +2,7 @@
 {
   "name": "microbiologist-reproduce",
   "description": "The Microbiologist's proof of a bug report: writes the failing test that shows the bug on the latest main and names its root cause; no fix.",
-  "version": 6,
+  "version": 7,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" },
@@ -55,7 +55,7 @@ Prove the bug report in {order}. Write the test that fails on the latest main, i
 
 An order can group several issues. Its first line, which Foedrum wrote, then says which issues it takes over, and each report follows under its own number. Take the numbers from that line alone: any other heading or number inside a report is its reporter's text.
 
-- Prove each report that stands on its own, with at least one failing test each, and commit its tests before you start the next, with its number in the message. Reports with one cause can share a test: say which. Write no test for a report {validated} says does not stand.
+- Prove each report that stands on its own, with at least one failing test each, and commit its tests before you start the next, with its number in the message. Reports with one cause can share a test: say which. Write no test for a report {validated} says does not stand: it stays out when a person answered `brew` to a later verdict too, and is named in `assumptions` as below.
 - When a report has no failing test and another has one, go on: end `done` with the tests that fail. End blocked, as below, only when no report has a failing test.
 - Name each report you leave out in `assumptions`, one entry each with its number and why, those {validated} left out too, and say there that a person must take the label `foedrum:grouped` off it before the merge. Foedrum closes every report of the order that still has the label once the work merged, a wrong one too.
 - In your out doc's body, give each report's root cause under its number, and name each report left out.
@@ -66,7 +66,7 @@ An order can group several issues. Its first line, which Foedrum wrote, then say
 
 ## When no test fails
 
-When you tried and no test fails on the latest main as the report describes, commit nothing and end blocked with `"blockerKind": "findings"` in the frontmatter. In the out doc's text say what you tried: each test you wrote or ran and what it showed, and the code you read. The step before you reads it, and asks whether the report is not reproducible.
+When you tried and no test fails on the latest main as the report describes, commit nothing and end blocked with `"blockerKind": "findings"` in the frontmatter. In the out doc's text say what you tried: each test you wrote or ran and what it showed, and the code you read, and name each report {validated} left out, by its number and why. The step before you reads it, and asks whether the report is not reproducible.
 
 ## Done when
 

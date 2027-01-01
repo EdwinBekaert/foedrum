@@ -10,7 +10,12 @@ import { afterEach, beforeEach } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
-import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import {
+  type AttemptEnd,
+  type AttemptStart,
+  type BrewerRunner,
+  settleAttempt,
+} from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -129,8 +134,18 @@ export const serveFixture = (): ServeFixture => {
             const output = { status: 'done', summary: 'Brewed', assumptions: [] };
             return { ending: { kind: 'succeeded', output } };
           },
-          (error: Error) => ({
-            ending: { kind: 'failed', retryable: false, reason: error.message } as const,
+          // As the real runner ends it, a brief GitHub error retryable (ADR 2131).
+          ({ message }: Error) => ({
+            ending: settleAttempt(
+              {
+                exit: { kind: 'unstartable', reason: message },
+                outDoc: undefined,
+                denials: 0,
+                deniedTools: [],
+                turns: 0,
+              },
+              start.limits,
+            ),
           }),
         ),
         stop: () => {},
