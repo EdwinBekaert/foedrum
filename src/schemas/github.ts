@@ -86,14 +86,15 @@ export const GitHubBlocker = GitHubIssue.pick({ number: true, state: true }).ext
 
 /**
  * One item of `GET /repos/{owner}/{repo}/issues/{n}/events`: what the intake reads of it, and when
- * it happened, which the order check reads. A `labeled` event names its label; its actor is null
- * for an account deleted since.
+ * it happened, which the order check reads. A `labeled` event names its label, a `renamed` one the
+ * title before it; its actor is null for an account deleted since.
  */
 export const GitHubIssueEvent = z.object({
   id: z.number().int().positive(),
   event: z.string(),
   actor: Account.nullable().optional(),
   label: z.object({ name: z.string() }).optional(),
+  rename: z.object({ from: z.string() }).optional(),
   created_at: z.iso.datetime({ offset: true }).optional(),
 });
 

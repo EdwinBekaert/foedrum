@@ -32,6 +32,9 @@ import type { FilesRead } from '../../src/engine/finding-places.ts';
 import type { PathsRead, PlanRepository } from '../../src/engine/plan-touches.ts';
 import { resumeOf } from '../../src/engine/session-resume.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { githubOrderActivity } from '../../src/github/order-activity.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
 import type { StreamOptions, StreamResult } from '../../src/platform/processes.ts';
 import { FiningOutDoc, OutDocFrontmatter, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { PlanOutDoc } from '../../src/schemas/plan.ts';
@@ -46,7 +49,10 @@ import {
 } from '../fixtures/claude-usage-limits.ts';
 import { baseMerge } from '../helpers/base-merge.ts';
 import { assistantLine, initLine, resultLine } from '../helpers/claude-stream-lines.ts';
+import { unreachableOutcome } from '../helpers/failed-attempt.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { fakeFetch } from '../helpers/fake-fetch.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
 import { finishedBatch } from '../helpers/finished-batch.ts';
 import { descheduled } from '../helpers/load.ts';
 import { agentSetup, brewerEnvOf, MACHINE_ANTHROPIC_ENV } from '../helpers/serve-brewery.ts';
@@ -1268,6 +1274,33 @@ describe('brewerRunner', () => {
     });
     assert.deepEqual(calls, []);
   });
+
+  // The plan's order check reads the issue's events over REST, then its edits over GraphQL.
+  for (const [what, answers] of [
+    ['events', [{ status: 502 }]],
+    ['edits', [{ status: 200, body: [] }, { status: 502 }]],
+  ] as const) {
+    it(`fails as GitHub not reached, spending no retry, when it answers 502 to the ${what} the plan checks an order's approval with`, async () => {
+      const { fetch, requests } = fakeFetch([...answers]);
+      const client = createGitHubClient({ exec: ghOver(fetch).exec });
+      const activity = githubOrderActivity(createGitHubReads(client), client);
+      const { calls, runner } = setup(
+        { lines: [], result: exited(0) },
+        {
+          plan: async () => {
+            await activity('acme/web', 7);
+            return plan();
+          },
+        },
+      );
+      const { ending } = await runner.start(attempt).ended;
+      assert.ok(ending.kind === 'failed', JSON.stringify(ending));
+      assert.match(ending.reason, /^the brewer could not start: GitHub answered 502 to /);
+      assert.deepEqual(ending, unreachableOutcome(ending.reason));
+      assert.equal(requests.length, answers.length);
+      assert.deepEqual(calls, []);
+    });
+  }
 
   // A repository's toolchain rules reach the attempt unchecked by the brewer schema, and Claude
   // Code never consults a Write path rule.

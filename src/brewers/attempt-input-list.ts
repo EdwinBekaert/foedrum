@@ -123,6 +123,8 @@ interface Rebuilding {
   maps: readonly { repo: string; commit: string }[];
   /** The tip its end recorded; the cleanup has removed its branch. */
   tip: string | undefined;
+  /** What a person's continue approved of its issue for the prove attempt that runs it again. */
+  approvedUpTo: string | undefined;
 }
 
 export function createInputsFor(
@@ -564,7 +566,7 @@ export function createInputsFor(
       const text = await textOf(
         batch,
         rebuilding === undefined ? input : keptInput(batch, input),
-        rebuilding !== undefined,
+        rebuilding,
       );
       if (text === undefined) continue;
       inputs.push({ name: input.name, source: input.source, text });

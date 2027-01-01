@@ -134,9 +134,14 @@ export function createRebuilds(
    * attempt of its session, which made its worktree, with the answers and the comments its session
    * was given up to it. `proofTree` is the worktree of a prove attempt, which reads the
    * files the original read at its commit and makes the house-yeast rules a step reads; with none,
-   * a step that reads rules is refused.
+   * a step that reads rules is refused. `approvedUpTo` is what a continue approved for that proof.
    */
-  const rebuilt = async (ref: AttemptRef, proofTree?: string, change?: GuidanceLesson) => {
+  const rebuilt = async (
+    ref: AttemptRef,
+    proofTree?: string,
+    change?: GuidanceLesson,
+    approvedUpTo?: string,
+  ) => {
     const batch = state().batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
     const first = startedBy(batch, ref);
@@ -184,6 +189,7 @@ export function createRebuilds(
         heardBefore: commentsReadBefore(batch, ref),
         maps: original.read?.maps ?? [],
         tip: original.phase === 'finished' ? original.tip : undefined,
+        approvedUpTo,
       },
     );
     // The answers a person gave before the source are the one engine-added input a rebuild makes
@@ -203,12 +209,14 @@ export function createRebuilds(
    * The inputs of a prove attempt: those the attempt it proves read, made again; the rules that
    * attempt was given, read at the start its batch's change had when it started; and the proposal,
    * as its list's lesson says it, which no person accepted yet and no file holds: a rule as an input
-   * of its own, a guidance change as the one line it changes in the recipes input.
+   * of its own, a guidance change as the one line it changes in the recipes input. `approvedUpTo` is
+   * what a person's continue approved of the source's issue for this proof alone.
    */
   const proofInputs = async (
     batch: Batch,
     { proposal, source }: Proof,
     worktree: string,
+    approvedUpTo: string | undefined,
   ): Promise<Awaited<ReturnType<typeof inputsFor>>> => {
     // The id names the rule's file in the prompt: it must be a path segment.
     const lesson = [...batch.steps.values()]
@@ -233,6 +241,7 @@ export function createRebuilds(
       { batchId: source.batch, stepId: source.step, attempt: source.attempt },
       worktree,
       lesson.kind === 'guidance' ? lesson : undefined,
+      approvedUpTo,
     );
     // A brewer with no lens writes the change: it follows every lens's rules.
     const rules = (await stepRulesFor(

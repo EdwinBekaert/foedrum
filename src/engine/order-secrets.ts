@@ -428,16 +428,23 @@ export const createOrderSecretGate =
         },
       ];
     });
-    // `scan` is clear: each pending part as it stood is what passed.
-    if (changed.length === 0) return scan;
-    // A person may have changed a part while the sanitizer ran: that text is theirs to be looked at.
+    // A person may have changed a part while the sanitizer ran, for minutes: nothing read that text.
+    // An edit is followed by a stop, after which what else changed is read again, so only the parts
+    // to edit must stand. With none to edit the attempt starts, so every part the sanitizer was given
+    // must. A part checked before is not compared: the plan refuses a body edited since.
+    const mustStand: readonly Pick<CleanedPart, 'part' | 'at' | 'before'>[] =
+      changed.length > 0
+        ? changed
+        : pending.map(({ part, at, text }) => ({ part, at, before: text }));
     const now = await parts(batch, signal);
-    for (const { part, at, before } of changed) {
+    for (const { part, at, before } of mustStand) {
       const current = now.find((each) => partKey(each.part) === partKey(part));
       if (current?.text !== before || current.at !== at) {
         throw new Error(`${partKey(part)} changed while the sanitizer ran`);
       }
     }
+    // `scan` is clear: each pending part as it stood is what passed.
+    if (changed.length === 0) return scan;
     const shown = changed.slice(0, MOST_ORDER_SECRETS);
     const passed = scan.checked.filter(
       ({ part }) => !changed.some((each) => partKey(each.part) === partKey(part)),
