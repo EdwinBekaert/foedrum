@@ -68,7 +68,7 @@ export const githubTalkDesk = (client: GitHubClient) => {
       return (await reads.pages(path, what)).flatMap((item) => {
         const issue = checked(GitHubListedIssue, item, what);
         if (issue.pull_request !== undefined) return [];
-        const blockedBy = issue.issue_dependencies_summary?.blocked_by ?? 0;
+        const blockedBy = issue.issue_dependencies_summary?.blocked_by;
         return [{ number: issue.number, title: issue.title ?? '', blockedBy }];
       });
     },

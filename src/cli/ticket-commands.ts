@@ -9,7 +9,7 @@ import type { FoldingCommandLog } from '../engine/command-log.ts';
 import type { IssueCommand } from '../engine/decide.ts';
 import type { State } from '../engine/fold.ts';
 import { passesFilter } from '../engine/issue-claims.ts';
-import { barred, kept } from '../engine/issue-commands.ts';
+import { barred, type IssueOutcome, kept } from '../engine/issue-commands.ts';
 import { issueKey } from '../engine/issue-ledger.ts';
 import { DEFAULT_OPEN_ORDERS, waitsForOpenSlot } from '../engine/limits.ts';
 import { withoutSecretLines } from '../engine/out-doc-text.ts';
@@ -292,6 +292,9 @@ const planned = async (
 const forOnce = (why: string): string =>
   `${why}: run it with foedrum once, which asks the engineer`;
 
+const answered = (command: 'ticket' | 'milestone', outcome: IssueOutcome): CliResult =>
+  'refused' in outcome ? failed(command, outcome.refused) : done(`${outcome.said}\n`);
+
 const change = async (input: Change, at: Ticket, context: CliContext): Promise<CliResult> => {
   const { config, desk, host, order, name } = at;
   return writeBrewery('ticket', context, async (log: FoldingCommandLog) => {
@@ -339,8 +342,7 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     await plan.write();
     const result = { change: input.action, order, ...plan.result };
     const key = issueKey(`ticket.${input.action}`, order, randomUUID());
-    const outcome = kept(asked, command, { key, result }, plan.said);
-    return 'refused' in outcome ? failed('ticket', outcome.refused) : done(`${outcome.said}\n`);
+    return answered('ticket', kept(asked, command, { key, result }, plan.said));
   });
 };
 
@@ -411,7 +413,7 @@ export const runMilestone = async (
     for (const { host, milestone } of named) await desk.closeMilestone(host, milestone.number);
     const key = issueKey('milestone.close', name, randomUUID());
     const result = { close: name, repositories: named.map(({ host }) => host) };
-    const outcome = kept(asked, command, { key, result }, `closed the milestone ${name}`);
-    return 'refused' in outcome ? failed('milestone', outcome.refused) : done(`${outcome.said}\n`);
+    const said = `closed the milestone ${name}`;
+    return answered('milestone', kept(asked, command, { key, result }, said));
   });
 };

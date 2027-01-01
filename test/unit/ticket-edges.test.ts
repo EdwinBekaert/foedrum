@@ -19,6 +19,7 @@ import {
   talkBrewery,
   ticket,
 } from '../helpers/discussion.ts';
+import { rightRevokedEvent } from '../helpers/events.ts';
 import type { FakeApiIssue } from '../helpers/fake-github-api.ts';
 import { reviewDone, verdictBrewery, webSetup } from '../helpers/review-verdict.ts';
 
@@ -123,6 +124,16 @@ describe('what foedrum ticket prints', () => {
     assert.match(outsideTags(stdout), /^web#7, waits for web#8:$/m);
   });
 
+  it('a list names an issue GitHub gives no title of', async () => {
+    const untitled = ticket(5, { milestone: NEXT });
+    delete untitled.title;
+    const session = made({ brewery: [untitled] });
+
+    const { stdout } = ok(await barkeeper(session, 'ticket', 'list', '--milestone', NEXT.title));
+
+    assert.match(stdout, /^#5, waits for nothing:$/m);
+  });
+
   it('a milestone no repository has is refused', async () => {
     const session = made();
 
@@ -178,6 +189,37 @@ describe('what foedrum ticket refuses', () => {
 
     assert.equal(result.exitCode, 1, result.stdout);
     assert.deepEqual(writes(session), []);
+  });
+
+  it('a right taken back while GitHub is written to is told to the caller', async () => {
+    const session: BarkeeperSession = made({
+      brewery: [ticket(12)],
+      instead: (method) => {
+        if (method === 'PATCH') seed(session, [rightRevokedEvent({ kind: 'size' })]);
+        return undefined;
+      },
+    });
+    seed(session, grantsOf(['size']));
+
+    refused(await say(session, 'ticket', 'size', '12', '9'), /size/);
+    assert.match(bodyOf(session), /^Size: about 9 changed lines\.$/m);
+  });
+
+  it('a Brewery that names no repository of its own sizes and files in its targets', async () => {
+    const session = talkBrewery(
+      { login: 'ann', targets: { 'acme/web': [ticket(7)] } },
+      { brewery: undefined, repositories: { 'acme/web': repositoryConfig({ alias: 'web' }) } },
+    );
+    seed(session, grantsOf(['size', 'file']));
+
+    ok(await say(session, 'ticket', 'size', 'web#7', '9'));
+    ok(await say(session, 'file', 'It broke', 'Wrong.', '--repo', 'web', '--missed-in', 'web#31'));
+
+    assert.match(issueOf(session, 'acme/web', 7).body ?? '', /^Size: about 9 changed lines\.$/m);
+    assert.match(
+      session.github.issues['acme/web']?.at(-1)?.body ?? '',
+      /^Missed in acme\/web#31$/m,
+    );
   });
 
   it('nothing reaches GitHub where nothing can', async () => {
@@ -262,14 +304,20 @@ describe('what --missed-in takes', () => {
     w.f.setup = webSetup(w.f.dir.path, { users: ['carol'] });
     append(w.f.store, grantsOf(['file']));
     const github = githubWith('acme/web', [89]);
-    const argv = ['file', 'It broke', 'The price is wrong.', '--repo', 'web'];
-    ok(
-      await w.cli([...argv, '--missed-in', `web#${w.number()}`, '--reason', REASON], {
-        surface: BARKEEPER,
-        claims: () => github.host,
-        issueMarks: () => ({ ...issueDesk(github), ...github.marks('ann') }),
-      }),
-    );
+    const filing = async (title: string, ...missed: string[]) =>
+      ok(
+        await w.cli(
+          ['file', title, 'The price is wrong.', '--repo', 'web', ...missed, '--reason', REASON],
+          {
+            surface: BARKEEPER,
+            claims: () => github.host,
+            issueMarks: () => ({ ...issueDesk(github), ...github.marks('ann') }),
+          },
+        ),
+      );
+    await filing('It broke', '--missed-in', `web#${w.number()}`);
+    // A ticket the ledger holds no miss of, beside the one it does.
+    await filing('Something else');
     const [filed] = github.opened('acme/web');
     const number = filed?.number ?? 0;
     const read = {
