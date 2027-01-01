@@ -69,6 +69,18 @@ export const toolResultLine = (id: string, isError = false): string =>
     session_id: streamSession(1),
   });
 
+/** A tool call and its answer, a failed one when `isError`. */
+export const calls = (
+  id: string,
+  name: string,
+  input: Record<string, unknown>,
+  isError = false,
+): string[] => [assistantLine(`m-${id}`, [toolUse(id, name, input)]), toolResultLine(id, isError)];
+
+/** A shell command and its answer. */
+export const ran = (id: string, command: string, isError = false): string[] =>
+  calls(id, 'Bash', { command }, isError);
+
 /** The result line that ends a run, one turn by default; `more` adds to it or replaces a field. */
 export const resultLine = (more: Record<string, unknown> = {}): string =>
   JSON.stringify({
