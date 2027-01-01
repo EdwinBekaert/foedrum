@@ -1,7 +1,7 @@
 // The agent a brewer step runs on, and whether it can run it: models.jsonc must define it, and
 // translate the step's level and effort (docs/design/recipes/configuration.md).
 
-import { type Agent, type Agents, agentOf, undefinedAgent } from '../schemas/models.ts';
+import { type Agent, type Agents, agentOf, chainOf, undefinedAgent } from '../schemas/models.ts';
 import type { StepLevels } from './recipe-files.ts';
 
 /**
@@ -35,17 +35,21 @@ export const stepAgentProblems = (
 ): string[] => {
   const name = named ?? fallback;
   const step = `${path}: step "${stepId}" of the brewer "${brewer}"`;
-  const agent = agentOf(agents, name);
-  if (agent === undefined) {
+  if (agentOf(agents, name) === undefined) {
     return named === undefined ? [] : [`${step}: ${undefinedAgent(agents, name)}`];
   }
-  const which = `which the agent "${name}" in models.jsonc has no`;
-  return [
-    ...(Object.hasOwn(agent.models, model)
-      ? []
-      : [`${step} names the level "${model}", ${which} model for`]),
-    ...(Object.hasOwn(agent.efforts, effort)
-      ? []
-      : [`${step} names the effort "${effort}", ${which} effort for`]),
-  ];
+  // A backup runs the same step, so it translates the same level and effort.
+  return chainOf(agents, name).flatMap((each) => {
+    // `chainOf` holds defined agents only, its first checked above.
+    const agent = agentOf(agents, each) as Agent;
+    const which = `which the agent "${each}" in models.jsonc has no`;
+    return [
+      ...(Object.hasOwn(agent.models, model)
+        ? []
+        : [`${step} names the level "${model}", ${which} model for`]),
+      ...(Object.hasOwn(agent.efforts, effort)
+        ? []
+        : [`${step} names the effort "${effort}", ${which} effort for`]),
+    ];
+  });
 };

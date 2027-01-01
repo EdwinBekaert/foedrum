@@ -18,6 +18,7 @@ import { barkeeperTail } from '../engine/typed-by.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { OrderIssue } from '../github/order-text.ts';
 import type { ShowReads } from '../github/show.ts';
+import type { TalkDesk } from '../github/talk-desk.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
@@ -26,6 +27,7 @@ import {
   type InitCommand,
   type LauterCommand,
   type MashCommand,
+  type OrderTarget,
   RepoCommit,
   type ResumeInput,
 } from '../schemas/commands.ts';
@@ -208,6 +210,21 @@ export interface CliContext {
    * a context without it opens none.
    */
   barkeeper?: (newWindow: boolean) => Promise<CliResult>;
+  /**
+   * Opens a discussion about `target` in this terminal, or in a new window, for
+   * `foedrum discuss`; a context without it opens none.
+   */
+  discuss?: (target: OrderTarget, newWindow: boolean) => Promise<CliResult>;
+  /**
+   * The file that binds this command to a discussion's one ticket, set inside such a session: it
+   * runs `foedrum talk` and nothing else.
+   */
+  talk?: string;
+  /**
+   * Tickets on the GitHub host `config` names, through gh's own login, for `talk` and `not-now`; a
+   * context without it reaches none.
+   */
+  talkDesk?: (config: BreweryConfig) => TalkDesk;
   /**
    * Checks out `head`, the head of the pull request `url`, read-only in the Barkeeper's session this
    * command runs inside, and answers its folder. Absent outside such a session.
@@ -432,6 +449,15 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
     const line = 'foedrum: a word of this command looks like a secret, so nothing was recorded\n';
     return { exitCode: 1, stdout: '', stderr: line };
   }
+  // A discussion is bound to one ticket, and a command outside it is bound to none.
+  if (context.talk !== undefined && argv[0] !== 'talk') {
+    const line = 'foedrum: a discussion runs foedrum talk and no other command\n';
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
+  if (context.talk === undefined && words[0] === 'talk') {
+    const line = 'foedrum talk: only a session of foedrum discuss runs it\n';
+    return { exitCode: 1, stdout: '', stderr: line };
+  }
   if (once && context.surface !== 'barkeeper') {
     const line = "foedrum once: only the Barkeeper's session types it, on the engineer's word\n";
     return { exitCode: 1, stdout: '', stderr: line };
@@ -497,7 +523,8 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
     if (posing !== undefined) {
       return usageError(`${prefix}: the Barkeeper cannot pass --${posing.name}`);
     }
-    const classed = barkeeperClass(name);
+    // `talk` is the one command of a discussion, which the Barkeeper's table refuses.
+    const classed = context.talk === undefined ? barkeeperClass(name) : 'memory';
     if (classed === undefined || classed === 'refused') {
       const line = `${prefix}: the Barkeeper cannot run ${name}: no right hands it over\n`;
       return { exitCode: 1, stdout: '', stderr: line };

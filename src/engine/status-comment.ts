@@ -1493,8 +1493,8 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     stuckAt === undefined || latest === undefined || onPath
       ? path
       : [...path, { stepId: stuckAt, attempt: latest }];
-  // An outage has no last try, so of a run of attempts that could not reach GitHub the first alone
-  // is listed: the comment would outgrow what GitHub takes.
+  // An outage has no last try, so of a run of attempts that never ran the first alone is listed:
+  // the comment would outgrow what GitHub takes.
   const all = ran.filter(({ stepId, attempt }) => {
     const attempts = batch.steps.get(stepId)?.attempts;
     return !(unreached(attempts?.get(attempt)) && unreached(attempts?.get(attempt - 1)));

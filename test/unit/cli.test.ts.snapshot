@@ -180,7 +180,10 @@ Commands:
   checkout <pull-request>                                 Check out a pull request's head, read-only, for the Barkeeper's session
   merge-after <pull-request> <other> [--clear]            Keep a pull request from ready until another one is merged
   barkeeper [--json] [--new-window]                       Open the Barkeeper's session; with --json give the overview
+  discuss <issue> [--new-window]                          Open a session that talks one ticket through with you
   note [<text>]                                           Keep a note of the Barkeeper's, or without a text print the newest 30
+  not-now [<issue>]                                       Record a not now to a suggested talk, or without an issue print those that hold
+  talk <action> [<text>] [--title <title>]                Read, comment on, rewrite or close the talk about a discussion's ticket
 
 init takes:
   [--create <y|n>]

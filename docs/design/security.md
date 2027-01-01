@@ -44,6 +44,7 @@ flowchart LR
 | Text of an issue becoming a command, or leaving the machine, through the notify command | The command line comes from `.foedrum/local.jsonc` alone, never a committed file, and serve takes a change of it over while it runs, saying that it changed and never the command; the message goes to its standard input and holds what waits, the order's name and the address, no title and no text of an issue or a model ([ADR 1062](../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md), [configuration](recipes/configuration.md)) |
 
 **Authentication:** Claude — the login the `settings` of the agent an attempt runs on give, else whatever the user's `claude` CLI is logged in with.
+An agent's [`backup`](engine/usage-window.md#the-backup-chain) gets the work, and the earlier messages of a resumed session, on its own login: naming it is the consent, and only a resume between agents of one chain lets claude switch accounts ([ADR 1599b](../adr/1599b-a-step-runs-on-the-first-agent-of-its-backup-chain-that-can-serve.md)).
 GitHub — the maintainer's `gh` login (`gh auth login`, kept in the OS keyring), for the API through `gh api` and for git pushes with `gh` as git's credential helper (`gh auth setup-git`); `foedrum doctor` checks both, and Foedrum never holds a token ([ADR 0073](../adr/0073-github-only-through-gh-s-own-login.md)).
 A GitHub App comes later, as a second kind of `gh` login.
 
@@ -57,7 +58,7 @@ This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-cho
 
 - They are read from git's objects at one commit, never from a worktree, and a link or a submodule there is refused.
 - A recipe of theirs reaches no further than a pull request for its own order ([recipes](recipes/recipes.md)), except for the login its steps spend, below.
-- Its steps may name any agent of `models.jsonc`, and so run on that agent's login: whoever merges into a repository chooses which of the Brewery's logins its steps spend, limited only by which agents the file defines ([ADR 1599a](../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
+- Its steps may name any agent of `models.jsonc`, and so run on that agent's login: whoever merges into a repository chooses which of the Brewery's logins its steps spend, limited only by which agents the file defines, and a named agent's backups are spent with it ([ADR 1599a](../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
 - A brewer of theirs with an allow rule for a path outside the worktree, or one longer than 500 characters, is broken, and a `file:` input follows no link out of the worktree.
 - A batch that uses one is [held](recipes/brewers.md#held-batches): its inputs and plans are cut to its own repository, and its attempts' settings keep the file tools from reading outside the worktree, with or without a sandbox.
   What the cut and that block leave in reach is listed there.
@@ -87,7 +88,7 @@ Within a right it was handed, steered text can still choose what the Barkeeper d
 Some rights reach past the batches there are: `settings` and `nipper` ([what each covers](humans/commands.md#what-settings-and-nipper-cover), [ADR 2226d](../adr/2226d-the-barkeeper-changes-the-counts-and-gives-the-nipper-small-work.md)), and `group`, `file`, `label` and `close` ([issues and pull requests](humans/commands.md#issues-and-pull-requests), [ADR 2228](../adr/2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md)).
 
 - `settings` lets the Barkeeper write the two counts of `concurrency` into foedrum.jsonc, within the schema's bounds, and records the old and the new. It does not grant a right, accept a house-yeast rule or change another setting, so numbers a model typed reach nothing else in the file.
-- `nipper` lets it order an issue that never had a batch with the recipe `barkeeperRecipe` names (`nip` when left out, [ADR 2339](../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)), so that the issue's text and comments reach brewers. It refuses, before anything is claimed, a closed issue, an issue that a login outside `users` or a deleted account opened, renamed, edited or commented on where its brewers read the comment, one whose history cannot be read, and one with a Foedrum marker on a line of its own, whichever login in `users` opened it. It does not check who added a label, it does not check a Brewery issue again after it is ordered, and it takes an issue whose archived batch's folder rack has deleted for one that never had a batch ([what each covers](humans/commands.md#what-settings-and-nipper-cover)).
+- `nipper` lets it order an issue that never had a batch with the recipe `barkeeperRecipe` names (`nip` when left out, [ADR 2339](../adr/2339-each-role-is-a-setting-and-rack-is-a-schedule.md)), so that the issue's text and comments reach brewers. It refuses, before anything is claimed, a closed issue, an issue that a login outside `users` or a deleted account opened, renamed, edited or commented on where its brewers read the comment, one whose history cannot be read, one with a Foedrum marker on a line of its own, whichever login in `users` opened it, and, unless typed through `foedrum once`, one that holds a comment of [a discussion](#a-discussion); the changes a discussion's approved rewrite made count as the engineer's. It does not check who added a label, it does not check a Brewery issue again after it is ordered, and it takes an issue whose archived batch's folder rack has deleted for one that never had a batch ([what each covers](humans/commands.md#what-settings-and-nipper-cover)).
 - `group`, `file`, `label` and `close` let it write issues with the engineer's `gh` login, in the Brewery and the repositories foedrum.jsonc names and no other, and add no `recipe:<name>` or intake label, so none of them orders work.
   Each posts the Barkeeper's reason, and `group` copies the title and text of its originals, whoever wrote them, into a ticket under that login; a line of what is posted that looks like a secret is left out.
 
@@ -137,6 +138,19 @@ A read outside the Brewery, the checkouts, the head checkouts it asked for and t
 The shipped docs are the `docs/` folder of the Foedrum that runs, which holds Foedrum's own pages and nothing of an issue or a brewer.
 The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
 The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` and [a few other variables](humans/barkeeper.md#its-environment), and gh's own login is in reach of every command it runs.
+
+## A discussion
+
+A [discussion](humans/barkeeper.md#a-discussion-about-one-ticket) gives one ticket's title, text and comments, which anyone who can write them steers, to a model that reads code, may ask for web requests and posts text on GitHub under the engineer's login, which brewers later read ([ADR 1211f](../adr/1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md)).
+The ticket reaches it as data in nonce tags, with nothing about other orders.
+
+- It reads the checkouts of the ticket's repository and of the target repository a Brewery issue names, and no other folder: not the folder of the Brewery it starts in, with its store, and no file that holds a login. It runs no code.
+- A talk about a Brewery issue reads a checkout of the Brewery's present commit, so its committed files are in reach, and its comment asks first only as below.
+- Its shell runs the four commands about its one ticket and no other `foedrum` command and no `gh`, so it orders nothing and adds no label.
+- Each web search and web fetch asks the engineer, and `webAccess` false takes both away.
+- Each rewrite asks the engineer, who sees the whole new text, and no right takes that away. An approved rewrite counts as the engineer's text for a brewer and for `nipper`.
+- A comment asks first on a repository that is public or whose visibility GitHub did not say, and on a Brewery issue that names a target repository; elsewhere it goes out unasked. No brewer reads it, and `nipper` refuses an issue that holds one unless asked through `foedrum once`.
+- A text with a secret-shaped part is refused, and mentions, closing keywords, issue links and markers it adds are made harmless. Private code written in plain words is held back by none of this but the prompts and the instructions.
 
 ## A review session
 

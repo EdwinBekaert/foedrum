@@ -3,7 +3,7 @@
 
 import type { FollowUp, ReviewPromptInput } from '../brewers/review-session.ts';
 import type { BreweryConfig, RepositorySetup } from '../schemas/brewery-config.ts';
-import type { Agent, Effort } from '../schemas/models.ts';
+import type { Agent, Agents, Effort } from '../schemas/models.ts';
 import type { ReviewAnswer, ReviewRan } from '../schemas/review.ts';
 import type { BreweryFile } from './recipe-files.ts';
 
@@ -13,10 +13,16 @@ export interface ReviewRules {
   keptIn: 'repo' | 'brewery';
 }
 
-/** The agent a review runs on, its level and effort, and the setup and tools of each repository. */
+/**
+ * The Brewery's agent and those its backups are found in, a review's level and effort, and each
+ * repository's setup and tools.
+ */
 export interface ReviewSettings {
+  /** The name of the agent a review asks for, and its block. */
+  agent: string;
   models: Agent;
   review?: BreweryConfig['review'];
+  agents: Agents;
   repositories: readonly { repo: string; tools: readonly string[]; setup?: RepositorySetup }[];
 }
 

@@ -257,13 +257,15 @@ const StoredRightKind = z.string().regex(new RegExp(`^(${RightKind.options.join(
 /**
  * The session of a brewer's attempt, so any action can resume the right session: its id, which the
  * driver chose before claude started or the agent gave later, the agent it ran as (its step's, else
- * foedrum.jsonc's, as the setup of its start has them, also when it resumes an older session), and
- * the worktree it runs in. `resumes`: the session it continues; `fallback`: why it started a new
- * session where its brewer would have resumed one.
+ * foedrum.jsonc's, as the setup of its start has them, also when it resumes an older session, or a
+ * backup of that one), and the worktree it runs in. `asked`: the agent it asked for, only when it
+ * ran on a backup; `resumes`: the session it continues; `fallback`: why it started a new session
+ * where its brewer would have resumed one.
  */
 export const SessionRef = z.strictObject({
   id: SessionId,
   agent: PathSafeId,
+  asked: PathSafeId.optional(),
   resumes: SessionId.optional(),
   worktree: NonEmpty,
   fallback: NonEmpty.optional(),
@@ -333,8 +335,10 @@ export const OutOfTokens = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('window'),
     limit: z.string(),
-    // As the agent wrote it: `3:45pm`, `Mon 12:00am`.
+    // As the agent wrote it: `3:45pm`, `Mon 12:00am`, `Oct 13 at 10am (America/Buenos_Aires)`.
     resets: z.string(),
+    /** The same reset as a moment, when the agent gave one. */
+    resetsAt: Timestamp.optional(),
     ...limitHolds,
   }),
   z.strictObject({ kind: z.literal('spend'), limit: z.string(), ...limitHolds }),
@@ -1348,6 +1352,10 @@ export const Event = z.discriminatedUnion('type', [
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays
     // Stuck: it counts against no retry, and a retry resumes its session.
     stopped: z.literal(true).optional(),
+    // A limit or a refused key with a backup to go on with: it counts against no retry.
+    movedOn: z.literal(true).optional(),
+    // No agent of its backup chain could serve, so it never ran.
+    unserved: z.literal(true).optional(),
     // A survivor round the red proof refused for killing none, which the batch went on past.
     wentOn: z.literal(true).optional(),
     // A blocking Brett attempt whose send-backs were used up: the batch recorded its survivors and

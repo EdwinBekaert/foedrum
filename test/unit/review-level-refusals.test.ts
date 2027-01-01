@@ -62,6 +62,8 @@ describe('a review whose level the agent does not have when it starts', () => {
         head: handHead,
         inputs: { issue: '', pullRequest: '', comments: [], brief: '' },
         settings: {
+          agent: setup.agent,
+          agents: setup.agents,
           models: { kind: 'claude', models, efforts: { small: 'low' }, tasted: [] },
           repositories: setup.repositories,
           ...(review === undefined ? {} : { review }),

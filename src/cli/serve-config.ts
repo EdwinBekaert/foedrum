@@ -47,6 +47,8 @@ import {
   type Agent,
   type Agents,
   agentOf,
+  backupProblems,
+  chainOf,
   DEFAULT_AGENT,
   type Effort,
   type ModelLevel,
@@ -363,9 +365,11 @@ const read = <T>(
 const mergedAgent = (base: Agent, own: Agent | undefined): Agent => {
   if (own === undefined) return base;
   const settings = own.settings ?? base.settings;
+  const backup = own.backup ?? base.backup;
   return {
     kind: own.kind,
     ...(settings === undefined ? {} : { settings }),
+    ...(backup === undefined ? {} : { backup }),
     models: { ...base.models, ...own.models },
     efforts: { ...base.efforts, ...own.efforts },
     // A Brewery's entry takes the place of the default of its combination.
@@ -532,16 +536,23 @@ export const levelsInUse = (
   return barkeeper.agent === agent ? [...levels, barkeeper.brewer.model] : levels;
 };
 
-/** The agents in use that models.jsonc defines: the Brewery's, and each a brewer step names. */
+/** The agents a Brewery asks for by name: its own, and each a brewer step names. */
+const askedFor = (breweryAgent: string, steps: readonly Pick<StepLevels, 'agent'>[]): string[] => [
+  ...new Set([breweryAgent, ...steps.flatMap(({ agent }) => agent ?? [])]),
+];
+
+/** The agents in use that models.jsonc defines: those asked for, and the backups behind each. */
 export const agentsInUse = (
   agents: Agents,
   breweryAgent: string,
   steps: readonly Pick<StepLevels, 'agent'>[],
 ): { name: string; agent: Agent }[] =>
-  [...new Set([breweryAgent, ...steps.flatMap(({ agent }) => agent ?? [])])].flatMap((name) => {
-    const agent = agentOf(agents, name);
-    return agent === undefined ? [] : [{ name, agent }];
-  });
+  [...new Set(askedFor(breweryAgent, steps).flatMap((name) => chainOf(agents, name)))].flatMap(
+    (name) => {
+      const agent = agentOf(agents, name);
+      return agent === undefined ? [] : [{ name, agent }];
+    },
+  );
 
 /** What doctor and serve's start say of each agent in use, over the levels it runs. */
 export const checksOfAgents = (
@@ -551,9 +562,12 @@ export const checksOfAgents = (
   config: BreweryConfig | undefined,
   facts: DoctorFacts,
 ): AgentChecks | undefined => {
+  const byName = Object.fromEntries(inUse.map(({ name, agent }) => [name, agent]));
+  const chains = askedFor(breweryAgent, steps).map((name) => chainOf(byName, name));
   const checked = inUse.flatMap(({ name, agent }) => {
+    // A backup runs the levels of each step whose chain holds it.
     const levels = steps
-      .filter((step) => (step.agent ?? breweryAgent) === name)
+      .filter((step) => chainOf(byName, step.agent ?? breweryAgent).includes(name))
       .map(({ model }) => model);
     // claude's own login, asked for one agent, says nothing of an agent that logs in itself.
     const { login: _, ...noLogin } = facts;
@@ -563,14 +577,29 @@ export const checksOfAgents = (
       levelsInUse(levels, config, name),
       hasOwnLogin(agent.settings) ? noLogin : facts,
     );
-    return made === undefined ? [] : [made];
+    return made === undefined ? [] : [{ name, ...made }];
   });
+  // What a person must fix stops a start only where no agent of a chain is free of such a problem.
+  const broken = new Set(
+    checked.flatMap(({ name, problems }) =>
+      problems.some(({ required }) => required) ? [name] : [],
+    ),
+  );
+  const stops = new Set(chains.filter((chain) => chain.every((name) => broken.has(name))).flat());
+  const passed = checked.flatMap(({ name, problems }) =>
+    stops.has(name) ? [] : problems.filter(({ required }) => required),
+  );
   return checked.length === 0
     ? undefined
     : {
-        problems: checked.flatMap(({ problems }) => problems),
+        problems: checked.flatMap(({ name, problems }) =>
+          stops.has(name) ? problems : problems.map((each) => ({ ...each, required: false })),
+        ),
         lines: checked.flatMap(({ lines }) => lines),
-        startNotes: checked.flatMap(({ startNotes }) => startNotes),
+        startNotes: [
+          ...passed.map(({ what, fix }) => `${what}: ${fix}`),
+          ...checked.flatMap(({ startNotes }) => startNotes),
+        ],
       };
 };
 
@@ -694,6 +723,7 @@ export const breweryFileProblems = (
   // Every step's agent is defined and translates its level and effort, so no attempt finds out only
   // when it starts.
   if (agents !== undefined) {
+    problems.push(...backupProblems(agents));
     const on = { agents, fallback: name };
     for (const step of loaded.valid ? loaded.catalog.stepLevels : []) {
       problems.push(...stepAgentProblems(step, on));

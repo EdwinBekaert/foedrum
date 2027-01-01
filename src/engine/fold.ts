@@ -72,6 +72,7 @@ import { recipeVersion } from './recipes.ts';
 import { finishedReviews } from './review-follow-up.ts';
 import type { StepFiles } from './step-files.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
+import { Rewrite, type RewriteEdit } from './talk-rewrites.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
@@ -326,6 +327,10 @@ export type Attempt =
       paused?: true;
       /** Stopped by a person: it counts against no retry, and a retry resumes it. */
       stopped?: true;
+      /** Met a limit or a refused key with a backup to go on with: it counts against no retry. */
+      movedOn?: true;
+      /** No agent of its backup chain could serve, so it never ran. */
+      unserved?: true;
       /** A survivor round the red proof refused for killing none, which the batch went on past. */
       wentOn?: true;
       /** A blocking Brett attempt whose survivors the batch only recorded, and went on past. */
@@ -911,6 +916,8 @@ export interface Batch {
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
+  /** The changes of its issue a discussion's rewrites made, which the engineer approved. */
+  approvedEdits?: readonly RewriteEdit[];
   /**
    * The parts of its claimed issue the secret scan passed or a person kept, each as it stood at its
    * time, in the order they were recorded; absent before one (`checkedParts`, order-secrets.ts).
@@ -1388,6 +1395,8 @@ export interface State {
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
   /** The rights the Barkeeper holds, by kind; absent before the first. */
   rights?: ReadonlyMap<string, Right>;
+  /** By `orderKey`, the changes a discussion's rewrites made; absent before one. */
+  rewrites?: ReadonlyMap<string, readonly RewriteEdit[]>;
   /** The refusals recorded since a right last changed, by `refusalKey`; absent while none is. */
   refusals?: ReadonlyMap<string, true>;
   /** By repository in lower case; absent before the first answer that picked other versions. */
@@ -1651,10 +1660,12 @@ function apply(state: State, event: Event): State {
           `batch ${batchId} brews issue ${order.issue} of ${repo}, which is never a sub-order`,
         );
       }
+      const rewrites = state.rewrites?.get(orderKey(order));
       const batches = put(state.batches, batchId, {
         id: batchId,
         issue: order.issue,
         ...(repo === undefined ? {} : { repo }),
+        ...(rewrites === undefined ? {} : { approvedEdits: rewrites }),
         ...(parentBatchId === undefined ? {} : { parentBatchId }),
         ...(plan === undefined ? {} : { plan }),
         ...offOf(state, plan),
@@ -1970,6 +1981,8 @@ function apply(state: State, event: Event): State {
           ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
+          ...(event.movedOn === undefined ? {} : { movedOn: event.movedOn }),
+          ...(event.unserved === undefined ? {} : { unserved: event.unserved }),
           ...(event.wentOn === undefined ? {} : { wentOn: event.wentOn }),
           ...(event.survivorsNoted === undefined ? {} : { survivorsNoted: event.survivorsNoted }),
           ...(event.survivorsSentPast === undefined
@@ -2694,6 +2707,8 @@ function apply(state: State, event: Event): State {
         throw reject(`effect ${event.key} was already applied`);
       }
       const applied = { ...state, effects: put(state.effects, event.key, event.result) };
+      const rewrite = batch === undefined ? Rewrite.safeParse(event.result) : undefined;
+      if (rewrite?.success === true) return withRewrite(applied, rewrite.data);
       if (batch !== undefined && /^fix\.\d+\.end$/.test(key.effect)) {
         return pushedFix(applied, key.batchId, event.result);
       }
@@ -2819,6 +2834,19 @@ const own = <K, V>(map: ReadonlyMap<K, V>): Map<K, V> => {
 
 const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> =>
   own(map).set(key, value);
+
+// Kept for the ticket, whose later batches take it too, and on each batch it has.
+const withRewrite = (state: State, { order, edits }: Rewrite): State => {
+  const ticket = orderKey(order);
+  const all = [...(state.rewrites?.get(ticket) ?? []), ...edits];
+  let { batches } = state;
+  for (const batch of state.batches.values()) {
+    if (orderKey(batch) === ticket) {
+      batches = put(batches, batch.id, { ...batch, approvedEdits: all });
+    }
+  }
+  return { ...state, batches, rewrites: put(state.rewrites ?? new Map(), ticket, all) };
+};
 
 const reject = (reason: string): Rejection => new Rejection(reason);
 

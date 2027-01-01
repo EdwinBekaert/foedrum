@@ -643,6 +643,24 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
     assert.deepEqual(texts(prompt).slice(1), ['New.']);
   });
 
+  it('a comment told to a backup whose session claude never opened reaches the attempt after it', async () => {
+    const refusedBackup = eventBuilders['step.finished']({
+      at: endedAt,
+      ...brewRef('12-1', 2),
+      outcome: { kind: 'failed', retryable: false, reason: 'the key was refused' },
+      refusedKey: true,
+      movedOn: true,
+      commentsHeard: [heard(502)],
+    });
+    const plans = resumedPlans(
+      [...retried([heard(501)]), refusedBackup, ...resumedAttempt('12-1', 3)],
+      async () => [comment(501, 'Told first.'), comment(502, 'Told to the backup.')],
+    );
+    const { prompt, commentsHeard } = await plans.plan(startOf('12-1', 3));
+    assert.deepEqual(texts(prompt).slice(1), ['Told to the backup.']);
+    assert.deepEqual(commentsHeard, [heard(502)]);
+  });
+
   it('a retry that was told nothing leaves the mark of the attempt before it', async () => {
     const events = [
       ...retried([heard(501)]),
