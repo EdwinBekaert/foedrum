@@ -22,6 +22,8 @@ export interface CheckoutSource {
   clone: string | undefined;
   /** The ref of its base in that clone. */
   base: string;
+  /** Checked out as the clone has it, with no fetch: the Brewery's own folder. */
+  asIs?: boolean;
 }
 
 export interface Checkout {
@@ -153,13 +155,17 @@ const sweep = async (
   return stayed;
 };
 
-/** A new session's folder under `<workRoot>/barkeeper`, after the sweep of those left behind. */
+/**
+ * A new session's folder under `<workRoot>/<kind>`, after the sweep of those left behind. Its
+ * checkouts are of `wanted`, some of `sources`, which are every one a folder there may hold.
+ */
 export const openSessionFolder = async (
   git: Git,
   workRoot: string,
   sources: readonly CheckoutSource[],
+  { kind = 'barkeeper', wanted = sources }: { kind?: string; wanted?: typeof sources } = {},
 ): Promise<SessionFolder> => {
-  const root = join(workRoot, 'barkeeper');
+  const root = join(workRoot, kind);
   const stayed = await sweep(git, root, sources);
   mkdirSync(root, { recursive: true });
   const id = randomUUID();
@@ -176,7 +182,9 @@ export const openSessionFolder = async (
     const clone = cloneOf(source);
     const checkout = join(path, repoFolder(repo));
     const options = { ...aborts(signal), timeoutMs: FETCH_TIMEOUT_MS };
-    await gitOutput(inClone(git), clone, [...CLONE_FETCH_ARGS, REMOTE], options);
+    if (source.asIs !== true) {
+      await gitOutput(inClone(git), clone, [...CLONE_FETCH_ARGS, REMOTE], options);
+    }
     await addDetached(git, clone, checkout, base, options);
     return { repo, path: checkout };
   };
@@ -186,7 +194,7 @@ export const openSessionFolder = async (
     async addCheckouts(signal, failed) {
       for (const line of stayed) failed(line);
       const made: Checkout[] = [];
-      for (const source of sources) {
+      for (const source of wanted) {
         if (signal.aborted) break;
         try {
           made.push(await add(source, signal));

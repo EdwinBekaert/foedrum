@@ -9,9 +9,14 @@ import type { BarkeeperShell } from '../../src/cli/barkeeper-main.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { breweryConfig, repositoryConfig } from './brewery-config.ts';
-import { MADE_UP_GH, noDenylist } from './canned-gh.ts';
+import { cannedGhLogin, MADE_UP_GH, noDenylist } from './canned-gh.ts';
 import { ghOver } from './fake-gh.ts';
-import { type FakeApiIssue, fakeGitHubApi, type Instead } from './fake-github-api.ts';
+import {
+  type FakeApiIssue,
+  type FakeApiVisibility,
+  fakeGitHubApi,
+  type Instead,
+} from './fake-github-api.ts';
 import { makeTempDir } from './temp-dir.ts';
 
 /** What each repository's base points at before and after a fetch; api's base is develop. */
@@ -144,6 +149,9 @@ export const barkeeperSession = (
     // What `claude --version` prints, as recorded in test/fixtures/doctor/answers.json.
     claudeVersion = '2.1.310 (Claude Code)\n',
     issues = [],
+    targets = {},
+    visibilities,
+    login = 'ann',
     instead,
     // Whether claude's own login is there; left out, claude cannot be asked.
     loggedIn,
@@ -153,6 +161,12 @@ export const barkeeperSession = (
     claudeVersion?: string;
     /** The Brewery repository's issues on the fake GitHub. */
     issues?: FakeApiIssue[];
+    /** The issues of the target repositories there, by `owner/name` in lower case. */
+    targets?: Record<string, FakeApiIssue[]>;
+    /** Who can read each repository there; one not named is not found. */
+    visibilities?: Record<string, FakeApiVisibility>;
+    /** The login gh uses. */
+    login?: string;
     /** What that GitHub answers in place of its own answer. */
     instead?: (method: string, url: URL) => Instead | undefined;
   } = {},
@@ -231,14 +245,18 @@ export const barkeeperSession = (
   const fail = (why: string) => ({ exitCode: 128, stdout: '', stderr: why, output: why });
 
   const github = fakeGitHubApi({
-    login: 'ann',
-    issues: { 'acme/brewery': issues },
+    login,
+    issues: { ...targets, 'acme/brewery': issues },
+    ...(visibilities === undefined ? {} : { visibilities }),
     ...(instead === undefined ? {} : { instead }),
   });
   const gh = ghOver(github.fetch).exec;
+  const ghLogin = cannedGhLogin(async (file) => fail(`${file} has no answer`));
 
   const exec: ExecProcess = async (file, args, options) => {
-    if (/(^|[\\/])gh(\.exe)?$/.test(file) && args[0] === 'api') return gh(file, args, options);
+    if (/(^|[\\/])gh(\.exe)?$/.test(file)) {
+      return args[0] === 'api' ? gh(file, args, options) : ghLogin(file, args, options);
+    }
     if (/(^|[\\/])claude(\.exe)?$/.test(file) && args.join(' ') === '--version') {
       return ok(claudeVersion);
     }
@@ -289,7 +307,9 @@ export const barkeeperSession = (
           const folder = resolve(cwd, path);
           mkdirSync(folder, { recursive: true });
           writeFileSync(join(folder, '.git'), `gitdir: ${clones[repo]}\n`);
-          const added = { path: folder, repo: `acme/${repo}`, sha };
+          // A worktree added from no target's clone or checkout is the Brewery's own.
+          const own = repoAt(cwd) === undefined && checkout === undefined;
+          const added = { path: folder, repo: own ? 'acme/brewery' : `acme/${repo}`, sha };
           checkouts.set(folder, added);
           made.push(added);
           hooks.onAdd?.();
@@ -318,8 +338,9 @@ export const barkeeperSession = (
           }
           return ok();
         }
+        const own = repoAt(cwd) === undefined && checkout === undefined;
         const listed = [...checkouts.values()]
-          .filter((each) => each.repo === `acme/${repo}`)
+          .filter((each) => each.repo === (own ? 'acme/brewery' : `acme/${repo}`))
           .map((each) => `worktree ${each.path}\nHEAD ${each.sha}\ndetached\n\n`);
         return ok(listed.join(''));
       }
@@ -413,6 +434,8 @@ export const barkeeperSession = (
     unfetched,
     hooks,
     signals,
+    github,
+    exec,
     starts,
     events,
     said,

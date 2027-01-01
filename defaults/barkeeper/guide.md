@@ -51,6 +51,12 @@ Commands that only read:
 Your memory:
 
 - `foedrum note`: with a text in single quotes it keeps a note of at most 300 characters; without one it prints the newest 30.
+- `foedrum not-now [<issue>]`: record that the engineer answered not now to a talk about a ticket, until the ticket changes; without an issue it prints those that hold. It needs no right and no `--reason`.
+
+A talk about one ticket:
+
+- `foedrum discuss <issue>`: the engineer opens it; you only suggest it, and `foedrum once` does not run it either.
+- `foedrum talk`: the commands of such a talk, about its one ticket; none of them runs in your session.
 
 The last word on a pull request, with no right handed over and no `--reason`. While `barkeeperDecidesReady` is on, a pull request Foedrum opened stays a draft until its head has a verdict and every check on it passed:
 

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { TALK_FILE } from '../brewers/barkeeper-session.ts';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery, projectRecipes } from '../engine/brewery-files.ts';
 import { driverConcurrency, driverRecordedCap, driverRuns } from '../engine/driver-lock.ts';
@@ -26,6 +27,7 @@ import { githubPullRequestReads } from '../github/pull-requests.ts';
 import { createGitHubReads } from '../github/reads.ts';
 import { githubScheduleIssues } from '../github/schedule-issues.ts';
 import { githubShowReads } from '../github/show.ts';
+import { githubTalkDesk } from '../github/talk-desk.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { userName } from '../platform/env.ts';
@@ -48,7 +50,8 @@ import { projectFilesReader } from '../workspace/project-files-git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import type { BarkeeperShell } from './barkeeper-main.ts';
 import { brewerSource } from './brewer-report.ts';
-import { leasedBatches, repositoriesOf } from './commands.ts';
+import { repositoriesOf } from './command-parts.ts';
+import { leasedBatches } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { foedrumVersion } from './foedrum-version.ts';
@@ -102,7 +105,10 @@ export const cliFromCheckout = async (
   // Only the engineer's own surface may be left unsaid: any other word is refused, so a misspelt
   // one never runs with every right.
   const surface = env.FOEDRUM_SURFACE ?? '';
-  if (surface !== '' && surface !== 'barkeeper') {
+  // `discussion` is what `foedrum discuss` sets in its session: the Barkeeper's surface, bound to
+  // one ticket by `FOEDRUM_TALK`.
+  const talking = surface === 'discussion';
+  if (surface !== '' && surface !== 'barkeeper' && !talking) {
     const line = 'foedrum: FOEDRUM_SURFACE names no surface: set it to barkeeper, or unset it\n';
     return { exitCode: 1, stdout: '', stderr: line };
   }
@@ -272,7 +278,8 @@ export const cliFromCheckout = async (
         return readStanding(machine, events, waiting);
       },
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
-      surface: surface === '' ? 'terminal' : surface,
+      surface: surface === '' ? 'terminal' : 'barkeeper',
+      ...(talking ? { talk: env[TALK_FILE] ?? '' } : {}),
       now,
       zone,
       version: foedrumVersion,
@@ -486,6 +493,13 @@ export const cliFromCheckout = async (
           env,
           newWindow,
         }),
+      discuss: async (target, newWindow) =>
+        (await import('./discuss-main.ts')).discussFromCheckout(cwd, target, {
+          ...options,
+          env,
+          newWindow,
+        }),
+      talkDesk: (config) => githubTalkDesk(ghClient(config)),
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
         (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options, mark),

@@ -24,10 +24,11 @@ const LIMIT_MS = 10_000;
 // A list of what may stand in a command, so a form nobody thought of is refused: the word after
 // `foedrum` is letters and hyphens after one space; then words of plain characters, of single
 // quotes, which the shell leaves alone, and of double quotes without `$` or a backtick. No line
-// break anywhere, and no `=` at a word's start, which zsh expands to a program's path.
+// break anywhere, and no `=` at a word's start, which zsh expands to a program's path. A single
+// quote is written `'\''`, between two single-quoted parts and nowhere else.
 // Each alternative starts with its own character, so a failed match does not backtrack far.
 const FOEDRUM_COMMAND =
-  /^foedrum [A-Za-z-]+(?: +(?!=)(?:[A-Za-z0-9_.,:/=@%+#-]|'[^'\n\r]*'|"(?:[^"\\$`\n\r]|\\[^$`\n\r])*")+)* *$/;
+  /^foedrum [A-Za-z-]+(?: +(?!=)(?:[A-Za-z0-9_.,:/=@%+#-]|'[^'\n\r]*'(?:\\''[^'\n\r]*')*|"(?:[^"\\$`\n\r]|\\[^$`\n\r])*")+)* *$/;
 
 const REFUSED =
   "The Barkeeper's shell runs one plain foedrum command and nothing else: foedrum, one space, the command, then its words, with no joining, piping, redirecting, expansion or second line. Put a text in single quotes.";
@@ -37,7 +38,7 @@ const REFUSED =
 const MAX_COMMAND = 10_000;
 
 const TOO_LONG =
-  "The Barkeeper's shell runs no command over 10,000 characters: shorten it, such as its reason or note.";
+  "The Barkeeper's shell runs no command over 10,000 characters: shorten it, such as its reason or note, but never cut a ticket's text to fit.";
 
 const ToolCall = z.object({ tool_input: z.object({ command: z.string() }) });
 

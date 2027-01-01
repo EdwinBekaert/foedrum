@@ -158,6 +158,33 @@ export const NoteCommand = z.strictObject({
 });
 export type NoteCommand = z.infer<typeof NoteCommand>;
 
+export const DiscussCommand = z.strictObject({
+  command: z.literal('discuss'),
+  issue: IssueTarget,
+  'new-window': z.literal(true).optional(),
+});
+export type DiscussCommand = z.infer<typeof DiscussCommand>;
+
+export const NotNowCommand = z.strictObject({
+  command: z.literal('not-now'),
+  issue: IssueTarget.optional(),
+});
+export type NotNowCommand = z.infer<typeof NotNowCommand>;
+
+/** `foedrum talk <action> [<text>]`: no action takes a ticket, which the discussion is bound to. */
+export const TalkCommand = z.discriminatedUnion('action', [
+  z.strictObject({ command: z.literal('talk'), action: z.literal('read') }),
+  z.strictObject({ command: z.literal('talk'), action: z.literal('comment'), text: NonEmpty }),
+  z.strictObject({
+    command: z.literal('talk'),
+    action: z.literal('rewrite'),
+    text: NonEmpty,
+    title: NonEmpty.optional(),
+  }),
+  z.strictObject({ command: z.literal('talk'), action: z.literal('done') }),
+]);
+export type TalkCommand = z.infer<typeof TalkCommand>;
+
 export const ReplayCommand = z.strictObject({ command: z.literal('replay'), issue: BatchOrIssue });
 export type ReplayCommand = z.infer<typeof ReplayCommand>;
 
