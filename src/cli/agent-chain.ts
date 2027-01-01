@@ -57,16 +57,9 @@ export interface AgentChainDeps {
   clock: () => Date;
   /** The events of the log after an id; none for what runs without a log. */
   events: (after: number) => readonly { id: number; event: Event }[];
-  platform?: NodeJS.Platform;
 }
 
-export const createAgentChain = ({
-  setup,
-  exec,
-  clock,
-  events,
-  platform = process.platform,
-}: AgentChainDeps): Choose => {
+export const createAgentChain = ({ setup, exec, clock, events }: AgentChainDeps): Choose => {
   const memory = createChainMemory(events);
   const kept = new Map<string, { at: number; answer: Promise<ExecResult> }>();
   const ask = (args: readonly string[]): Promise<ExecResult> => {
@@ -76,7 +69,7 @@ export const createAgentChain = ({
     if (known !== undefined && at - known.at < ASK_KEPT_MS) return known.answer;
     const answer = exec(setup.claude, args, {
       cwd: setup.workRoot,
-      env: buildBrewerEnv({ ...setup.brewerEnv, brewer: {}, platform }),
+      env: buildBrewerEnv({ ...setup.brewerEnv, brewer: {}, platform: process.platform }),
       timeoutMs: ASK_TIMEOUT_MS,
     });
     kept.set(key, { at, answer });
@@ -127,7 +120,7 @@ export const createAgentChain = ({
 };
 
 /** What serve says of an agent passed over, on one line. */
-export const passedLine = ({ name, why, until }: Passed): string => {
+const passedLine = ({ name, why, until }: Passed): string => {
   const again =
     until === undefined
       ? ''

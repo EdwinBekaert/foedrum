@@ -450,10 +450,12 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   if (!claudeStarted(previous)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
   }
-  if (previous.phase === 'finished' && previous.outcome.kind === 'failed') {
-    if (previous.outcome.lostSession === true) {
-      return { kind: 'fresh', why: `${name} could not resume its session` };
-    }
+  if (
+    previous.phase === 'finished' &&
+    previous.outcome.kind === 'failed' &&
+    previous.outcome.lostSession === true
+  ) {
+    return { kind: 'fresh', why: `${name} could not resume its session` };
   }
   // A retry after a success (Stuck on a divergence, then retried): its commits would move the
   // task tree, which that session's branch holds.
