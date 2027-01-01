@@ -2,6 +2,7 @@
 // and how that head merges with main and with the other open pull requests. Pure. A record's
 // texts are a model's, so each stays on its line.
 
+import { placeOf } from '../schemas/out-doc.ts';
 import type { ReviewDone } from '../schemas/review.ts';
 import {
   type Batch,
@@ -76,8 +77,7 @@ const recordLines = (end: ReviewDone, outcome: OutcomeOfProblem): string[] => {
     ...section(
       'Problems',
       end.problems.map((problem) => {
-        const at = problem.line === undefined ? '' : `:${problem.line}`;
-        const where = `${line(problem.path)}${at}`;
+        const where = placeOf({ file: line(problem.path), line: problem.line });
         const said = `${line(problem.what)} (${line(problem.evidence)})`;
         return `Problem ${problem.number}, ${where}: ${said}${scored(problem)}${decided(outcome(problem.number))}`;
       }),
