@@ -30,16 +30,19 @@ export type Resumption =
     }
   | { kind: 'fresh'; why: string };
 
-/** Whether `attempt` could not start because GitHub could not be reached. */
+/**
+ * Whether `attempt` never ran: GitHub could not be reached, or no agent of its backup chain could
+ * serve.
+ */
 export const unreached = (attempt: Attempt | undefined): boolean =>
   attempt?.phase === 'finished' &&
-  attempt.outcome.kind === 'failed' &&
-  attempt.outcome.unreachable === true;
+  (attempt.unserved === true ||
+    (attempt.outcome.kind === 'failed' && attempt.outcome.unreachable === true));
 
 /**
  * The attempt that attempt `n` of `step` starts as: `n` itself, or, for the retry of an attempt
- * that could not reach GitHub, the first of the attempts that could not. That one never ran, so
- * what `n` resumes and is told is what that one would have.
+ * that never ran, the first of the attempts that never did. That one never ran, so what `n`
+ * resumes and is told is what that one would have.
  */
 export const startsAs = (step: Step | undefined, n: number): number => {
   let start = n;
@@ -229,6 +232,65 @@ export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
   return previous?.phase === 'finished' && lostToStoppedDriver(previous.outcome);
 }
 
+/**
+ * Whether `ref` of `batch` is the retry of an attempt that moved on to a backup: then `ref` resumes
+ * its session whatever the brewer's `retryMode`, so the limit or the refused key throws no work away.
+ */
+export function afterMove(batch: Batch, ref: AttemptRef): boolean {
+  const previous = retriedBy(batch.steps.get(ref.stepId), ref.attempt);
+  return previous?.phase === 'finished' && previous.movedOn === true;
+}
+
+/**
+ * The agents of the attempts that moved on right before attempt `n` of `step` and ended within
+ * `withinMs` of `now`: a limit can be met on a model the step does not ask for, so what is
+ * remembered alone may not keep the step off such an agent, and each move costs no try.
+ */
+export function agentsJustMet(
+  step: Step | undefined,
+  n: number,
+  now: Date,
+  withinMs: number,
+): Set<string> {
+  const met = new Set<string>();
+  let before = step && attemptBefore(step, n);
+  while (step && before?.phase === 'finished' && before.movedOn === true) {
+    const agent = before.session?.agent;
+    if (agent !== undefined && now.getTime() - Date.parse(before.finishedAt) < withinMs) {
+      met.add(agent);
+    }
+    before = attemptBefore(step, before.attempt);
+  }
+  return met;
+}
+
+/** The agent the session that `attempt` of `step` resumes last ran on; none when it resumes none. */
+export function agentResumed(
+  step: Step,
+  attempt: Exclude<Attempt, { phase: 'scheduled' }>,
+): string | undefined {
+  const id = attempt.session?.resumes;
+  if (id === undefined) return undefined;
+  const before = [...step.attempts.values()].findLast(
+    (each) =>
+      each.attempt < attempt.attempt && each.phase !== 'scheduled' && each.session?.id === id,
+  );
+  return before?.phase === 'scheduled' ? undefined : before?.session?.agent;
+}
+
+/**
+ * Whether the finished `attempt` of `step` could not resume the session on another agent than the
+ * one it ran on: the move to that agent spends no attempt, and the next one starts fresh there.
+ */
+export function unresumedOnAnotherAgent(
+  step: Step,
+  attempt: Extract<Attempt, { phase: 'finished' }>,
+): boolean {
+  if (attempt.outcome.kind !== 'failed' || attempt.outcome.lostSession !== true) return false;
+  const before = agentResumed(step, attempt);
+  return before !== undefined && before !== attempt.session?.agent;
+}
+
 // How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a
 // failure that quotes those words later is another failure.
 const REFUSED_OUT_DOC = /^the out doc .+ (?:is missing$|is invalid: )/;
@@ -377,6 +439,11 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   // a limit or its driver stopped: then its session is continued with the work it did.
   if (!claudeStarted(previous)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
+  }
+  if (previous.phase === 'finished' && previous.outcome.kind === 'failed') {
+    if (previous.outcome.lostSession === true) {
+      return { kind: 'fresh', why: `${name} could not resume its session` };
+    }
   }
   // A retry after a success (Stuck on a divergence, then retried): its commits would move the
   // task tree, which that session's branch holds.

@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { headlessRunner } from '../brewers/interactive-runner.ts';
 import { nodeFiles, textMeasureOf } from '../checks/text-comparison.ts';
 import { lockDriver } from '../engine/driver-lock.ts';
+import type { EventStore } from '../engine/event-store.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { openStateBranch } from '../engine/state-branch-git.ts';
 import {
@@ -41,6 +42,7 @@ import type { Git } from '../workspace/git.ts';
 import { openLearningWorktrees } from '../workspace/learning-worktrees-git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import { inWorktree } from '../workspace/worktree-git.ts';
+import { createAgentChain } from './agent-chain.ts';
 import { fetchPackageBehind, packageCommit } from './package-behind.ts';
 import type { ServeShell } from './serve.ts';
 import { repositoryIn, type ServeRepository, type ServeSetup } from './serve-config.ts';
@@ -168,6 +170,17 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   const setupExec = sandboxedChecks({ exec: execProcess, ...sandbox, network: true });
   // A check step's command lines and those before a brewer's end run in the same OS sandbox.
   const checksExec = sandboxedChecks({ exec: execProcess, ...sandbox });
+  // claude's version and login are asked outside any sandbox, which would hide the login; `checks`
+  // names the runner only for a test.
+  const asks = checks?.exec ?? execProcess;
+  // The log the sessions outside any recipe read, once the store is open.
+  let store: EventStore | undefined;
+  const choose = createAgentChain({
+    setup,
+    exec: asks,
+    clock: () => new Date(),
+    events: (after) => store?.eventsAfter(after) ?? [],
+  });
   // The managed clone of a repository, made first when it is not there; a local clone of the user's
   // is its reference.
   const managedClone = ({ repo, clone }: Pick<ServeRepository, 'repo' | 'clone'>) =>
@@ -264,7 +277,8 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     },
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
-      return openSqliteEventStore(path);
+      store = openSqliteEventStore(path);
+      return store;
     },
     stateBranch: (store, say) =>
       openStateBranch({
@@ -325,6 +339,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
     runner,
     exec: checksExec,
+    asks,
     setup: setupExec,
     reviewSession: reviewSessionOf({
       setup,
@@ -332,8 +347,9 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       exec: options.review ?? execProcess,
       setupExec,
       platform,
+      choose,
     }),
-    fixSession: fixSessionOf({ setup, git, platform, worktrees, runner }),
+    fixSession: fixSessionOf({ setup, git, platform, worktrees, runner, choose }),
     gh,
     git,
     notify,

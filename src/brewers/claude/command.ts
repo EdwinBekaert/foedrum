@@ -20,6 +20,8 @@ export interface ClaudeCall {
   /** The built-in tools the brewer may use; no other tool exists in its session. */
   tools: readonly string[];
   session: ClaudeSession;
+  /** The resumed session ran under another login, which claude otherwise refuses to go on with. */
+  allowAccountSwitch?: true;
   /** A system prompt file appended to Claude Code's own. */
   appendSystemPromptFile?: string | undefined;
 }
@@ -137,6 +139,7 @@ export function claudeArgs(call: ClaudeCall): string[] {
     ...(maxTurns === undefined ? [] : ['--max-turns', String(maxTurns)]),
     ...guards(settingsFile, tools),
     ...(session.kind === 'new' ? ['--session-id', session.id] : ['--resume', session.id]),
+    ...(call.allowAccountSwitch === true ? ['--allow-account-switch'] : []),
     ...systemPromptArgs(call.appendSystemPromptFile),
   ];
 }

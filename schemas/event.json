@@ -611,6 +611,10 @@
               "type": "string",
               "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
             },
+            "asked": {
+              "type": "string",
+              "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+            },
             "resumes": {
               "type": "string",
               "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$"
@@ -2232,6 +2236,14 @@
           "const": true
         },
         "stopped": {
+          "type": "boolean",
+          "const": true
+        },
+        "movedOn": {
+          "type": "boolean",
+          "const": true
+        },
+        "unserved": {
           "type": "boolean",
           "const": true
         },

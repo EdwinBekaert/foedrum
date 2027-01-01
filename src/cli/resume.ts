@@ -417,10 +417,13 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     }
     const found = setup.brewers.find(recipe, of.stepId, asked);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${of.stepId}`);
-    // The settings of the step's agent, as its attempts get them.
+    // The settings of the step's agent, as its attempts get them, or of the backup this one ran on:
+    // the session is that login's.
+    const ranOn = ran !== undefined && ran.phase !== 'scheduled' ? ran.session : undefined;
     let models: typeof setup.models;
     try {
-      models = agentOfStep(found.agent, setup.models, setup.agents);
+      const named = ranOn?.asked === undefined ? found.agent : ranOn.agent;
+      models = agentOfStep(named, setup.models, setup.agents);
     } catch (error) {
       return failed(`attempt ${labelOf(ref)} of batch ${batchId}: ${messageOf(error)}`);
     }
