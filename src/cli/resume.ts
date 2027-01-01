@@ -379,8 +379,8 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     const { setup } = ready;
     // The session is kept by the program of the agent it ran as.
     const attempt = state.batches.get(batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
-    const ranAs = attempt?.phase === 'scheduled' ? undefined : attempt?.session?.agent;
-    const ranOn = ranAs === undefined ? undefined : agentOf(setup.agents ?? {}, ranAs);
+    const kept = attempt?.phase !== 'scheduled' && attempt?.session;
+    const ranOn = (kept && agentOf(setup.agents ?? {}, kept.agent)) || undefined;
     const agent = programFor(ranOn?.kind, { agent: shell.agent, programOf });
     // From the log, so checked before it names a file or reaches the agent's command line.
     if (!agent.takesSessionId(session)) {
