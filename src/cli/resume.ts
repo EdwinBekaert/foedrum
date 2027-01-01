@@ -39,7 +39,7 @@ import {
   type State,
 } from '../engine/fold.ts';
 import { ranIn } from '../engine/ran-in.ts';
-import { resumeOf } from '../engine/session-resume.ts';
+import { resumeOf, startOf } from '../engine/session-resume.ts';
 import { askedWhen } from '../engine/shelf.ts';
 import { sessionCommand } from '../engine/status-comment.ts';
 import { agentOfStep } from '../engine/step-agents.ts';
@@ -224,7 +224,7 @@ const placeOf = async (
 /** The step of a running batch whose session resume continues as the batch's driver. */
 interface Running {
   running: true;
-  /** The attempt whose session it continues: the one that runs, or the one before a retry. */
+  /** The attempt whose session it continues: the one that runs, or the one that started it. */
   ref: AttemptRef;
   session: string;
 }
@@ -291,7 +291,10 @@ const runningTarget = (
     if (latest.phase !== 'scheduled') continue;
     const resumption = resumeOf(batch, ref);
     if (resumption?.kind === 'resume') {
-      return { running: true, ref: resumption.from, session: resumption.session };
+      const { session } = resumption;
+      // Not the attempt that made the worktree, which may have run on another kind of agent.
+      const attempt = startOf(step, session)?.attempt ?? ref.attempt;
+      return { running: true, ref: { ...ref, attempt }, session };
     }
     const fresh = resumption?.why ?? 'it is no retry or answer';
     why ??= `${labelOf(ref)} of batch ${batchId} would start a fresh session: ${fresh}`;
