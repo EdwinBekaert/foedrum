@@ -223,6 +223,22 @@ describe('the files a shipped step reads', () => {
     assert.ok(!names.includes('plan/security'), names.join(', '));
   });
 
+  it('hold no plan lens for a brewer with no input for them', () => {
+    const files = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
+    const brewers = (files.defaults?.brewers ?? []).map((file) =>
+      'text' in file
+        ? { ...file, text: file.text.replace(/^.*"from": "plan-lenses".*\n/m, '') }
+        : file,
+    );
+    const without = loadRecipes({ ...files, defaults: { ...files.defaults, brewers } });
+    assert.ok(without.valid);
+
+    const read = without.recipes.stepFiles?.('mash', 'plan');
+
+    assert.equal(read?.brewer.name, 'brewmaster');
+    assert.deepStrictEqual(read.lenses, []);
+  });
+
   it('are none for a step with no brewer', () => {
     assert.equal(loaded.recipes.stepFiles?.('mash', 'no-such-step'), undefined);
   });
@@ -270,6 +286,12 @@ describe('what a checkout’s commit holds of a file', () => {
 
     assert.equal((await committedAt(git, 'ghe.example'))?.repo, 'acme/web');
     assert.equal((await committedAt(git))?.repo, undefined);
+  });
+
+  it('names the repository on a host asked for with capitals', async () => {
+    const { git } = checkoutGit('https://ghe.example/acme/web.git');
+
+    assert.equal((await committedAt(git, 'GHE.example'))?.repo, 'acme/web');
   });
 
   it('holds an executable file, and neither a link nor a folder', async () => {
@@ -383,6 +405,30 @@ describe('a long list of files', () => {
 
     assert.ok(first?.includes('`plan#10` and 2 more'), first);
     assert.ok(!first?.includes('plan#11'), first);
+  });
+
+  it('counts no more attempts when exactly ten ran with a file', () => {
+    const [first] = statusFileLines(ran(10, () => files));
+
+    assert.ok(first?.endsWith('`plan#10`'), first);
+  });
+
+  it('keeps every line of a list that fills its room exactly', () => {
+    const linesWith = (padding: number) =>
+      statusFileLines(
+        ran(1, () => ({
+          ...files,
+          recipe: recordedFile({ ...onGitHub, path: `recipes/${'p'.repeat(padding)}.jsonc` }),
+        })),
+      );
+    // The room is 10,000 characters, a line break after each line counted. The recipe's link is
+    // never cut, so its path takes what the three short lines leave.
+    const short = linesWith(1).join('\n').length + 1;
+
+    const lines = linesWith(1 + 10_000 - short);
+
+    assert.equal(lines.join('\n').length + 1, 10_000);
+    assert.match(lines.at(-1) ?? '', /^- Lens /);
   });
 
   it('counts the files it has no room for', () => {
