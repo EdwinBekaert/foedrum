@@ -23,10 +23,10 @@ Where the Brewery has that key and does not turn the brewer `barkeeper` off, `fo
 
 claude gets a first message in Foedrum's own words, which asks for the opening, so the session speaks first: what waits on the engineer, or that nothing does.
 
-Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes.
+Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket), the running batches, the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes, and from GitHub and the log the [talks to suggest and the not nows](#suggesting-a-talk).
 What an issue's author, a brewer or an earlier session wrote stands in tags named with a nonce made for that session, as data.
 A held ticket's title and its `Not ready:` line are each cut to 300 characters.
-`foedrum barkeeper` says that it reads the held tickets from GitHub before it does, and the whole read of the held tickets has one deadline of 60 seconds: what it has not read by then, the start text says could not be read, and the session opens ([ADR 2372a](../../adr/2372a-the-label-notify-message-watch-board-and-rack-follow-a-learning-batch-s-pull-requests.md)).
+`foedrum barkeeper` says that it reads the held tickets from GitHub before it does, and the whole read of the held tickets, the talks and the not nows has one deadline of 60 seconds: what it has not read by then, the start text says could not be read or checked, and the session opens ([ADR 2372a](../../adr/2372a-the-label-notify-message-watch-board-and-rack-follow-a-learning-batch-s-pull-requests.md)).
 The blockers of the held tickets are read ten tickets at a time, and the tickets keep the order GitHub lists them in.
 It says that nothing waits only where no batch is Stuck or marked failing and no ticket is held; where GitHub could not be read it says that instead, and the session opens all the same.
 A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
@@ -106,7 +106,8 @@ It is made as the other checkouts are, with no hook run and no link leading out,
 `foedrum discuss <issue>` opens a session that talks one ticket through with the engineer: `<n>` for a Brewery issue, `<alias>#<n>` for a target repository's ([ADR 1211f](../../adr/1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md)).
 It opens as the Barkeeper's session does: it needs a terminal, takes `--new-window`, which the plugin's [`/foedrum:discuss`](plugin.md) runs, needs Claude Code 2.1.295 and runs on the `barkeeper` key's agent, level and effort.
 A Brewery whose `turnedOff` names the brewer `barkeeper-discussion` gets none.
-A number that is a pull request's, or that GitHub has no issue for, opens nothing.
+A number that is a pull request's, or that GitHub has no issue for, opens nothing, and the read of the ticket has one deadline of 60 seconds.
+claude gets the [environment of the Barkeeper's session](#its-environment), with `FOEDRUM_SURFACE=discussion`, with `FOEDRUM_TALK` naming the file that binds its commands to the ticket and without `FOEDRUM_BARKEEPER_SESSION`, and its settings set no status line.
 
 The prompt is the text of `brewers/barkeeper-discussion.md`, the checkouts, and the ticket's title, labels, text and comments as data in nonce tags, with nothing about any other order.
 Opened again, it reads what the first one left in the comments.
