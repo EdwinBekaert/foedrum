@@ -44,7 +44,7 @@ flowchart LR
 | Text of an issue becoming a command, or leaving the machine, through the notify command | The command line comes from `.foedrum/local.jsonc` alone, never a committed file, and serve takes a change of it over while it runs, saying that it changed and never the command; the message goes to its standard input and holds what waits, the order's name and the address, no title and no text of an issue or a model ([ADR 1062](../adr/1062-serve-tells-what-waits-through-a-command-the-engineer-chooses.md), [configuration](recipes/configuration.md)) |
 
 **Authentication:** Claude — the login the `settings` of the agent an attempt runs on give, else whatever the user's `claude` CLI is logged in with.
-An agent's [`backup`](engine/usage-window.md#the-backup-chain) gets the work, and the earlier messages of a resumed session, on its own login: naming it is the consent, and only such a move lets claude switch accounts ([ADR 1599b](../adr/1599b-a-step-runs-on-the-first-agent-of-its-backup-chain-that-can-serve.md)).
+An agent's [`backup`](engine/usage-window.md#the-backup-chain) gets the work, and the earlier messages of a resumed session, on its own login: naming it is the consent, and only a resume between agents of one chain lets claude switch accounts ([ADR 1599b](../adr/1599b-a-step-runs-on-the-first-agent-of-its-backup-chain-that-can-serve.md)).
 GitHub — the maintainer's `gh` login (`gh auth login`, kept in the OS keyring), for the API through `gh api` and for git pushes with `gh` as git's credential helper (`gh auth setup-git`); `foedrum doctor` checks both, and Foedrum never holds a token ([ADR 0073](../adr/0073-github-only-through-gh-s-own-login.md)).
 A GitHub App comes later, as a second kind of `gh` login.
 

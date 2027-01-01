@@ -32,11 +32,12 @@ An agent that hits a usage limit or has its key refused stops the batch until th
 - An `unserved` attempt never ran, like one that could not reach GitHub: its retry resumes and is told what it would have, and the status comment lists only the first of a run of attempts that never ran.
   The driver waits only for GitHub.
 - The attempt after a move resumes the session in its worktree.
-  A session that the other agent cannot resume costs no try, and the next attempt starts a fresh one there.
+  A resume that finds no session, on another agent than one whose login the session may be under, costs no try, and the next attempt starts a fresh one there.
 
 ### The account switch
 - claude 2.1.341 and later refuses to resume a session of another account or key without `--allow-account-switch`.
-  The flag is given only when the resumed session ran on another agent of the same backup chain, and only when claude, asked for its version before that start, reports 2.1.341 or later, since an older one rejects the flag.
+  The session may be under the login of each earlier run of it, back to the latest one claude reported: a resume that never reached claude is left out, and one that was cut off, which may have, keeps the login before it too.
+  The flag is given only when one of those logins is another agent than the one the resume runs on, all of them are of the asked agent's backup chain, and claude, asked for its version before that start, reports 2.1.341 or later, since an older one rejects the flag.
   The version the earlier run reported is not read: a run that was cut off reported none.
   A change of a step's or the Brewery's agent consents to nothing and gets no flag.
 
