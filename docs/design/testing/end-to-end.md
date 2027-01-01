@@ -31,7 +31,7 @@ What a run of Pint itself shows and the demo's recipe does not (the acceptance T
 `foedrum brew`'s own logic is tested on fakes in `test/unit/brew.test.ts`.
 
 **What a step records of its files, proven by a person.** No test reaches GitHub, so a person proves the [record](../engine/events.md) and the [links](../humans/github.md) with two real orders on a ladder repository with a lens of its own.
-Foedrum runs from a checkout, and the Brewery's checkout and that one are each at a commit GitHub has.
+Foedrum runs from a checkout, and the Brewery's checkout and that one are each at a commit that a remote branch of `origin` had at the last fetch, with `origin` on the Brewery's host for the Brewery's and on github.com for Foedrum's.
 
 1. In the ladder repository, commit `.foedrum/lenses/diff/correctness.md`, a copy of `defaults/lenses/diff/correctness.md` with one line of its own, and merge it into the base.
    Its entry in `foedrum.jsonc` does not set `projectFiles` to `false`.
