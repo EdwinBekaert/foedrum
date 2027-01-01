@@ -85,6 +85,8 @@ interface Attempt {
   start: AttemptStart;
   plan: () => Promise<AttemptPlan>;
   succeed: () => void;
+  /** Ends it failed after claude started, as one a retry can pass. */
+  fail: () => void;
   stopped: boolean;
 }
 
@@ -170,6 +172,15 @@ describe('runServe: the settings taken over while serve runs', () => {
                 output: { status: 'done', summary: 'Brewed', assumptions: [] },
               },
             }),
+          fail: () =>
+            end({
+              ending: { kind: 'failed', retryable: true, reason: 'tests fail' },
+              session: {
+                sessionId: 'reported',
+                claudeVersion: '2.1.310',
+                model: 'claude-sonnet-5-5',
+              },
+            }),
           stopped: false,
         };
         attempts.push(attempt);
@@ -242,6 +253,152 @@ describe('runServe: the settings taken over while serve runs', () => {
       until(`a line like ${pattern}`, () => lines(pattern).length > 0);
     return { watched, attempts, commands, tick, ticks, until, attempt, line, matching, stop };
   };
+
+  describe("a step's own agent", () => {
+    const SUB_HELPER = '/home/ann/bin/sub-key-helper';
+    const API_HELPER = '/home/ann/bin/api-key-helper';
+    /** A brewer step `id` of the cellarman that names the agent `agent`. */
+    const onAgent = (id: string, agent: string) =>
+      brewerStep(id, 'cellarman', { model: 'light', effort: 'small', agent });
+    /** claude_sub and claude_api, each with its own models, effort word and `settings`. */
+    const twoAgents = (
+      api: Record<string, unknown> = { settings: { apiKeyHelper: API_HELPER } },
+      models: Record<string, string> = API,
+    ): string =>
+      modelsFile(
+        { settings: { apiKeyHelper: SUB_HELPER } },
+        { claude_api: { models, efforts: { small: 'medium' }, ...api } },
+      );
+    const brewing = (...steps: readonly unknown[]) => ({
+      recipes: [stout(...steps)],
+      brewers: [cellarman('Brew the order in')],
+    });
+    const givenTo = (plan: AttemptPlan) => ({
+      model: plan.call.model,
+      effort: plan.call.effort,
+      settings: plan.permissions.agentSettings,
+    });
+    const onSub = { model: 'sub-light', effort: 'low', settings: { apiKeyHelper: SUB_HELPER } };
+    const onApi = { model: 'api-light', effort: 'medium', settings: { apiKeyHelper: API_HELPER } };
+
+    it("a step's agent wins over the default", async () => {
+      const serve = await serving(
+        files(
+          { agent: 'claude_sub' },
+          { models: twoAgents(), brewery: brewing(onAgent('first', 'claude_api')) },
+        ),
+      );
+
+      const plan = await (await serve.attempt(0)).plan();
+
+      assert.deepStrictEqual(givenTo(plan), onApi);
+      assert.equal(plan.asked?.agent, 'claude_api');
+      assert.deepStrictEqual(agents(), ['claude_api']);
+    });
+
+    it('a step that names no agent runs on the agent of foedrum.jsonc', async () => {
+      const serve = await serving(
+        files(
+          { agent: 'claude_api' },
+          {
+            models: twoAgents(),
+            brewery: brewing(onAgent('first', 'claude_sub'), step('second')),
+          },
+        ),
+      );
+      const first = await serve.attempt(0);
+      assert.deepStrictEqual(givenTo(await first.plan()), onSub);
+      first.succeed();
+
+      const second = await serve.attempt(1);
+
+      assert.deepStrictEqual(givenTo(await second.plan()), onApi);
+      assert.deepStrictEqual(agents(), ['claude_sub', 'claude_api']);
+    });
+
+    it("a step whose agent has no login settings gets none of the default agent's", async () => {
+      const serve = await serving(
+        files({}, { models: twoAgents({}), brewery: brewing(onAgent('first', 'claude_api')) }),
+      );
+
+      const plan = await (await serve.attempt(0)).plan();
+
+      assert.deepStrictEqual(givenTo(plan), {
+        model: 'api-light',
+        effort: 'medium',
+        settings: undefined,
+      });
+    });
+
+    it("a retry that resumes its session takes the settings of the step's agent", async () => {
+      const resuming = cellarman('Brew the order in');
+      const brewers = [
+        {
+          ...resuming,
+          text: resuming.text.replace(
+            '"maxAttempts": 1',
+            '"maxAttempts": 2,\n  "retryMode": "resume"',
+          ),
+        },
+      ];
+      const serve = await serving(
+        files(
+          {},
+          {
+            models: twoAgents(),
+            brewery: { recipes: [stout(onAgent('first', 'claude_api'))], brewers },
+          },
+        ),
+      );
+      const first = await serve.attempt(0);
+      await first.plan();
+      first.fail();
+
+      const plan = await (await serve.attempt(1)).plan();
+
+      assert.equal(plan.call.session.kind, 'resume');
+      assert.deepStrictEqual(givenTo(plan), onApi);
+      assert.deepStrictEqual(agents(), ['claude_api', 'claude_api']);
+    });
+
+    it("a step's changed agent counts from the next attempt, without a restart", async () => {
+      const serve = await serving(
+        files({}, { models: twoAgents(), brewery: brewing(step('first'), step('second')) }),
+      );
+      const first = await serve.attempt(0);
+      assert.deepStrictEqual(givenTo(await first.plan()), onSub);
+      serve.watched.write({ brewery: brewing(step('first'), onAgent('second', 'claude_api')) });
+      await serve.line('recipe stout changed');
+      first.succeed();
+
+      const second = await serve.attempt(1);
+
+      assert.deepStrictEqual(givenTo(await second.plan()), onApi);
+      assert.deepStrictEqual(agents(), ['claude_sub', 'claude_api']);
+      assert.deepStrictEqual(lines(/restart/), []);
+    });
+
+    it("a changed model of a step's agent counts from the next attempt", async () => {
+      const serve = await serving(
+        files(
+          {},
+          {
+            models: twoAgents(),
+            brewery: brewing(step('first'), onAgent('second', 'claude_api')),
+          },
+        ),
+      );
+      const first = await serve.attempt(0);
+      await first.plan();
+      serve.watched.write({ models: twoAgents(undefined, { ...API, light: 'api-newer' }) });
+      await serve.matching(/api-light.*->.*api-newer/);
+      first.succeed();
+
+      const second = await serve.attempt(1);
+
+      assert.equal((await second.plan()).call.model, 'api-newer');
+    });
+  });
 
   describe('from the next step on', () => {
     it('a changed default agent counts from the next step, without a restart', async () => {

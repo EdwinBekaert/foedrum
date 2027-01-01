@@ -22,7 +22,7 @@ import type { ModelUsed } from '../../src/engine/tasting-suggestions.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
-import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
 import { modelUsed } from '../helpers/model-used.ts';
 import { agentsFile } from '../helpers/models.ts';
@@ -2256,6 +2256,76 @@ describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
 
   it('is no problem: the report still has everything it needs', () => {
     assert.match(report('claude_api'), /Foedrum has everything it needs\./);
+  });
+});
+
+describe("formatDiagnosis: each brewer step's agent", () => {
+  const agents = agentsFile({
+    claude_sub: {
+      models: { light: 'sub-light', standard: 'sub-standard' },
+      efforts: { small: 'low', moderate: 'medium' },
+    },
+    claude_api: {
+      models: { light: 'api-light', standard: 'api-standard' },
+      efforts: { small: 'low', moderate: 'medium' },
+    },
+  });
+  const light = { model: 'light', effort: 'small' } as const;
+  const recipeOf = (name: string, ...steps: readonly unknown[]) =>
+    recipeFile(name, [...steps, { action: 'openPullRequest' }], { testFirst: false });
+  /** The report's lines where the Brewery's agent is `agent`, and `stout`'s first step `named`. */
+  const report = (agent: string, named: string): string[] =>
+    formatDiagnosis(
+      diagnose({
+        ...linux(),
+        config: config({ agent }),
+        models: agents,
+        brewery: {
+          ...serveInputs().files.brewery,
+          recipes: [
+            recipeOf(
+              'stout',
+              brewerStep('first', 'cellarman', { ...light, agent: named }),
+              brewerStep('second', 'cellarman', { model: 'standard', effort: 'moderate' }),
+            ),
+            recipeOf('porter', brewerStep('first', 'cellarman', { ...light, agent: 'claude_api' })),
+          ],
+        },
+      }),
+    ).split('\n');
+  /** The one line about the step `step` of `recipe`. */
+  const stepLine = (lines: readonly string[], recipe: string, step: string): string => {
+    const found = lines.filter(
+      (line) => new RegExp(`\\b${recipe}\\b`).test(line) && new RegExp(`\\b${step}\\b`).test(line),
+    );
+    assert.equal(found.length, 1, `one line for ${recipe} ${step}:\n${lines.join('\n')}`);
+    return found[0] ?? '';
+  };
+  const says = (line: string, agent: string, model: string, source: 'default' | 'recipe') => {
+    assert.match(line, new RegExp(`\\b${agent}\\b`));
+    assert.match(line, new RegExp(`\\b${model}\\b`));
+    assert.match(line, new RegExp(`\\b${source}\\b`));
+    if (source === 'recipe') assert.doesNotMatch(line, /\bdefault\b/);
+  };
+
+  it('lists a step that names no agent with the default agent, its model and that the default said so', () => {
+    const lines = report('claude_api', 'claude_sub');
+
+    says(stepLine(lines, 'stout', 'second'), 'claude_api', 'api-standard', 'default');
+  });
+
+  it('lists a step that names an agent with it and that the recipe said so, also when it is the default', () => {
+    const lines = report('claude_api', 'claude_sub');
+
+    says(stepLine(lines, 'stout', 'first'), 'claude_sub', 'sub-light', 'recipe');
+    says(stepLine(lines, 'porter', 'first'), 'claude_api', 'api-light', 'recipe');
+  });
+
+  it('does not say every brewer step runs on the default agent when a step names another', () => {
+    const line = report('claude_sub', 'claude_api').find((each) => each.startsWith('Agent:'));
+
+    assert.match(line ?? '', /^Agent: claude_sub\b/);
+    assert.doesNotMatch(line ?? '', /every brewer step runs on it/);
   });
 });
 
