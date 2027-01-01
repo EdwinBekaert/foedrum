@@ -84,7 +84,7 @@ They record no limit or refused key, so what they meet holds no agent back.
   It says ` for <levels>` after `out` where not every level asked of that agent is out for the same reason, as with a limit of one model family, one line for each reason, and has no `, running on …` where none of the chain can serve.
   A line of its own, `claude_sub is out for the Barkeeper, running on claude_spare`, says so where the Barkeeper's session passes over the backup that the steps of its level run on, since that one has no word for the session's effort.
   It goes once the agent can serve again.
-- A person must put right an agent in use, backups and the Barkeeper's included, whose `claude` is not installed or not logged in, or else whose key was refused and no later attempt of it recorded output tokens.
+- A person must put right an agent in use, backups and the Barkeeper's included, whose `claude` is not installed, older than 2.1.295 or not logged in, or else whose key was refused and no later attempt of it recorded output tokens.
   Such an agent stands under what waits on the engineer, with why and the fix, also while it is tried again after the 15 minutes.
   An agent that is only out of tokens does not.
 - `status` says which agents are out and no more, and asks claude nothing where no agent has a backup.
