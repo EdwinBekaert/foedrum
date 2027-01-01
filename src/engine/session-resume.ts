@@ -271,11 +271,13 @@ export function agentResumed(
 ): string | undefined {
   const id = attempt.session?.resumes;
   if (id === undefined) return undefined;
-  const before = [...step.attempts.values()].findLast(
-    (each) =>
-      each.attempt < attempt.attempt && each.phase !== 'scheduled' && each.session?.id === id,
-  );
-  return before?.phase === 'scheduled' ? undefined : before?.session?.agent;
+  return [...step.attempts.values()]
+    .flatMap((each) =>
+      each.attempt < attempt.attempt && each.phase !== 'scheduled' && each.session?.id === id
+        ? [each.session.agent]
+        : [],
+    )
+    .at(-1);
 }
 
 /**

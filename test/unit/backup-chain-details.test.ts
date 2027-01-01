@@ -1,0 +1,566 @@
+// The edges of an agent's backup chain: how a reset reads, how a chain that comes back to itself
+// ends, what is asked of claude and for how long, and when a resumed session may change its login.
+// Fake asks over an injected clock; no process starts.
+
+import assert from 'node:assert/strict';
+import { join, sep } from 'node:path';
+import { describe, it } from 'node:test';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
+import {
+  ASK_KEPT_MS,
+  chainBackups,
+  createAgentChain,
+  defaultAgentFor,
+  noneServes,
+} from '../../src/cli/agent-chain.ts';
+import { type ResumeShell, runResume } from '../../src/cli/resume.ts';
+import { mergedModels, type ServeRepository, serveSetup } from '../../src/cli/serve-config.ts';
+import { serveShell } from '../../src/cli/serve-shell.ts';
+import { createChainMemory, heldUntil, RETRY_MS } from '../../src/engine/agent-memory.ts';
+import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { agentsJustMet } from '../../src/engine/session-resume.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { type Agents, backupProblems, chainOf } from '../../src/schemas/models.ts';
+import { AUTH, answered } from '../helpers/agent-checks.ts';
+import { recipeFile } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { agentsFile, CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
+import { projectGit } from '../helpers/project-git.ts';
+import {
+  brewery,
+  FIRST,
+  folder,
+  PROJECT_SUB,
+  projectCellar,
+  projectSetup,
+  WEB_CLONE,
+} from '../helpers/project-serve.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
+import { brewer, serveInputs } from '../helpers/serve-brewery.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { claudeOnDisk } from '../helpers/session-agent.ts';
+import { batchOf, crashed, id, plan, scheduled, worktree } from '../helpers/session-events.ts';
+
+/** A moment of the first week of January 2027 in this machine's time zone; the 4th is a Monday. */
+const local = (day: number, hour: number, minute = 0) => new Date(2027, 0, day, hour, minute);
+const monday = local(4, 10).toISOString();
+
+describe('how long a limit or a refused key is held', () => {
+  const limit = (resets: string, at = monday) =>
+    heldUntil({ at, outOfTokens: { kind: 'window', limit: 'weekly', resets } });
+  const retried = local(4, 10).getTime() + RETRY_MS;
+
+  it('is held for 15 minutes', () => {
+    assert.equal(RETRY_MS, 15 * 60_000);
+  });
+
+  for (const [resets, opens] of [
+    ['3pm', local(4, 15)],
+    ['3:30 PM', local(4, 15, 30)],
+    ['12:00am', local(5, 0)],
+    ['12pm', local(4, 12)],
+    ['8:30am', local(5, 8, 30)],
+    ['Tue 9am', local(5, 9)],
+    ['Mon 12:00am', local(11, 0)],
+  ] as const) {
+    it(`holds a window limit that resets ${resets} until that moment`, () => {
+      assert.equal(limit(resets), opens.getTime());
+    });
+  }
+
+  for (const resets of [
+    '',
+    '3',
+    '13pm',
+    '3:60pm',
+    'Mon3pm',
+    'Funday 3pm',
+    'at 3pm',
+    '3pm UTC',
+    // Just past as the limit was met.
+    '9:30am',
+  ]) {
+    it(`holds a window limit that resets "${resets}" for 15 minutes`, () => {
+      assert.equal(limit(resets), retried);
+    });
+  }
+
+  it('holds a spend limit, a credit limit and a refused key for 15 minutes', () => {
+    const spend = { kind: 'spend', limit: 'monthly spend limit' } as const;
+    assert.equal(heldUntil({ at: monday, outOfTokens: spend }), retried);
+    assert.equal(heldUntil({ at: monday, outOfTokens: { kind: 'credit' } }), retried);
+    assert.equal(heldUntil({ at: monday, refusedKey: true }), retried);
+  });
+});
+
+const ref = (attempt: number, batchId = 'b1') => ({ batchId, stepId: 'brew', attempt });
+const ran = (attempt: number, agent: string, more: Record<string, unknown>): Event[] => [
+  eventBuilders['step.started']({
+    ...ref(attempt),
+    at: monday,
+    session: { id: '0f8fad5b-d9cb-469f-a165-708677289501', agent, worktree: 'work/b1/brew/1' },
+  }),
+  eventBuilders['step.finished']({ ...ref(attempt), at: monday, ...more }),
+];
+const numbered = (events: readonly Event[]) => (after: number) =>
+  events.map((event, index) => ({ id: index + 1, event })).filter(({ id }) => id > after);
+
+describe('what the chain remembers of a log read as it grows', () => {
+  const resumed = (batchId: string) =>
+    eventBuilders['batch.resumed']({ batchId, at: monday, action: 'retry' });
+
+  it('reads each event once, and a retry frees a refused key for its own batch alone', () => {
+    const events = ran(1, 'claude_sub', { refusedKey: true });
+    const asked: number[] = [];
+    const memory = createChainMemory((after) => {
+      asked.push(after);
+      return numbered(events)(after);
+    });
+    const heldFor = (batchId: string) => memory(local(4, 10, 1), batchId)('claude_sub').length;
+
+    assert.equal(heldFor('b1'), 1);
+    events.push(resumed('b1'));
+    assert.deepEqual([heldFor('b1'), heldFor('b2')], [0, 1]);
+    // A key refused after the retry keeps the agent out again.
+    events.push(...ran(2, 'claude_sub', { refusedKey: true }));
+    assert.equal(heldFor('b1'), 1);
+    assert.deepEqual(asked, [0, 2, 3, 3]);
+  });
+
+  it('leaves out what is no longer held', () => {
+    const memory = createChainMemory(numbered(ran(1, 'claude_sub', { refusedKey: true })));
+    assert.deepEqual(memory(local(4, 10, 16))('claude_sub'), []);
+    assert.deepEqual(memory(local(4, 10, 16))('claude_api'), []);
+  });
+});
+
+const agents = (blocks: Record<string, string | undefined>): Agents =>
+  Object.fromEntries(
+    Object.entries(blocks).map(([name, backup]) => [
+      name,
+      { ...claudeModels({ light: `${name}-light` }), ...(backup === undefined ? {} : { backup }) },
+    ]),
+  );
+
+describe('a chain of backups', () => {
+  it('ends before an agent it lacks and before one it already holds', () => {
+    assert.deepEqual(chainOf(agents({ a: 'gone' }), 'a'), ['a']);
+    assert.deepEqual(chainOf(agents({ a: 'a' }), 'a'), ['a']);
+    assert.deepEqual(chainOf(agents({ a: 'b', b: 'c', c: 'b' }), 'a'), ['a', 'b', 'c']);
+    assert.deepEqual(chainOf(agents({}), 'a'), ['a']);
+  });
+
+  it('names every missing backup, and each ring once', () => {
+    const problems = backupProblems(
+      agents({ d: 'gone', in: 'b', b: 'c', c: 'b', self: 'self', plain: undefined }),
+    );
+    assert.equal(problems.length, 3, problems.join('\n'));
+    assert.equal(
+      problems[0],
+      'models.jsonc: d: backup: the agent "gone" is not defined: models.jsonc defines b, c, d, in, plain, self',
+    );
+    // A ring has no first agent, so either reading of it names it.
+    assert.match(problems[1] ?? '', /come back to themselves: (b → c → b|c → b → c)$/);
+    assert.equal(problems[2], 'models.jsonc: the backups come back to themselves: self → self');
+  });
+
+  it('keeps the backup of a default agent unless the Brewery names another', () => {
+    const block = (backup?: string) => ({
+      models: { light: 'x' },
+      efforts: { small: 'low' },
+      ...(backup === undefined ? {} : { backup }),
+    });
+    const defaults = { path: 'defaults/models.jsonc', text: agentsFile({ one: block('two') }) };
+    const backupWith = (own: Record<string, unknown>) =>
+      mergedModels(agentsFile({ one: own }), defaults, [])?.one?.backup;
+
+    assert.equal(backupWith(block()), 'two');
+    assert.equal(backupWith(block('three')), 'three');
+  });
+});
+
+/** An agent with a login of its own. */
+const keyed = (backup?: string) => ({
+  ...claudeModels({ light: 'keyed-light' }),
+  settings: { apiKeyHelper: '/home/ann/bin/key-helper' },
+  ...(backup === undefined ? {} : { backup }),
+});
+/** sub on claude's own login, then api, then spare. */
+const TRIO: Agents = {
+  sub: { ...claudeModels({ light: 'sub-light', strong: 'sub-strong' }), backup: 'api' },
+  api: keyed('spare'),
+  spare: keyed(),
+};
+
+const chainWith = (
+  over: { events?: Event[]; version?: ReturnType<typeof answered>; login?: typeof AUTH.loggedIn },
+  now = { at: local(4, 10) },
+) => {
+  const asks: string[] = [];
+  const exec: ExecProcess = async (_file, args) => {
+    asks.push(args.join(' '));
+    if (args[0] === 'auth') return over.login ?? AUTH.loggedIn;
+    return over.version ?? answered(0, '2.1.350 (Claude Code)\n');
+  };
+  const choose = createAgentChain({
+    setup: { claude: '/bin/claude', workRoot: '/work', brewerEnv: { base: {}, forced: {} } },
+    exec,
+    clock: () => now.at,
+    events: numbered(over.events ?? []),
+  });
+  return { choose, asks, now };
+};
+const light = (agent: { models: { light?: string | undefined } }) => agent.models.light;
+
+describe('what the chain asks and passes over', () => {
+  it('asks nothing for an agent without a backup', async () => {
+    const { choose, asks } = chainWith({ login: AUTH.loggedOut });
+    assert.deepEqual(await choose({ asked: 'spare', agents: TRIO, model: light }), {
+      agent: 'spare',
+      passed: [],
+    });
+    assert.deepEqual(asks, []);
+  });
+
+  it('passes over an agent with no model for the work', async () => {
+    const { choose } = chainWith({});
+    const picked = await choose({
+      asked: 'sub',
+      agents: TRIO,
+      model: (agent) => agent.models.strong,
+    });
+    assert.deepEqual(picked, { agent: 'sub', passed: [] });
+    const none = await choose({
+      asked: 'sub',
+      agents: TRIO,
+      model: (agent) => agent.models.standard,
+    });
+    assert.equal(none.agent, undefined);
+    assert.deepEqual(
+      none.passed.map(({ why }) => why),
+      Array(3).fill('it has no model for this work'),
+    );
+  });
+
+  it('holds nothing against an agent when the version ask is cut off', async () => {
+    const { choose } = chainWith({ version: { ...answered(null), killed: 'timed-out' } });
+    assert.equal((await choose({ asked: 'sub', agents: TRIO, model: light })).agent, 'sub');
+  });
+
+  it('asks the version and login again once the answers are a minute old', async () => {
+    const { choose, asks, now } = chainWith({});
+    const pick = () => choose({ asked: 'sub', agents: TRIO, model: light });
+    await pick();
+    now.at = new Date(now.at.getTime() + ASK_KEPT_MS - 1);
+    await pick();
+    assert.equal(asks.length, 2);
+    now.at = new Date(now.at.getTime() + 1);
+    await pick();
+    assert.equal(asks.length, 4);
+    assert.equal(ASK_KEPT_MS, 60_000);
+  });
+
+  it('passes over an agent the step met a moment ago, and says when a held one is tried', async () => {
+    const { choose } = chainWith({ events: ran(1, 'api', { refusedKey: true }) });
+    const picked = await choose({
+      asked: 'sub',
+      agents: TRIO,
+      model: light,
+      met: new Set(['sub', 'spare']),
+    });
+    assert.equal(picked.agent, undefined);
+    const said = noneServes('sub', picked.passed).split('\n');
+    assert.equal(said.length, 4);
+    assert.match(said[0] ?? '', /backup chain of sub/);
+    assert.match(said[1] ?? '', /agent sub cannot serve: it met a limit or a refused key/);
+    assert.match(said[2] ?? '', /agent api cannot serve: .*refused.*tried again after 2027-01-0/);
+    assert.doesNotMatch(said[3] ?? '', /tried again/);
+  });
+
+  it('gives a session outside a recipe the block of the first that can serve, else throws', async () => {
+    const setup = { agent: 'sub', agents: TRIO, models: claudeModels({ light: 'own' }) };
+    const { choose: inFirst } = chainWith({});
+    const { choose: inSecond } = chainWith({ login: AUTH.loggedOut });
+
+    assert.equal(await defaultAgentFor(undefined, setup, light), setup.models);
+    assert.equal(await defaultAgentFor(inFirst, setup, light), setup.models);
+    assert.equal(await defaultAgentFor(inSecond, setup, light), TRIO.api);
+    await assert.rejects(
+      defaultAgentFor(inSecond, setup, (agent) => agent.models.standard),
+      /no agent of the backup chain of sub can serve/,
+    );
+  });
+
+  it('starts the asked agent on a step without a brewer, and backs only a chain', async () => {
+    const { choose, asks } = chainWith({ login: AUTH.loggedOut });
+    const said: string[] = [];
+    const backups = chainBackups({
+      choose,
+      agents: () => TRIO,
+      began: () => ({ agents: TRIO, level: undefined }),
+      step: () => undefined,
+      clock: () => t0,
+      say: (line) => said.push(line),
+    });
+
+    assert.deepEqual(await backups.pick(ref(1), 'sub'), { agent: 'sub' });
+    assert.deepEqual([asks, said], [[], []]);
+    assert.deepEqual([backups.backed('sub'), backups.backed('spare')], [true, false]);
+  });
+});
+
+describe('a small fix asked before serve opened its log', () => {
+  const f = serveFixture();
+
+  it('asks the chain through the runner no sandbox holds, and throws when none can serve', async () => {
+    const setup = projectSetup(f.dir.path, {
+      models: agentsFile({
+        claude_sub: { ...PROJECT_SUB, backup: 'claude_too' },
+        claude_too: PROJECT_SUB,
+      }),
+    });
+    const asks: string[] = [];
+    const exec: ExecProcess = async (_file, args) => {
+      asks.push(args.join(' '));
+      return args[0] === 'auth' ? AUTH.loggedOut : answered(0, '2.1.350 (Claude Code)\n');
+    };
+    const { fixSession } = serveShell(setup, {
+      root: 'brewery',
+      git: () => assert.fail('no worktree is made'),
+      out: () => {},
+      listen: () => {},
+      checkout: () => undefined,
+      checks: { exec, platform: 'linux' },
+    });
+    assert.ok(fixSession, 'serveShell gives no fix session');
+
+    await assert.rejects(
+      fixSession(
+        {
+          batchId: 'b1',
+          pullRequest: 'https://github.com/acme/web/pull/1',
+          head: 'a'.repeat(40),
+          brewer: 'cellarman',
+          order: 'one sentence in the help',
+        },
+        new AbortController().signal,
+      ),
+      /no agent of the backup chain of claude_sub can serve/,
+    );
+    assert.deepEqual(asks, ['--version', 'auth status']);
+  });
+});
+
+describe('the agents a step just met', () => {
+  const moved = (attempt: number, agent: string): Event[] => [
+    scheduled(attempt, attempt > 1),
+    eventBuilders['step.started']({
+      ...plan(attempt),
+      at: monday,
+      session: { id: id(attempt), agent, worktree: worktree(attempt).path },
+      worktree: worktree(attempt),
+    }),
+    eventBuilders['step.finished']({
+      ...plan(attempt),
+      at: monday,
+      outcome: crashed,
+      movedOn: true,
+    }),
+  ];
+
+  it('are those of the moves right before it that ended within the window', () => {
+    const batch = batchOf([...moved(1, 'sub'), ...moved(2, 'api'), scheduled(3)]);
+    const step = batch.steps.get('plan');
+    const met = (minute: number) => [...agentsJustMet(step, 3, local(4, 10, minute), RETRY_MS)];
+
+    assert.deepEqual(met(14), ['api', 'sub']);
+    assert.deepEqual(met(15), []);
+    assert.deepEqual([...agentsJustMet(undefined, 3, local(4, 10), RETRY_MS)], []);
+  });
+});
+
+describe('a resumed session whose agent is another than before', () => {
+  const f = serveFixture();
+
+  it('gets no leave to switch the account when no chain holds the earlier agent', async () => {
+    const other = { ...PROJECT_SUB, backup: 'claude_spare' };
+    const files = brewery({
+      recipes: [
+        recipeFile(
+          'stout',
+          [
+            brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+            { action: 'openPullRequest' },
+          ],
+          { testFirst: false },
+        ),
+      ],
+      brewers: [
+        {
+          path: 'brewers/cellarman.md',
+          text: brewer.replace('"maxAttempts": 1', '"maxAttempts": 2, "retryMode": "resume"'),
+        },
+      ],
+    });
+    const before = projectSetup(f.dir.path, { files });
+    const after = projectSetup(f.dir.path, {
+      files,
+      models: agentsFile({ claude_new: other, claude_spare: PROJECT_SUB }),
+      fields: { agent: 'claude_new' },
+    });
+    const cellar = projectCellar(f, {
+      setup: before,
+      project: projectGit({ [WEB_CLONE]: { [FIRST]: folder() } }),
+    });
+    const exec: ExecProcess = async (_file, args) =>
+      args[0] === 'auth' ? AUTH.loggedIn : answered(0, '2.1.350 (Claude Code)\n');
+    const lane = () => fold(cellar.events()).batches.get('12-1')?.lane.kind;
+    cellar.order('12-1', { issue: 12 });
+    await cellar.serve({
+      overrides: { exec },
+      play: ({ plan }): AttemptEnd => ({
+        ending: {
+          kind: 'blocked',
+          blockerKind: 'environment',
+          summary: 'out of tokens',
+          outOfTokens: { kind: 'spend', limit: 'monthly spend limit' },
+        },
+        session: {
+          sessionId: plan.call.session.id,
+          model: plan.call.model,
+          claudeVersion: '2.1.350',
+        },
+      }),
+      until: () => lane() === 'stuck',
+    });
+    const retry = cellar
+      .log()
+      .issue({ kind: 'retry', batchId: '12-1', by: 'ann', via: 'terminal' }, cellar.now());
+    assert.equal(retry.kind, 'accepted', JSON.stringify(retry));
+
+    await cellar.serve({ setup: after, overrides: { exec }, until: () => lane() === 'on_tap' });
+
+    const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 2).plan);
+    assert.ok(args.includes('--resume'), args.join(' '));
+    assert.ok(!args.includes('--allow-account-switch'), args.join(' '));
+  });
+});
+
+describe('foedrum resume of an attempt that ran on a backup', () => {
+  const S1 = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const apiHelper = '/home/ann/bin/api-key-helper';
+
+  it('opens it with the settings of the backup, whose login holds the session', async () => {
+    const block = (name: string, more: Record<string, unknown>) => ({
+      models: { light: `${name}-light` },
+      efforts: CLAUDE_EFFORTS,
+      ...more,
+    });
+    const inputs = serveInputs();
+    const result = serveSetup({
+      ...inputs,
+      files: {
+        ...inputs.files,
+        models: agentsFile({
+          claude_sub: block('sub', { backup: 'claude_api' }),
+          claude_api: block('api', { settings: { apiKeyHelper: apiHelper } }),
+        }),
+        brewery: {
+          ...inputs.files.brewery,
+          recipes: [
+            recipeFile(
+              'pint',
+              [
+                brewerStep('plan', 'cellarman', { model: 'light', effort: 'small' }),
+                { action: 'openPullRequest' },
+              ],
+              { testFirst: false },
+            ),
+          ],
+        },
+      },
+    });
+    assert.ok(result.kind === 'ready', result.kind === 'refused' ? result.problems.join('\n') : '');
+    const workRoot = join(sep, 'work-root');
+    const repository = {
+      repo: 'acme/api',
+      source: 'local',
+      base: 'origin/main',
+      clone: join(sep, 'clones', 'api'),
+      tools: [],
+    } as unknown as ServeRepository;
+    // Without the repositories' own files, which no git is here to read.
+    const { recipes: _recipes, projects: _projects, ...real } = result.setup;
+    const setup = { ...real, workRoot, repositories: [repository] };
+    const path = join(workRoot, 'attempts', '31-1', 'plan', '1');
+    const store = openSqliteEventStore(':memory:');
+    const log = createCommandLog({
+      store,
+      recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['plan'], maxAttempts: 1 }) }),
+    });
+    for (const command of [
+      { kind: 'order', batchId: '31-1', order: { issue: 31 } },
+      { kind: 'route', batchId: '31-1', recipe: 'pint', reason: 'label', source: 'label' },
+      {
+        kind: 'record',
+        event: eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '31-1',
+          stepId: 'plan',
+          attempt: 1,
+          session: { id: S1, agent: 'claude_api', asked: 'claude_sub', worktree: path },
+          worktree: {
+            repo: 'acme/api',
+            path,
+            branch: 'foedrum/31-1/plan/1',
+            commit: '8'.repeat(40),
+          },
+        }),
+      },
+      {
+        kind: 'finish',
+        batchId: '31-1',
+        stepId: 'plan',
+        attempt: 1,
+        ending: { kind: 'failed', retryable: false, reason: 'tests fail' },
+      },
+    ] as const) {
+      assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+    }
+    const written: { apiKeyHelper?: string }[] = [];
+    const shell: ResumeShell = {
+      cwd: join(sep, 'brewery'),
+      running: () => assert.fail('no running batch is taken over'),
+      openStore: () => ({ ...store, close: () => {} }),
+      setup: async () => ({ kind: 'ready', setup }),
+      worktrees: async () => ({
+        recreate: async (of, commit) => ({ path, branch: `foedrum/${of.batchId}/plan/1`, commit }),
+        checkout: () => assert.fail('no Brewery order is resumed here'),
+      }),
+      ...claudeOnDisk,
+      writeSettings: (_file, settings) => {
+        written.push(settings as { apiKeyHelper?: string });
+      },
+      writeSystemPrompt: () => {},
+      terminal: { tty: true },
+      env: {},
+      platform: 'linux',
+      claude: async () => 0,
+      now: () => t0,
+      heartbeat: () => () => {},
+      say: () => {},
+      pid: 4242,
+    };
+
+    const resumed = await runResume({ batch: '31-1' }, shell);
+    store.close();
+
+    assert.equal(resumed.exitCode, 0, resumed.stderr);
+    assert.equal(written[0]?.apiKeyHelper, apiHelper);
+  });
+});

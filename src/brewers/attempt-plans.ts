@@ -435,8 +435,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : lostSessionFolder(step, attempt);
       // claude refuses to resume a session of another login: allowed only from one agent of a backup
       // chain to another, which naming the backup consented to.
-      const before =
-        step === undefined || started === undefined ? undefined : agentResumed(step, started);
+      const before = step && started && agentResumed(step, started);
       const switches =
         before !== undefined &&
         before !== session.agent &&

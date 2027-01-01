@@ -1199,9 +1199,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /** Whether the agent attempt `ref` asked for names a backup. */
   const movesOn = (ref: AttemptRef): boolean => {
     const attempt = attemptOf(log.state(), ref);
-    const session = attempt?.phase === 'scheduled' ? undefined : attempt?.session;
     return (
-      session !== undefined && options.backups?.backed(session.asked ?? session.agent) === true
+      attempt?.phase !== 'scheduled' &&
+      attempt?.session !== undefined &&
+      options.backups?.backed(attempt.session.asked ?? attempt.session.agent) === true
     );
   };
 
