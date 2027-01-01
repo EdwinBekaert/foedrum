@@ -23,6 +23,7 @@ import {
   brewery,
   FIRST,
   folder,
+  LATER,
   LIGHT,
   WEB,
   WEB_CLONE,
@@ -38,7 +39,7 @@ const stout = (concurrency: number) =>
   });
 
 /** The events of a brewing batch of `repo`, labelled so that it took its repository's `recipe`. */
-const brewing = (issue: number, repo: string, recipe = 'stout'): Event[] => {
+const brewing = (issue: number, repo: string, recipe = 'stout', base = FIRST): Event[] => {
   const batchId = `${issue}-1`;
   return [
     eventBuilders['batch.ordered']({ batchId, order: { issue, repo } }),
@@ -46,7 +47,7 @@ const brewing = (issue: number, repo: string, recipe = 'stout'): Event[] => {
       batchId,
       recipe,
       origin: 'project',
-      base: FIRST,
+      base,
       projectFiles: true,
     }),
     // A scheduled step is what puts the batch in the Brewing lane.
@@ -56,11 +57,13 @@ const brewing = (issue: number, repo: string, recipe = 'stout'): Event[] => {
 
 /**
  * `foedrum status` over `events`, in a Brewery of `repos` whose own `stout` brews five at once.
- * `pinFiles` reads the folder `own` gives for a batch's repository, and says why when it cannot.
+ * `pinFiles` reads the folder `own` gives for a batch's repository at `FIRST`, or the one `later`
+ * gives at `LATER`, by the batch's base, and says why when it cannot.
  */
 const status = async (
   events: readonly Event[],
   own: Readonly<Record<string, Folder | undefined>>,
+  later: Readonly<Record<string, Folder>> = {},
 ) => {
   const store = openSqliteEventStore(':memory:');
   append(store, events);
@@ -78,7 +81,14 @@ const status = async (
     Object.fromEntries(
       repos.map((repo) => {
         const held = own[repo];
-        return [clones[repo] ?? '', held === undefined ? {} : { [FIRST]: held }];
+        const moved = later[repo];
+        return [
+          clones[repo] ?? '',
+          {
+            ...(held === undefined ? {} : { [FIRST]: held }),
+            ...(moved === undefined ? {} : { [LATER]: moved }),
+          },
+        ];
       }),
     ),
   );
@@ -92,14 +102,15 @@ const status = async (
     config: () => config,
     pinFiles: async (state, batchId) => {
       const repo = ownRepoOf(state, batchId) ?? '';
+      const commit = state.batches.get(batchId)?.base ?? '';
       try {
         const read = projectFilesReader(project.git);
-        reads.set(repo, FIRST, await read(clones[repo] ?? '', FIRST));
+        reads.set(repo, commit, await read(clones[repo] ?? '', commit));
         return undefined;
       } catch (error) {
         const why = error instanceof Error ? (error.message.split('\n')[0] ?? '') : '';
-        reads.fail(repo, FIRST, why);
-        return unreadFiles(repo, FIRST, why);
+        reads.fail(repo, commit, why);
+        return unreadFiles(repo, commit, why);
       }
     },
   });
@@ -135,6 +146,29 @@ describe("foedrum status: the limit of a project's recipe", () => {
 
     assert.match(result.stdout, /^recipe stout: 1 of 1 at once \(22-1\); its next orders wait$/m);
     assert.match(result.stdout, /^recipe stout: 1 of 1 at once \(21-1\); its next orders wait$/m);
+  });
+
+  it('judges a version by the file at the base of its first brewing batch, not a later one', async () => {
+    const events = [...brewing(12, WEB), ...brewing(13, WEB, 'stout', LATER)];
+
+    const result = await status(events, { [WEB]: folder(stout(1)) }, { [WEB]: folder(stout(2)) });
+
+    assert.match(
+      result.stdout,
+      /^recipe stout: 2 of 1 at once \(12-1, 13-1\); its next orders wait$/m,
+    );
+  });
+
+  it("says that a repository's files cannot be read above the limit lines", async () => {
+    const events = [...brewing(12, WEB), ...brewing(21, API)];
+
+    const result = await status(events, { [WEB]: folder(stout(1)), [API]: undefined });
+
+    const unread = `the files of ${API} at ${FIRST} cannot be read: `;
+    assert.match(
+      result.stdout,
+      new RegExp(`^[^\\n]*${unread}[^\\n]*\\nrecipe stout: 1 of 1 at once \\(12-1\\);`),
+    );
   });
 
   it('says it once for two recipes of one repository whose files cannot be read', async () => {
