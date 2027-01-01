@@ -21,7 +21,7 @@ import { eventBuilders } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
-import { FAKE_COMMIT, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { FAKE_COMMIT, fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import {
   batchOf,
   claude,
@@ -225,6 +225,34 @@ describe('a start that may take over a worktree', () => {
     assert.equal(start.session?.workingCopyOf, 1);
     assert.equal(start.session?.fallback, 'plan#1 ran on another kind of agent');
     assert.equal(start.worktree, undefined);
+  });
+
+  it('merges no base into a worktree it takes over for a step that was not sent back', async () => {
+    const manager = fakeWorktrees();
+    const merged: string[] = [];
+    const worktreeMerge = fakeWorktreeMerge();
+    const merge = {
+      base: 'main',
+      push: { baseTip: async () => 'b'.repeat(40), isAncestor: async () => false },
+      worktree: {
+        ...worktreeMerge,
+        merge: async (...args: Parameters<typeof worktreeMerge.merge>) => {
+          merged.push(args[0]);
+          return worktreeMerge.merge(...args);
+        },
+      },
+    };
+    // A step that merges the base at a start of its own.
+    const recipe = fakeRecipe({ steps: ['plan'], maxAttempts: 3, merges: ['plan'] });
+
+    const start = await startOf(2, movedOn(), {
+      manager,
+      recipes: fakeRecipes({ pint: recipe }),
+      worktrees: [{ repo: 'acme/app', base: 'origin/main', manager, merge }],
+    });
+
+    assert.equal(start.session?.workingCopyOf, 1);
+    assert.deepStrictEqual(merged, []);
   });
 
   for (const unknown of ['claude_sub', 'claude_api']) {

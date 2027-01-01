@@ -63,6 +63,16 @@ describe('runRecorder', () => {
     assert.equal(recorded.record(), undefined);
   });
 
+  it('leaves out a text that looks like a secret only once its lines are joined', () => {
+    const recorded = runRecorder();
+    const name = ['pass', 'word'].join('');
+    recorded.message(`the ${name}\n= hunter2`);
+
+    assert.deepStrictEqual(recorded.record()?.messages, [
+      '[left out: a text that looks like a secret]',
+    ]);
+  });
+
   it('keeps the latest of each list', () => {
     const recorded = runRecorder();
     for (const path of numbered(81, 'file')) recorded.file('changed', path);
@@ -192,6 +202,22 @@ describe("claude's reader records", () => {
     }
 
     assert.equal(reader.record?.(), undefined);
+  });
+});
+
+describe('an attempt that succeeded', () => {
+  it('keeps no record of its run', async () => {
+    const lines = [
+      initLine(['Read']),
+      assistantLine('m1', [{ type: 'text', text: 'the run says' }]),
+      resultLine(),
+    ];
+    const { runner } = runnerOf(claudeAgent, plan(), [{ lines, result: clean }]);
+
+    const end = await runner.start(attempt).ended;
+
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.equal(end.runRecord, undefined);
   });
 });
 

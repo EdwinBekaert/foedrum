@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { programOf } from '../../src/brewers/agents.ts';
@@ -164,7 +164,8 @@ describe('a new session that takes over the working copy', () => {
     const planned: Session[] = [];
     /** What each count of a step's commits was asked. */
     const counted: { branch: string; since: string }[] = [];
-    let left: string | undefined;
+    /** The out doc each file holds: it stays in its worktree until it is cleared. */
+    const docs = new Map<string, string>();
 
     const overrides: NonNullable<Parameters<typeof cellar.serve>[0]>['overrides'] = {
       exec,
@@ -183,7 +184,8 @@ describe('a new session that takes over the working copy', () => {
             const session = planned.findLast((each) => each.plan.prompt === options.stdin);
             assert.ok(session, 'a run was started with no plan');
             const { lines, result, outDoc: text } = play(session);
-            left = text;
+            const { cwd } = session.plan;
+            if (text !== undefined) docs.set(resolve(cwd, session.limits.outDoc.file), text);
             for (const line of lines) {
               if (options.signal?.aborted) break;
               options.onLine(line);
@@ -193,9 +195,13 @@ describe('a new session that takes over the working copy', () => {
           files: {
             writeSettings: () => {},
             writeSystemPrompt: () => {},
-            readOutDoc: () =>
-              left === undefined ? { kind: 'missing' } : { kind: 'text', text: left },
-            clearOutDoc: () => {},
+            readOutDoc: (file) => {
+              const text = docs.get(file);
+              return text === undefined ? { kind: 'missing' } : { kind: 'text', text };
+            },
+            clearOutDoc: (file) => {
+              docs.delete(file);
+            },
             restoreOutDoc: () => {},
             copyOutDoc: () => {},
           },
@@ -272,6 +278,32 @@ describe('a new session that takes over the working copy', () => {
     assert.equal(found, 'not committed');
     inputHolding(c.session(2), LAST_WORDS);
     assert.equal(c.brewed()[1]?.outcome.kind, 'succeeded');
+  });
+
+  it('reads no out doc the old session left in the worktree it took over', async (t) => {
+    const c = cellarWith(t, (session) => {
+      if (session.ref.attempt === 1) return { ...limited(session, []), outDoc: done };
+      // The new session ends without writing one of its own.
+      return { lines: otherDone.lines, result: clean };
+    });
+
+    await c.serve(2);
+
+    assert.equal(c.session(2).plan.cwd, c.session(1).plan.cwd);
+    assert.equal(c.brewed()[1]?.outcome.kind, 'failed');
+  });
+
+  it('tells a session that takes over a worktree that it did', async (t) => {
+    const c = cellarWith(
+      t,
+      movedPast(() => [says('m1', LAST_WORDS)]),
+    );
+
+    await c.serve(2);
+
+    const heading = /^## A worktree taken over$/m;
+    assert.match(String(c.session(2).plan.prompt), heading);
+    assert.doesNotMatch(String(c.session(1).plan.prompt), heading);
   });
 
   it('names the files the old agent changed and read in the handover', async (t) => {
