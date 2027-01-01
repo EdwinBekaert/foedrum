@@ -56,7 +56,7 @@ A file of theirs also takes the place of one a role setting names, the guest tas
 This holds them inside their repository ([ADR 2269d](../adr/2269d-a-recipe-s-choice-records-the-base-and-a-repository-s-own-file-holds-its-batch.md)):
 
 - They are read from git's objects at one commit, never from a worktree, and a link or a submodule there is refused.
-- A recipe of theirs reaches no further than a pull request for its own order ([recipes](recipes/recipes.md)).
+- A recipe of theirs reaches no further than a pull request for its own order ([recipes](recipes/recipes.md)), except for the login its steps spend, below.
 - Its steps may name any agent of `models.jsonc`, and so run on that agent's login: whoever merges into a repository chooses which of the Brewery's logins its steps spend, limited only by which agents the file defines ([ADR 1599a](../adr/1599a-a-brewer-step-may-name-its-agent-which-wins-over-the-brewery-s.md)).
 - A brewer of theirs with an allow rule for a path outside the worktree, or one longer than 500 characters, is broken, and a `file:` input follows no link out of the worktree.
 - A batch that uses one is [held](recipes/brewers.md#held-batches): its inputs and plans are cut to its own repository, and its attempts' settings keep the file tools from reading outside the worktree, with or without a sandbox.

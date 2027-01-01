@@ -1,6 +1,6 @@
 # 1599a. A brewer step may name its agent, which wins over the Brewery's
 
-Date: 2027-01-01 · Status: Accepted · Amends [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md) (`foedrum.jsonc`'s `agent` is the default, not the agent of every brewer step, and doctor's tasted list is each step's agent's), [1600a](1600a-each-agent-is-one-object-and-claude-is-the-first.md) (a runner picks the agent object by the plan's kind), [1600g](1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md) (doctor and serve's start ask each agent in use) and [2269c](2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md) (a project's recipe may choose which of the Brewery's agent logins its steps run on)
+Date: 2027-01-01 · Status: Accepted · Amends [1597](1597-an-agent-is-named-in-models-jsonc-the-brewery-names-the-one-its-brewers-run-on-and-a-usage-limit-waits-for-the-engineer.md) (`foedrum.jsonc`'s `agent` is the default, not the agent of every brewer step, and doctor's tasted list is each step's agent's), [0419](0419-doctor-lists-the-untasted-models-in-use-and-the-cheaper-levels-a-tasting-could-try.md) (doctor holds each step against the tasted list of its own agent), [0688a](0688a-only-the-named-agent-s-login-reaches-a-brewer.md) (a brewer's login is that of its step's agent, and doctor's login and model traffic lines cover each agent in use), [1671c](1671c-a-brewer-attempt-records-its-agent-and-no-login-source.md) (`step.started` records the step's agent, not always the setup's), [1671d](1671d-replay-and-doctor-name-the-agent-of-an-attempt.md) (doctor's `Agent:` line no longer says every brewer step runs on that agent when a step names another), [1600a](1600a-each-agent-is-one-object-and-claude-is-the-first.md) (a runner picks the agent object by the plan's kind), [1600g](1600g-an-agent-says-whether-it-can-serve-and-what-it-cannot-do.md) (doctor and serve's start ask each agent in use) and [2269c](2269c-a-repository-s-own-folder-is-a-third-place-for-recipes-brewers-and-lenses.md) (a project's recipe may choose which of the Brewery's agent logins its steps run on)
 
 ## Context
 `models.jsonc` names any number of agents, each with its own models, efforts, login `settings` and tasted list, and `foedrum.jsonc` names one of them for every brewer step (ADR 1597).
@@ -43,13 +43,15 @@ An engineer who does not accept that sets `projectFiles` to `false` on the repos
 ### Doctor
 - Doctor lists each brewer step of the Brewery's and default recipes with its agent, the model of its level, and whether the default or the recipe named the agent.
 - The `Tasting:` line holds each attempt's model against the tasted list of the agent its step names today, else the Brewery's.
+- The `Agent:` line names the Brewery's agent, and says that a step which names none runs on it when a step names another.
+- Doctor warns of a login in the `env`, and says where the model traffic goes, for each agent in use.
 
 ## Consequences
 - An existing Brewery need do nothing: a step that names no agent runs as before.
 - Switching `foedrum.jsonc`'s `agent` no longer moves a step that names its own.
   A batch Stuck on such a step's usage limit is moved by changing the recipe's step, though the blocked summary only says to switch the agent or wait.
 - An agent that only a repository's own recipe names is not among the agents in use: doctor and serve's start neither list its steps nor ask whether it can serve.
-- Doctor and serve keep what they asked of the machine at the start, so a step given a new agent in a running serve asks no login again.
+- A running serve keeps what it asked of the machine at its start, so a step given a new agent asks no login again.
 
 ## Alternatives considered
 - **The agent in the brewer file.** The brewer names neither model level nor effort, which the agent translates, and a recipe could then not run one brewer on two agents.
