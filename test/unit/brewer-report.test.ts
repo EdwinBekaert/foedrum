@@ -532,7 +532,10 @@ describe('foedrum brewers, the tokens by agent and over a period', () => {
 
     const between = await printed(spent, '--since', '2026-10-10', '--until', '2026-10-12');
     const since = await printed(spent, '--since', '2026-10-10');
+    const until = await printed(spent, '--until', '2026-10-12');
 
+    assert.match(until, ofAgent('claude_sub', '321'));
+    assert.match(until, ofBrewer('planner', '321'));
     assert.match(between, ofAgent('claude_sub', '320'));
     assert.match(between, ofBrewer('planner', '320'));
     assert.match(since, ofAgent('claude_sub', '4,320'));
@@ -541,10 +544,13 @@ describe('foedrum brewers, the tokens by agent and over a period', () => {
 
   it('refuses a period whose day is not a date, and says the form of one', async () => {
     for (const flag of ['--since', '--until']) {
-      const result = await brewers([], flag, 'yesterday');
+      // A word, a day its month lacks, a month no year has, and a month with no day.
+      for (const day of ['yesterday', '2026-02-30', '2026-13-01', '2026-10']) {
+        const result = await brewers([], flag, day);
 
-      assert.notEqual(result.exitCode, 0, flag);
-      assert.match(result.stderr, /YYYY-MM-DD/, flag);
+        assert.notEqual(result.exitCode, 0, `${flag} ${day}`);
+        assert.match(result.stderr, /YYYY-MM-DD/, `${flag} ${day}`);
+      }
     }
   });
 });

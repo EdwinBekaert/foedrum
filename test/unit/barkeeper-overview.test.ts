@@ -299,11 +299,16 @@ describe('foedrum barkeeper --json, the agents', () => {
     const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
     const refused: Ran = { at: hourAgo, refusedKey: true };
     const reply: Ran = { at: new Date().toISOString(), batch: 'b2', outputTokens: 40 };
+    // Neither shows that the key serves: an attempt with no reply, and a reply on another agent.
+    const silent: Ran = { at: new Date().toISOString(), batch: 'b3' };
+    const elsewhere: Ran = { ...reply, batch: 'b4', agent: 'claude_api' };
 
     const waiting = await overviewOn(breweryOf({ runs: [refused] }));
+    const stillWaiting = await overviewOn(breweryOf({ runs: [refused, silent, elsewhere] }));
     const answeredSince = await overviewOn(breweryOf({ runs: [refused, reply] }));
 
     assert.match(naming(waiting, 'claude_sub').join('\n'), /key/);
+    assert.match(naming(stillWaiting, 'claude_sub').join('\n'), /key/);
     assert.deepEqual(naming(answeredSince, 'claude_sub'), []);
   });
 

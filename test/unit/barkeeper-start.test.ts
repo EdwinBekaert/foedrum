@@ -419,6 +419,13 @@ describe("the Barkeeper's session and the backup chain of its agent", () => {
     assert.equal(loginOf(start), '/home/ann/bin/spare-key-helper');
   });
 
+  it('opens on the backup when its agent has no login', async () => {
+    const start = await chained([], false).open();
+
+    assert.equal(flagValue(start.args, '--model'), 'api-strong');
+    assert.equal(loginOf(start), '/home/ann/bin/api-key-helper');
+  });
+
   it('opens on its own agent while that one can serve: regression test', async () => {
     const start = await chained([]).open();
 

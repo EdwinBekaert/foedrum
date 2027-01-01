@@ -632,6 +632,20 @@ describe('foedrum status of an agent that is out while a backup serves', () => {
     assert.doesNotMatch(back, /is out, running on/);
   });
 
+  it('says that an agent is out, and of no agent running instead, when none of its chain can serve', async () => {
+    const at = new Date().toISOString();
+    const outOfTokens = { kind: 'spend', limit: 'monthly spend limit' } as const;
+    const brewery = breweryOf([
+      { at, agent: 'codex_sub', outOfTokens },
+      { at, agent: 'codex_api', batch: 'b2', outOfTokens },
+    ]);
+
+    const out = await commandOn(brewery, ['status'], machine().exec);
+
+    assert.match(out, /\bcodex_sub is out\b/);
+    assert.doesNotMatch(out, /running on/);
+  });
+
   it('says so of an agent that ran into a limit its attempts recorded', async () => {
     const brewery = breweryOf([
       {
