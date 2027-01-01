@@ -8,18 +8,24 @@ import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { barkeeperHook } from '../../src/brewers/barkeeper-hook.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
-import { ticketText } from '../../src/cli/talk-commands.ts';
+import { type CliContext, runCli } from '../../src/cli/run.ts';
+import { ticketText, writeBinding } from '../../src/cli/talk-commands.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { issueKey } from '../../src/engine/issue-ledger.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { isSubOrder, runningBatch } from '../../src/engine/talk.ts';
 import { harmless, rewritten, targetNamed, typedText } from '../../src/engine/talk-text.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderTitle } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
+import type { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
+import { stopRecipes } from '../helpers/barkeeper-stops.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import {
   discussing,
   GH_LOGIN,
@@ -30,6 +36,7 @@ import {
 import { eventBuilders } from '../helpers/events.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
 
 afterEach(removeBreweries);
 
@@ -278,7 +285,83 @@ describe('where foedrum discuss opens nothing', () => {
   });
 });
 
+// Put together here, and broken by a mention's sign, so it is a secret only once that is removed.
+const HIDDEN = `ghp_@${'A1'.repeat(15)}`;
+
 describe('what a discussion and not-now say at their edges', () => {
+  it('says the line to run where there is no terminal', async () => {
+    const made = talkBrewery({ issues: [ticket(12)] });
+    const result = await made.run({ argv: ['discuss', '12'], tty: false });
+    assert.match(result.stderr, /foedrum discuss 12/);
+    assert.equal(made.starts.length, 0);
+  });
+
+  it('refuses a text that is a secret only as it would be sent', async () => {
+    const made = talkBrewery({ issues: [ticket(12)] });
+    await discussing(made, '#12', async (talk) => {
+      for (const argv of [
+        ['comment', HIDDEN],
+        ['rewrite', HIDDEN],
+        ['rewrite', 'New.', '--title', HIDDEN],
+      ]) {
+        assert.match((await talk(...argv)).stderr, /holds a secret/, argv.join(' '));
+      }
+    });
+    assert.equal(made.github.issue('acme/brewery', 12)?.body, 'The text of ticket 12.');
+    assert.equal(made.github.comments.get('acme/brewery#12'), undefined);
+  });
+
+  it('reads a ticket without a title or text, and one that foedrum.jsonc lost its Brewery of', async () => {
+    const { title: _title, body: _body, ...bare } = ticket(12);
+    const made = talkBrewery({ issues: [bare] });
+    await discussing(made, '#12', async (talk) => {
+      assert.equal((await talk('read')).exitCode, 0);
+      const file = join(made.brewery, 'foedrum.jsonc');
+      const { brewery: _, ...rest } = JSON.parse(readFileSync(file, 'utf8')) as Record<
+        string,
+        unknown
+      >;
+      writeFileSync(file, JSON.stringify(rest));
+      assert.notEqual((await talk('read')).exitCode, 0);
+    });
+  });
+
+  it('is refused by name where the program that runs the command opens no session or reaches no GitHub', async () => {
+    const store = openSqliteEventStore(':memory:');
+    const dir = makeTempDir('discussion-edges');
+    try {
+      const file = join(dir.path, 'talk.json');
+      writeBinding(file, { issue: 12, mark: '', subOrder: false });
+      const config = () => breweryConfig({ repositories: {} }) as unknown as BreweryConfig;
+      const ran = (argv: string[], overrides: Partial<CliContext> = {}) =>
+        runCli(argv, storeCliContext(store, stopRecipes, { config, ...overrides }));
+      assert.match((await ran(['discuss', '12'])).stderr, /no session can open here/);
+      assert.match((await ran(['not-now'])).stderr, /nothing here reaches GitHub/);
+      assert.match((await ran(['talk', 'read'], { talk: file })).stderr, /reaches GitHub/);
+    } finally {
+      dir.remove();
+      store.close();
+    }
+  });
+
+  it('removes a closing keyword before what only starts like a reference', () => {
+    assert.equal(harmless('fix #heading'), '#heading');
+  });
+
+  it("finds the running sub-order of an order that claimed no target's issue", () => {
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '90-1', order: { issue: 90 }, routeBy: '' }),
+      eventBuilders['order.decomposed']({
+        batchId: '90-1',
+        subOrders: [{ issue: 91, repo: 'acme/web' }],
+        dependencies: [],
+      }),
+      eventBuilders['batch.ordered']({ batchId: '91-1', order: { issue: 91 }, routeBy: '' }),
+      eventBuilders['batch.cancelled']({ batchId: '90-1' }),
+    ]);
+    assert.equal(runningBatch(state, { issue: 90 })?.id, '91-1');
+  });
+
   it('done says so where there is no label to take off', async () => {
     const made = talkBrewery({ issues: [ticket(12)] });
     await discussing(made, '#12', async (talk) => {

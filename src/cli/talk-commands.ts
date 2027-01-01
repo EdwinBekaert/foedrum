@@ -219,10 +219,8 @@ const end = async (talk: Talk): Promise<CliResult> => {
 
 /** `foedrum talk <action>`, on the ticket the session folder `context.talk` names. */
 export const runTalk = async (input: TalkCommand, context: CliContext): Promise<CliResult> => {
-  const file = context.talk;
-  if (file === undefined) {
-    return failed('talk', 'only a session of foedrum discuss runs foedrum talk');
-  }
+  // runCli refuses `talk` where no discussion's session folder is named.
+  const file = context.talk as string;
   const binding = Binding.parse(JSON.parse(readFileSync(file, 'utf8')));
   const config = context.config();
   const desk = context.talkDesk?.(config);

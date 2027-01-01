@@ -12,7 +12,7 @@ import { targetNamed } from '../engine/talk-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { githubTalkDesk } from '../github/talk-desk.ts';
 import { pathInside } from '../platform/paths.ts';
-import { execProcess, stopOnSignals } from '../platform/processes.ts';
+import { stopOnSignals } from '../platform/processes.ts';
 import type { OrderTarget } from '../schemas/commands.ts';
 import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
@@ -110,7 +110,7 @@ export const discussFromCheckout = async (
     const stopped = stopOnSignals(listening.listen);
     const stoppedBeforeOpen = () => ends(130, 'stopped before the session opened');
     const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
-    const old = await claudeRefusal(claude, options, run.exec ?? execProcess, 'discuss');
+    const old = await claudeRefusal(claude, options, 'discuss', run.exec);
     if (stopped.aborted) return stoppedBeforeOpen();
     if (old !== undefined) return ends(1, old);
     const until = AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]);

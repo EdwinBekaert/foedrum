@@ -196,8 +196,8 @@ const whyNoVersion = ({ killed, exitCode, signal, stderr }: ExecResult): string 
 export const claudeRefusal = async (
   claude: string,
   options: ExecOptions,
-  exec: ExecProcess,
   command: string,
+  exec: ExecProcess = execProcess,
 ): Promise<string | undefined> => {
   const run = await exec(claude, ['--version'], options);
   const found = printedVersion({ exitCode: run.exitCode, output: run.stdout });
@@ -294,7 +294,7 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   try {
     const stopped = stopOnSignals(listening.listen);
     const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
-    const refusal = await claudeRefusal(claude, options, run.exec ?? execProcess, 'barkeeper');
+    const refusal = await claudeRefusal(claude, options, 'barkeeper', run.exec);
     if (stopped.aborted) return stoppedBeforeOpen();
     if (refusal !== undefined) return ends(1, refusal);
     const folder = await openSessionFolder(runGitWith(run.exec), workRoot, sources);
