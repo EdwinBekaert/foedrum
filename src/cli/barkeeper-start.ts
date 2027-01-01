@@ -1,7 +1,6 @@
 // The start text of the Barkeeper's session: what the event log holds and the held tickets of
 // GitHub as the session opens (docs/design/humans/barkeeper.md).
 
-import { randomBytes } from 'node:crypto';
 import type { StoredEvent } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import { decisionLine, formatNotes, NO_DECISIONS, NO_NOTES } from './commands.ts';
@@ -14,7 +13,7 @@ import {
 } from './overview.ts';
 import { oneLine, printable } from './printable.ts';
 import { formatStuck, markedFailing } from './stuck.ts';
-import type { Named, Talks } from './talk-commands.ts';
+import { dataTag, type Named, type Talks } from './talk-commands.ts';
 
 /** `items` as a list, or `none` in their place. */
 const listed = (items: readonly string[], none: string): string =>
@@ -92,9 +91,7 @@ export const startText = (
   talks?: Talks,
 ): string => {
   // Made after the texts were read, so none of them can name it and close its tag.
-  const tag = `untrusted-input-${randomBytes(16).toString('hex')}`;
-  const data = (command: string, text: string): string =>
-    `<${tag} source="${command}">\n${text.trimEnd()}\n</${tag}>`;
+  const { tag, data } = dataTag();
   const { waits, brewing, rights } = overviewOf(events, state, tickets);
   const anyHeld = tickets.held.length + tickets.unread.length > 0;
   const decided = newestDecisions(events).slice(0, MOST_DECIDED);

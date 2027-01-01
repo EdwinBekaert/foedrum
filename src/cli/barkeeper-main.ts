@@ -32,7 +32,12 @@ import {
 import { isBefore, printedVersion } from '../platform/tool-versions.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { agentOf, undefinedAgent } from '../schemas/models.ts';
-import { headsOf, openSessionFolder, SESSION_FOLDER } from '../workspace/barkeeper-checkouts.ts';
+import {
+  type Checkout,
+  headsOf,
+  openSessionFolder,
+  SESSION_FOLDER,
+} from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { startText } from './barkeeper-start.ts';
 import { noSessionsOf, outsideSession, thisMachine } from './brew-main.ts';
@@ -157,6 +162,54 @@ export const noTerminal = (
   return said(words[0], 5, `${why[noSession]}; run foedrum ${words.join(' ')} in a terminal`);
 };
 
+/** Reads a file of the Brewery checkout `cwd`, and the two that configure a session. */
+export const sessionFiles = (cwd: string) => {
+  const readText = (...path: string[]): string | undefined => {
+    const file = join(cwd, ...path);
+    return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  };
+  const files = {
+    config: readText('foedrum.jsonc'),
+    local: readText('.foedrum', 'local.jsonc'),
+  };
+  return { readText, files };
+};
+
+/** The prompt of the Brewery's brewer `name`. */
+export const instructionsOf = (cwd: string, name: string): string =>
+  loadBrewery(cwd)
+    .catalog.brewers.filter((each) => each.name === name)
+    .map((brewer) => brewer.instructions.trim())
+    .join('');
+
+/** What a session's checkouts of the configured repositories are made from. */
+export const repositorySources = (
+  config: BreweryConfig,
+  files: ReturnType<typeof sessionFiles>['files'],
+  home: string,
+) =>
+  Object.entries(config.repositories).map(([repo, repository]) => ({
+    repo,
+    clone: attemptClone(files, home, repo),
+    base: baseRef(repository),
+  }));
+
+/** The prompt's section that names `checkouts`. */
+export const checkoutSection = (checkouts: readonly Checkout[]): string =>
+  `## Checkouts\n\n${checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('')}`;
+
+/** Writes claude's `settings` into the session's `folder` and gives the file. */
+export const writeSettings = (folder: string, settings: object): string => {
+  const file = join(folder, 'settings.json');
+  // The agent's settings may hold its login.
+  writeFileSync(file, JSON.stringify(settings), { mode: 0o600 });
+  return file;
+};
+
+/** `foedrum <command>` stopped by a signal before claude started. */
+export const stoppedBeforeOpen = (command: string): CliResult =>
+  said(command, 130, 'stopped before the session opened');
+
 export const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
   const problems: string[] = [];
   const agents = mergedModels(models, readBreweryFiles(cwd).defaults?.models, problems);
@@ -174,7 +227,7 @@ export const modelAndEffort = (cwd: string, config: BreweryConfig, models: strin
 // Before it, a call the session's hook fails on goes on to the permission rules
 // (docs/design/humans/barkeeper.md, Limits).
 const CLAUDE_NEEDED = [2, 1, 295] as const;
-export const VERSION_TIMEOUT_MS = 10_000;
+const VERSION_TIMEOUT_MS = 10_000;
 // The session waits for the held tickets, so the whole read of them has one limit: gh's own is per
 // request, and there are as many requests as pages and held tickets.
 export const HELD_READ_MS = 60_000;
@@ -199,7 +252,7 @@ export const claudeRefusal = async (
   command: string,
   exec: ExecProcess = execProcess,
 ): Promise<string | undefined> => {
-  const run = await exec(claude, ['--version'], options);
+  const run = await exec(claude, ['--version'], { ...options, timeoutMs: VERSION_TIMEOUT_MS });
   const found = printedVersion({ exitCode: run.exitCode, output: run.stdout });
   const needed = CLAUDE_NEEDED.join('.');
   if (found === undefined) {
@@ -253,16 +306,8 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   const refused = noTerminal(run, ['barkeeper']);
   if (refused !== undefined) return refused;
   const ends = (exitCode: number, line: string) => said('barkeeper', exitCode, line);
-  const stoppedBeforeOpen = () => ends(130, 'stopped before the session opened');
 
-  const readText = (...path: string[]): string | undefined => {
-    const file = join(cwd, ...path);
-    return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  };
-  const files = {
-    config: readText('foedrum.jsonc'),
-    local: readText('.foedrum', 'local.jsonc'),
-  };
+  const { readText, files } = sessionFiles(cwd);
   const config = readBreweryConfig(files.config, cwd);
   if (barkeeperTurnedOff(config)) {
     return ends(
@@ -278,32 +323,24 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
   const claude = resolve('claude');
   if (claude === undefined) return ends(1, 'claude is not on the PATH');
   const env = barkeeperEnv(run.env, shell.platform);
-  const instructions = loadBrewery(cwd)
-    .catalog.brewers.filter(({ name }) => name === 'barkeeper')
-    .map((brewer) => brewer.instructions.trim())
-    .join('');
-  const sources = Object.entries(config.repositories).map(([repo, repository]) => ({
-    repo,
-    clone: attemptClone(files, shell.home, repo),
-    base: baseRef(repository),
-  }));
+  const instructions = instructionsOf(cwd, 'barkeeper');
+  const sources = repositorySources(config, files, shell.home);
 
   // Listened for from before the first process starts: with no listener a signal ends this one,
   // leaving claude's version read running or the checkouts on disk.
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
-    const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
+    const options = { cwd, env, signal: stopped };
     const refusal = await claudeRefusal(claude, options, 'barkeeper', run.exec);
-    if (stopped.aborted) return stoppedBeforeOpen();
+    if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
     if (refusal !== undefined) return ends(1, refusal);
     const folder = await openSessionFolder(runGitWith(run.exec), workRoot, sources);
     try {
       const checkouts = await folder.addCheckouts(stopped, (line) =>
         shell.say(`foedrum barkeeper: ${line}`),
       );
-      if (stopped.aborted) return stoppedBeforeOpen();
-      const settingsFile = join(folder.path, 'settings.json');
+      if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
       const webAccess = config.webAccess ?? true;
       // A Brewery with no log has opened no pull request whose head could be checked out.
       const heads = existsSync(storePath(cwd)) ? [headsOf(folder.path)] : [];
@@ -312,10 +349,8 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         checkouts: [...checkouts.map(({ path }) => path), ...heads],
         agentSettings,
       });
-      // The agent's settings may hold its login.
-      writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+      const settingsFile = writeSettings(folder.path, settings);
       const promptFile = join(folder.path, 'prompt.md');
-      const listed = checkouts.map(({ repo, path }) => `- ${repo}: ${path}\n`).join('');
       const guide = readFileSync(join(FOEDRUM_DEFAULTS, 'barkeeper', 'guide.md'), 'utf8');
       shell.say('foedrum barkeeper: reading the held tickets from GitHub');
       const until = AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]);
@@ -328,11 +363,11 @@ export const barkeeperFromCheckout = async (cwd: string, run: BarkeeperRun): Pro
         instructions,
         guide.trim(),
         `## Shipped docs\n\nThe folder ${SHIPPED_DOCS} holds Foedrum's design pages, its glossary and its architecture page.`,
-        `## Checkouts\n\n${listed}`,
+        checkoutSection(checkouts),
         startText(events, state, tickets, talks),
       ];
       // A signal during the read of GitHub or of a long log only aborts `stopped`.
-      if (stopped.aborted) return stoppedBeforeOpen();
+      if (stopped.aborted) return stoppedBeforeOpen('barkeeper');
       writeFileSync(promptFile, `${sections.join('\n\n')}\n`);
       shell.say(trust('barkeeper'));
       const tools = barkeeperTools(webAccess);

@@ -2,11 +2,10 @@
 // with the engineer, the Barkeeper's session bound to that ticket
 // (docs/design/humans/barkeeper.md).
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { barkeeperEnv, discussionEnv, discussionSettings } from '../brewers/barkeeper-session.ts';
 import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
-import { loadBrewery } from '../engine/brewery-files.ts';
 import { commentAsks, isSubOrder, readMark } from '../engine/talk.ts';
 import { targetNamed } from '../engine/talk-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -18,21 +17,26 @@ import { openSessionFolder } from '../workspace/barkeeper-checkouts.ts';
 import { runGitWith } from '../workspace/git.ts';
 import {
   type BarkeeperRun,
+  checkoutSection,
   claudeRefusal,
   HELD_READ_MS,
+  instructionsOf,
   logOf,
   modelAndEffort,
   noTerminal,
   openWindow,
+  repositorySources,
   said,
   sessionClient,
+  sessionFiles,
   shellOf,
+  stoppedBeforeOpen,
   trust,
-  VERSION_TIMEOUT_MS,
+  writeSettings,
 } from './barkeeper-main.ts';
 import { placeOf } from './commands.ts';
 import type { CliResult } from './run.ts';
-import { attemptClone, baseRef, readBreweryConfig, workRootOfFiles } from './serve-config.ts';
+import { readBreweryConfig, workRootOfFiles } from './serve-config.ts';
 import { listenWhileServing } from './serve-shell.ts';
 import { ticketName, ticketText, writeBinding } from './talk-commands.ts';
 
@@ -60,14 +64,7 @@ export const discussFromCheckout = async (
   const ends = (exitCode: number, line: string) => said('discuss', exitCode, line);
   const { shell, resolve } = shellOf(run);
 
-  const readText = (...path: string[]): string | undefined => {
-    const file = join(cwd, ...path);
-    return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  };
-  const files = {
-    config: readText('foedrum.jsonc'),
-    local: readText('.foedrum', 'local.jsonc'),
-  };
+  const { readText, files } = sessionFiles(cwd);
   const config = readBreweryConfig(files.config, cwd);
   const { brewery } = config;
   const workRoot = workRootOfFiles(files, shell.home);
@@ -81,10 +78,7 @@ export const discussFromCheckout = async (
       'no rule can keep the session out of this folder: its path may hold no *, ?, [ or {, and the work root may not lie inside it',
     );
   }
-  const instructions = loadBrewery(cwd)
-    .catalog.brewers.filter(({ name }) => name === BREWER)
-    .map((brewer) => brewer.instructions.trim())
-    .join('');
+  const instructions = instructionsOf(cwd, BREWER);
   if (config.turnedOff?.brewers?.includes(BREWER) === true) {
     return ends(1, `foedrum.jsonc: turnedOff names the brewer ${BREWER}, so no discussion opens`);
   }
@@ -97,21 +91,18 @@ export const discussFromCheckout = async (
   const claude = resolve('claude');
   if (claude === undefined) return ends(1, 'claude is not on the PATH');
   const env = barkeeperEnv(run.env, shell.platform);
-  const targets = Object.entries(config.repositories).map(([each, repository]) => ({
-    repo: each,
-    clone: attemptClone(files, shell.home, each),
-    base: baseRef(repository),
-  }));
-  const sources = [{ repo: brewery, clone: cwd, base: 'HEAD', asIs: true }, ...targets];
+  const sources = [
+    { repo: brewery, clone: cwd, base: 'HEAD', asIs: true },
+    ...repositorySources(config, files, shell.home),
+  ];
 
   // As the Barkeeper's session: listened for before the first process starts.
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
-    const stoppedBeforeOpen = () => ends(130, 'stopped before the session opened');
-    const options = { cwd, env, timeoutMs: VERSION_TIMEOUT_MS, signal: stopped };
+    const options = { cwd, env, signal: stopped };
     const old = await claudeRefusal(claude, options, 'discuss', run.exec);
-    if (stopped.aborted) return stoppedBeforeOpen();
+    if (stopped.aborted) return stoppedBeforeOpen('discuss');
     if (old !== undefined) return ends(1, old);
     const until = AbortSignal.any([stopped, shell.deadline(HELD_READ_MS)]);
     const desk = githubTalkDesk(sessionClient(cwd, config, until, run.exec));
@@ -138,14 +129,8 @@ export const discussFromCheckout = async (
       const talkFile = join(folder.path, 'talk.json');
       // `done` asks before it takes needs-refinement off, and takes it off only where it asked.
       const subOrder = isSubOrder(state, order, ticket.labels, brewery);
-      writeBinding(talkFile, {
-        issue,
-        ...(repo === undefined ? {} : { repo }),
-        mark: readMark(ticket.title, ticket.body),
-        subOrder,
-      });
+      writeBinding(talkFile, { ...order, mark: readMark(ticket.title, ticket.body), subOrder });
       const webAccess = config.webAccess ?? true;
-      const settingsFile = join(folder.path, 'settings.json');
       const settings = discussionSettings({
         webAccess,
         commentAsks: commentAsks(visibility, named !== undefined),
@@ -154,16 +139,14 @@ export const discussFromCheckout = async (
         checkouts: checkouts.map(({ path }) => path),
         agentSettings,
       });
-      // The agent's settings may hold its login.
-      writeFileSync(settingsFile, JSON.stringify(settings), { mode: 0o600 });
+      const settingsFile = writeSettings(folder.path, settings);
       const promptFile = join(folder.path, 'prompt.md');
-      const listed = checkouts.map((each) => `- ${each.repo}: ${each.path}\n`).join('');
       const sections = [
         instructions,
-        `## Checkouts\n\n${listed}`,
+        checkoutSection(checkouts),
         `## The ticket\n\n${ticketText(name, ticket)}`,
       ];
-      if (stopped.aborted) return stoppedBeforeOpen();
+      if (stopped.aborted) return stoppedBeforeOpen('discuss');
       writeFileSync(promptFile, `${sections.join('\n\n')}\n`);
       shell.say(trust('discuss'));
       const args = barkeeperArgs({
