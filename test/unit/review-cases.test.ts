@@ -202,6 +202,17 @@ describe('the session of a review: what it refuses and fails on', () => {
     assert.doesNotMatch(allowed, /Edit|Write|WebFetch/);
   });
 
+  it('gives the review session settings that accept messages from other sessions', () => {
+    const { settings } = reviewSessionRun({
+      model: 'a-model',
+      effort: 'low',
+      settingsFile: '/settings.json',
+      sessionId: '00000000-0000-4000-8000-000000000000',
+    });
+    const written = settings as { crossSessionInbound?: unknown };
+    assert.equal(written.crossSessionInbound, 'accept');
+  });
+
   it('leaves a folder named as Windows names it out of those its commands read', () => {
     const { settings } = reviewSessionRun({
       model: 'a-model',

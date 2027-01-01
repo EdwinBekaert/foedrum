@@ -94,7 +94,7 @@ describe('a small fix of a pull request', () => {
     ok(await order('nipper'));
   });
 
-  it('the gauger adds a passing test for code that is there and changes no other file', async () => {
+  it('a fix of the gauger that changes one test file is pushed', async () => {
     fix.changed = [{ path: 'test/price.test.js', lines: 8 }];
     await ran('gauger');
     ok(await approve());
