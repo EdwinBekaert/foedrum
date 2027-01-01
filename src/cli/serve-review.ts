@@ -128,8 +128,9 @@ export const reviewSessionOf = ({
       const named = wanted ?? (models.efforts.moderate === undefined ? 'small' : 'moderate');
       const effort = models.efforts[named];
       if (level === undefined || model === undefined || effort === undefined) {
+        const has = effort === undefined ? `; the efforts it has: ${effortsOf(models)}` : '';
         throw new Error(
-          `models.jsonc names no claude model and effort for a review at level ${level ?? LEVELS.join(' or ')} and effort ${named}`,
+          `models.jsonc names no claude model and effort for a review at level ${level ?? LEVELS.join(' or ')} and effort ${named}${has}`,
         );
       }
       chose?.({ level, effort: named });

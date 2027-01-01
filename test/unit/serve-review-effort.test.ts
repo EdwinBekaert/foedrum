@@ -190,14 +190,14 @@ describe('the model level and effort of a review', () => {
     assert.equal(taken.exitCode, 0, taken.stderr);
   });
 
-  it('a review whose effort the agent no longer has when it starts fails and starts no claude', async () => {
+  it('a review whose effort the agent no longer has when it starts fails naming those it has, and starts no claude', async () => {
     brewery({}, MODELS, { small: 'low', moderate: 'medium' });
     await w.serve();
     // The command reads Foedrum's own agent, which has the effort; the one serve runs does not.
     await ask('--effort', 'larger');
 
     assert.deepEqual(await run(), []);
-    assert.match(await w.show(), /It failed: .*\blarger\b/);
+    assert.match(await w.show(), /It failed: .*\blarger\b.*\bsmall, moderate\b/);
   });
 
   describe("while the Brewery's agent is logged out", () => {
