@@ -302,8 +302,14 @@ describe('a review session of a pull request', () => {
     assert.match(await w.show(), /stopped/i);
   });
 
+  /** A review that read both changed files and ran a command its stream shows. */
+  const ranAndRead = reviewDone({
+    ...readFiles(...CHANGED),
+    runs: [{ command: 'git diff --stat HEAD~1 HEAD', result: '2 files changed' }],
+  });
+
   it('a review of an earlier head does not count for the new one', async () => {
-    await reviewedWith(reviewDone());
+    await reviewedWith(ranAndRead);
     w.pushByHand();
     await w.serve();
 
@@ -324,7 +330,7 @@ describe('a review session of a pull request', () => {
         each: async () => {
           tick++;
           if (tick === 5) w.pushByHand();
-          if (tick === 15) held.end(0);
+          if (tick === 15) held.end(0, ranAndRead);
         },
       },
     );
@@ -333,7 +339,7 @@ describe('a review session of a pull request', () => {
     assert.ok((await w.show()).includes(first.slice(0, 8)), await w.show());
     const verdict = await verdictOn();
     assert.match(verdict, /nothing was run/i);
-    assert.doesNotMatch(verdict, /git diff --stat/);
+    assert.doesNotMatch(verdict, /git diff --stat|2 of (the )?2 changed files/);
   });
 
   it('a review is refused where no OS sandbox is available', async () => {

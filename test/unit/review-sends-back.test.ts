@@ -1313,6 +1313,39 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
     });
   });
 
+  describe('a recorded review of a branch someone else pushed to', () => {
+    /** `b1` on tap with review 81 recorded, after which someone else pushed to its branch. */
+    const pushedOverAReview = (): Event[] => [
+      ...openedOnTap(),
+      eventBuilders['pull_request.reviews_read']({
+        batchId: 'b1',
+        pullRequest: fixPullRequest,
+        reviews: [{ id: 81, by: 'ada', commit: firstHead, body: '', comments: [] }],
+      }),
+      baseChecked('b1', firstHead, undefined, { branchMoved: secondHead }),
+    ];
+    const heldBy = (log: CommandLog) =>
+      batch(log).pullRequestReviews?.[fixPullRequest]?.reviews.map(({ id }) => id);
+
+    it('is cleared once it is dismissed on GitHub', async () => {
+      const log = logOf(pushedOverAReview());
+      const { reader } = fakeReader([review(81, 'ada', 'DISMISSED')]);
+
+      assert.deepStrictEqual(await pass(log, reader), []);
+
+      assert.deepStrictEqual(heldBy(log), []);
+    });
+
+    it('stays while it still asks for changes', async () => {
+      const log = logOf(pushedOverAReview());
+
+      assert.deepStrictEqual(await pass(log, fakeReader([asks(81, 'ada')]).reader), []);
+
+      assert.deepStrictEqual(heldBy(log), [81]);
+      assert.equal(recorded(log).length, 1);
+    });
+  });
+
   describe('a Stuck batch whose pull request merges ends as merged (#316)', () => {
     const checkRound = {
       from: OPEN,

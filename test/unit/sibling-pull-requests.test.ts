@@ -14,6 +14,7 @@ import {
 } from '../../src/engine/pull-request.ts';
 import type { PullRequestHost } from '../../src/engine/pull-request-actions.ts';
 import {
+  mayHold,
   siblingEffects,
   siblingSection,
   subOrderPullRequests,
@@ -124,6 +125,15 @@ const pass = async (
   }
   return current;
 };
+
+describe('what a text posted on a public pull request may name', () => {
+  it('holds no private repository it writes with other capitals', () => {
+    const visibility: VisibilityOf = (repo) => (repo === brewery ? 'private' : 'public');
+
+    assert.equal(mayHold(visibility, web, [brewery], 'see ALICE/Brewery for why'), false);
+    assert.equal(mayHold(visibility, web, [brewery], 'see the pull request for why'), true);
+  });
+});
 
 describe('sibling pull requests (ADR 0292)', () => {
   it('names the second pull request in the first one once the second opens', async () => {
