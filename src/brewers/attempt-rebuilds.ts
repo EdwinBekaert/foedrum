@@ -131,8 +131,8 @@ export function createRebuilds(
   /**
    * The inputs a finished attempt read, made again where something still holds them, with the batch
    * as it stood when it started, the brewer and the worktree they were made for. A resumed attempt is made again from the first
-   * attempt of its session, which made its worktree, with the answers and the comments its session
-   * was given up to it. `proofTree` is the worktree of a prove attempt, which reads the
+   * attempt of its session, which made or took over its worktree, with the answers and the comments
+   * its session was given up to it. `proofTree` is the worktree of a prove attempt, which reads the
    * files the original read at its commit and makes the house-yeast rules a step reads; with none,
    * a step that reads rules is refused. `approvedUpTo` is what a continue approved for that proof.
    */
@@ -156,7 +156,8 @@ export function createRebuilds(
     const session = original?.session;
     // A Brewery order's attempt ran in a folder of checkouts, of every repository and of none its own.
     const checkouts = original?.checkouts;
-    const own = original?.worktree;
+    // Its own, or the one it took over.
+    const own = original && step ? ranIn(step, original)?.worktree : undefined;
     const worktree =
       own ??
       (checkouts === undefined || session === undefined ? undefined : { path: session.worktree });

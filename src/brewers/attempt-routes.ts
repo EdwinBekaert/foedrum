@@ -337,7 +337,7 @@ const outDocIn = (
   doc: string | undefined,
   folder?: string,
 ): Pick<PlannedRoute, 'outDoc'> => {
-  // A resumed attempt ran in the worktree of the session it continues.
+  // An attempt with no worktree of its own ran in the one its session names.
   const root = folder ?? routing.worktree?.path ?? routing.session?.worktree;
   return root === undefined || doc === undefined ? {} : { outDoc: { path: join(root, doc), root } };
 };

@@ -5,6 +5,7 @@
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import { roundRouteOf, type State } from '../engine/fold.ts';
+import { ranIn } from '../engine/ran-in.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { lastLine } from '../platform/errors.ts';
 import { type SurveyMap, surveyOf } from '../schemas/out-doc.ts';
@@ -156,9 +157,13 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
         `the survey says its map is ${map}, which only Foedrum says before a survey runs: say new or stale`,
       );
     }
-    const worktree = worktreeOf(ref);
-    if (!mapOnly(ref) || worktree === undefined) return end;
-    const tip = `refs/heads/${attemptBranch(ref)}`;
+    const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
+    const current = step?.attempts.get(ref.attempt);
+    // An attempt with no worktree of its own commits on the branch of the one it runs in.
+    const ran = step === undefined || current === undefined ? undefined : ranIn(step, current);
+    if (!mapOnly(ref) || ran === undefined) return end;
+    const { worktree } = ran;
+    const tip = `refs/heads/${attemptBranch({ ...ref, attempt: ran.attempt })}`;
     const args = ['diff', '--name-only', '-z', '--no-renames', worktree.commit, tip];
     // A listing that times out on a busy machine is asked again before the guard blocks the batch.
     const result = await rereadingGit(git)(clone(worktree.repo), args, {

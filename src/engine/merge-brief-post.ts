@@ -74,6 +74,7 @@ import {
   unlinked,
 } from './pull-request.ts';
 import { pairsOf } from './pull-request-pairs.ts';
+import { ranIn } from './ran-in.ts';
 import { readFirstLine } from './read-first.ts';
 import { counted } from './receipt.ts';
 import type { Asked, Recipe, Recipes } from './recipes.ts';
@@ -440,7 +441,7 @@ export const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
   const step = last === undefined ? undefined : steps.batch.steps.get(last);
   const attempt = step && latestAttempt(step);
   if (last === undefined || attempt === undefined) return '- No Taster tasted this change.';
-  const commit = attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit;
+  const commit = step && ranIn(step, attempt)?.worktree.commit;
   if (commit === undefined) return '- Tasted at a commit the log does not record.';
   if (commit === ready.head) return `- Tasted at ${code(shortSha(commit))}, this head.`;
   const at = placeOnPath(steps.batch, last, attempt.attempt);
@@ -854,7 +855,8 @@ const surveyLines = ({ batch, ids }: Steps, told: Told): string[] => {
     const attempt = ids.includes(stepId) ? batch.steps.get(stepId)?.attempts.get(n) : undefined;
     if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'succeeded') return [];
     const survey = surveyOf(attempt.outcome.output);
-    const repo = attempt.worktree?.repo;
+    const step = batch.steps.get(stepId);
+    const repo = step && ranIn(step, attempt)?.worktree.repo;
     return survey === undefined || repo === undefined ? [] : [{ survey, repo, stepId }];
   });
   // GitHub names are case-insensitive.

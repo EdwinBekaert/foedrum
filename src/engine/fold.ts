@@ -30,6 +30,7 @@ import type {
   Receipt,
   RecordedFindings,
   ReplacedFile,
+  RunRecord,
   ScheduleRoute,
   StaleMap,
   StartedSession,
@@ -315,6 +316,8 @@ export type Attempt =
       claude?: ProgramReport;
       /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
+      /** What a brewer's attempt that did not succeed did. */
+      runRecord?: RunRecord;
       /** The house-yeast rules it was given and those a budget cut, which a learning list reads. */
       houseYeast?: HouseYeastSelection;
       /** The highest comment id per issue its prompt told it. */
@@ -1952,8 +1955,8 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'step.finished': {
-      // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
-      // the one whose session it continues.
+      // The worktree it ran in, and the attempt that made it: its own, the one its session took
+      // over, or for a resumed attempt the one of the session it continues.
       let ran: { attempt: number; worktree: WorktreeRef } | undefined;
       const next = updateAttempt(state, event, (current, step) => {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');
@@ -1974,6 +1977,7 @@ function apply(state: State, event: Event): State {
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),
           ...(event.program === undefined ? {} : { claude: event.program }),
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
+          ...(event.runRecord === undefined ? {} : { runRecord: event.runRecord }),
           ...(event.houseYeast === undefined ? {} : { houseYeast: event.houseYeast }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),

@@ -45,6 +45,7 @@ flowchart LR
 
 **Authentication:** Claude — the login the `settings` of the agent an attempt runs on give, else whatever the user's `claude` CLI is logged in with.
 An agent's [`backup`](engine/usage-window.md#the-backup-chain) gets the work, and the earlier messages of a resumed session, on its own login: naming it is the consent, and only a resume between agents of one chain lets claude switch accounts ([ADR 1599b](../adr/1599b-a-step-runs-on-the-first-agent-of-its-backup-chain-that-can-serve.md)).
+A new session that [takes over a worktree](recipes/how-a-brewer-runs.md#a-worktree-taken-over) gets the earlier agent's last messages, commands and file names on its own login, as an untrusted input; the event log, and so the state branch, holds them for each brewer attempt that did not succeed and has a run record, also where no backup is named, bounded and with what looks like a secret left out ([ADR 1599c](../adr/1599c-a-new-session-takes-over-the-worktree-of-one-that-cannot-go-on.md)).
 GitHub — the maintainer's `gh` login (`gh auth login`, kept in the OS keyring), for the API through `gh api` and for git pushes with `gh` as git's credential helper (`gh auth setup-git`); `foedrum doctor` checks both, and Foedrum never holds a token ([ADR 0073](../adr/0073-github-only-through-gh-s-own-login.md)).
 A GitHub App comes later, as a second kind of `gh` login.
 

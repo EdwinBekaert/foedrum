@@ -107,6 +107,8 @@ export type InputSource =
   | { kind: 'scan'; step: string; attempt: number }
   /** Why a retry runs: the attempt before it, `attempt`, failed. */
   | { kind: 'retry'; step: string; attempt: number }
+  /** What the sessions before this one did in the worktree it takes over. */
+  | { kind: 'run-record'; step: string }
   /** Why a retry runs: the tests guard refused the attempt before it and the Gauger's round `gauger#attempt` took over. */
   | { kind: 'hand-back'; step: string; gauger: string; attempt: number }
   /** The Brewery's repositories and their bases, an input `from: "repositories"`. */
@@ -271,6 +273,8 @@ function describeSource(source: InputSource): string {
       return `why step ${source.step} runs again: the secret scan of ${source.step}#${source.attempt}`;
     case 'retry':
       return `why step ${source.step} runs again: the failure of ${source.step}#${source.attempt}`;
+    case 'run-record':
+      return `what the earlier sessions of step ${source.step} did in this worktree`;
     case 'hand-back':
       return `why step ${source.step} runs again: the Gauger's round ${source.gauger}#${source.attempt} took over from the tests guard's refusal`;
     case 'repositories':

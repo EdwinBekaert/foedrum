@@ -64,7 +64,7 @@ export function docsGuarded(options: DocsGuardOptions): BrewerRunner {
     const batch = state().batches.get(ref.batchId);
     const step = batch?.steps.get(ref.stepId);
     const current = step?.attempts.get(ref.attempt);
-    // A resumed attempt commits on the branch of the attempt whose session it continues.
+    // An attempt with no worktree of its own commits on the branch of the one it runs in.
     const ran = step === undefined || current === undefined ? undefined : ranIn(step, current);
     // Without a worktree the attempt committed nothing.
     if (batch === undefined || ran === undefined) return end;
