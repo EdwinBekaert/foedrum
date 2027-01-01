@@ -390,6 +390,10 @@ export const projectCellar = (f: ServeFixture, options: CellarOptions) => {
     sessionsOf,
     chosen,
     now: () => new Date(now),
+    /** Lets `ms` pass on the Cellar's clock, which its ticks move too. */
+    advance: (ms: number): void => {
+      now += ms;
+    },
     worktreesOf,
   };
 };
