@@ -437,6 +437,39 @@ describe('Brett beside the final Taster (deep-brew)', () => {
     });
   });
 
+  describe('with two rounds for survivors', () => {
+    beforeEach(() => {
+      brew.close();
+      brew = deepBrew(2);
+      brew.order();
+    });
+
+    /** Stuck in the Cellarman's round for the Taster, after a Gauger's round that ended `gauged`. */
+    const stuckAfter = (gauged: Ending): void => {
+      reviewed(wrongCode);
+      brew.run('gauge', gauged);
+      brew.run('red', passesOnCode);
+      brew.run('taste-tests', approved);
+      brew.run('implement', noDisk);
+    };
+
+    it('sends survivors the Gauger dismissed back no second time when a person skips the fix of the findings beside them', () => {
+      const { file, line } = survivor;
+      const why = 'ten gives ten either way';
+      stuckAfter(done([{ disposition: 'dismissed', file, line, why }]));
+      const reason = stop();
+      assert.equal(reason?.kind === 'blocked' ? reason.skipsTo : 'none', 'open-pull-request');
+      skip();
+      assert.deepEqual(brew.scheduled(), ['open-pull-request#1']);
+    });
+
+    it('sends survivors the Gauger left unanswered back again after such a skip', () => {
+      stuckAfter(done());
+      skip();
+      assert.deepEqual(brew.scheduled(), ['gauge#3']);
+    });
+  });
+
   describe('with test-first off', () => {
     beforeEach(() => {
       brew.append(testFirstOffPlan());

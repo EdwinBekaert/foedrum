@@ -9,7 +9,7 @@ import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-fil
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Command, Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { type BreweryFiles, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event, MutantRecord, ScheduleRoute } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';
@@ -63,9 +63,24 @@ interface Ran {
   merged?: string;
 }
 
-/** A batch on deep-brew, not ordered yet. `close` closes its store. */
-export function deepBrew() {
-  const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
+/** `files` with `rounds` as the `maxRounds` of deep-brew's Brett step. */
+function withBrettRounds(files: BreweryFiles, rounds: number): BreweryFiles {
+  const route = '"onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }';
+  const recipes = (files.defaults?.recipes ?? []).map((file) => {
+    if (!('text' in file) || !file.path.endsWith('deep-brew.jsonc')) return file;
+    assert.ok(file.text.includes(route), 'the Brett step of deep-brew has no route of one round');
+    return { ...file, text: file.text.replace(route, route.replace('1', String(rounds))) };
+  });
+  return { ...files, defaults: { ...files.defaults, recipes } };
+}
+
+/**
+ * A batch on deep-brew, not ordered yet, whose Brett step may send survivors back `brettRounds`
+ * times. `close` closes its store.
+ */
+export function deepBrew(brettRounds = 1) {
+  const files = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
+  const loaded = loadRecipes(brettRounds === 1 ? files : withBrettRounds(files, brettRounds));
   assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
   const store = openSqliteEventStore(':memory:');
   const log = createCommandLog({ store, recipes: loaded.recipes });
