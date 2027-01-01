@@ -92,16 +92,6 @@ const ticketsOf = (state: State, batch: Batch): string[] => {
   return [own, orderKey({ issue: parent }), ...(claimed ? [orderKey(claimed)] : [])];
 };
 
-/**
- * `ticket` by each name an order of it may have: an alias may name the Brewery `brewery` itself,
- * whose issue has an order by its number alone, and one claimed by that alias by its repository.
- */
-export const namesOf = (ticket: OrderRef, brewery: string | undefined): OrderRef[] => {
-  const { issue, repo } = ticket;
-  const own = brewery !== undefined && (repo === undefined || sameRepo(repo, brewery));
-  return own ? [{ issue }, { issue, repo: brewery }] : [ticket];
-};
-
 /** A batch of an order of `ticket` that runs now, if one does; none of those `idle` says. */
 export const runningBatch = (
   state: State,

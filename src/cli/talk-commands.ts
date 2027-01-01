@@ -3,6 +3,7 @@
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { breweryOf, namesOf } from '../engine/claim-order-of.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import { orderKey, type State } from '../engine/fold.ts';
 import { same } from '../engine/issue-claims.ts';
@@ -11,7 +12,6 @@ import { issueKey } from '../engine/issue-ledger.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
 import {
   type NotNow,
-  namesOf,
   notNowMark,
   notNows,
   readMark,
@@ -53,6 +53,14 @@ export const ticketName = ({ issue, repo }: OrderRef, config: BreweryConfig): st
   const named = Object.entries(config.repositories).find(([name]) => sameRepo(name, repo));
   return `${named?.[1].alias ?? repo}#${issue}`;
 };
+
+/** Every repository of the Brewery, its own first; `repo` is what an order names it by. */
+export const repositoriesIn = ({ brewery = '', repositories }: BreweryConfig) => [
+  { host: brewery, repo: undefined },
+  ...Object.keys(repositories)
+    .filter((repo) => !sameRepo(repo, brewery))
+    .map((repo) => ({ host: repo, repo })),
+];
 
 /** A new nonce tag, and `text` put between it as data: made once the texts it wraps were read. */
 export const dataTag = () => {
@@ -215,8 +223,12 @@ export const rewriteTicket = async (
     try {
       rewriting.keep(readMark(title ?? ticket.title, body));
       const after = await desk.changes(host, order.issue);
-      const edits = editsBetween(before, after, login);
-      const result: Rewrite = { talk: 'rewrite', order, edits };
+      const edits = editsBetween(before, after, login, [
+        ...(body === ticket.body ? [] : ['body' as const]),
+        ...(title === undefined || title === ticket.title ? [] : ['title' as const]),
+      ]);
+      const ofBrewery = breweryOf(order, config.brewery);
+      const result: Rewrite = { talk: 'rewrite', order, edits, ...ofBrewery };
       log.issue(recorded(context, `${command}.rewrite`, order, result), context.now());
     } catch (error) {
       return failed(
@@ -335,7 +347,6 @@ export const readTalks = async (
   config: BreweryConfig,
 ): Promise<Talks> => {
   const { brewery = '' } = config;
-  const repos = [undefined, ...Object.keys(config.repositories)];
   const { held, unread } = await checkedNotNows(state, desk, brewery);
   const heldBack = new Set([...held.map(({ order }) => order), ...unread].map(orderKey));
   const named = (order: OrderRef, title?: string): Named => ({
@@ -346,8 +357,8 @@ export const readTalks = async (
   const unchecked = unread.map((order) => named(order));
   try {
     const listed = await Promise.all(
-      repos.map(async (repo) =>
-        (await desk.talks(repo ?? brewery)).map(({ number, title = '' }) => ({
+      repositoriesIn(config).map(async ({ host, repo }) =>
+        (await desk.talks(host)).map(({ number, title = '' }) => ({
           order: { issue: number, ...(repo === undefined ? {} : { repo }) },
           title,
         })),

@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { OrderRef } from '../schemas/events.ts';
 import { type BatchEffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
+import { namesOf } from './claim-order-of.ts';
 import { orderKey, type State } from './fold.ts';
-import { RewriteEdit } from './talk-rewrites.ts';
+import { OfBrewery, RewriteEdit } from './talk-rewrites.ts';
 
 /** An issue a command opened, with the issues grouped into it: none for a filed one. */
 export const OpenedTicket = z.strictObject({
@@ -13,6 +14,7 @@ export const OpenedTicket = z.strictObject({
   originals: z.array(z.int().positive()),
   /** Of a ticket filed with `--missed-in`: it, and the pull request it names, each `owner/name#n`. */
   miss: z.strictObject({ ticket: z.string(), missed: z.string() }).optional(),
+  brewery: OfBrewery,
 });
 
 /** What a label or a close keeps: the issue. */
@@ -28,6 +30,7 @@ export const TicketChange = z.strictObject({
   was: z.string().nullable(),
   now: z.string(),
   edits: z.array(RewriteEdit).optional(),
+  brewery: OfBrewery,
 });
 export type TicketChange = z.infer<typeof TicketChange>;
 
@@ -62,11 +65,13 @@ export const filedMisses = (state: State): ReadonlySet<string> =>
   );
 
 /**
- * The issues the commands opened, by `orderKey`, each with the issues grouped into it that no later
- * ticket took over.
+ * The issues the commands opened, by `orderKey` of each of their names, each with the issues grouped
+ * into it that no later ticket took over.
  */
 export const openedTickets = (state: State): ReadonlyMap<string, readonly number[]> => {
-  const opened = ofTickets(state);
+  const opened = ofTickets(state).flatMap(({ ticket, originals, brewery }) =>
+    namesOf(ticket, brewery).map((name) => ({ ticket: name, originals })),
+  );
   // The ledger holds the tickets in the order they were kept, so the latest to name an issue wins.
   const holders = new Map(
     opened.flatMap(({ ticket, originals }) =>

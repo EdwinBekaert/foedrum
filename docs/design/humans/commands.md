@@ -299,6 +299,7 @@ What stays the engineer's is refused with why and records nothing, except that a
 
 These commands are a person's from a terminal and, with the right of their kind, the Barkeeper's ([ADR 2228](../../adr/2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md)).
 An `<issue>` or a `<pull-request>` is `<n>` or `#<n>` of the Brewery, or `<alias>#<n>` of a repository foedrum.jsonc names; an alias it does not name is refused before GitHub is read.
+An issue of the Brewery named with an alias of the Brewery is the same ticket as by its number, whichever of the two an order of it was given by.
 `group`, `file`, `label` and `close` write issues with gh's login: each asks whether it may be given before it reaches GitHub, keeps what it did in the ledger, and marks what it writes or finds it there, so the same command run again after a stop halfway finishes it and writes nothing twice.
 Nothing else finishes it.
 The Barkeeper's `--reason` is posted with what those four do; a person gives none, and none is posted.
@@ -315,6 +316,7 @@ A line that looks like a secret is left out of what they post, and of the note `
 - `foedrum file <title> <body> [--repo <alias>] [--missed-in <pull-request>]` opens an issue with no label.
   With `--missed-in`, `<alias>#<n>` or the URL of a pull request of a repository of the Brewery, the body gets the line `Missed in <owner>/<repo>#<number>`, which counts [what a review missed](#what-a-review-missed).
   It is refused where not everyone who reads the issue's repository can read the pull request's, as GitHub says.
+  So is a title, a text or a `--reason` that holds the `owner/name` of another repository of the Brewery which not every such reader can read.
   Run again with the same title, text and pull request, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
   It takes each label without the white space around it, as GitHub does when it makes one.
@@ -348,7 +350,7 @@ An issue of no repository foedrum.jsonc names is refused by each of them, an iss
 
 - `ticket rewrite` is [`talk rewrite`](#a-discussions-commands) for any ticket, through the same code with the same refusals: it is refused unless every part of the ticket was read and its title and text are still those read, and while an order of the ticket runs. Foedrum's marker lines and a Brewery issue's first line stay, and the text counts as the engineer's. A permission rule of the session asks the engineer with the whole command, whatever was handed over.
 - What was read is kept in the Brewery's `.foedrum/ticket-reads/`, and a read writes nothing else.
-- `ticket size` takes a whole number of lines from 1, Foedrum writes the sentence, and no label holds a size. It is refused while an order of the ticket runs; an order that waits for a slot does not run. The edit counts as approved, as a rewrite's does; where GitHub does not tell of it, the command says so.
+- `ticket size` takes a whole number of lines from 1, Foedrum writes the sentence, and no label holds a size. It is refused while an order of the ticket runs; an order that waits for a slot does not run. The edit counts as approved, as a rewrite's does; where GitHub does not tell of it, or does not list it yet, the command exits with 1 and says so.
 - With the right, `ticket size` and `ticket milestone` still ask the engineer, through `foedrum once`, for a ticket that is ordered, that waits for a slot or for another sub-order, or whose labels order it at the next poll.
 - `ticket milestone` also asks when the ticket would meet its repository's intake filter afterwards, whoever added the labels, and says that the change would order it; and when GitHub does not say the labels.
 - `milestone close` is refused while an issue of the milestone is open in any repository, and no right covers it.
@@ -565,7 +567,7 @@ Inside it, `FOEDRUM_SURFACE=discussion` refuses every other command, and outside
 
 - `foedrum talk read` prints the ticket and its comments, as data in nonce tags.
 - `foedrum talk comment <text>` posts a comment that ends in a marker, so no brewer reads it.
-- `foedrum talk rewrite <text> [--title <title>]` replaces the text, and with `--title` the title. It is refused when either changed since the session last read them, and while a batch of an order of the ticket is Ordered, Brewing or Conditioning. Foedrum's marker lines stay, and so does a Brewery issue's first line that names a target repository. The change counts as one the engineer made. Where GitHub took the change and what follows fails, it exits with 1 and says that the ticket was rewritten but not recorded, and the change then counts as one nobody approved.
+- `foedrum talk rewrite <text> [--title <title>]` replaces the text, and with `--title` the title. It is refused when either changed since the session last read them, and while a batch of an order of the ticket is Ordered, Brewing or Conditioning. Foedrum's marker lines stay, and so does a Brewery issue's first line that names a target repository. The change counts as one the engineer made. Where GitHub took the change and what follows fails, or GitHub does not list the change yet, it exits with 1 and says that the ticket was rewritten but not recorded, and the change then counts as one nobody approved.
 - `foedrum talk done` takes `discuss first` off, and `needs-refinement` on a sub-order of an approved plan, and no other label.
 
 A text is one argument, never read from a file; `\n` is a line break and `\\` a backslash.

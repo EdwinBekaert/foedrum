@@ -10,8 +10,9 @@ import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
 import { askedWithAnswer, BROKEN_QUESTION } from '../engine/broken-project.ts';
 import { type CheckSlots, checkSlots, isMergedTree } from '../engine/check-slots.ts';
-import { breweryIssueOf } from '../engine/claim-order-of.ts';
+import { breweryIssueOf, namesOf } from '../engine/claim-order-of.ts';
 import {
+  batchReached,
   calledAs,
   latestBatch,
   type NamedWork,
@@ -694,6 +695,7 @@ const onIssues = async (
           by: context.user(),
           via: context.surface,
           reason: context.barkeeperReason,
+          repositories: [config.brewery ?? [], Object.keys(config.repositories)].flat(),
         },
         place,
       );
@@ -1200,9 +1202,7 @@ const planBlockers = async (
     if ('refused' in place) return refused(place.refused);
     const { host, repo, alias } = place;
     const { issue } = target;
-    // An alias may name the Brewery itself, whose issues are recorded as `#<n>` names them.
-    const foreign =
-      repo === undefined || sameRepo(repo, config.brewery ?? '') ? undefined : { repo, alias };
+    const foreign = repo === undefined ? undefined : { repo, alias };
     const itself =
       foreign === undefined
         ? issue === order
@@ -1764,18 +1764,25 @@ const orderNip = async (
       refused: `${name} is an issue \`foedrum file\` or \`group\` opened: a person orders it`,
     };
   }
-  // The folders of a batch rack archived, which the log holds no more.
-  const of = new RegExp(
-    claim === undefined ? `^${issue}-\\d+$` : `^${claim.alias}-${issue}(-\\d+)?$`,
-  );
-  if ([...archived].some((id) => of.test(id))) {
-    return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
-  }
   const config = claim?.config ?? context.config();
   const nip = rolesOf(config).barkeeperRecipe;
   if (recipe !== nip) return { refused: onlyNip(nip, name) };
   const { brewery } = config;
   if (brewery === undefined) return { refused: NAME_THE_BREWERY };
+  // By every name, since an order of a Brewery issue by an alias of the Brewery is one of it too.
+  for (const each of namesOf(order, brewery)) {
+    const { repo } = each;
+    const alias =
+      repo && Object.entries(config.repositories).find(([of]) => sameRepo(of, repo))?.[1].alias;
+    const ids = repo === undefined ? `${issue}-\\d+` : alias && `${alias}-${issue}(-\\d+)?`;
+    // The folders of a batch rack archived, which the log holds no more.
+    if (ids !== undefined && [...archived].some((id) => new RegExp(`^${ids}$`).test(id))) {
+      return { refused: `${name} had a batch, which rack archived: ${ONLY_NEW}` };
+    }
+    if (batchReached(log.state(), each) !== undefined) return { refused: onlyNip(nip, name) };
+    const decision = log.preview({ ...command, orders: each }, at);
+    if (decision.kind === 'refused') return { refused: decision.reason };
+  }
   let found: NipIssue | undefined;
   try {
     const asked = claim === undefined ? { issue } : { issue, repo: claim.repo };
@@ -3066,8 +3073,16 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: ISSUE_WRITE,
     schema: GroupCommand,
     handler: async ({ title, issues }, context) => {
-      const [alias, ...others] = new Set(issues.map((each) => each.alias));
-      if (others.length > 0) return failed('group', 'one ticket takes issues of one repository');
+      const config = context.config();
+      const [alias] = issues.map((each) => each.alias);
+      const hosts = issues.map((each) => {
+        const place = placeOf(each.alias, config);
+        // An alias that names none is refused below.
+        return 'refused' in place ? each.alias : place.host;
+      });
+      if (new Set(hosts).size > 1) {
+        return failed('group', 'one ticket takes issues of one repository');
+      }
       const originals = [...new Set(issues.map(({ issue }) => issue))].sort((a, b) => a - b);
       if (originals.length < 2) return failed('group', 'name at least two different issues');
       return onIssues('group', alias, context, (on, place) =>

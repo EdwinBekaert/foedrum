@@ -63,6 +63,7 @@ import {
   type Claims,
   claimOrderOf,
   claimsByOrder,
+  namesOf,
   orderRefOf,
 } from './claim-order-of.ts';
 import { effectKey } from './effect-key.ts';
@@ -2840,16 +2841,18 @@ const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> 
   own(map).set(key, value);
 
 // Kept for the ticket, whose later batches take it too, and on each batch it has.
-const withEdits = (state: State, { order, edits }: ApprovedEdits): State => {
-  const ticket = orderKey(order);
-  const all = [...(state.rewrites?.get(ticket) ?? []), ...edits];
-  let { batches } = state;
-  for (const batch of state.batches.values()) {
-    if (orderKey(batch) === ticket) {
-      batches = put(batches, batch.id, { ...batch, approvedEdits: all });
+const withEdits = (state: State, { order, edits, brewery }: ApprovedEdits): State => {
+  let { batches, rewrites = new Map() } = state;
+  for (const ticket of namesOf(order, brewery).map(orderKey)) {
+    const all = [...(rewrites.get(ticket) ?? []), ...edits];
+    rewrites = put(rewrites, ticket, all);
+    for (const batch of state.batches.values()) {
+      if (orderKey(batch) === ticket) {
+        batches = put(batches, batch.id, { ...batch, approvedEdits: all });
+      }
     }
   }
-  return { ...state, batches, rewrites: put(state.rewrites ?? new Map(), ticket, all) };
+  return { ...state, batches, rewrites };
 };
 
 const reject = (reason: string): Rejection => new Rejection(reason);

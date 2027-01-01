@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { breweryOf, namesOf } from '../engine/claim-order-of.ts';
 import type { FoldingCommandLog } from '../engine/command-log.ts';
 import type { IssueCommand } from '../engine/decide.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -15,7 +16,7 @@ import { issueKey, type MilestoneClose, type TicketChange } from '../engine/issu
 import { DEFAULT_OPEN_ORDERS, waitsForOpenSlot } from '../engine/limits.ts';
 import { withoutSecretLines } from '../engine/out-doc-text.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
-import { isOrdered, namesOf, readMark, runningBatch, waitsItsTurn } from '../engine/talk.ts';
+import { isOrdered, readMark, runningBatch, waitsItsTurn } from '../engine/talk.ts';
 import { editsBetween, type RewriteEdit } from '../engine/talk-rewrites.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { parseJson } from '../formats/json.ts';
@@ -35,6 +36,7 @@ import {
   dataTag,
   NO_GITHUB,
   noTicket,
+  repositoriesIn,
   rewriteTicket,
   ticketName,
 } from './talk-commands.ts';
@@ -192,14 +194,6 @@ const rewrite = (at: Ticket, typed: string, title: string | undefined, context: 
   );
 };
 
-/** Every repository of the Brewery, its own first; `repo` is what an order names it by. */
-const repositoriesIn = ({ brewery = '', repositories }: BreweryConfig) => [
-  { host: brewery, repo: undefined },
-  ...Object.keys(repositories)
-    .filter((repo) => !sameRepo(repo, brewery))
-    .map((repo) => ({ host: repo, repo })),
-];
-
 /** The milestone of `host` with that name, if it has one. */
 const milestoneNamed = async (desk: TalkDesk, host: string, name: string) =>
   (await desk.milestones(host)).find(({ title }) => title === name);
@@ -309,6 +303,8 @@ type Change = Extract<TicketCommand, { action: 'size' | 'milestone' }>;
 interface Planned {
   write: () => Promise<void>;
   result: { was: string | null; now: string };
+  /** Whether it changes the text. */
+  edits: boolean;
   said: string;
 }
 
@@ -322,6 +318,7 @@ const planned = async (
     return {
       write: () => desk.edit(host, order.issue, { body }),
       result: { was, now },
+      edits: body !== ticket.body,
       said: `sized ${name}: ${now}`,
     };
   }
@@ -330,6 +327,7 @@ const planned = async (
   return {
     write: () => desk.setMilestone(host, order.issue, to.number),
     result: { was: ticket.milestone ?? null, now: to.title },
+    edits: false,
     said: `put ${name} in the milestone ${to.title}`,
   };
 };
@@ -388,7 +386,8 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     const key = issueKey(`ticket.${input.action}`, order, randomUUID());
     const keep = (edits?: RewriteEdit[]) => {
       const made: TicketChange = { change: input.action, order, ...plan.result };
-      const result = edits === undefined ? made : { ...made, edits };
+      const result =
+        edits === undefined ? made : { ...made, edits, ...breweryOf(order, config.brewery) };
       return answered('ticket', kept(asked, command, { key, result }, plan.said));
     };
     if (input.action === 'milestone') {
@@ -399,9 +398,10 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     const before = await desk.changes(host, order.issue);
     const login = await desk.login();
     await plan.write();
-    let after: typeof before;
+    let edits: RewriteEdit[];
     try {
-      after = await desk.changes(host, order.issue);
+      const after = await desk.changes(host, order.issue);
+      edits = editsBetween(before, after, login, plan.edits ? ['body'] : []);
     } catch (error) {
       const result = keep();
       return result.exitCode === 0
@@ -411,7 +411,7 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
           )
         : result;
     }
-    return keep(editsBetween(before, after, login));
+    return keep(edits);
   });
 };
 
@@ -423,9 +423,8 @@ const ticketAt = (
 ): Ticket | { refused: string } => {
   const place = placeOf(alias, config);
   if ('refused' in place) return place;
-  const { host, repo } = place;
-  // An alias may name the Brewery itself, whose issue is the same ticket as by its number.
-  const order = orderIn({ repo: sameRepo(host, config.brewery ?? '') ? undefined : repo }, issue);
+  const { host } = place;
+  const order = orderIn(place, issue);
   const name = ticketName(order, config);
   const typed = name.replace(/^#/, '');
   return { config, desk, host, order, name, typed };

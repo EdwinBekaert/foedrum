@@ -15,32 +15,53 @@ export const RewriteEdit = z.strictObject({
 });
 export type RewriteEdit = z.infer<typeof RewriteEdit>;
 
+/**
+ * The Brewery's `owner/name`, which a ticket of its own is kept with: an alias may name the Brewery
+ * too, and `namesOf` then finds an order of the ticket by either name.
+ */
+export const OfBrewery = z.string().optional();
+
 /** What the ledger keeps of a rewrite. */
 export const Rewrite = z.strictObject({
   talk: z.literal('rewrite'),
   order: OrderRef,
   edits: z.array(RewriteEdit),
+  brewery: OfBrewery,
 });
 export type Rewrite = z.infer<typeof Rewrite>;
 
 /** What the fold reads of a rewrite or a size in the ledger: the ticket, and the changes made. */
-export const ApprovedEdits = z.object({ order: OrderRef, edits: z.array(RewriteEdit) });
+export const ApprovedEdits = z.object({
+  order: OrderRef,
+  edits: z.array(RewriteEdit),
+  brewery: OfBrewery,
+});
 export type ApprovedEdits = z.infer<typeof ApprovedEdits>;
 
 type Changes = Pick<OrderActivity, 'renamed' | 'edited'>;
 
-/** The changes `login` made between two reads of a ticket's. */
-export const editsBetween = (before: Changes, after: Changes, login: string): RewriteEdit[] => {
+/**
+ * The changes `login` made between two reads of a ticket's, of which it `wrote` these. Throws when
+ * GitHub does not list each yet: one left out would count as nobody's approved change.
+ */
+export const editsBetween = (
+  before: Changes,
+  after: Changes,
+  login: string,
+  wrote: readonly RewriteEdit['what'][],
+): RewriteEdit[] => {
   const added = (what: RewriteEdit['what'], now: Changes['edited'], then: Changes['edited']) =>
     now.flatMap(({ by, at }) =>
       by !== undefined && same(by, login) && !then.some((old) => old.by === by && old.at === at)
         ? [{ what, by, at }]
         : [],
     );
-  return [
+  const edits = [
     ...added('title', after.renamed, before.renamed),
     ...added('body', after.edited, before.edited),
   ];
+  if (wrote.every((each) => edits.some(({ what }) => what === each))) return edits;
+  throw new Error('GitHub does not list it as a new change yet');
 };
 
 /** A filter of the changes GitHub tells of one `what`: those none of `edits` is. */
