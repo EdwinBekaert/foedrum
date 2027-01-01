@@ -81,6 +81,22 @@ describe('doctor and the models of the levels in use', () => {
     assert.deepEqual(same(await doctorOn(breweryOf(), machine().exec)), []);
   });
 
+  it('a review level models.jsonc does not have is a problem doctor names', async () => {
+    const team = {
+      models: { light: 'haiku', standard: 'sonnet', strong: 'opus' },
+      efforts: { small: 'low', moderate: 'medium', larger: 'high' },
+    };
+    const config = { agent: 'team', review: { model: 'extreme', effort: 'full' } };
+    const { diagnosis } = await doctorOn(breweryOf({ config, models: { team } }), machine().exec);
+    const said = diagnosis.problems
+      .filter(({ required }) => required)
+      .map(({ what, fix }) => `${what}: ${fix}`)
+      .filter((line) => /^foedrum\.jsonc: review\b/.test(line));
+    assert.equal(said.length, 2, JSON.stringify(diagnosis.problems));
+    assert.match(said.join('\n'), /"team".*\bextreme\b/);
+    assert.match(said.join('\n'), /"team".*\bfull\b/);
+  });
+
   it('says a Fable model may be billed to usage credits without a question when a step in use runs on it, and not when none does', async () => {
     const files = {
       'recipes/think.jsonc': recipeText('think', [

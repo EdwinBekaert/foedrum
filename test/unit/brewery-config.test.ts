@@ -47,6 +47,27 @@ describe('BreweryConfig', () => {
     assert.equal(accepted({ repositories: {} }), true);
   });
 
+  it('takes a review key with a level, an effort, both or neither', () => {
+    for (const review of [
+      {},
+      { model: 'light' },
+      { effort: 'full' },
+      { model: 'strong', effort: 'larger' },
+    ]) {
+      assert.equal(accepted(config({}, { review })), true, JSON.stringify(review));
+    }
+  });
+
+  it('refuses a level, an effort and a field the review key does not know, each at its path', () => {
+    const review = { model: 'opus', effort: 'high', efort: 'full' };
+    const issues = BreweryConfig.safeParse(config({}, { review })).error?.issues ?? [];
+    assert.deepEqual(issues.map(({ path }) => path.join('.')).sort(), [
+      'review',
+      'review.effort',
+      'review.model',
+    ]);
+  });
+
   it('takes webAccess as a yes or a no', () => {
     assert.equal(accepted(config({}, { webAccess: false })), true);
     assert.equal(accepted(config({}, { webAccess: 'no' })), false);
