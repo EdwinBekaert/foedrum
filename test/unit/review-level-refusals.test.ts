@@ -90,6 +90,11 @@ describe("the review key's level among the levels in use", () => {
     assert.deepEqual(levelsInUse(['light'], config, 'claude_sub'), ['light', 'extreme', 'strong']);
   });
 
+  it('is one of the agent foedrum.jsonc names, not only of the default one', () => {
+    const named = webCliConfig({ agent: 'team', review: { model: 'extreme' } });
+    assert.deepEqual(levelsInUse(['light'], named, 'team'), ['light', 'extreme', 'strong']);
+  });
+
   it('is none of another agent', () => {
     assert.deepEqual(levelsInUse(['light'], config, 'other'), ['light']);
   });
