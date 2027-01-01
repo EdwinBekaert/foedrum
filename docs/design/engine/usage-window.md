@@ -79,7 +79,8 @@ They record no limit or refused key, so what they meet holds no agent back.
 
 - An agent is **out** when a brewer step of the Brewery's or a default recipe, or the Barkeeper's session (unless the Barkeeper is turned off), asks for it by name, it has a backup, and it cannot serve the level asked.
   The line is `claude_sub is out, running on claude_api`.
-  It says ` for <levels>` after `out` where not every level asked of that agent is out, as with a limit of one model family, and has no `, running on …` where none of the chain can serve.
+  It says ` for <levels>` after `out` where not every level asked of that agent is out for the same reason, as with a limit of one model family, one line for each reason, and has no `, running on …` where none of the chain can serve.
+  A line of its own, `claude_sub is out for the Barkeeper, running on claude_spare`, says so where the Barkeeper's session passes over the backup that the steps of its level run on, since that one has no word for the session's effort.
   It goes once the agent can serve again.
 - A person must put right an agent in use, backups and the Barkeeper's included, whose `claude` is not installed or not logged in, or else whose key was refused and no later attempt of it recorded output tokens.
   Such an agent stands under what waits on the engineer, with why and the fix, also while it is tried again after the 15 minutes.

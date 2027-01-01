@@ -50,6 +50,7 @@ import type { CliResult } from './run.ts';
 import {
   attemptClone,
   barkeeperChoice,
+  barkeeperModel,
   barkeeperTurnedOff,
   baseRef,
   githubHostname,
@@ -237,12 +238,7 @@ const sessionOn = async (
   chain: AgentChain,
   { agents, name, brewer }: ReturnType<typeof modelAndEffort>,
 ) => {
-  const picked = await chain({
-    asked: name,
-    agents,
-    model: ({ models, efforts }) =>
-      efforts[brewer.effort] === undefined ? undefined : models[brewer.model],
-  });
+  const picked = await chain({ asked: name, agents, model: barkeeperModel(brewer) });
   const agent = agentOf(agents, picked.agent ?? name) as Agent;
   return {
     model: modelOf(agent, brewer),

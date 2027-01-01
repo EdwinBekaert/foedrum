@@ -110,12 +110,20 @@ export type StuckCommand = z.infer<typeof StuckCommand>;
 const Day = z.iso.date('Must be a day as YYYY-MM-DD');
 
 /** `foedrum brewers`: each brewer's attempts, outcomes, Stuck batches and tokens. */
-export const BrewersCommand = z.strictObject({
-  command: z.literal('brewers'),
-  /** `--since` and `--until`: only the attempts that started on these days or between them. */
-  since: Day.optional(),
-  until: Day.optional(),
-});
+export const BrewersCommand = z
+  .strictObject({
+    command: z.literal('brewers'),
+    /** `--since` and `--until`: only the attempts that started on these days or between them. */
+    since: Day.optional(),
+    until: Day.optional(),
+  })
+  .refine(({ since, until }) => since === undefined || until === undefined || since <= until, {
+    path: ['since'],
+    error: ({ input }) => {
+      const { since, until } = input as { since: string; until: string };
+      return `${since} is after --until ${until}, so the period holds no day`;
+    },
+  });
 export type BrewersCommand = z.infer<typeof BrewersCommand>;
 
 export const LensesCommand = z.strictObject({ command: z.literal('lenses') });

@@ -11,7 +11,8 @@ A refused key that has a backup stands nowhere as something the engineer must pu
 ### One reading of the chain's answers
 - `foedrum status`, `foedrum barkeeper --json` and the Barkeeper's start text read which agent is out from the backup chain itself, so they say what a start would find.
 - **An agent is out** when a brewer step of the Brewery's or a default recipe, or the Barkeeper's session, asks for it by name, it has a backup, and it cannot serve the level asked.
-  The line is `<agent> is out, running on <backup>`, with ` for <levels>` where not every level asked of it is out, and without `, running on …` where none of the chain can serve.
+  The line is `<agent> is out, running on <backup>`, with ` for <levels>` where not every level asked of it is out for the same reason, one line for each reason, and without `, running on …` where none of the chain can serve.
+  Where the Barkeeper's session passes over the backup that the steps of its level run on, a line ` for the Barkeeper` names its own.
 - **A person must put right** an agent in use, backups included, that has no `claude` or no login, or else a refused key that no later reply of that agent cleared.
   It stands under what waits on the engineer, also once the 15 minutes of ADR 1599b have passed and the key is tried again.
   An agent that is only out of tokens does not, since the limit ends by itself.
@@ -26,7 +27,7 @@ A refused key that has a backup stands nowhere as something the engineer must pu
 - `foedrum replay` ends the finished line of an attempt that ran on a backup with `, agent <name>, asked for <name>`.
 - Doctor lists the backups of each brewer step's agent under its line, in the order they are tried.
 - `foedrum brewers` also gives the tokens per agent, counting an attempt for the agent it ran on.
-- `--since` and `--until` take a day as `YYYY-MM-DD` in the machine's time zone, both included, and count the attempts that started in that period.
+- `--since` and `--until` take a day as `YYYY-MM-DD` in the machine's time zone, both included, and count the attempts that started in that period; a `--since` after `--until` is refused.
 
 ## Consequences
 - `status`, where an agent has a backup, and `barkeeper --json` run `claude --version` and `claude auth status` outside any sandbox, as serve does, and no ask starts a model.

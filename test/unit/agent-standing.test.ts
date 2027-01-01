@@ -8,6 +8,7 @@ import { after, describe, it } from 'node:test';
 import { brewerReport } from '../../src/cli/brewer-report.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { utcMinute } from '../../src/engine/wall-clock.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import {
   AUTH,
@@ -44,6 +45,7 @@ describe('what the commands say of the agents', () => {
   const overviewOf = async (brewery: string, exec: ExecProcess = machine().exec) =>
     JSON.parse(await commandOn(brewery, ['barkeeper', '--json'], exec)) as {
       waits: { agent?: string; why?: string }[];
+      agentsOut?: { said: string; why: string }[];
       agentsUnread?: string;
     };
   const waiting = async (brewery: string, exec?: ExecProcess) =>
@@ -59,6 +61,38 @@ describe('what the commands say of the agents', () => {
     const out = await commandOn(brewery, ['status'], machine().exec);
 
     assert.match(out, /^claude_sub is out for strong, running on claude_api$/m);
+  });
+
+  it('names each limit and its own retry time, when those of two model families hold', async () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+    const [sonnetEnds, opusEnds] = [inHours(2), inHours(5)];
+    const limit = { kind: 'window', resets: 'Jan 5, 3:45pm (Europe/Brussels)' } as const;
+    const brewery = breweryOf({
+      models: backed,
+      runs: [
+        {
+          at: now(),
+          outOfTokens: { ...limit, limit: 'Opus', models: 'opus', resetsAt: opusEnds },
+        },
+        {
+          at: now(),
+          outOfTokens: { ...limit, limit: 'Sonnet', models: 'sonnet', resetsAt: sonnetEnds },
+        },
+      ],
+    });
+
+    const { agentsOut = [] } = await overviewOf(brewery);
+
+    assert.deepEqual(
+      agentsOut.map(({ said, why }) => [said, /(Opus|Sonnet).* after (.*)$/.exec(why)?.slice(1)]),
+      [
+        [
+          'claude_sub is out for standard, running on claude_api',
+          ['Sonnet', utcMinute(sonnetEnds)],
+        ],
+        ['claude_sub is out for strong, running on claude_api', ['Opus', utcMinute(opusEnds)]],
+      ],
+    );
   });
 
   it('asks claude nothing for status where no agent has a backup', async () => {
@@ -151,7 +185,7 @@ describe("the Barkeeper's session on a chain with no easy pick", () => {
     return made.open();
   };
 
-  it("passes over a backup that has no word for the session's effort", async () => {
+  it("passes over a backup that has no word for the session's effort, and names the one it runs on", async () => {
     const start = await opened(
       {
         claude_sub: { backup: 'thin' },
@@ -163,6 +197,7 @@ describe("the Barkeeper's session on a chain with no easy pick", () => {
     );
 
     assert.equal(flagValue(start.args, '--model'), 'spare-strong');
+    assert.match(start.prompt, /^- claude_sub is out for the Barkeeper, running on spare: /m);
   });
 
   it('opens on its own agent when none of the chain can serve, and says that it is out', async () => {

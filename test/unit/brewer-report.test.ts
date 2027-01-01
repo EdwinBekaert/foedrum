@@ -553,6 +553,15 @@ describe('foedrum brewers, the tokens by agent and over a period', () => {
       }
     }
   });
+
+  it('refuses a period whose first day is after its last, and names both days', async () => {
+    const result = await brewers([], '--since', '2027-02-01', '--until', '2026-01-01');
+    const oneDay = await brewers([], '--since', '2026-01-01', '--until', '2026-01-01');
+
+    assert.notEqual(result.exitCode, 0);
+    assert.match(result.stderr, /2027-02-01.*2026-01-01/);
+    assert.equal(oneDay.exitCode, 0, oneDay.stderr);
+  });
 });
 
 describe('brewerSource', () => {

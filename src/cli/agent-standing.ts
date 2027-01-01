@@ -15,12 +15,13 @@ import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { resolveExecutable } from '../platform/executables.ts';
 import { type ExecProcess, execProcess } from '../platform/processes.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
-import { type Agents, DEFAULT_AGENT, ModelLevel } from '../schemas/models.ts';
+import { type Agent, type Agents, DEFAULT_AGENT, ModelLevel } from '../schemas/models.ts';
 import { brewerForcedEnv } from '../schemas/runner-env.ts';
 import { type AgentChain, createAgentChain, passedWhy } from './agent-chain.ts';
 import {
   agentsInUse,
   barkeeperChoice,
+  barkeeperModel,
   barkeeperTurnedOff,
   mergedModels,
   readBreweryConfig,
@@ -72,6 +73,13 @@ export const chainOn = (
     events: (after) => log().filter(({ id }) => id > after),
   });
 
+/** An agent asked for by name at a level, and the model an agent of its chain would run that on. */
+interface Ask {
+  agent: string;
+  level: ModelLevel;
+  model: (agent: Agent) => string | undefined;
+}
+
 /** The standing of the agents in use; without `waiting`, only which are out. */
 export const standingOf = async (
   chain: AgentChain,
@@ -82,40 +90,64 @@ export const standingOf = async (
 ): Promise<Standing> => {
   const fallback = config.agent ?? DEFAULT_AGENT;
   const barkeeper = barkeeperTurnedOff(config) ? undefined : barkeeperChoice(config);
-  const asked = [
-    ...stepLevels.map(({ agent = fallback, model }) => ({ agent, model })),
-    ...(barkeeper === undefined ? [] : [{ agent: barkeeper.agent, model: barkeeper.brewer.model }]),
+  const own =
+    barkeeper === undefined
+      ? undefined
+      : {
+          agent: barkeeper.agent,
+          level: barkeeper.brewer.model,
+          model: barkeeperModel(barkeeper.brewer),
+        };
+  const asked: Ask[] = [
+    ...stepLevels.map(({ agent = fallback, model: level }) => ({
+      agent,
+      level,
+      model: (each: Agent) => each.models[level],
+    })),
+    ...(own === undefined ? [] : [own]),
   ];
 
+  /** What runs instead of the agent of `ask`, and why, while that one is out for it. */
+  const outFor = async ({ agent: head, model }: Ask) => {
+    const { agent: instead, passed } = await chain({ asked: head, agents, model });
+    const [first] = passed;
+    return first?.name === head ? { instead, why: passedWhy(first) } : undefined;
+  };
   const out: Standing['out'] = [];
+  const say = (head: string, which: string, instead: string | undefined, why: string): void => {
+    const runs = instead === undefined ? '' : `, running on ${instead}`;
+    out.push({
+      agent: head,
+      ...(instead === undefined ? {} : { instead }),
+      said: `${head} is out${which}${runs}`,
+      why,
+    });
+  };
   for (const head of new Set(asked.map(({ agent }) => agent))) {
-    const levels = ModelLevel.options.filter((level) =>
-      asked.some(({ agent, model }) => agent === head && model === level),
+    const asks = ModelLevel.options.flatMap(
+      (each) => asked.find(({ agent, level }) => agent === head && level === each) ?? [],
     );
-    // A limit of one model family puts the agent out for its levels alone.
-    const groups = new Map<string | undefined, { levels: ModelLevel[]; why: string }>();
-    for (const level of levels) {
-      const { agent: instead, passed } = await chain({
-        asked: head,
-        agents,
-        model: (each) => each.models[level],
-      });
-      const [first] = passed;
-      if (first?.name !== head) continue;
-      const group = groups.get(instead) ?? { levels: [], why: passedWhy(first) };
-      group.levels.push(level);
-      groups.set(instead, group);
+    // A limit of one model family puts the agent out for its levels alone. Each reason stands apart:
+    // it has its own retry time, and the start text cuts a long one.
+    const groups: { levels: ModelLevel[]; instead: string | undefined; why: string }[] = [];
+    for (const ask of asks) {
+      const found = await outFor(ask);
+      if (found === undefined) continue;
+      const same = groups.find(
+        ({ instead, why }) => instead === found.instead && why === found.why,
+      );
+      if (same === undefined) groups.push({ levels: [ask.level], ...found });
+      else same.levels.push(ask.level);
     }
-    for (const [instead, group] of groups) {
-      const which = group.levels.length === levels.length ? '' : ` for ${listed(group.levels)}`;
-      const runs = instead === undefined ? '' : `, running on ${instead}`;
-      out.push({
-        agent: head,
-        ...(instead === undefined ? {} : { instead }),
-        said: `${head} is out${which}${runs}`,
-        why: group.why,
-      });
+    for (const { levels, instead, why } of groups) {
+      say(head, levels.length === asks.length ? '' : ` for ${listed(levels)}`, instead, why);
     }
+    // The Barkeeper's session may pass over a backup that a step of its level runs on.
+    if (own?.agent !== head || asks.includes(own)) continue;
+    const found = await outFor(own);
+    const ofSteps = groups.find(({ levels }) => levels.includes(own.level));
+    if (found === undefined || ofSteps?.instead === found.instead) continue;
+    say(head, ' for the Barkeeper', found.instead, found.why);
   }
   if (!waiting) return { out, waiting: [] };
 
