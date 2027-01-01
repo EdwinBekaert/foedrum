@@ -146,6 +146,27 @@ describe('a recipe named with its version', () => {
     assert.equal(brewers.find('default/mild', 'brew')?.brewer.name, 'idler');
   });
 
+  it('keeps the versions of two names of one repository and commit apart', () => {
+    const limited = (name: string, concurrency: number) =>
+      recipeFile(name, [brewerStep('brew', 'cellarman', LIGHT), { action: 'openPullRequest' }], {
+        testFirst: false,
+        concurrency,
+      });
+    const files = brewery({ recipes: [limited('mild', 2), limited('porter', 2)] });
+    const reads = projectReads();
+    reads.set(SITE, SITE_AT, ownFiles({ recipes: [limited('mild', 1), limited('porter', 1)] }));
+    const { recipes } = projectShelf(loadedFrom(files), {
+      brewery: files,
+      unsandboxed: false,
+      counts: () => true,
+      reads,
+    });
+    const asked = { repo: SITE, commit: SITE_AT };
+
+    assert.equal(recipes.find('brewery/porter', asked)?.concurrency, 2);
+    assert.equal(recipes.find('brewery/mild', asked)?.concurrency, 2);
+  });
+
   it('is kept by a running batch when the Brewery turned off a brewer it uses since', () => {
     const files = brewery({
       brewers: [brewerFile('brewmaster', {}), brewerFile('spare', {})],
@@ -188,6 +209,25 @@ describe("a repository's list", () => {
 
     assert.ok(list && 'choices' in list);
     assert.deepStrictEqual(list.choices.map(({ name }) => name).sort(), ['breakdown', 'stout']);
+  });
+
+  it('is broken when a recipe of its files needs a brewer the Brewery turned off', () => {
+    const files = brewery({ brewers: [brewerFile('spare', {})] });
+    const reads = projectReads();
+    reads.set(SITE, SITE_AT, ownFiles({ recipes: [builds('porter', 'spare')] }));
+    const turnedOff = { brewers: ['spare'] };
+    const { brewers } = projectShelf(loadedFrom(files, turnedOff), {
+      brewery: files,
+      turnedOff,
+      unsandboxed: false,
+      counts: () => true,
+      reads,
+    });
+
+    const list = brewers.building?.({ ...asked, counted: true });
+
+    assert.ok(list && 'broken' in list, JSON.stringify(list));
+    assert.match(list.broken, /spare/);
   });
 
   it('is empty from step brewers that list none', () => {
@@ -429,6 +469,34 @@ describe('the tally of a walk, per version of a recipe', () => {
 
   it("counts a Brewing batch against its own repository's version alone", () => {
     const { tally, entry } = walk(brewingPorter('site-5', SITE));
+
+    assert.deepStrictEqual(tally.hold(entry(10)), held);
+    assert.equal(tally.hold(entry(11)), undefined);
+  });
+
+  it("counts an Ordered batch it will route against its own repository's version", () => {
+    const subOrders = [
+      { issue: 10, repo: SITE },
+      { issue: 11, repo: APP },
+    ];
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: 'site-7', order: { issue: 7, repo: SITE } }),
+      eventBuilders['effect.applied']({ key: '["site-7","order.issue"]', result: 20 }),
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 } }),
+      eventBuilders['order.decomposed']({ batchId: '1-1', subOrders }),
+    ]);
+    const listed = [10, 11, 20].map((issue) => targetIssue(issue, ['recipe:porter']));
+    const commits = new Map([
+      [APP, HEAD],
+      [SITE, SITE_AT],
+    ]);
+    const tally = startTally(state, listed, limitsOf(10, ownPorters().recipes, both), commits);
+    const entry = (issue: number) => ({
+      order: { issue: 1 },
+      created: '2026-12-24T12:00:00.000Z',
+      source: 0,
+      subOrder: { issue, parentBatchId: '1-1' },
+    });
 
     assert.deepStrictEqual(tally.hold(entry(10)), held);
     assert.equal(tally.hold(entry(11)), undefined);

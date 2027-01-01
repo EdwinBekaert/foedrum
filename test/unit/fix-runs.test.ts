@@ -6,7 +6,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { createFixRuns, type FixRepository } from '../../src/engine/fix-runs.ts';
 import type { FixResult, FixSession } from '../../src/engine/fix-session.ts';
-import { fixesOf, fixKey } from '../../src/engine/fixes.ts';
+import { approvedFix, fixesOf, fixKey } from '../../src/engine/fixes.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { branchPushes } from '../../src/engine/pull-request.ts';
 import { presentHead } from '../../src/engine/review-verdict.ts';
@@ -174,6 +174,29 @@ describe('the fix runs of serve', () => {
 
     assert.equal(fix().change, undefined);
     assert.match(why(), /longer than 60000 characters/);
+  });
+
+  it('keeps a change of exactly 60,000 characters', async () => {
+    const patch = `${PATCH}${'+'.repeat(60_000 - PATCH.length)}`;
+    await polled({ session: async () => ({ kind: 'done', commit: COMMIT, patch }) });
+
+    assert.equal(fix().change?.commit, COMMIT, JSON.stringify(fix().end));
+  });
+
+  it('records no change of commits the secret scan finds something in', async () => {
+    const found = { commit: COMMIT, place: 'README.md', kind: 'GitHub token' };
+    await polled({ at: repository({ secretScan: async () => [found] }) });
+
+    assert.equal(fix().change, undefined);
+    assert.match(why(), /looks like a secret.*GitHub token in README\.md/);
+  });
+
+  it('takes no commit for approved while its fix waits for the answer', () => {
+    events.push(...approved.slice(0, 2));
+    assert.equal(approvedFix(fold(events), 'b1', COMMIT), false);
+
+    events.push(...approved.slice(2));
+    assert.equal(approvedFix(fold(events), 'b1', COMMIT), true);
   });
 
   it("reads the Brewery's test map of the repository, where it keeps one", async () => {

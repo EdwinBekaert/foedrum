@@ -182,6 +182,12 @@ describe("claude's flags, tools and texts stay inside its object", () => {
     );
   });
 
+  it("keeps the key file's field name inside the object too", () => {
+    const field = ['peer', 'To', 'ken'].join('');
+
+    trips(inSource(`const key = record.${field};`), field);
+  });
+
   it('lists every flag of the command lines claude’s object builds, and every tool of its rules', () => {
     const rights = {
       allow: [
