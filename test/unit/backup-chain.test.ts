@@ -3,20 +3,27 @@
 // clock, a fake claude that answers its version and login, and fake sessions. No process starts.
 
 import assert from 'node:assert/strict';
-import { basename } from 'node:path';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { basename, isAbsolute, join } from 'node:path';
 import { describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { type Opened, wireDriver } from '../../src/cli/driver-wiring.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
+import { type ServeShellOptions, serveShell } from '../../src/cli/serve-shell.ts';
 import {
   type AttemptEnd,
   type AttemptFacts,
   settleAttempt,
 } from '../../src/engine/brewer-runner.ts';
+import { FOEDRUM_DEFAULTS } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { AUTH, agentBrewery, answered, machine, serveStart } from '../helpers/agent-checks.ts';
+import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
 import { recipeFile } from '../helpers/brewery-files.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -36,7 +43,8 @@ import {
   WEB_CLONE,
 } from '../helpers/project-serve.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-import { brewer, serveInputs } from '../helpers/serve-brewery.ts';
+import { verdictBrewery, webConfig } from '../helpers/review-verdict.ts';
+import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { lensFile } from '../helpers/shelf.ts';
 
@@ -270,16 +278,23 @@ describe('a step and its agent’s backup chain', () => {
       ),
     );
 
+    // The second order finds both agents held and has no attempt of its own to quote.
+    await c.brew(13);
+
     assert.deepStrictEqual(c.agents('12-1'), ['claude_sub', 'claude_api']);
-    const lane = c.lane('12-1');
-    assert.equal(lane?.kind, 'stuck', c.cellar.story());
-    const said = [
-      JSON.stringify(lane),
-      ...(f.api.comments.get(`${BREWERY}#12`) ?? []).map(({ body }) => body.replace(/[`*\\]/g, '')),
-    ].join('\n');
-    assert.match(said, /claude_sub/);
-    assert.ok(said.includes(resets), said);
-    assert.match(said, /claude_api[^\n]*key[^\n]*refused/);
+    assert.deepStrictEqual(c.agents('13-1'), []);
+    for (const issue of [12, 13]) {
+      const lane = c.lane(`${issue}-1`);
+      assert.equal(lane?.kind, 'stuck', c.cellar.story());
+      const said = [
+        JSON.stringify(lane).replaceAll('\\n', '\n'),
+        ...(f.api.comments.get(`${BREWERY}#${issue}`) ?? []).map(({ body }) =>
+          body.replace(/[`*\\]/g, ''),
+        ),
+      ].join('\n');
+      assert.match(said, new RegExp(`claude_sub[^\\n]*${resets}`));
+      assert.match(said, /claude_api[^\n]*key[^\n]*refused/);
+    }
   });
 
   it('a refused key moves on to the backup and waits on the engineer', async () => {
@@ -439,7 +454,7 @@ describe('a step and its agent’s backup chain', () => {
     c.onTap('12-1');
   });
 
-  it('a small fix, a review and the sanitizer run on the default’s backup while the default is out', async () => {
+  it('the sanitizer runs on the default’s backup while the default is out', async () => {
     const claude = fakeClaude();
     claude.state.loggedIn = false;
     const setup = projectSetup(f.dir.path, {
@@ -520,6 +535,7 @@ describe('a step and its agent’s backup chain', () => {
   it('gives a session resumed on its own agent no leave to switch the account', async () => {
     const claude = fakeClaude();
     const setup = projectSetup(f.dir.path, {
+      models: agentsFile(PAIR),
       files: brewery({
         recipes: [stoutOf([['brew']])],
         brewers: [
@@ -548,6 +564,180 @@ describe('a step and its agent’s backup chain', () => {
     const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 2).plan);
     assert.ok(args.includes('--resume'), args.join(' '));
     assert.ok(!args.includes('--allow-account-switch'), args.join(' '));
+  });
+});
+
+// A small fix and a review are sessions of their own, no recipe steps: serve runs them through the
+// sessions serveShell builds.
+describe('a session beside the recipe while the default agent is out', () => {
+  const w = verdictBrewery();
+  const API_SETTINGS = { apiKeyHelper: '/home/ann/bin/api-key-helper' };
+
+  const out = () => {
+    const claude = fakeClaude();
+    claude.state.loggedIn = false;
+    const inputs = serveInputs();
+    const made = serveSetup({
+      ...inputs,
+      files: {
+        ...inputs.files,
+        config: webConfig(),
+        local: local({ workRoot: w.f.dir.path }),
+        models: agentsFile(PAIR),
+        brewery: {
+          ...inputs.files.brewery,
+          brewers: [
+            ...inputs.files.brewery.brewers,
+            {
+              path: 'brewers/finer-fine.md',
+              text: readFileSync(join(FOEDRUM_DEFAULTS, 'brewers', 'finer-fine.md'), 'utf8'),
+            },
+          ],
+        },
+      },
+    });
+    assert.ok(made.kind === 'ready', made.kind === 'refused' ? made.problems.join('\n') : '');
+    const workRoot = w.f.dir.path;
+    w.f.setup = { ...made.setup, workRoot, stateWorktree: stateWorktreePath(workRoot) };
+    /** Answers an ask of claude's version or login, and any other command with nothing. */
+    const exec: ExecProcess = async (file, args, options) =>
+      args[0] === 'auth' || args[0] === '--version'
+        ? claude.exec('claude', args, options)
+        : answered(0, '');
+    return { exec };
+  };
+
+  /** serveShell over `git`, every process and brewer of it a fake. */
+  const shellOf = (git: Git, more: Partial<ServeShellOptions>, exec: ExecProcess) =>
+    serveShell(w.f.setup, {
+      root: 'brewery',
+      git,
+      out: () => {},
+      listen: () => {},
+      checkout: () => undefined,
+      gh: async () => answered(1, ''),
+      checks: {
+        exec,
+        platform: 'linux',
+        findBwrap: () => '/usr/bin/bwrap',
+        realPath: (path: string) => path,
+        gitDirOf: () => undefined,
+        home: '/home/brewer',
+      },
+      ...more,
+    });
+
+  it('a small fix runs on the default’s backup while the default is out', async () => {
+    const { exec } = out();
+    const plans: AttemptPlan[] = [];
+    const git: Git = async (cwd, args) => {
+      if (args.includes('--show-object-format')) return ok(`${join(cwd, '.git')}\nsha1\n`);
+      if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
+      if (args.includes('--show-toplevel')) return ok(`${cwd}\n`);
+      if (args.includes('worktree') && args.includes('add')) {
+        const path = args.find((arg) => isAbsolute(arg));
+        if (path !== undefined) mkdirSync(path, { recursive: true });
+      }
+      return args.includes('rev-parse') ? ok(`${w.head()}\n`) : ok();
+    };
+    const { fixSession } = shellOf(
+      git,
+      {
+        headless: () => (plan) => ({
+          start: (attempt) => ({
+            ended: plan(attempt).then((made) => {
+              plans.push(made);
+              return { ending: { kind: 'failed', retryable: false, reason: 'no fix' } };
+            }),
+            stop: () => {},
+          }),
+          progress: () => undefined,
+        }),
+      },
+      exec,
+    );
+    assert.ok(fixSession, 'serveShell gives no fix session');
+    await w.serve({ exec });
+    const ordered = await w.cli(['fix', w.target(), 'finer-fine', 'one sentence in the help'], {
+      brewers: () => ({
+        brewers: [{ name: 'finer-fine', path: join(FOEDRUM_DEFAULTS, 'brewers', 'finer-fine.md') }],
+        step: () => undefined,
+      }),
+    });
+    assert.equal(ordered.exitCode, 0, ordered.stderr);
+
+    let running: ReturnType<typeof fixSession> | undefined;
+    await w.serve(
+      {
+        exec,
+        fixSession: (request, signal) => {
+          running = fixSession(request, signal);
+          return running;
+        },
+      },
+      {
+        each: async () => {
+          await running;
+        },
+      },
+    );
+
+    const [plan] = plans;
+    assert.match(plan?.call.model ?? '', /^api-/, w.f.lines.join('\n'));
+    assert.deepStrictEqual(plan?.permissions.agentSettings, API_SETTINGS);
+  });
+
+  it('a review runs on the default’s backup while the default is out', async () => {
+    const { exec } = out();
+    const runs: { model: string | undefined; apiKeyHelper: unknown }[] = [];
+    const { git } = fakeGit((cwd, args) => {
+      if (args.includes('--git-common-dir')) return ok(`${join(cwd, '.git')}\n`);
+      if (args.includes('merge-base') || args.includes('rev-parse')) return ok(`${w.head()}\n`);
+      return undefined;
+    });
+    const { reviewSession } = shellOf(
+      git,
+      {
+        review: async (file, args, options) => {
+          if (args[0] === 'auth' || args[0] === '--version') return exec(file, args, options);
+          const settingsFile = args[args.indexOf('--settings') + 1] ?? '';
+          const settings = JSON.parse(readFileSync(settingsFile, 'utf8')) as {
+            apiKeyHelper?: string;
+          };
+          runs.push({
+            model: args[args.indexOf('--model') + 1],
+            apiKeyHelper: settings.apiKeyHelper,
+          });
+          return answered(1, '');
+        },
+      },
+      exec,
+    );
+    assert.ok(reviewSession, 'serveShell gives no review session');
+    await w.serve({ exec });
+    await w.review();
+
+    let running: ReturnType<typeof reviewSession> | undefined;
+    await w.serve(
+      {
+        exec,
+        reviewSession: (request, signal) => {
+          running = reviewSession(request, signal);
+          return running;
+        },
+      },
+      {
+        each: async () => {
+          await running;
+        },
+      },
+    );
+
+    assert.deepStrictEqual(
+      runs,
+      [{ model: 'api-strong', apiKeyHelper: API_SETTINGS.apiKeyHelper }],
+      w.f.lines.join('\n'),
+    );
   });
 });
 
