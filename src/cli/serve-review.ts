@@ -14,6 +14,7 @@ import { passed } from '../checks/gravity.ts';
 import { checksEnv, runSetup, setupRunOf } from '../checks/setup.ts';
 import { buildBrewerEnv } from '../engine/brewer-env.ts';
 import type { ReviewSession } from '../engine/review-session.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ExecProcess, ExecResult } from '../platform/processes.ts';
@@ -72,8 +73,11 @@ export const reviewSessionOf = ({
   setupExec,
   platform,
 }: ReviewSessionDeps): ReviewSession => {
-  const { workRoot, models, brewerEnv } = setup;
-  return async ({ inputs, pullRequest, head, files, followUp, left, rules }, signal) => {
+  const { workRoot, brewerEnv } = setup;
+  return async (
+    { inputs, pullRequest, head, files, followUp, left, rules, settings: asNow },
+    signal,
+  ) => {
     try {
       // The setup runs the pull request's code, and a request may be in the log without the
       // command's own check of this machine.
@@ -81,8 +85,13 @@ export const reviewSessionOf = ({
         throw new Error("native Windows has no OS sandbox to run the pull request's code in");
       }
       const { repo, number } = pullRequestOf(pullRequest);
+      // Where the repository lives is bound at start; its setup and tools and the agent are not.
       const repository = repositoryIn(setup, repo);
-      if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
+      const { models, repositories } = asNow ?? setup;
+      const now = repositories.find((each) => sameRepo(each.repo, repo));
+      if (repository === undefined || now === undefined) {
+        throw new Error(`${repo} is no repository of this Brewery`);
+      }
       const model = LEVELS.map((level) => models.models[level]).find((each) => each !== undefined);
       const effort = models.efforts.moderate ?? models.efforts.small;
       if (model === undefined || effort === undefined) {
@@ -109,8 +118,8 @@ export const reviewSessionOf = ({
       return await tree(
         at,
         async (cwd, { changed, reads }) => {
-          if (repository.setup !== undefined) {
-            const run = setupRunOf(repository.setup, platform);
+          if (now.setup !== undefined) {
+            const run = setupRunOf(now.setup, platform);
             const reading = await runSetup(setupExec, run, {
               cwd,
               env: checksEnv(brewerEnv, platform),
@@ -132,7 +141,7 @@ export const reviewSessionOf = ({
             sessionId,
             agentSettings: models.settings ?? {},
             toolchain: toolchainOf(brewerEnv.base),
-            tools: repository.tools,
+            tools: now.tools,
             reads,
           });
           await mkdir(settingsFolder, { recursive: true });

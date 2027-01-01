@@ -4,13 +4,15 @@
 // changes, and have not sent the batch back yet (docs/design/intake/open-pull-requests.md). A
 // pending review, which holds the person's line comments until they submit it, a review by
 // anyone else, and a reply in a review thread (a review of its own on GitHub, with no body and
-// only replies) are never recorded.
+// only replies) are never recorded. A pull request someone else pushed to is read while a recorded
+// review of it waits, so that one dismissed since is cleared; none of its reviews sends the batch
+// back.
 
 import { type AskedReview, MOST_REVIEWS, type ReviewComment } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
-import { actedOn, type Batch, foldedBatch } from './fold.ts';
+import { actedOn, type Batch, foldedBatch, type State } from './fold.ts';
 import { same } from './issue-claims.ts';
-import { brewingOf, openOf } from './pull-request.ts';
+import { brewingOf, openOf, someoneElsePushed, unendedPullRequestOf } from './pull-request.ts';
 
 /**
  * A review of a pull request as the code host has it now: its id, its author's login (none for a
@@ -135,10 +137,18 @@ export const sameReviews = (
     : idsOf(latest.reviews) === idsOf(reviews) && (latest.more ?? 0) === more;
 };
 
+/** The pull request of `batch` someone else pushed to, while a recorded review of it waits. */
+const pushedOverReviewed = (state: State, batch: Batch): string | undefined => {
+  const url = unendedPullRequestOf(state, batch);
+  if (url === undefined || !someoneElsePushed(state, batch, url)) return undefined;
+  return askedOf(batch, url).reviews.some(({ via }) => via === undefined) ? url : undefined;
+};
+
 /**
  * One pass: reads the reviews of the open pull request of every batch on tap that follows one, or
  * brewing a round for one, and records those that ask for changes when they changed,
- * with the comments of each review it did not record before.
+ * with the comments of each review it did not record before. It reads one someone else pushed to
+ * as well, while a recorded review of it waits.
  */
 export const recordReviews = async (
   options: ReviewReadOptions,
@@ -150,24 +160,25 @@ export const recordReviews = async (
     // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
-    const open =
-      batch === undefined ? undefined : (openOf(state, batch) ?? brewingOf(state, batch));
-    if (batch === undefined || open === undefined) continue;
+    if (batch === undefined) continue;
+    const url =
+      (openOf(state, batch) ?? brewingOf(state, batch))?.url ?? pushedOverReviewed(state, batch);
+    if (url === undefined) continue;
     let read: readonly ReadReview[];
     try {
-      read = await reader.reviews(open.url, signal);
+      read = await reader.reviews(url, signal);
     } catch (error) {
-      failed(`reading the reviews of ${open.url}`, error);
+      failed(`reading the reviews of ${url}`, error);
       continue;
     }
     if (signal.aborted) return;
-    const acted = actedOn(batch, open.url);
+    const acted = actedOn(batch, url);
     const asking = askingReviews(read, users).filter(({ id }) => !acted.has(id));
-    const latest = batch.pullRequestReviews?.[open.url];
+    const latest = batch.pullRequestReviews?.[url];
     // A review keeps the text it was recorded with: its comments are read once.
     const known = new Map((latest?.reviews ?? []).map((review) => [review.id, review]));
     // A send-back's note is no review GitHub lists: it stays until a round took it on.
-    const room = MOST_REVIEWS - waitingNotes(batch, open.url).length;
+    const room = MOST_REVIEWS - waitingNotes(batch, url).length;
     const listed: AskedReview[] = [];
     let over = 0;
     try {
@@ -181,7 +192,7 @@ export const recordReviews = async (
           listed.push(kept);
           continue;
         }
-        const { comments, more: left, replies } = await reader.comments(open.url, id, signal);
+        const { comments, more: left, replies } = await reader.comments(url, id, signal);
         // A reply in a review thread is a review of its own on GitHub: no words, nothing to answer.
         if (body.trim() === '' && comments.length === 0 && replies !== undefined) continue;
         listed.push({
@@ -194,13 +205,13 @@ export const recordReviews = async (
         });
       }
     } catch (error) {
-      failed(`reading the review comments of ${open.url}`, error);
+      failed(`reading the review comments of ${url}`, error);
       continue;
     }
     if (signal.aborted) return;
     /** The record of what was listed, behind the notes that wait on `of`. */
     const recordOn = (of: Batch) =>
-      reviewsRecord(batchId, open.url, [...waitingNotes(of, open.url), ...listed], over);
+      reviewsRecord(batchId, url, [...waitingNotes(of, url), ...listed], over);
     const seen = recordOn(batch);
     if (sameReviews(latest, seen.reviews, seen.more ?? 0)) continue;
     // A note can be sent while GitHub is read: the waiting ones are read where the record is written.
@@ -209,7 +220,7 @@ export const recordReviews = async (
       clock(),
     );
     if (decision.kind === 'refused') {
-      failed(`recording the reviews of ${open.url}`, new Error(decision.reason));
+      failed(`recording the reviews of ${url}`, new Error(decision.reason));
     }
   }
 };

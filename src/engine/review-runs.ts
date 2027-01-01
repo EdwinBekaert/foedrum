@@ -10,7 +10,7 @@ import type { Batch, HeadReview, State } from './fold.ts';
 import { knownCommits } from './pull-request.ts';
 import { leftProblems, unsolvedProblems } from './review-follow-up.ts';
 import { keptText, reviewEnd } from './review-record.ts';
-import type { ReviewRules, ReviewSession } from './review-session.ts';
+import type { ReviewRules, ReviewSession, ReviewSettings } from './review-session.ts';
 
 const STOPPED = 'serve stopped while it ran';
 const ENDED = 'the pull request was merged or closed before it ran';
@@ -29,6 +29,8 @@ export interface ReviewRunsOptions {
   inputs: (batch: Batch, url: string, signal: AbortSignal) => Promise<ReviewPromptInput>;
   /** The house-yeast rules of `repo` as they are now, read as a review of it starts. */
   rules?: (repo: string) => ReviewRules;
+  /** The settings as they are now, read as a review starts. */
+  settings?: () => ReviewSettings;
   /** How many may run at once, read at each poll. */
   limit: () => number;
   /** Stops the reviews that run. */
@@ -44,6 +46,7 @@ export const createReviewRuns = ({
   session,
   inputs,
   rules,
+  settings,
   limit,
   signal,
   failed,
@@ -78,6 +81,7 @@ export const createReviewRuns = ({
         ...(files === undefined ? {} : { files }),
         ...(followUp === undefined ? {} : { followUp }),
         ...(rules === undefined ? {} : { rules: rules(pullRequestOf(pullRequest).repo) }),
+        ...(settings === undefined ? {} : { settings: settings() }),
       };
       const result = await session(request, signal);
       signal.throwIfAborted();
