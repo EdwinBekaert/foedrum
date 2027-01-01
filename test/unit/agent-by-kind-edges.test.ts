@@ -3,6 +3,7 @@
 // keeps it. The agents are test doubles and no process starts.
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import type { AgentProgram, ServeFacts } from '../../src/brewers/agent.ts';
@@ -27,6 +28,7 @@ import { brewerStep } from '../helpers/recipe-steps.ts';
 import { fakeResumeShell } from '../helpers/resume-shell.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
 import { knowSecondAgent, OTHER_ID } from '../helpers/session-agent.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const claudeSub = (): Agent => claudeModels({ standard: 'claude-sonnet-5-5' });
 
@@ -134,6 +136,39 @@ describe('the backup chain over agents of two kinds', () => {
     assert.equal(agent, undefined);
     assert.match(passed[1]?.why ?? '', /no version of other \(install other\)/);
     assert.deepStrictEqual(ofOther, []);
+  });
+
+  it("finds a backup's program on this machine's PATH", async (t) => {
+    knowSecondAgent(t, { canServe: otherCanServe().canServe });
+    const dir = makeTempDir('agent-chain-path');
+    // A file the lookup finds; the fake exec answers for it, so nothing runs it.
+    const program = join(dir.path, process.platform === 'win32' ? 'other.cmd' : 'other');
+    writeFileSync(program, '', { mode: 0o755 });
+    const before = process.env.PATH;
+    process.env.PATH = dir.path;
+    t.after(() => {
+      process.env.PATH = before;
+      dir.remove();
+    });
+    const asked: string[] = [];
+    const chain = createAgentChain({
+      setup: { claude, brewerEnv: { base: {}, forced: {} }, workRoot: join(sep, 'work') },
+      exec: async (file) => {
+        asked.push(file);
+        return answered(0, file === claude ? '2.1.294 (Claude Code)\n' : '9.0.0\n');
+      },
+      clock: () => t0,
+      events: () => [],
+    });
+
+    const { agent } = await chain({
+      asked: 'claude_sub',
+      agents: { claude_sub: { ...claudeSub(), backup: 'other_sub' }, other_sub: otherModels() },
+      model: (each) => each.models.standard,
+    });
+
+    assert.equal(agent, 'other_sub');
+    assert.equal(asked.at(-1)?.toLowerCase(), program.toLowerCase());
   });
 
   it('passes over a backup older than its object needs', async (t) => {
@@ -317,6 +352,17 @@ describe('foedrum resume across kinds of agent', () => {
     const [program, ...args] = started[0] ?? [];
     assert.equal(program, claude);
     assert.equal(args[args.indexOf('--model') + 1], 'claude-sonnet-5-5');
+  });
+
+  it("opens a session with its step's agent where that is another of the same kind", async (t) => {
+    const session = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const moved = claudeModels({ standard: 'claude-opus-5-5' });
+
+    const { result, started } = await resume(t, session, 'claude_sub', moved);
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    const [, ...args] = started[0] ?? [];
+    assert.equal(args[args.indexOf('--model') + 1], 'claude-opus-5-5');
   });
 
   it("says nothing of claude's keeping of a session another agent no longer has", async (t) => {

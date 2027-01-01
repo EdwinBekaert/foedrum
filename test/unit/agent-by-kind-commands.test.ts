@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
 import { planAttempt } from '../../src/brewers/attempt-plan.ts';
+import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import { checksEnv } from '../../src/checks/setup.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { type ResumeSetup, type ResumeShell, runResume } from '../../src/cli/resume.ts';
@@ -30,7 +31,13 @@ import type { ProgramPaths } from '../helpers/played-runner.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, workRootSetup } from '../helpers/serve-brewery.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
-import { claudeOnDisk, knowSecondAgent, OTHER_ID, sessionAgent } from '../helpers/session-agent.ts';
+import {
+  claudeOnDisk,
+  knowSecondAgent,
+  OTHER_ID,
+  onClaude,
+  sessionAgent,
+} from '../helpers/session-agent.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 /** `setup` with the Brewery's agent of the second kind. */
@@ -79,6 +86,31 @@ describe("an attempt's fixed rules", () => {
     });
 
     assert.match(writersLine(planned.systemPrompt?.text) ?? '', /with other-shell,/);
+  });
+
+  it("ask claude's object for no more than the brewer's rights", (t) => {
+    const asked: unknown[] = [];
+    const { permissions } = claudeAgent;
+    onClaude(t, 'permissions', (rights: Parameters<typeof permissions>[0]) => {
+      asked.push(rights);
+      return permissions(rights);
+    });
+    const found = loaded.brewers.find('pint', 'implement') ?? assert.fail('no brewer');
+
+    const planned = planAttempt({
+      brewer: found.brewer,
+      instructions: found.instructions,
+      worktree: join(sep, 'work', 'tree'),
+      inputs: [],
+      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+      repoTools: [],
+      sandbox: false,
+      settingsFile: join(sep, 'work', 'settings.json'),
+      sessionId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      env: { base: {}, forced: {}, platform: 'linux' },
+    });
+
+    assert.deepStrictEqual(asked, [planned.permissions]);
   });
 });
 
