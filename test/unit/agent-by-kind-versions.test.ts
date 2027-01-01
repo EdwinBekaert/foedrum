@@ -7,7 +7,9 @@ import { after, describe, it, type TestContext } from 'node:test';
 import type { AgentProgram, ServeFacts } from '../../src/brewers/agent.ts';
 import { type DoctorFacts, diagnose, type ToolName, type ToolRun } from '../../src/cli/doctor.ts';
 import { agentChecks } from '../../src/cli/doctor-agent.ts';
-import { agentBrewery, doctorOn, machine } from '../helpers/agent-checks.ts';
+import { type DoctorShell, gatherDoctorFacts } from '../../src/cli/doctor-facts.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
+import { agentBrewery, answered, doctorOn, machine, resolve } from '../helpers/agent-checks.ts';
 import { barkeeperSession } from '../helpers/barkeeper-session.ts';
 import { linux, ran } from '../helpers/doctor-facts.ts';
 import { lateIdAgent } from '../helpers/late-id-agent.ts';
@@ -99,6 +101,39 @@ describe('doctor and the version an agent needs', () => {
 
     assert.ok(asked.length > 0);
     for (const { version } of asked) assert.equal(version?.output, '9.1.0\n');
+  });
+});
+
+describe('the facts doctor gathers for an agent of another kind', () => {
+  it("asks that agent's program for its version and its login", async (t) => {
+    knowSecondAgent(t, { loginCheckArgs: ['whoami'] } as Partial<AgentProgram>);
+    const calls: string[] = [];
+    const tools = machine();
+    const exec: ExecProcess = async (file, args, options) => {
+      if (basename(file) !== 'other') return tools.exec(file, args, options);
+      calls.push(args.join(' '));
+      return args[0] === 'whoami' ? answered(3) : answered(0, '9.4.0\n');
+    };
+    // The kinds of the agents in use: models.jsonc does not take the second kind yet.
+    const shell: DoctorShell & { agentKinds: readonly string[] } = {
+      exec,
+      resolve,
+      platform: 'linux',
+      kernelRelease: '6.8.0',
+      node: '24.11.0',
+      execPath: '/made-up/bin/node',
+      cwd: '/made-up/brewery',
+      env: { PATH: '/usr/bin', HOME: '/home/ann' },
+      askLogin: true,
+      agentKinds: ['other'],
+    };
+
+    const facts = await gatherDoctorFacts(shell);
+
+    assert.deepStrictEqual(calls.sort(), ['--version', 'whoami']);
+    const gathered = facts.tools as Readonly<Record<string, ToolRun | undefined>>;
+    assert.equal(gathered.other?.output, '9.4.0\n');
+    assert.equal(facts.login?.exitCode, 3);
   });
 });
 

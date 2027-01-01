@@ -28,7 +28,7 @@ import { lateIdAgent } from '../helpers/late-id-agent.ts';
 import { claudeModels, otherModels } from '../helpers/models.ts';
 import type { ProgramPaths } from '../helpers/played-runner.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
-import { workRootSetup } from '../helpers/serve-brewery.ts';
+import { brewer, workRootSetup } from '../helpers/serve-brewery.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 import { claudeOnDisk, knowSecondAgent, OTHER_ID, sessionAgent } from '../helpers/session-agent.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
@@ -125,14 +125,42 @@ describe('brew with an agent that picks its own session ids', () => {
 
   it('brews with new sessions that carry no id', async (t) => {
     knowSecondAgent(t, lateIdAgent().agent);
+    // The step alone names the second agent: the Brewery's stays claude.
+    const named = loadRecipes({
+      recipes: [
+        {
+          path: 'recipes/stout.jsonc',
+          text: recipeText(
+            'stout',
+            [
+              brewerStep('brew', 'cellarman', {
+                model: 'light',
+                effort: 'small',
+                agent: 'other_sub',
+              }),
+              { action: 'openPullRequest' },
+            ],
+            { testFirst: false },
+          ),
+        },
+      ],
+      brewers: [{ path: 'brewers/cellarman.md', text: brewer }],
+    });
+    assert.ok(named.valid, named.valid ? '' : named.problems.join('\n'));
+    const setup: ServeSetup = {
+      ...f.setup,
+      agents: { ...f.setup.agents, other_sub: otherModels() },
+      recipes: named.recipes,
+      brewers: named.brewers,
+    };
 
-    await runBrew(onOther(f.setup), f.shell(behave.succeed()), request);
+    await runBrew(setup, f.shell(behave.succeed()), request);
 
     const sessions = sessionsOf(f.store);
     assert.ok(sessions.length > 0, f.lines.join('\n'));
     assert.deepStrictEqual(
-      sessions.filter((session) => 'id' in session),
-      [],
+      sessions.map((session) => ({ agent: session.agent, id: 'id' in session })),
+      sessions.map(() => ({ agent: 'other_sub', id: false })),
     );
   });
 });
@@ -155,6 +183,7 @@ describe('foedrum resume of a session of an agent of another kind', () => {
       } as unknown as ServeRepository,
     ],
     models,
+    agents: { claude_sub: models, other_sub: otherModels() },
     brewers: loaded.brewers,
     claude,
     sandbox: false,
@@ -167,6 +196,7 @@ describe('foedrum resume of a session of an agent of another kind', () => {
     id: string,
     models: ResumeSetup['models'],
     programPath: NonNullable<ProgramPaths['programPath']>,
+    session: { agent: string; asked?: string } = { agent: 'claude_sub' },
   ) => {
     const store = openSqliteEventStore(':memory:');
     t.after(() => store.close());
@@ -181,7 +211,7 @@ describe('foedrum resume of a session of an agent of another kind', () => {
           batchId: '31-1',
           stepId: 'implement',
           attempt: 1,
-          session: { id, agent: 'claude_sub', worktree },
+          session: { id, ...session, worktree },
           worktree: { repo: 'acme/api', path: worktree, branch: 'b', commit: 'd'.repeat(40) },
         }),
       },
@@ -235,17 +265,24 @@ describe('foedrum resume of a session of an agent of another kind', () => {
 
   it("opens it with that agent's object and program, and writes the settings the object wrote", async (t) => {
     const text = 'may = ["read"]\n';
-    const { agent } = sessionAgent();
+    const { agent, looked } = sessionAgent();
     knowSecondAgent(t, {
+      ...agent,
       openSession: (opening) => ({
         ...agent.openSession(opening),
         settings: { file: 'settings.other', content: text as unknown as object },
       }),
     });
+    const claudeSub = claudeModels({ standard: 'claude-sonnet-5-5' });
 
-    const { result, started, written } = await resume(t, OTHER_ID, otherModels(), otherPath);
+    // The Brewery's agent is claude: the session ran on the backup of the second kind.
+    const { result, started, written } = await resume(t, OTHER_ID, claudeSub, otherPath, {
+      agent: 'other_sub',
+      asked: 'claude_sub',
+    });
 
     assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepStrictEqual(looked, [OTHER_ID]);
     assert.deepStrictEqual(started, [
       ['/opt/other/bin/other', 'talk', 'resume', OTHER_ID, 'o-standard', 'normal'],
     ]);
@@ -354,7 +391,12 @@ describe('a review with an agent of another kind than claude in use', () => {
   });
 
   it('goes on to the repository where claude is in use', async (t) => {
-    const { gitRuns } = await review(t, () => ({}));
+    knowSecondAgent(t);
+
+    // An agent of the second kind is listed, as a backup or a step's would be, and not picked.
+    const { gitRuns } = await review(t, (setup) => ({
+      setup: { ...setup, agents: { ...setup.agents, other_sub: otherModels() } },
+    }));
 
     assert.ok(gitRuns.length > 0);
   });
