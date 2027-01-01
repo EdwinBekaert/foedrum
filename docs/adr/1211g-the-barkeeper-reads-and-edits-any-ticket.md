@@ -1,6 +1,6 @@
 # 1211g. `foedrum ticket` reads and edits any ticket, and the Barkeeper's changes that could order one ask
 
-Date: 2027-01-01 · Status: Accepted · Amends [1211e](1211e-a-review-problem-has-a-score-and-an-outcome-and-a-person-s-lasting-outcome-is-a-lesson.md) (a miss counts for a ticket `foedrum file --missed-in` opened, whoever gh's login is), [1211f](1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md) (a rewrite is not a discussion's alone), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (the rights `size` and `milestone`, and `milestone-close` stays the engineer's) and [2228](2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md) (`file` takes `--missed-in`)
+Date: 2027-01-01 · Status: Accepted · Amends [1211a](1211a-foedrum-barkeeper-opens-a-session-that-runs-only-foedrum-s-commands.md) (the session also asks before `foedrum ticket rewrite`, and its hook takes `foedrum ticket` only with its action next), [2226c](2226c-foedrum-once-runs-what-the-engineer-asks-and-every-text-says-who-typed-it.md) (`foedrum once` runs `milestone close` too), [1211e](1211e-a-review-problem-has-a-score-and-an-outcome-and-a-person-s-lasting-outcome-is-a-lesson.md) (a miss counts for a ticket `foedrum file --missed-in` opened, whoever gh's login is), [1211f](1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md) (a rewrite is not a discussion's alone), [2226a](2226a-the-engineer-hands-the-barkeeper-each-right-by-kind.md) (the rights `size` and `milestone`, and `milestone-close` stays the engineer's) and [2228](2228-the-barkeeper-groups-files-labels-and-closes-issues-and-sends-a-pull-request-back.md) (`file` takes `--missed-in`)
 
 ## Context
 
@@ -13,7 +13,7 @@ The Barkeeper could file, group, label and close issues, but not read a whole ti
 - `foedrum ticket size` and `ticket milestone` are each a right of their own. With it, they still take `foedrum once` for a ticket that is ordered, waits for a slot or for another sub-order, or has labels that order it at the next poll; `milestone` also where the ticket would meet its repository's intake filter afterwards or its labels cannot be read. `size` is refused while an order of the ticket runs. A size is a line of the text, never a label.
 - `foedrum milestone close` runs through `foedrum once` alone, and only when no issue of the milestone is open. A milestone name is taken in every repository of the Brewery that has it, as `ticket list` takes it.
 - What was read of a ticket is a file under the Brewery's `.foedrum/`, since a read writes nothing to the log.
-- Each change is an `effect.applied` entry of the issue ledger with the old and the new value, so the log gains no event type.
+- Each change is an `effect.applied` entry of the issue ledger, so the log gains no event type: a size's and a milestone's with the old and the new value, a rewrite's with who made each change and when, as a discussion's, and a close's with the milestone's name and the repositories.
 - `foedrum file --missed-in` writes the line `Missed in <owner>/<repo>#<number>` and keeps it in the ledger, by which the miss counts whoever gh's login is.
 
 ## Consequences
