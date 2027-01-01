@@ -32,6 +32,8 @@ import {
   GH_LOGIN,
   issueOf,
   removeBreweries,
+  ruled,
+  seed,
   talkBrewery,
   ticket,
 } from '../helpers/discussion.ts';
@@ -490,6 +492,28 @@ describe('what a discussion and not-now say at their edges', () => {
       eventBuilders['batch.cancelled']({ batchId: '90-1' }),
     ]);
     assert.equal(runningBatch(state, { issue: 90 })?.id, '91-1');
+  });
+
+  it('done asks, and takes needs-refinement off, on a Brewery sub-issue of an approved plan', async () => {
+    const labels = ['needs-refinement', 'foedrum:sub-order'];
+    const made = talkBrewery({ issues: [ticket(91, { labels })] });
+    seed(made, [
+      eventBuilders['batch.ordered']({
+        batchId: '90-1',
+        order: { issue: 90 },
+        routeBy: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['order.decomposed']({
+        batchId: '90-1',
+        subOrders: [{ issue: 91, repo: 'acme/web' }],
+        dependencies: [],
+      }),
+    ]);
+    const start = await discussing(made, '#91', async (talk) => {
+      assert.match((await talk('done')).stdout, /the part can now start/);
+    });
+    assert.ok(ruled(start.settings.permissions?.ask ?? [], 'foedrum talk done'));
+    assert.deepEqual(issueOf(made, 'acme/brewery', 91).labels, ['foedrum:sub-order']);
   });
 
   it('done says so where there is no label to take off', async () => {
