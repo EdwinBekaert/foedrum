@@ -47,7 +47,7 @@ import { envNameKey } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { ResumeInput } from '../schemas/commands.ts';
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
-import { agentOf } from '../schemas/models.ts';
+import { type Agents, agentOf } from '../schemas/models.ts';
 import { checkoutName } from '../workspace/attempt-worktrees.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
 import { type Git, runGit } from '../workspace/git.ts';
@@ -85,6 +85,11 @@ export interface ResumeShell {
     repository: ServeRepository,
     workRoot: string,
   ) => Promise<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
+  /**
+   * The agents the Brewery's files name, read without asking any program; undefined where they do
+   * not read. Without it they are the setup's.
+   */
+  agents?: () => Agents | undefined;
   /** The object of the agent in use, whose program `setup.claude` is. */
   agent: AgentProgram;
   /** Finds the program of a session of another kind of agent; without it all start `setup.claude`. */
@@ -336,6 +341,12 @@ const failed = (line: string): CliResult => ({
   stderr: `foedrum resume: ${line}\n`,
 });
 
+const setupRefused = (problems: readonly string[]): CliResult => ({
+  exitCode: 1,
+  stdout: '',
+  stderr: problems.map((problem) => `foedrum resume: ${problem}\n`).join(''),
+});
+
 /**
  * Why an open interactive session is refused: it must close so it reports, and brew
  * opens it again when it closed without its out doc. Open for sure only while its attempt's lease
@@ -371,16 +382,16 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     const { ref, session } = target;
     const { batchId } = ref;
     const label = `${batchId} ${labelOf(ref)}`;
-    const ready = await shell.setup();
-    if (ready.kind === 'refused') {
-      const stderr = ready.problems.map((problem) => `foedrum resume: ${problem}\n`).join('');
-      return { exitCode: 1, stdout: '', stderr };
-    }
-    const { setup } = ready;
+    // Serve's setup asks programs for their logins, which the sandbox of an agent's session may
+    // hide, so what opens nothing here is answered before it, by the Brewery's files alone.
+    const read = shell.agents?.();
+    let ready = read === undefined ? await shell.setup() : undefined;
+    if (ready?.kind === 'refused') return setupRefused(ready.problems);
     // The session is kept by the program of the agent it ran as.
     const attempt = state.batches.get(batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
     const kept = attempt?.phase !== 'scheduled' && attempt?.session;
-    const ranOn = (kept && agentOf(setup.agents ?? {}, kept.agent)) || undefined;
+    const agents = read ?? ready?.setup.agents ?? {};
+    const ranOn = (kept && agentOf(agents, kept.agent)) || undefined;
     const agent = programFor(ranOn?.kind, { agent: shell.agent, programOf });
     // From the log, so checked before it names a file or reaches the agent's command line.
     if (!agent.takesSessionId(session)) {
@@ -409,14 +420,20 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       const kept = agent.sessionsKept === undefined ? '' : `: ${agent.sessionsKept}`;
       return failed(`the session ${session} of ${label} is not on this machine${kept}`);
     }
-    let program: string;
+    // Empty for the agent in use, whose program the setup names.
+    let otherProgram: string;
     try {
-      const files = { program: setup.claude, programPath: shell.programPath };
-      program = programFileFor(agent, shell.agent, files);
+      const files = { program: '', programPath: shell.programPath };
+      otherProgram = programFileFor(agent, shell.agent, files);
     } catch (error) {
       return failed(messageOf(error));
     }
+    // The takeover sets serve up itself.
     if ('running' in target) return await shell.running({ batchId, stepId: ref.stepId });
+    ready ??= await shell.setup();
+    if (ready.kind === 'refused') return setupRefused(ready.problems);
+    const { setup } = ready;
+    const program = otherProgram || setup.claude;
     // Its worktree's repository, or every repository a Brewery order's checkouts hold.
     const recorded = 'worktree' in target ? [target.worktree] : target.checkouts;
     const places: { repository: ServeRepository; commit: string }[] = [];
