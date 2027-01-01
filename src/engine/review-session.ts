@@ -2,9 +2,9 @@
 // answers with what the session recorded and the stream of what the session did.
 
 import type { FollowUp, ReviewPromptInput } from '../brewers/review-session.ts';
-import type { RepositorySetup } from '../schemas/brewery-config.ts';
-import type { Agent, Agents } from '../schemas/models.ts';
-import type { ReviewAnswer } from '../schemas/review.ts';
+import type { BreweryConfig, RepositorySetup } from '../schemas/brewery-config.ts';
+import type { Agent, Agents, Effort } from '../schemas/models.ts';
+import type { ReviewAnswer, ReviewRan } from '../schemas/review.ts';
 import type { BreweryFile } from './recipe-files.ts';
 
 /** The Brewery's house-yeast files, and where the reviewed repository keeps its rules. */
@@ -13,11 +13,15 @@ export interface ReviewRules {
   keptIn: 'repo' | 'brewery';
 }
 
-/** The Brewery's agent and those its backups are found in, and each repository's setup and tools. */
+/**
+ * The Brewery's agent and those its backups are found in, a review's level and effort, and each
+ * repository's setup and tools.
+ */
 export interface ReviewSettings {
   /** The name of the agent a review asks for, and its block. */
   agent: string;
   models: Agent;
+  review?: BreweryConfig['review'];
   agents: Agents;
   repositories: readonly { repo: string; tools: readonly string[]; setup?: RepositorySetup }[];
 }
@@ -38,6 +42,13 @@ export interface ReviewRequest {
   rules?: ReviewRules;
   /** The settings as they are when the review starts; without them, those serve started with. */
   settings?: ReviewSettings;
+  /** The effort asked for this one review. */
+  effort?: Effort;
+  /**
+   * Told the level and effort the session runs at. Not part of the result, which holds only what
+   * the session answered.
+   */
+  chose?: (ran: ReviewRan) => void;
 }
 
 /** What the session says it did; only what its events show is taken as shown. */

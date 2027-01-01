@@ -4,7 +4,7 @@
 import type { ReviewPromptInput } from '../brewers/review-session.ts';
 import { messageOf } from '../platform/errors.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import type { ReviewEnd } from '../schemas/review.ts';
+import type { ReviewEnd, ReviewRan } from '../schemas/review.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { Batch, HeadReview, State } from './fold.ts';
 import { knownCommits } from './pull-request.ts';
@@ -62,7 +62,7 @@ export const createReviewRuns = ({
     });
 
   const run = async (batch: Batch, review: number, asked: HeadReview): Promise<void> => {
-    const { pullRequest, head, files, since } = asked;
+    const { pullRequest, head, files, since, effort } = asked;
     const isCommit = (word: string): boolean =>
       word === head || knownCommits(state(), batch.id)(word);
     const at = clock().toISOString();
@@ -72,7 +72,12 @@ export const createReviewRuns = ({
       const followUp =
         since === undefined ? undefined : { since, problems: unsolvedProblems(batch, pullRequest) };
       const left = leftProblems(batch, pullRequest);
+      let ran: ReviewRan | undefined;
       const request = {
+        ...(effort === undefined ? {} : { effort }),
+        chose: (chosen: ReviewRan) => {
+          ran = chosen;
+        },
         ...(left.length === 0 ? {} : { left }),
         inputs: await inputs(batch, pullRequest, signal),
         batchId: batch.id,
@@ -90,6 +95,7 @@ export const createReviewRuns = ({
         files,
         isCommit,
         followUp?.problems.map(({ number }) => number),
+        ran,
       );
     } catch (error) {
       const reason = signal.aborted ? STOPPED : keptText(messageOf(error), isCommit);

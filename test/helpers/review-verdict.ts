@@ -40,12 +40,24 @@ export const handHead = Array.from({ length: 40 }, (_, at) => ((at * 7) % 16).to
 export const webConfig = (fields: Record<string, unknown> = {}): string =>
   config(fields, { alias: 'web' });
 
-/** The setup serve reads from `webConfig(fields)`; fails when it refuses them. */
-export const webSetup = (workRoot: string, fields: Record<string, unknown> = {}): ServeSetup => {
+/**
+ * The setup serve reads from `webConfig(fields)`, with `models` as its models.jsonc when given;
+ * fails when it refuses them.
+ */
+export const webSetup = (
+  workRoot: string,
+  fields: Record<string, unknown> = {},
+  models?: string,
+): ServeSetup => {
   const files = serveInputs().files;
   const result = serveSetup(
     serveInputs({
-      files: { ...files, config: webConfig(fields), local: local({ workRoot }) },
+      files: {
+        ...files,
+        config: webConfig(fields),
+        local: local({ workRoot }),
+        ...(models === undefined ? {} : { models }),
+      },
     }),
   );
   if (result.kind !== 'ready') return assert.fail(`serve refused: ${result.problems.join('; ')}`);

@@ -4,6 +4,7 @@
 
 import { MOST_BLOCKERS, PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
+import { Effort } from './models.ts';
 import { Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { CommitSha } from './store.ts';
@@ -619,7 +620,8 @@ const ReviewedPath = z
 
 /**
  * `foedrum review <pull-request> [--files <paths>...] [--follow-up] [--show]`: a review of its
- * present head, or with `--follow-up` of what changed since the last recorded one.
+ * present head, or with `--follow-up` of what changed since the last recorded one, at the `effort`
+ * named for it alone.
  */
 export const ReviewCommand = z
   .strictObject({
@@ -628,6 +630,7 @@ export const ReviewCommand = z
     // `--files` takes the path after it; the words after that are the rest of its list.
     files: z.array(ReviewedPath).optional(),
     paths: z.array(ReviewedPath),
+    effort: Effort.optional(),
     'follow-up': z.literal(true).optional(),
     show: z.literal(true).optional(),
   })
