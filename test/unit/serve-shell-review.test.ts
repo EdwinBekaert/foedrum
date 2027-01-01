@@ -382,6 +382,11 @@ describe('serveShell: a review in a running serve whose settings changed', () =>
         },
         platform: 'linux',
         findBwrap: () => '/usr/bin/bwrap',
+        // The setup's user-mode network stack, never looked up on this machine.
+        findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
+        // Never the host's resolver files: behind a stub, pasta would be asked its help first.
+        readResolvConf: () => 'nameserver 192.168.1.1\n',
+        readSystemdResolvConf: () => undefined,
         realPath: (path: string) => path,
         gitDirOf: () => undefined,
         home: '/home/brewer',
