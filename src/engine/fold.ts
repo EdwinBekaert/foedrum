@@ -71,7 +71,7 @@ import { recipeVersion } from './recipes.ts';
 import { finishedReviews } from './review-follow-up.ts';
 import type { StepFiles } from './step-files.ts';
 import { stopFingerprint } from './stop-fingerprint.ts';
-import { Rewrite, type RewriteEdit } from './talk-rewrites.ts';
+import { ApprovedEdits, type RewriteEdit } from './talk-rewrites.ts';
 import { barkeepersVia, typedByBarkeeper } from './typed-by.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
@@ -915,7 +915,7 @@ export interface Batch {
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
-  /** The changes of its issue `talk rewrite` or `ticket rewrite` made, which the engineer approved. */
+  /** The changes of its issue a rewrite or `ticket size` made, which count as approved. */
   approvedEdits?: readonly RewriteEdit[];
   /**
    * The parts of its claimed issue the secret scan passed or a person kept, each as it stood at its
@@ -2703,8 +2703,8 @@ function apply(state: State, event: Event): State {
         throw reject(`effect ${event.key} was already applied`);
       }
       const applied = { ...state, effects: put(state.effects, event.key, event.result) };
-      const rewrite = batch === undefined ? Rewrite.safeParse(event.result) : undefined;
-      if (rewrite?.success === true) return withRewrite(applied, rewrite.data);
+      const edited = batch === undefined ? ApprovedEdits.safeParse(event.result) : undefined;
+      if (edited?.success === true) return withEdits(applied, edited.data);
       if (batch !== undefined && /^fix\.\d+\.end$/.test(key.effect)) {
         return pushedFix(applied, key.batchId, event.result);
       }
@@ -2832,7 +2832,7 @@ const put = <K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> 
   own(map).set(key, value);
 
 // Kept for the ticket, whose later batches take it too, and on each batch it has.
-const withRewrite = (state: State, { order, edits }: Rewrite): State => {
+const withEdits = (state: State, { order, edits }: ApprovedEdits): State => {
   const ticket = orderKey(order);
   const all = [...(state.rewrites?.get(ticket) ?? []), ...edits];
   let { batches } = state;

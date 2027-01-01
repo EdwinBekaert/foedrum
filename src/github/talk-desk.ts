@@ -2,7 +2,6 @@
 // and write of tickets on GitHub, through gh's own login (docs/design/humans/barkeeper.md).
 // Everything read is untrusted.
 
-import type { Visibility } from '../engine/sibling-pull-requests.ts';
 import { TALK_LABEL } from '../engine/talk.ts';
 import { GitHubIssue, GitHubListedIssue, GitHubMilestone } from '../schemas/github.ts';
 import { checked, expect, issuePath, labelNames, repoPath } from './answers.ts';
@@ -11,7 +10,6 @@ import { githubLogin } from './login.ts';
 import { githubIssueMarks } from './marks.ts';
 import { githubIssueComments, githubOrderActivity } from './order-activity.ts';
 import { createGitHubReads, pageSize } from './reads.ts';
-import { repositoryVisibilities } from './repository-visibility.ts';
 import { githubTargetTracker } from './tracker.ts';
 
 /** A ticket without its comments. */
@@ -100,11 +98,7 @@ export const githubTalkDesk = (client: GitHubClient) => {
     },
     comment: marks.comment,
     removeLabel: marks.removeLabel,
-    visibility: async (repo: string): Promise<Visibility> => {
-      const visibilities = repositoryVisibilities(client, [repo]);
-      await visibilities.read();
-      return visibilities.of(repo);
-    },
+    visibility: marks.visibility,
   };
 };
 

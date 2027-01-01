@@ -10,11 +10,11 @@ The Barkeeper could file, group, label and close issues, but not read a whole ti
 
 - `foedrum ticket read` and `ticket list --milestone` need no right. They print what GitHub holds between nonce tags, a long ticket in parts.
 - `foedrum ticket rewrite` is the discussion's rewrite for any ticket, through the same code. It asks the engineer each time, by a permission rule with the whole new text in the command, and no right takes that away. It needs every part of the ticket read as it still is.
-- `foedrum ticket size` and `ticket milestone` are each a right of their own. With it, they still take `foedrum once` for a ticket that is ordered, waits for a slot or for another sub-order, or has labels that order it at the next poll; `milestone` also where the ticket would meet its repository's intake filter afterwards or its labels cannot be read. `size` is refused while an order of the ticket runs. A size is a line of the text, never a label.
+- `foedrum ticket size` and `ticket milestone` are each a right of their own. With it, they still take `foedrum once` for a ticket that is ordered, waits for a slot or for another sub-order, or has labels that order it at the next poll; `milestone` also where the ticket would meet its repository's intake filter afterwards or its labels cannot be read. `size` is refused while an order of the ticket runs. A size is a line of the text, never a label, and its edit counts as approved, since Foedrum writes the sentence.
 - `foedrum milestone close` runs through `foedrum once` alone, and only when no issue of the milestone is open. A milestone name is taken in every repository of the Brewery that has it, as `ticket list` takes it.
 - What was read of a ticket is a file under the Brewery's `.foedrum/`, since a read writes nothing to the log.
-- Each change is an `effect.applied` entry of the issue ledger, so the log gains no event type: a size's and a milestone's with the old and the new value, a rewrite's with who made each change and when, as a discussion's, and a close's with the milestone's name and the repositories.
-- `foedrum file --missed-in` writes the line `Missed in <owner>/<repo>#<number>` and keeps it in the ledger, by which the miss counts whoever gh's login is.
+- Each change is an `effect.applied` entry of the issue ledger, so the log gains no event type: a size's and a milestone's with the old and the new value, a size's also with who made the edit and when, a rewrite's with who made each change and when, as a discussion's, and a close's with the milestone's name and the repositories.
+- `foedrum file --missed-in` writes the line `Missed in <owner>/<repo>#<number>` and keeps it in the ledger, by which the miss counts whoever gh's login is. It names no repository that a reader of the issue may not be able to read.
 
 ## Consequences
 

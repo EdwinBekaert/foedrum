@@ -257,8 +257,8 @@ export const createOrderCheck =
     const { repo, issue } = batch;
     if (repo === undefined) return undefined;
     const told = await activity(repo, issue, signal);
-    // What `talk rewrite` or `ticket rewrite` wrote is the engineer's own text, whatever approval it
-    // came after.
+    // What `talk rewrite` or `ticket rewrite` wrote is the engineer's own text, and `ticket size`'s
+    // one sentence is Foedrum's, whatever approval they came after.
     const read = withoutRewrites(told, batch.approvedEdits);
     const approval = approvedAt(batch, read, filterOf(repo), users, proof?.approvedUpTo);
     // A proof's brewer reads only the comments its source heard: a later one reaches no brewer.

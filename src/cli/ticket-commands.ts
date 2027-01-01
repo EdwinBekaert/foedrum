@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { FoldingCommandLog } from '../engine/command-log.ts';
 import type { IssueCommand } from '../engine/decide.ts';
-import type { State } from '../engine/fold.ts';
+import type { Batch, State } from '../engine/fold.ts';
 import { brewedIn } from '../engine/intake.ts';
 import { passesFilter } from '../engine/issue-claims.ts';
 import { barred, type IssueOutcome, kept, orderIn } from '../engine/issue-commands.ts';
@@ -15,7 +15,8 @@ import { issueKey, type MilestoneClose, type TicketChange } from '../engine/issu
 import { DEFAULT_OPEN_ORDERS, waitsForOpenSlot } from '../engine/limits.ts';
 import { withoutSecretLines } from '../engine/out-doc-text.ts';
 import { recipeLabels } from '../engine/recipe-labels.ts';
-import { isOrdered, readMark, runningBatch, waitsItsTurn } from '../engine/talk.ts';
+import { isOrdered, namesOf, readMark, runningBatch, waitsItsTurn } from '../engine/talk.ts';
+import { editsBetween, type RewriteEdit } from '../engine/talk-rewrites.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { parseJson } from '../formats/json.ts';
 import type { TalkDesk, TalkTicket, TicketIssue } from '../github/talk-desk.ts';
@@ -270,17 +271,19 @@ const asksBecause = (
   const taken = (in_: string | undefined) =>
     intake !== undefined && passesFilter({ labels, milestone: in_ }, intake);
   if (milestone !== undefined && taken(milestone)) return 'the change would order it';
-  if (isOrdered(state, order)) return 'it is ordered';
+  if (namesOf(order, config.brewery).some((each) => isOrdered(state, each))) {
+    return 'it is ordered';
+  }
   if (waitsItsTurn(state, order, labels, config.brewery ?? '')) {
     return 'it waits for another sub-order';
   }
   // The next poll orders only an open issue with no batch of it yet.
-  const unbrewed =
-    order.repo === undefined
-      ? !state.orders.get(order.issue)?.batchIds.length
-      : !brewedIn(state, host).has(order.issue);
-  const byRecipe = order.repo === undefined && recipeLabels(labels).length > 0;
-  return open === 'open' && unbrewed && (byRecipe || taken(had))
+  const byRecipe =
+    order.repo === undefined &&
+    recipeLabels(labels).length > 0 &&
+    !state.orders.get(order.issue)?.batchIds.length;
+  const byIntake = taken(had) && !brewedIn(state, host).has(order.issue);
+  return open === 'open' && (byRecipe || byIntake)
     ? 'its labels order it at the next poll'
     : undefined;
 };
@@ -356,7 +359,10 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     if (input.action === 'size') {
       const state = log.state();
       const limit = config.openOrders ?? DEFAULT_OPEN_ORDERS;
-      const runs = runningBatch(state, order, (batch) => waitsForOpenSlot(state, batch, limit));
+      const idle = (batch: Batch) => waitsForOpenSlot(state, batch, limit);
+      const [runs] = namesOf(order, config.brewery).flatMap(
+        (each) => runningBatch(state, each, idle) ?? [],
+      );
       if (runs !== undefined) {
         return failed(
           'ticket',
@@ -379,10 +385,33 @@ const change = async (input: Change, at: Ticket, context: CliContext): Promise<C
     const to = input.action === 'milestone' ? input.value : undefined;
     const because = barkeeper ? asksBecause(log.state(), at, ticket, to) : undefined;
     if (because !== undefined) return failed('ticket', forOnce(`${name}: ${because}`));
-    await plan.write();
-    const result: TicketChange = { change: input.action, order, ...plan.result };
     const key = issueKey(`ticket.${input.action}`, order, randomUUID());
-    return answered('ticket', kept(asked, command, { key, result }, plan.said));
+    const keep = (edits?: RewriteEdit[]) => {
+      const made: TicketChange = { change: input.action, order, ...plan.result };
+      const result = edits === undefined ? made : { ...made, edits };
+      return answered('ticket', kept(asked, command, { key, result }, plan.said));
+    };
+    if (input.action === 'milestone') {
+      await plan.write();
+      return keep();
+    }
+    // After the read of the text, so a change between the two is not taken for this one.
+    const before = await desk.changes(host, order.issue);
+    const login = await desk.login();
+    await plan.write();
+    let after: typeof before;
+    try {
+      after = await desk.changes(host, order.issue);
+    } catch (error) {
+      const result = keep();
+      return result.exitCode === 0
+        ? failed(
+            'ticket',
+            `${name} was sized, but GitHub did not tell of the change, so Foedrum does not take it for approved and may ask about it: ${firstLineOf(messageOf(error))}`,
+          )
+        : result;
+    }
+    return keep(editsBetween(before, after, login));
   });
 };
 
@@ -394,10 +423,12 @@ const ticketAt = (
 ): Ticket | { refused: string } => {
   const place = placeOf(alias, config);
   if ('refused' in place) return place;
-  const order = orderIn(place, issue);
+  const { host, repo } = place;
+  // An alias may name the Brewery itself, whose issue is the same ticket as by its number.
+  const order = orderIn({ repo: sameRepo(host, config.brewery ?? '') ? undefined : repo }, issue);
   const name = ticketName(order, config);
   const typed = name.replace(/^#/, '');
-  return { config, desk, host: place.host, order, name, typed };
+  return { config, desk, host, order, name, typed };
 };
 
 /** `foedrum ticket <action>`. */

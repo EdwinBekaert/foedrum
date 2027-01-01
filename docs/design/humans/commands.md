@@ -314,6 +314,7 @@ A line that looks like a secret is left out of what they post, and of the note `
   The number of a claimed order's Brewery issue reaches that order's batch and what a person decided on it, for `group` and for `close`.
 - `foedrum file <title> <body> [--repo <alias>] [--missed-in <pull-request>]` opens an issue with no label.
   With `--missed-in`, `<alias>#<n>` or the URL of a pull request of a repository of the Brewery, the body gets the line `Missed in <owner>/<repo>#<number>`, which counts [what a review missed](#what-a-review-missed).
+  It is refused where not everyone who reads the issue's repository can read the pull request's, as GitHub says.
   Run again with the same title, text and pull request, it does nothing while the issue it opened is open, and files anew once that one was closed or deleted.
 - `foedrum label <issue> <labels>...` adds the labels, but no `recipe:<name>` label and none of the repository's intake labels, which order an issue and are a person's to give.
   It takes each label without the white space around it, as GitHub does when it makes one.
@@ -334,7 +335,7 @@ A line that looks like a secret is left out of what they post, and of the note `
 ### Tickets and milestones
 
 `foedrum ticket` reads and changes any ticket of the Brewery's repositories, and `foedrum milestone close` closes a milestone: a person's from a terminal and the Barkeeper's ([ADR 1211g](../../adr/1211g-the-barkeeper-reads-and-edits-any-ticket.md)).
-An issue of no repository foedrum.jsonc names is refused by each of them, and what they read of GitHub is printed as data, between tags with a name made for that print.
+An issue of no repository foedrum.jsonc names is refused by each of them, an issue of the Brewery named with its alias is the same ticket as by its number, and what they read of GitHub is printed as data, between tags with a name made for that print.
 
 | Command | What it does | What the Barkeeper needs |
 |---|---|---|
@@ -347,11 +348,11 @@ An issue of no repository foedrum.jsonc names is refused by each of them, and wh
 
 - `ticket rewrite` is [`talk rewrite`](#a-discussions-commands) for any ticket, through the same code with the same refusals: it is refused unless every part of the ticket was read and its title and text are still those read, and while an order of the ticket runs. Foedrum's marker lines and a Brewery issue's first line stay, and the text counts as the engineer's. A permission rule of the session asks the engineer with the whole command, whatever was handed over.
 - What was read is kept in the Brewery's `.foedrum/ticket-reads/`, and a read writes nothing else.
-- `ticket size` takes a whole number of lines from 1, Foedrum writes the sentence, and no label holds a size. It is refused while an order of the ticket runs; an order that waits for a slot does not run.
+- `ticket size` takes a whole number of lines from 1, Foedrum writes the sentence, and no label holds a size. It is refused while an order of the ticket runs; an order that waits for a slot does not run. The edit counts as approved, as a rewrite's does; where GitHub does not tell of it, the command says so.
 - With the right, `ticket size` and `ticket milestone` still ask the engineer, through `foedrum once`, for a ticket that is ordered, that waits for a slot or for another sub-order, or whose labels order it at the next poll.
 - `ticket milestone` also asks when the ticket would meet its repository's intake filter afterwards, whoever added the labels, and says that the change would order it; and when GitHub does not say the labels.
 - `milestone close` is refused while an issue of the milestone is open in any repository, and no right covers it.
-- A size and a milestone are each recorded with the old value and the new. A rewrite is recorded with who made each change of the title and text and when, as a discussion's is, and records no decision of the Barkeeper's. The close of a milestone is recorded with its name and the repositories.
+- A size and a milestone are each recorded with the old value and the new, and a size with who made the edit and when. A rewrite is recorded with who made each change of the title and text and when, as a discussion's is, and records no decision of the Barkeeper's. The close of a milestone is recorded with its name and the repositories.
 - From the Barkeeper, `ticket rewrite`, `size`, `milestone` and `milestone close` take `--reason`; `ticket read` and `ticket list` need none.
 
 **Code, tickets:** `src/cli/ticket-commands.ts`; **the rewrite:** `rewriteTicket` (`src/cli/talk-commands.ts`)

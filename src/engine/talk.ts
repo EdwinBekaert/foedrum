@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { OrderRef } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
-import { breweryIssueOf, claimOfOrder } from './claim-order-of.ts';
+import { breweryIssueOf, claimOfOrder, orderRefOf } from './claim-order-of.ts';
 import { type Batch, brewedOut, type Lane, orderKey, orderOver, type State } from './fold.ts';
 import { same } from './issue-claims.ts';
 import { SUB_ORDER } from './plan-issues.ts';
@@ -92,6 +92,16 @@ const ticketsOf = (state: State, batch: Batch): string[] => {
   return [own, orderKey({ issue: parent }), ...(claimed ? [orderKey(claimed)] : [])];
 };
 
+/**
+ * `ticket` by each name an order of it may have: an alias may name the Brewery `brewery` itself,
+ * whose issue has an order by its number alone, and one claimed by that alias by its repository.
+ */
+export const namesOf = (ticket: OrderRef, brewery: string | undefined): OrderRef[] => {
+  const { issue, repo } = ticket;
+  const own = brewery !== undefined && (repo === undefined || sameRepo(repo, brewery));
+  return own ? [{ issue }, { issue, repo: brewery }] : [ticket];
+};
+
 /** A batch of an order of `ticket` that runs now, if one does; none of those `idle` says. */
 export const runningBatch = (
   state: State,
@@ -106,13 +116,14 @@ export const runningBatch = (
   );
 
 /**
- * Whether `ticket` is ordered: something of its order is left to do. A claim's Brewery issue has no
- * order of its own, so its batches are read too.
+ * Whether `ticket` is ordered: something of its order is left to do. A claim's Brewery issue stands
+ * for the claimed issue's order, and its batches are read too.
  */
 export const isOrdered = (state: State, ticket: OrderRef): boolean => {
   const key = orderKey(ticket);
+  const order = ticket.repo === undefined ? orderRefOf(state, ticket.issue) : ticket;
   return (
-    !orderOver(state, key) ||
+    !orderOver(state, orderKey(order)) ||
     [...state.batches.values()].some(
       (batch) => !brewedOut(batch) && ticketsOf(state, batch).includes(key),
     )

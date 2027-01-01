@@ -5,6 +5,7 @@ import { OrderRef } from '../schemas/events.ts';
 import { type BatchEffectKey, ISSUE_LEDGER } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';
 import { orderKey, type State } from './fold.ts';
+import { RewriteEdit } from './talk-rewrites.ts';
 
 /** An issue a command opened, with the issues grouped into it: none for a filed one. */
 export const OpenedTicket = z.strictObject({
@@ -17,12 +18,16 @@ export const OpenedTicket = z.strictObject({
 /** What a label or a close keeps: the issue. */
 export const OnIssue = z.strictObject({ order: OrderRef });
 
-/** What `ticket size` and `ticket milestone` keep: the old value and the new. */
+/**
+ * What `ticket size` and `ticket milestone` keep: the old value and the new, and of a size the edit
+ * it made of the text, which counts as approved; none where GitHub did not tell of it.
+ */
 export const TicketChange = z.strictObject({
   change: z.enum(['size', 'milestone']),
   order: OrderRef,
   was: z.string().nullable(),
   now: z.string(),
+  edits: z.array(RewriteEdit).optional(),
 });
 export type TicketChange = z.infer<typeof TicketChange>;
 

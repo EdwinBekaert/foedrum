@@ -20,12 +20,17 @@ import type { MutantsIssueHost } from './mutants-cap.ts';
 import { withoutSecretLines } from './out-doc-text.ts';
 import { MAX_BODY } from './pull-request.ts';
 import { recipeLabels } from './recipe-labels.ts';
+import { mayName, type Visibility } from './sibling-pull-requests.ts';
 import { talkKey } from './talk-comment.ts';
+import { sameRepo } from './task-tree.ts';
 
 /** What the commands read and write of a repository's issues. */
 export type Desk = IssueMarks &
   Pick<LaneLabelHost, 'createLabel'> &
-  Pick<MutantsIssueHost, 'issueBody'>;
+  Pick<MutantsIssueHost, 'issueBody'> & {
+    /** Who can read `repo`. */
+    visibility: (repo: string) => Promise<Visibility>;
+  };
 
 /** A repository a command names. */
 export interface Place {
@@ -229,21 +234,38 @@ export const groupIssues = async (
   return kept(context, { ...command, ticket }, effect, `${named(place, number)} takes over ${all}`);
 };
 
+/** The pull request `number` of `repo`, `owner/name`, whose review missed a problem. */
+export interface Missed {
+  repo: string;
+  number: number;
+}
+
+/** Why an issue of `host` may not name the repository `repo`, if not all its readers may know it. */
+const unnamed = async (desk: Desk, host: string, repo: string): Promise<string | undefined> => {
+  if (sameRepo(host, repo)) return undefined;
+  const at = await desk.visibility(host);
+  const named = await desk.visibility(repo);
+  return mayName((each) => (each === host ? at : named), host, repo)
+    ? undefined
+    : `not everyone who reads ${host} can read ${repo}, as far as GitHub says, so an issue there does not name it: leave --missed-in out, or file it in a repository whose readers can`;
+};
+
 /**
- * One new issue of `place`, with no label, so nothing orders it. `missed`: the pull request,
- * `owner/name#n`, whose review missed what the issue tells of.
+ * One new issue of `place`, with no label, so nothing orders it. `miss`: the pull request whose
+ * review missed what the issue tells of.
  */
 export const fileIssue = async (
   context: IssueContext,
   place: Place,
   title: string,
   text: string,
-  missed?: string,
+  miss?: Missed,
 ): Promise<IssueOutcome> => {
   const { by, via } = context;
   const command = { kind: 'file', by, via } as const;
   const why = barred(context, command);
   if (why !== undefined) return { refused: why };
+  const missed = miss && `${miss.repo}#${miss.number}`;
   // The same words about another pull request are another ticket.
   const about = missed === undefined ? [] : [missed];
   const base = issueKey('file', place.host, title, text, ...about);
@@ -252,14 +274,16 @@ export const fileIssue = async (
   if (last !== undefined && (await isOpen(desk, place, last.ticket))) {
     return { said: `filed already as ${named(place, last.ticket.issue)}` };
   }
+  const hidden = miss && (await unnamed(desk, place.host, miss.repo));
+  if (hidden !== undefined) return { refused: hidden };
   const line = missed === undefined ? [] : [`Missed in ${missed}`];
   const number = await openOnce(desk, place, key, title, async () =>
     [posted(text), ...line, ...because(context, 'Filed')].join('\n\n'),
   );
   if (typeof number !== 'number') return number;
   const order = orderIn(place, number);
-  const miss = missed === undefined ? {} : { miss: { ticket: `${place.host}#${number}`, missed } };
-  const effect = { key, result: { ticket: order, originals: [], ...miss } };
+  const counts = missed && { miss: { ticket: `${place.host}#${number}`, missed } };
+  const effect = { key, result: { ticket: order, originals: [], ...counts } };
   return kept(context, { ...command, order }, effect, `filed ${named(place, number)}`);
 };
 

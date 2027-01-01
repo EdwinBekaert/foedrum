@@ -67,6 +67,7 @@ import {
   type IssueOutcome,
   issueThere,
   labelIssue,
+  type Missed,
   type Place,
 } from '../engine/issue-commands.ts';
 import { openedTickets } from '../engine/issue-ledger.ts';
@@ -979,11 +980,11 @@ const awaitedAt = (
   return { url, repo, number: at.number, named: at.repo };
 };
 
-/** The pull request `--missed-in` names, as `owner/name#n`, in a repository of the Brewery. */
+/** The pull request `--missed-in` names, in a repository of the Brewery. */
 const missedIn = (
   given: string,
   config: BreweryConfig,
-): { missed: string } | { refused: string } => {
+): { missed: Missed } | { refused: string } => {
   const target = splitIssue(given);
   // A number alone says no repository.
   if (target !== undefined && target.alias === undefined) {
@@ -993,7 +994,7 @@ const missedIn = (
   if ('refused' in found) return found;
   return found.repo === undefined
     ? { refused: `${given} is in no repository of the Brewery` }
-    : { missed: `${found.repo}#${found.number}` };
+    : { missed: { repo: found.repo, number: found.number } };
 };
 
 /** `foedrum merge-after`: sets or takes back a pull request's wait for another one. */
@@ -1758,7 +1759,7 @@ const orderNip = async (
     };
   }
   if (found === undefined) return { refused: `${name} is not ordered: nothing here reads GitHub` };
-  // What `talk rewrite` or `ticket rewrite` wrote is the engineer's own text.
+  // What a rewrite wrote is the engineer's own text, and `ticket size`'s one sentence Foedrum's.
   const read = withoutRewrites(found, log.state().rewrites?.get(orderKey(order)));
   const why = nipRefusal(name, read, {
     users: config.users ?? [],

@@ -11,6 +11,7 @@ import { issueKey } from '../engine/issue-ledger.ts';
 import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
 import {
   type NotNow,
+  namesOf,
   notNowMark,
   notNows,
   readMark,
@@ -18,7 +19,7 @@ import {
   TALK_LABEL,
 } from '../engine/talk.ts';
 import { isTalkComment } from '../engine/talk-comment.ts';
-import type { Rewrite } from '../engine/talk-rewrites.ts';
+import { editsBetween, type Rewrite } from '../engine/talk-rewrites.ts';
 import { harmless, rewritten, typedText } from '../engine/talk-text.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { findSecrets } from '../formats/secrets.ts';
@@ -179,7 +180,9 @@ export const rewriteTicket = async (
 ): Promise<CliResult> => {
   const { command, context, config, desk, host, order, name } = rewriting;
   return writeBrewery(command, context, async (log) => {
-    const running = runningBatch(log.state(), order);
+    const [running] = namesOf(order, config.brewery).flatMap(
+      (each) => runningBatch(log.state(), each) ?? [],
+    );
     if (running !== undefined) {
       return failed(
         command,
@@ -212,17 +215,7 @@ export const rewriteTicket = async (
     try {
       rewriting.keep(readMark(title ?? ticket.title, body));
       const after = await desk.changes(host, order.issue);
-      // What this write made: gh's login's, and not among those before it.
-      const added = (what: 'title' | 'body', now: typeof after.edited, then: typeof after.edited) =>
-        now.flatMap(({ by, at }) =>
-          by !== undefined && same(by, login) && !then.some((old) => old.by === by && old.at === at)
-            ? [{ what, by, at }]
-            : [],
-        );
-      const edits = [
-        ...added('title', after.renamed, before.renamed),
-        ...added('body', after.edited, before.edited),
-      ];
+      const edits = editsBetween(before, after, login);
       const result: Rewrite = { talk: 'rewrite', order, edits };
       log.issue(recorded(context, `${command}.rewrite`, order, result), context.now());
     } catch (error) {

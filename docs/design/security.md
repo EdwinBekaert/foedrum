@@ -96,7 +96,7 @@ Some rights reach past the batches there are: `settings` and `nipper` ([what eac
 
 - `ticket read` and `ticket list` need no right and print what anyone wrote, each text between nonce tags as data; unlike `foedrum show`, no such text stands outside them.
 - `ticket rewrite` replaces a ticket's whole text, which then counts as the engineer's, so it asks the engineer each time with the new text in the command, whatever was handed over. That rests on a permission rule of the session and on its hook, which lets `foedrum ticket` pass only as the rule reads it, and another session has neither.
-- `size` and `milestone` are each a right of their own. With it, a change of a ticket that is ordered, waits for its turn or has labels that order it still takes `foedrum once`, as does a milestone that would have the intake claim the ticket, so no right of the two orders work by itself.
+- `size` and `milestone` are each a right of their own. With it, a change of a ticket that is ordered, waits for its turn or has labels that order it still takes `foedrum once`, as does a milestone that would have the intake claim the ticket, so no right of the two orders work by itself. A size's edit counts as approved, since it is one sentence Foedrum writes; another's edit of the ticket still asks.
 - No right covers `milestone close`.
 - What was read of a ticket is a file in the Brewery's `.foedrum/` folder. It only tells a rewrite whether the ticket was read, and the session has no tool that writes it.
 

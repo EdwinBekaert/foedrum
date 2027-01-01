@@ -2,9 +2,8 @@
 // label and the Brewery's comments, as the Brewery's own identity (`login`, gh's) sees and makes
 // them. Reads are conditional; a comment counts only when `login` made it.
 
-import type { IssueMarks } from '../engine/claim-effects.ts';
 import { same } from '../engine/issue-claims.ts';
-import type { LaneLabelHost } from '../engine/lane-labels.ts';
+import type { Desk } from '../engine/issue-commands.ts';
 import type { MutantsIssueHost } from '../engine/mutants-cap.ts';
 import {
   GitHubComment,
@@ -25,6 +24,7 @@ import { LABEL_COLOR } from './brewery-repository.ts';
 import type { GitHubAnswer, GitHubClient } from './client.ts';
 import { openedIssuesQuery } from './opened-issues.ts';
 import { type GitHubReads, pageSize } from './reads.ts';
+import { repositoryVisibilities } from './repository-visibility.ts';
 
 export interface GitHubIssueMarksOptions {
   client: GitHubClient;
@@ -35,9 +35,7 @@ export interface GitHubIssueMarksOptions {
 
 const alreadyExists = ({ code }: { code: string }): boolean => code === 'already_exists';
 
-export const githubIssueMarks = (
-  options: GitHubIssueMarksOptions,
-): IssueMarks & Pick<LaneLabelHost, 'createLabel'> & MutantsIssueHost => {
+export const githubIssueMarks = (options: GitHubIssueMarksOptions): Desk & MutantsIssueHost => {
   const { client, reads, login } = options;
   // The issues `query` lists in `repo` that carry `marker` and that its own login opened.
   const marked = async (repo: string, query: string, marker: string, signal?: AbortSignal) => {
@@ -65,6 +63,11 @@ export const githubIssueMarks = (
     return saysDeleted(answer.status, answer.body) ? undefined : issueIn(answer, repo, issue);
   };
   return {
+    visibility: async (repo) => {
+      const visibilities = repositoryVisibilities(client, [repo]);
+      await visibilities.read();
+      return visibilities.of(repo);
+    },
     assignees: async (repo, issue, signal) =>
       assigneeLogins((await read(repo, issue, signal)).assignees),
     assign: async (repo, issue, assignee, signal) => {
