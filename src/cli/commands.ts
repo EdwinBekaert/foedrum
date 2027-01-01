@@ -111,6 +111,7 @@ import {
 import { batchOf } from '../engine/state-branch.ts';
 import { shortSha } from '../engine/status-comment.ts';
 import { answerForms, answerFormsOf, typedAnswers } from '../engine/stuck-text.ts';
+import { notRewrites } from '../engine/talk-rewrites.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { typedByBarkeeper } from '../engine/typed-by.ts';
 import { LONGEST_SAID } from '../engine/verdict-post.ts';
@@ -132,6 +133,7 @@ import {
   ConcurrencyCommand,
   ContinueCommand,
   DecisionsCommand,
+  DiscussCommand,
   DoctorCommand,
   DropCommand,
   FileCommand,
@@ -149,6 +151,7 @@ import {
   MergedCommand,
   NoteCommand,
   NotifyCommand,
+  NotNowCommand,
   OrderCommand,
   type OrderTarget,
   PauseCommand,
@@ -172,6 +175,7 @@ import {
   StuckCommand,
   splitIssue,
   TakeoverCommand,
+  TalkCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
 import {
@@ -231,6 +235,7 @@ import {
   uncappedLine,
 } from './status.ts';
 import { formatStuck } from './stuck.ts';
+import { runNotNow, runTalk } from './talk-commands.ts';
 import { readFolded, reading } from './wait-mark.ts';
 
 /** A command as surfaces see it: its schema and handler behind `run`. */
@@ -525,7 +530,7 @@ const formatPicks = (events: readonly StoredEvent[]): string => {
 // Reads every event of the Brewery's store and folds them; one line when there is no store (or
 // `none`, for a command that has an answer without one) or the fold refuses the log. Never writes.
 // The store closes once `show` is done.
-const readBrewery = async (
+export const readBrewery = async (
   command: string,
   { cwd, openStore, mark }: CliContext,
   show: (
@@ -678,7 +683,7 @@ const laneLine = (state: State, batchId: string): string => {
 // Runs `use` on the command log of the Brewery's store, opened for writing and closed after, once
 // the log has folded every event under the mark; one line when there is no store or the fold
 // refuses the log. Never creates a store.
-const writeBrewery = async (
+export const writeBrewery = async (
   command: string,
   context: CliContext,
   use: (log: FoldingCommandLog, store: EventStore) => Promise<CliResult>,
@@ -739,7 +744,10 @@ const repositoryOf = (
 };
 
 /** The repository a command on issues names: the Brewery's without an alias. */
-const placeOf = (alias: string | undefined, config: BreweryConfig): Place | { refused: string } => {
+export const placeOf = (
+  alias: string | undefined,
+  config: BreweryConfig,
+): Place | { refused: string } => {
   if (alias === undefined) {
     const { brewery } = config;
     return brewery === undefined ? { refused: NAME_THE_BREWERY } : { host: brewery, intake: [] };
@@ -1826,10 +1834,18 @@ const orderNip = async (
     };
   }
   if (found === undefined) return { refused: `${name} is not ordered: nothing here reads GitHub` };
-  const why = nipRefusal(name, found, {
+  // A rewrite a discussion made is the engineer's own text.
+  const rewrites = log.state().rewrites?.get(orderKey(order));
+  const read = {
+    ...found,
+    renamed: found.renamed.filter(notRewrites(rewrites, 'title')),
+    edited: found.edited.filter(notRewrites(rewrites, 'body')),
+  };
+  const why = nipRefusal(name, read, {
     users: config.users ?? [],
     everyComment: claim !== undefined,
     recipe: nip,
+    once: context.surface === 'once',
   });
   if (why !== undefined) return { refused: why };
   const ordered = await orderIssue(log.state, order, claim, {
@@ -3256,6 +3272,16 @@ export const commands: readonly RegisteredCommand[] = [
     },
   }),
   define({
+    name: 'discuss',
+    summary: 'Open a session that talks one ticket through with you',
+    changesState: false,
+    positionals: ['issue'],
+    flags: ['new-window'],
+    schema: DiscussCommand,
+    handler: async ({ issue, 'new-window': newWindow }, context) =>
+      context.discuss?.(issue, newWindow === true) ?? failed('discuss', 'no session can open here'),
+  }),
+  define({
     name: 'note',
     summary: `Keep a note of the Barkeeper's, or without a text print the newest ${MOST_NOTES}`,
     changesState: true,
@@ -3283,5 +3309,27 @@ export const commands: readonly RegisteredCommand[] = [
         return done('noted\n');
       });
     },
+  }),
+  define({
+    name: 'not-now',
+    summary: 'Record a not now to a suggested talk, or without an issue print those that hold',
+    changesState: true,
+    positionals: [],
+    optional: ['issue'],
+    terminalOnly:
+      "What the Barkeeper's session records of the engineer's answer to a suggested talk",
+    schema: NotNowCommand,
+    handler: async (input, context) => runNotNow(input, context),
+  }),
+  define({
+    name: 'talk',
+    summary: "Read, comment on, rewrite or close the talk about a discussion's ticket",
+    changesState: true,
+    positionals: ['action'],
+    optional: ['text'],
+    options: { title: 'title' },
+    terminalOnly: "A discussion's own, about the one ticket its session was opened on",
+    schema: TalkCommand,
+    handler: async (input, context) => runTalk(input, context),
   }),
 ];

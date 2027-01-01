@@ -13,6 +13,7 @@ import {
   type OrderActivity,
   type OrderCheckOptions,
 } from '../engine/order-changes.ts';
+import { notRewrites } from '../engine/talk-rewrites.ts';
 import {
   GitHubActivityComment,
   GitHubCommentEdits,
@@ -129,7 +130,8 @@ export const githubOrderTitle =
     // Read after the title, so a rename the title holds is among them.
     const { labelled, renamed } = await githubOrderEvents(reads)(repo, issue, signal);
     const since = asksSince(batch, approvedAt(batch, { labelled }, filterOf(repo), users));
-    return renamed.find(({ at }) => !approves(since, at))?.from ?? title;
+    const others = renamed.filter(notRewrites(batch.approvedEdits, 'title'));
+    return others.find(({ at }) => !approves(since, at))?.from ?? title;
   };
 
 /** Every comment of `repo#issue`, every page. */

@@ -138,6 +138,18 @@ The shipped docs are the `docs/` folder of the Foedrum that runs, which holds Fo
 The session has no tool that edits a file, no agent, no MCP server and no setting file, and each web search and web fetch asks the engineer, who sees what would leave the machine; an address or a search the engineer approves can carry private text out.
 The engineer's environment reaches it, without the GitHub token, `ANTHROPIC_*` and [a few other variables](humans/barkeeper.md#its-environment), and gh's own login is in reach of every command it runs.
 
+## A discussion
+
+A [discussion](humans/barkeeper.md#a-discussion-about-one-ticket) gives one ticket's title, text and comments, which anyone who can write them steers, to a model that reads code, may ask for web requests and posts text on GitHub under the engineer's login, which brewers later read ([ADR 1211f](../adr/1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md)).
+The ticket reaches it as data in nonce tags, with nothing about other orders.
+
+- It reads the checkouts of the ticket's repository and of the target repository a Brewery issue names, and no other folder: not the Brewery's, its store or a file that holds a login. It runs no code.
+- Its shell runs the four commands about its one ticket and no other `foedrum` command and no `gh`, so it orders nothing and adds no label.
+- Each web search and web fetch asks the engineer, and `webAccess` false takes both away.
+- Each rewrite asks the engineer, who sees the whole new text, and no right takes that away. An approved rewrite counts as the engineer's text for a brewer and for `nipper`.
+- A comment asks first on a repository that is public or whose visibility GitHub did not say, and on a Brewery issue that names a target repository; elsewhere it goes out unasked. No brewer reads it, and `nipper` refuses an issue that holds one unless asked through `foedrum once`.
+- A text with a secret-shaped part is refused, and mentions, closing keywords, issue links and markers it adds are made harmless. Private code written in plain words is held back by none of this but the prompts and the instructions.
+
 ## A review session
 
 [`foedrum review`](humans/commands.md#the-verdict-and-the-review) gives a pull request's text, comments and brief to a model that chooses commands and runs that pull request's code on the Brewery's machine ([ADR 1211c](../adr/1211c-the-barkeeper-has-the-last-word-on-ready-to-merge-and-reviews-run-when-asked.md)).

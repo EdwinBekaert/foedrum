@@ -191,9 +191,9 @@ The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
 One table (`src/engine/barkeeper.ts`) reads each command as one of four:
 
 - **Reading**, which needs no right: `doctor`, `status`, [`show`](#foedrum-show), `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay`, [`checkout`](barkeeper.md#reading-a-pull-requests-branch) and `barkeeper --json`; the bare `barkeeper`, which opens a session, is refused to it.
-- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), and read the same way, [`ready` and `review`](#the-verdict-and-the-review), [`merge-after`](#merge-after) and [`point`](#the-outcome-of-a-problem), which no grant hands over.
+- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), [`not-now`](#not-now), and read the same way, [`ready` and `review`](#the-verdict-and-the-review), [`merge-after`](#merge-after) and [`point`](#the-outcome-of-a-problem), which no grant hands over.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close`, `send-back` and `fix`.
-- **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant` and `revoke`.
+- **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant`, `revoke`, [`discuss` and `talk`](#a-discussions-commands).
 
 The engineer hands kinds over with `foedrum grant <kind>...` and takes them back with `foedrum revoke <kind>...`; the plugin has no skill for either.
 One command takes several kinds, records one event for each and counts a kind named twice once ([ADR 2360d](../../adr/2360d-grant-and-revoke-take-several-kinds-in-one-command.md)).
@@ -502,6 +502,29 @@ From the terminal and the plugin it is refused with one line, with a text or wit
 A blank note, one over 300 characters and one with a secret-shaped word are refused, the last without repeating it.
 
 **Code, notes:** the `note` command (`src/cli/commands.ts`) and `newestNotes` (`src/cli/overview.ts`)
+
+### Not now
+
+`foedrum not-now <issue>` records that the engineer answered not now to a [suggested talk](barkeeper.md#suggesting-a-talk) about an open issue of the Brewery or a configured repository.
+It needs no right and takes no `--reason`, and the terminal and the Barkeeper run it.
+It holds until the issue's title, text, labels or comments change.
+A closed issue, a number with no issue and an unknown alias record nothing.
+Without an issue it prints those that hold and records nothing; one GitHub could not tell of is printed with a line saying so.
+
+### A discussion's commands
+
+[`foedrum discuss <issue>`](barkeeper.md#a-discussion-about-one-ticket) opens a session about one ticket; `--new-window` opens it in a new terminal window.
+The Barkeeper cannot run it, also not through `foedrum once`.
+Inside it, `FOEDRUM_SURFACE=discussion` refuses every other command, and outside it these four are refused:
+
+- `foedrum talk read` prints the ticket and its comments, as data in nonce tags.
+- `foedrum talk comment <text>` posts a comment that ends in a marker, so no brewer reads it.
+- `foedrum talk rewrite <text> [--title <title>]` replaces the text, and with `--title` the title. It is refused when either changed since the session last read them, and while a batch of an order of the ticket is Ordered, Brewing or Conditioning. Foedrum's marker lines stay, and so does a Brewery issue's first line that names a target repository. The change counts as one the engineer made.
+- `foedrum talk done` takes `discuss first` off, and `needs-refinement` on a sub-order of an approved plan, and no other label.
+
+A text is one argument, never read from a file; `\n` is a line break and `\\` a backslash.
+A text with a secret-shaped part is refused.
+A mention, a closing keyword, a link to an issue and a marker that a text adds are made harmless; what a rewritten ticket already had stays.
 
 ### What the Barkeeper would have done
 

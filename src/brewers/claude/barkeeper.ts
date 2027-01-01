@@ -40,6 +40,37 @@ export const barkeeperRules = (webAccess: boolean) => ({
   deny: [...DENIED_FILES, 'mcp__*'],
 });
 
+/** What the permission rules of a discussion about one ticket depend on. */
+export interface DiscussionRules {
+  webAccess: boolean;
+  /** Whether a comment asks first: its readers may be anyone, or it follows private code. */
+  commentAsks: boolean;
+  /** Whether `done` takes a label off that lets a sub-order start. */
+  doneAsks: boolean;
+  /** The Brewery's folder, claude's working directory, which the session may not read. */
+  brewery: string;
+}
+
+// As a path rule writes an absolute path: `//` then forward slashes, a Windows drive as `/c`.
+const ruleFolder = (folder: string): string =>
+  folder.replaceAll('\\', '/').replace(/^([A-Za-z]):/, '/$1');
+
+/** A discussion's rules: `foedrum talk` alone runs, and a rewrite always asks. */
+export const discussionRules = ({ webAccess, commentAsks, doneAsks, brewery }: DiscussionRules) => {
+  const comment = 'Bash(foedrum talk comment *)';
+  const end = 'Bash(foedrum talk done)';
+  return {
+    allow: ['Bash(foedrum talk read)', comment, end],
+    ask: [
+      'Bash(foedrum talk rewrite *)',
+      ...(commentAsks ? [comment] : []),
+      ...(doneAsks ? [end] : []),
+      ...(webAccess ? WEB_TOOLS : []),
+    ],
+    deny: [...DENIED_FILES, `Read(/${ruleFolder(brewery)}/**)`, 'mcp__*'],
+  };
+};
+
 /** The tool whose calls the session's hook reads. */
 export const HOOKED_TOOL = 'Bash';
 
@@ -52,6 +83,10 @@ export interface BarkeeperCall {
   tools: readonly string[];
   settingsFile: string;
   promptFile: string;
+  /** `default` for a discussion, whose ask rules then hold with nothing decided for the engineer. */
+  mode?: 'auto' | 'default';
+  /** Foedrum's own first message, when not the Barkeeper's. */
+  first?: string;
 }
 
 /**
@@ -65,13 +100,15 @@ export const barkeeperArgs = ({
   tools,
   settingsFile,
   promptFile,
+  mode = 'auto',
+  first = FIRST_MESSAGE,
 }: BarkeeperCall): string[] => [
   '--model',
   model,
   '--effort',
   effort,
   '--permission-mode',
-  'auto',
+  mode,
   '--settings',
   settingsFile,
   '--setting-sources',
@@ -82,5 +119,5 @@ export const barkeeperArgs = ({
   '--append-system-prompt-file',
   promptFile,
   // After every flag, so claude reads it as no flag's value: the session speaks first.
-  FIRST_MESSAGE,
+  first,
 ];

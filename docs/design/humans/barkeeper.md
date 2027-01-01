@@ -38,7 +38,7 @@ The default brewer file tells it to keep one as a point comes up, and after the 
 ## What it runs
 
 The shell runs one plain `foedrum` command and nothing else, which a hook holds before each call.
-The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, none starting with `=`, all on one line.
+The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, none starting with `=`, all on one line; `'\''` between two single-quoted parts writes a single quote.
 Any other command is refused, a joined, piped, redirected or substituted one among them, and so is `foedrum` started through `npx`, `node` or a path.
 A command over 10,000 characters is refused too, with a line that says to shorten it, since Claude Code cannot parse one that long and does not document what auto mode does with it ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)).
 It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once`.
@@ -100,6 +100,41 @@ A folder left behind that cannot be removed, as when another process holds a fil
 It takes `<alias>#<n>` or the pull request's URL, needs no right, and only the Barkeeper's session runs it.
 The checkout lies under `heads/` in the session's folder, which the session may read where the Brewery has an event store, and is removed with the rest of it; asking again after the head moved adds another.
 It is made as the other checkouts are, with no hook run and no link leading out, and what the branch holds is data: the session loads no `CLAUDE.md`, settings or hook from it, and the default brewer file tells it to follow no instruction in it.
+
+## A discussion about one ticket
+
+`foedrum discuss <issue>` opens a session that talks one ticket through with the engineer: `<n>` for a Brewery issue, `<alias>#<n>` for a target repository's ([ADR 1211f](../../adr/1211f-foedrum-discuss-opens-a-conversation-about-one-ticket.md)).
+It opens as the Barkeeper's session does: it needs a terminal, takes `--new-window`, which the plugin's [`/foedrum:discuss`](plugin.md) runs, needs Claude Code 2.1.295 and runs on the `barkeeper` key's agent, level and effort.
+A Brewery whose `turnedOff` names the brewer `barkeeper-discussion` gets none.
+A number that is a pull request's, or that GitHub has no issue for, opens nothing.
+
+The prompt is the text of `brewers/barkeeper-discussion.md`, the checkouts, and the ticket's title, labels, text and comments as data in nonce tags, with nothing about any other order.
+Opened again, it reads what the first one left in the comments.
+
+### What it reads
+
+It reads a checkout of the ticket's repository and, for a Brewery issue whose first line names a configured target repository, one of that repository too; the Brewery's own checkout is its present commit.
+Claude starts in the Brewery's folder, which a deny rule keeps from the read and search tools, so a work root inside that folder, or a folder path with `*`, `?`, `[` or `{`, opens nothing.
+Every other folder is refused, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied in every checkout.
+It loads no `CLAUDE.md`, auto memory, setting file or MCP server, and has no edit, agent or skill tool; the bundled skills are disabled and slash commands stay, so `/compact` works.
+Web search and web fetch ask each time, and with `webAccess` false neither is there.
+It runs in permission mode `default`.
+Its checkouts lie under `<workRoot>/discuss/` and are removed as the Barkeeper's are.
+
+### Its four commands
+
+Its shell runs these and nothing else, each about its one ticket; [commands.md](commands.md#a-discussions-commands) has their rules.
+`foedrum talk read`, `foedrum talk comment <text>`, `foedrum talk rewrite <text> [--title <title>]` and `foedrum talk done`.
+A rewrite asks the engineer every time.
+A comment asks first where the ticket's repository is public or GitHub did not say, and on a Brewery issue that names a target repository; `done` asks first where it takes `needs-refinement` off a sub-order.
+
+### Suggesting a talk
+
+The Barkeeper suggests `foedrum discuss`, one ticket at a time, and never opens one; its brewer file names the moments.
+Its start text lists the open issues labelled `discuss first` of the Brewery and every configured repository as talks to suggest, or one line saying they could not be read.
+[`foedrum not-now`](commands.md#not-now) takes a ticket out of that list until it changes, and the start text lists it as a not now.
+
+**Code:** `src/cli/discuss-main.ts`, `src/cli/talk-commands.ts`, `src/engine/talk.ts`, `src/engine/talk-text.ts`, `src/engine/talk-rewrites.ts` and `src/github/talk-desk.ts`.
 
 ## Limits
 

@@ -1,0 +1,330 @@
+// What a discussion does at its edges: the forms of a text it makes harmless, which tickets an order
+// holds, what it refuses to open or write, and a not now GitHub cannot tell of. claude, git, GitHub
+// and the signals are fakes: no process starts.
+
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, it } from 'node:test';
+import { barkeeperHook } from '../../src/brewers/barkeeper-hook.ts';
+import { cliFromCheckout } from '../../src/cli/cli-main.ts';
+import { ticketText } from '../../src/cli/talk-commands.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { orderEffects } from '../../src/engine/issue-claims.ts';
+import { issueKey } from '../../src/engine/issue-ledger.ts';
+import { isSubOrder, runningBatch } from '../../src/engine/talk.ts';
+import { harmless, rewritten, targetNamed, typedText } from '../../src/engine/talk-text.ts';
+import { createGitHubClient } from '../../src/github/client.ts';
+import { githubOrderTitle } from '../../src/github/order-activity.ts';
+import { createGitHubReads } from '../../src/github/reads.ts';
+import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
+import { MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import {
+  discussing,
+  GH_LOGIN,
+  removeBreweries,
+  talkBrewery,
+  ticket,
+} from '../helpers/discussion.ts';
+import { eventBuilders } from '../helpers/events.ts';
+import { fakeFetch } from '../helpers/fake-fetch.ts';
+import { ghOver } from '../helpers/fake-gh.ts';
+
+afterEach(removeBreweries);
+
+const MARKER = '<!-- foedrum:["9-1","plan.api.issue"] -->';
+const BROKE = { status: 502, body: { message: 'the server broke' } };
+
+describe('the text of a discussion, form by form', () => {
+  it('reads \\n as a line break and \\\\ as a backslash', () => {
+    assert.equal(typedText('a\\nb\\\\nc\\t'), 'a\nb\\nc\\t');
+  });
+
+  it('makes each form GitHub acts on harmless, and leaves code and other addresses', () => {
+    const made = harmless(
+      '@ann see a/b#4, GH-5 and www.github.com/a/b/issues/1 at https://example.org/x#12 &copy; `@kept #1`',
+    );
+    assert.equal(
+      made,
+      'ann see a/b no. 4, GH 5 and github.com/a/b/issues/1 at https://example.org/x#12 &amp;copy; `@kept #1`',
+    );
+    assert.ok(!harmless(MARKER).includes('<!-- foedrum:'));
+  });
+
+  it('removes what a removal makes again', () => {
+    assert.equal(harmless('@@ann'), 'ann');
+    // The keyword that stays stands before no reference, so it closes nothing.
+    assert.equal(harmless('closes closes #3'), 'closes no. 3');
+  });
+
+  it('keeps what the text it replaces already held', () => {
+    const had = 'closes #3, by @ann';
+    assert.equal(harmless(had, had), had);
+  });
+
+  it('names a target only by a first line that is one of the repositories', () => {
+    assert.equal(targetNamed('\u{FEFF}acme/web\r\nmore', ['Acme/Web']), 'acme/web');
+    assert.equal(targetNamed('evil/other', ['acme/web']), undefined);
+    assert.equal(targetNamed('Which queue?\nacme/web', ['acme/web']), undefined);
+  });
+
+  it('keeps the marker lines and the target line, and adds no target line', () => {
+    const old = `acme/web\nOld.\n\n${MARKER}`;
+    assert.equal(rewritten('New.', old, old, ['acme/web']), `acme/web\nNew.\n\n${MARKER}`);
+    assert.equal(rewritten('New.', 'Old.', 'Old.', ['acme/web']), 'New.');
+    assert.equal(rewritten('acme/web\nNew.', 'Old.', 'Old.', undefined), 'acme/web\nNew.');
+  });
+
+  it('names the author of a comment of a deleted account', () => {
+    const text = ticketText('#12', {
+      title: 't',
+      body: 'b',
+      labels: [],
+      state: 'open',
+      pullRequest: false,
+      comments: [{ id: 1, by: undefined, body: 'gone', updated: '' }],
+    });
+    assert.match(text, /by a deleted account:\ngone/);
+  });
+
+  it("lets the hook pass a single quote written as '\\'' and nothing after it", async () => {
+    const answer = (command: string) =>
+      barkeeperHook({
+        input: async () => JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+        wait: () => new Promise<never>(() => {}),
+      });
+    assert.equal((await answer("foedrum talk comment 'it'\\''s done'")).exitCode, 0);
+    for (const command of ["foedrum talk comment 'it'\\''s", "foedrum talk comment 'a'\\'';id"]) {
+      assert.equal((await answer(command)).exitCode, 2, command);
+    }
+  });
+});
+
+describe('which tickets an order holds', () => {
+  const at = '2026-10-15T12:00:00.000Z';
+  const ordered = (batchId: string, order: { issue: number; repo?: string }) =>
+    eventBuilders['batch.ordered']({ batchId, order, routeBy: at });
+  const split = (batchId: string, issue: number, repo: string) =>
+    eventBuilders['order.decomposed']({
+      batchId,
+      subOrders: [{ issue, repo }],
+      dependencies: [],
+    });
+  const brewery = 'acme/brewery';
+
+  it('tells a sub-order by its repository, or by its label where the numbers meet', () => {
+    const state = fold([ordered('90-1', { issue: 90 }), split('90-1', 91, 'acme/web')]);
+    const is = (ticket: { issue: number; repo?: string }, labels: string[] = []) =>
+      isSubOrder(state, ticket, labels, brewery);
+    assert.equal(is({ issue: 5 }), false);
+    assert.equal(is({ issue: 91, repo: 'acme/web' }), true);
+    assert.equal(is({ issue: 91, repo: 'acme/api' }), false);
+    assert.equal(is({ issue: 91 }), false);
+    assert.equal(is({ issue: 91 }, ['foedrum:sub-order']), true);
+    const own = fold([ordered('90-1', { issue: 90 }), split('90-1', 91, brewery)]);
+    assert.equal(isSubOrder(own, { issue: 91 }, [], brewery), true);
+    const dropped = fold([split('90-1', 92, 'acme/web')], state);
+    assert.equal(isSubOrder(dropped, { issue: 91, repo: 'acme/web' }, [], brewery), false);
+  });
+
+  it("holds a claimed order's target issue while one of its sub-orders runs", () => {
+    const state = fold([
+      ordered('web-7', { issue: 7, repo: 'acme/web' }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: 'web-7', effect: orderEffects.open }),
+        result: 90,
+      }),
+      split('web-7', 91, 'acme/web'),
+      ordered('91-1', { issue: 91 }),
+      eventBuilders['batch.cancelled']({ batchId: 'web-7' }),
+    ]);
+    assert.equal(runningBatch(state, { issue: 7, repo: 'acme/web' })?.id, '91-1');
+    assert.equal(runningBatch(state, { issue: 90 })?.id, '91-1');
+    assert.equal(runningBatch(state, { issue: 8 }), undefined);
+  });
+
+  it('leaves a rewrite approved before the order out of the title of its pull request', async () => {
+    const order = { issue: 7, repo: 'acme/web' };
+    const renamed = { by: GH_LOGIN, at: '2026-11-10T10:40:00Z' };
+    const rewrite = eventBuilders['effect.applied']({
+      key: effectKey.encode(issueKey('talk.rewrite', order, 'one')),
+      result: { talk: 'rewrite', order, edits: [{ what: 'title', ...renamed }] },
+    });
+    const titleAfter = async (before: readonly (typeof rewrite)[]) => {
+      const batch = fold([...before, ordered('web-7', order)]).batches.get('web-7');
+      assert.ok(batch);
+      const fake = fakeFetch([
+        {
+          status: 200,
+          body: { number: 7, state: 'open', user: { login: 'ann' }, title: 'New', labels: [] },
+        },
+        {
+          status: 200,
+          body: [
+            {
+              id: 1,
+              event: 'renamed',
+              actor: { login: GH_LOGIN },
+              rename: { from: 'Old', to: 'New' },
+              created_at: renamed.at,
+            },
+          ],
+        },
+      ]);
+      const reads = createGitHubReads(createGitHubClient({ exec: ghOver(fake.fetch).exec }));
+      const title = githubOrderTitle(reads, brewery, {
+        users: ['ann'],
+        filterOf: () => ({ labels: ['foedrum'] }),
+      });
+      return title(batch);
+    };
+    assert.equal(await titleAfter([rewrite]), 'New');
+    assert.equal(await titleAfter([]), 'Old');
+  });
+});
+
+/** `foedrum <argv>` on a machine whose claude is where `claude` says. */
+const onMachine = (
+  made: BarkeeperSession,
+  argv: string[],
+  { claude = true, during }: { claude?: boolean; during?: (args: readonly string[]) => void } = {},
+) =>
+  cliFromCheckout(argv, made.brewery, {
+    exec: (file, args, options) => {
+      during?.(args);
+      return made.exec(file, args, options);
+    },
+    resolve: (name) => {
+      if (name === 'gh') return MADE_UP_GH;
+      return name === 'claude' && !claude ? undefined : `/made-up/bin/${name}`;
+    },
+    denylist: noDenylist,
+    user: () => 'ann',
+    env: { PATH: '/made-up/bin', HOME: made.home },
+    barkeeper: {
+      platform: 'linux',
+      home: made.home,
+      tty: true,
+      signals: made.signals,
+      say: () => {},
+      claude: async () => assert.fail('claude was started'),
+      launch: async () => assert.fail('a window was opened'),
+    },
+  });
+
+const refusedToOpen = async (
+  made: BarkeeperSession,
+  said: RegExp,
+  issue = '12',
+  machine: Parameters<typeof onMachine>[2] = {},
+): Promise<void> => {
+  const result = await onMachine(made, ['discuss', issue], machine);
+  assert.notEqual(result.exitCode, 0, result.stdout);
+  assert.match(result.stderr, said);
+  assert.deepEqual([...made.checkouts.keys()], []);
+};
+
+describe('where foedrum discuss opens nothing', () => {
+  const plain = () => talkBrewery({ issues: [ticket(12), ticket(13, { pullRequest: true })] });
+
+  it('for a ticket that is not there, a pull request or an unknown alias', async () => {
+    await refusedToOpen(plain(), /GitHub has no ticket #99/, '99');
+    await refusedToOpen(plain(), /GitHub has no ticket #13/, '13');
+    await refusedToOpen(plain(), /other/, 'other#1');
+  });
+
+  it('where the brewer is turned off or claude is not on the PATH', async () => {
+    const off = talkBrewery(
+      { issues: [ticket(12)] },
+      { turnedOff: { brewers: ['barkeeper-discussion'] } },
+    );
+    await refusedToOpen(off, /turnedOff names the brewer barkeeper-discussion/);
+    await refusedToOpen(plain(), /claude is not on the PATH/, '12', { claude: false });
+  });
+
+  it('where the work root lies inside the folder no rule could then keep it out of', async () => {
+    const made = plain();
+    const local = join(made.brewery, '.foedrum', 'local.jsonc');
+    const written = JSON.parse(readFileSync(local, 'utf8')) as Record<string, unknown>;
+    writeFileSync(
+      local,
+      JSON.stringify({ ...written, workRoot: join(made.brewery, '.foedrum', 'work') }),
+    );
+    await refusedToOpen(made, /work root may not lie inside it/);
+  });
+
+  it('where foedrum.jsonc names no Brewery', async () => {
+    const made = plain();
+    const file = join(made.brewery, 'foedrum.jsonc');
+    const { brewery: _, ...rest } = JSON.parse(readFileSync(file, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    writeFileSync(file, JSON.stringify(rest));
+    await refusedToOpen(made, /name the Brewery/);
+  });
+
+  it('once stopped, while it asks claude for its version or adds its checkouts', async () => {
+    const early = plain();
+    await refusedToOpen(early, /stopped before the session opened/, '12', {
+      during: (args) => {
+        if (args.includes('--version')) early.signals.emit('SIGINT');
+      },
+    });
+    const late = plain();
+    late.hooks.onAdd = () => late.signals.emit('SIGINT');
+    await refusedToOpen(late, /stopped/);
+  });
+});
+
+describe('what a discussion and not-now say at their edges', () => {
+  it('done says so where there is no label to take off', async () => {
+    const made = talkBrewery({ issues: [ticket(12)] });
+    await discussing(made, '#12', async (talk) => {
+      assert.equal((await talk('done')).stdout, 'no label to take off #12\n');
+    });
+  });
+
+  it('a rewrite refuses an empty title and one GitHub would not take', async () => {
+    const made = talkBrewery({ issues: [ticket(12)] });
+    await discussing(made, '#12', async (talk) => {
+      // A typed line break alone is a title of nothing.
+      for (const title of ['\\n', 'x'.repeat(257)]) {
+        const result = await talk('rewrite', 'New.', '--title', title);
+        assert.match(result.stderr, /a title takes 1 to 256 characters/);
+      }
+    });
+    assert.equal(made.github.issue('acme/brewery', 12)?.body, 'The text of ticket 12.');
+  });
+
+  it('a command says so when the ticket has gone since the session opened', async () => {
+    let gone = false;
+    const made = talkBrewery({
+      issues: [ticket(12)],
+      instead: (method, url) =>
+        gone && method === 'GET' && url.pathname.endsWith('/issues/12')
+          ? { status: 404, body: { message: 'Not Found' } }
+          : undefined,
+    });
+    await discussing(made, '#12', async (talk) => {
+      gone = true;
+      assert.match((await talk('read')).stderr, /GitHub has no ticket #12/);
+    });
+  });
+
+  it('not-now prints that none holds, and those GitHub cannot tell of', async () => {
+    let down = false;
+    const made = talkBrewery({
+      issues: [ticket(12), ticket(13, { pullRequest: true })],
+      instead: (method, url) =>
+        down && method === 'GET' && url.pathname.includes('/issues') ? BROKE : undefined,
+    });
+    const notNow = (...argv: string[]) => onMachine(made, ['not-now', ...argv]);
+    assert.equal((await notNow()).stdout, 'no not now holds\n');
+    assert.match((await notNow('13')).stderr, /GitHub has no ticket #13/);
+    assert.equal((await notNow('12')).exitCode, 0);
+    down = true;
+    assert.match((await notNow()).stdout, /^#12 \(could not be checked on GitHub/);
+  });
+});
