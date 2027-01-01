@@ -108,6 +108,59 @@ describe('how long a limit or a refused key is held', () => {
     });
   }
 
+  for (const [resets, met, opens] of [
+    ['6pm (Europe/Paris)', '2027-01-04T10:00:00.000Z', '2027-01-04T17:00:00.000Z'],
+    ['1am (Asia/Tokyo)', '2027-01-04T10:00:00.000Z', '2027-01-04T16:00:00.000Z'],
+    ['Mon 12:00am (America/New_York)', '2027-01-04T10:00:00.000Z', '2027-01-11T05:00:00.000Z'],
+    [
+      'Oct 13 at 10am (America/Buenos_Aires)',
+      '2026-10-08T12:00:00.000Z',
+      '2026-10-13T13:00:00.000Z',
+    ],
+    ['Jul 31, 2am (UTC)', '2026-07-29T12:00:00.000Z', '2026-07-31T02:00:00.000Z'],
+    ['Dec 28, 2pm (UTC)', '2026-12-27T12:00:00.000Z', '2026-12-28T14:00:00.000Z'],
+    // Over the turn of the year, without it and with it.
+    ['Jan 2, 3:30pm (UTC)', '2026-12-30T12:00:00.000Z', '2027-01-02T15:30:00.000Z'],
+    ['Jan 2, 2027, 3pm (UTC)', '2026-12-30T12:00:00.000Z', '2027-01-02T15:00:00.000Z'],
+    // Summer time starts in between.
+    ['Mar 29 at 9am (Europe/Brussels)', '2027-03-27T12:00:00.000Z', '2027-03-29T07:00:00.000Z'],
+  ] as const) {
+    it(`holds a window limit met at ${met} that resets ${resets} until ${opens}`, () => {
+      assert.equal(new Date(limit(resets, met)).toISOString(), opens);
+    });
+  }
+
+  for (const resets of [
+    'when the moon is full',
+    '6pm (Nowhere/Town)',
+    '6pm ()',
+    'Foo 5, 3pm (UTC)',
+    'Jan 32, 3pm (UTC)',
+    // Past as the limit was met, so the next one is a year away; then further than a week.
+    'Jan 3, 2pm (UTC)',
+    'Jan 14, 2pm (UTC)',
+  ]) {
+    it(`holds a window limit that resets "${resets}" for 15 minutes, never longer`, () => {
+      const met = '2027-01-04T10:00:00.000Z';
+      assert.equal(limit(resets, met), Date.parse(met) + RETRY_MS);
+    });
+  }
+
+  it('holds a window limit until the moment the agent gave, unless no weekly window can end then', () => {
+    const met = '2027-01-04T10:00:00.000Z';
+    const given = (resetsAt: string) =>
+      new Date(
+        heldUntil({
+          at: met,
+          outOfTokens: { kind: 'window', limit: 'weekly', resets: '6pm (UTC)', resetsAt },
+        }),
+      ).toISOString();
+
+    assert.equal(given('2027-01-06T08:30:00.000Z'), '2027-01-06T08:30:00.000Z');
+    assert.equal(given('2027-01-04T09:00:00.000Z'), '2027-01-04T18:00:00.000Z');
+    assert.equal(given('2057-01-04T09:00:00.000Z'), '2027-01-04T18:00:00.000Z');
+  });
+
   it('holds a spend limit, a credit limit and a refused key for 15 minutes', () => {
     const spend = { kind: 'spend', limit: 'monthly spend limit' } as const;
     assert.equal(heldUntil({ at: monday, outOfTokens: spend }), retried);

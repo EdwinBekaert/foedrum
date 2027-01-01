@@ -70,6 +70,20 @@ export const ClaudeDenial = z.looseObject({
   tool_use_id: z.string().optional().catch(undefined),
 });
 
+/**
+ * `rate_limit_event`: what the API said of the plan's limits with a call. `rateLimitType` names the
+ * window, such as `five_hour`, `seven_day` or `seven_day_opus`; the docs list no such field.
+ */
+export const ClaudeRateLimit = z.looseObject({
+  type: z.literal('rate_limit_event'),
+  rate_limit_info: z.looseObject({
+    status: z.string(),
+    /** In seconds since the epoch. */
+    resetsAt: z.number().optional(),
+    rateLimitType: z.string().optional(),
+  }),
+});
+
 const Tokens = z.int().nonnegative();
 
 /** `result`: how the run ended, always the last line. `is_error` decides. */

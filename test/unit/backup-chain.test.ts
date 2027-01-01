@@ -130,6 +130,15 @@ const stopped = (session: Session, facts: Partial<AttemptFacts>): AttemptEnd => 
 const clockText = (at: Date): string =>
   `${at.getHours() % 12 || 12}:${String(at.getMinutes()).padStart(2, '0')}${at.getHours() < 12 ? 'am' : 'pm'}`;
 const resetsIn = (ms: number) => clockText(new Date(t0.getTime() + ms));
+/** The same with the time zone it is in, and with the date before it when `dated`. */
+const zonedResetIn = (ms: number, timeZone: string, dated = false) => {
+  const at = new Date(t0.getTime() + ms);
+  const shown = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone, ...options }).format(at);
+  const date = dated ? `${shown({ month: 'short', day: 'numeric' })}, ` : '';
+  const time = shown({ hour: 'numeric', minute: '2-digit', hour12: true });
+  return `${date}${time.replace(/\s/, '').toLowerCase()} (${timeZone})`;
+};
 const windowLimit = (resets: string, models?: string) =>
   ({
     kind: 'window',
@@ -406,42 +415,52 @@ describe('a step and its agent’s backup chain', () => {
     );
   });
 
-  it('holds a limit until its reset', async () => {
-    const c = cellarWith();
-    const resets = resetsIn(2 * HOUR);
-    let limited = true;
-    const play = (session: Session, agent: string) =>
-      agent === 'claude_sub' && limited
-        ? stopped(session, { outOfTokens: windowLimit(resets) })
-        : undefined;
+  for (const [form, resets] of [
+    ['a time', resetsIn(2 * HOUR)],
+    ['a time and its zone', zonedResetIn(2 * HOUR, 'Europe/Brussels')],
+    ['a date, a time and its zone', zonedResetIn(2 * HOUR, 'UTC', true)],
+  ] as const) {
+    it(`holds a limit until its reset, given as ${form}`, async () => {
+      const c = cellarWith();
+      let limited = true;
+      const play = (session: Session, agent: string) =>
+        agent === 'claude_sub' && limited
+          ? stopped(session, { outOfTokens: windowLimit(resets) })
+          : undefined;
 
-    await c.brew(12, play);
-    limited = false;
-    c.cellar.advance(HOUR);
-    await c.brew(13, play);
-    c.cellar.advance(2 * HOUR);
-    await c.brew(14, play);
+      await c.brew(12, play);
+      limited = false;
+      c.cellar.advance(HOUR);
+      await c.brew(13, play);
+      c.cellar.advance(2 * HOUR);
+      await c.brew(14, play);
 
-    assert.deepStrictEqual(c.agents('13-1'), ['claude_api']);
-    assert.deepStrictEqual(c.agents('14-1'), ['claude_sub']);
-  });
+      assert.deepStrictEqual(c.agents('13-1'), ['claude_api'], resets);
+      assert.deepStrictEqual(c.agents('14-1'), ['claude_sub'], resets);
+    });
+  }
 
-  it('tries a limit with no known time again with a real step after 15 minutes', async () => {
-    const c = cellarWith();
-    let limited = true;
-    const play = (session: Session, agent: string) =>
-      agent === 'claude_sub' && limited ? stopped(session, { outOfTokens: spendLimit }) : undefined;
+  for (const [what, outOfTokens] of [
+    ['a spend limit', spendLimit],
+    ['a window whose reset cannot be read', windowLimit('when the moon is full')],
+  ] as const) {
+    it(`tries an agent again with a real step 15 minutes after ${what}`, async () => {
+      const c = cellarWith();
+      let limited = true;
+      const play = (session: Session, agent: string) =>
+        agent === 'claude_sub' && limited ? stopped(session, { outOfTokens }) : undefined;
 
-    await c.brew(12, play);
-    limited = false;
-    c.cellar.advance(12 * MINUTE);
-    await c.brew(13, play);
-    c.cellar.advance(5 * MINUTE);
-    await c.brew(14, play);
+      await c.brew(12, play);
+      limited = false;
+      c.cellar.advance(12 * MINUTE);
+      await c.brew(13, play);
+      c.cellar.advance(5 * MINUTE);
+      await c.brew(14, play);
 
-    assert.deepStrictEqual(c.agents('13-1'), ['claude_api']);
-    assert.deepStrictEqual(c.agents('14-1'), ['claude_sub']);
-  });
+      assert.deepStrictEqual(c.agents('13-1'), ['claude_api']);
+      assert.deepStrictEqual(c.agents('14-1'), ['claude_sub']);
+    });
+  }
 
   it('asks the version and login once for several starts in a short time, and no model', async () => {
     const c = cellarWith(PAIR, [['brew'], ['polish'], ['finish']]);

@@ -334,8 +334,10 @@ export const OutOfTokens = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('window'),
     limit: z.string(),
-    // As the agent wrote it: `3:45pm`, `Mon 12:00am`.
+    // As the agent wrote it: `3:45pm`, `Mon 12:00am`, `Oct 13 at 10am (America/Buenos_Aires)`.
     resets: z.string(),
+    /** The same reset as a moment, when the agent gave one. */
+    resetsAt: Timestamp.optional(),
     ...limitHolds,
   }),
   z.strictObject({ kind: z.literal('spend'), limit: z.string(), ...limitHolds }),

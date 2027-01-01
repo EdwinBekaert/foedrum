@@ -12,42 +12,103 @@ export const RETRY_MS = 15 * 60_000;
 
 const HOUR_MS = 60 * 60_000;
 
+/** The longest a reset is believed: a weekly window opens within 7 days, and a clock may be off. */
+const LONGEST_MS = 8 * 24 * HOUR_MS;
+
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-/** A reset as claude writes it, `3:45pm` or `Mon 12:00am`, in this machine's time zone. */
-const RESET = /^(?:(sun|mon|tue|wed|thu|fri|sat) )?(1[0-2]|0?[1-9])(?::([0-5]\d))?\s?([ap])m$/i;
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/**
+ * A reset as claude writes it: a time, a weekday or a date before it, and the time zone after it in
+ * parentheses, as in `3:45pm`, `Mon 12:00am`, `6pm (Europe/Paris)` and `Jul 31, 2am (UTC)`.
+ */
+const RESET = new RegExp(
+  [
+    `^(?:(?<day>${DAYS.join('|')}) |(?<month>${MONTHS.join('|')}) (?<date>\\d{1,2})(?:, (?<year>\\d{4}))?(?:,| at) )?`,
+    '(?<hour>1[0-2]|0?[1-9])(?::(?<minute>[0-5]\\d))?\\s?(?<half>[ap])m',
+    '(?: \\((?<zone>[^()]+)\\))?$',
+  ].join(''),
+  'i',
+);
+
+/** What the clocks of a time zone show at `ms`, as the UTC moment that would read the same. */
+type WallClock = (ms: number) => number;
+
+/** The clocks of `zone`, this machine's without one; none when `zone` names no time zone. */
+const wallClockOf = (zone: string | undefined): WallClock | undefined => {
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+  } catch {
+    return undefined;
+  }
+  return (ms) => {
+    const shown = new Map(format.formatToParts(ms).map(({ type, value }) => [type, Number(value)]));
+    const of = (type: Intl.DateTimeFormatPartTypes): number => shown.get(type) ?? 0;
+    return Date.UTC(of('year'), of('month') - 1, of('day'), of('hour'), of('minute'), of('second'));
+  };
+};
+
+/** The moment at which `wall` shows `shown`. */
+const whenShown = (shown: number, wall: WallClock): number => {
+  const near = shown - (wall(shown) - shown);
+  // The offset may have changed between the two moments, as summer time starts or ends.
+  return near - (wall(near) - shown);
+};
 
 /**
  * The moment `resets` names, as a limit met at `at` says it: the next that matches, or the one just
  * past for up to an hour. None for a text of another form.
  */
 const resetAt = (resets: string, at: number): number | undefined => {
-  const found = RESET.exec(resets);
-  if (found === null) return undefined;
-  const [, day, hour = '', minute = '0', half = ''] = found;
+  const found = RESET.exec(resets)?.groups;
+  if (found === undefined) return undefined;
+  const wall = wallClockOf(found.zone);
+  if (wall === undefined) return undefined;
   const floor = at - HOUR_MS;
-  const moment = new Date(floor);
-  moment.setHours(
-    (Number(hour) % 12) + (half.toLowerCase() === 'p' ? 12 : 0),
-    Number(minute),
-    0,
-    0,
-  );
-  const weekday = day === undefined ? undefined : DAYS.indexOf(day.toLowerCase());
-  while (moment.getTime() < floor || (weekday !== undefined && moment.getDay() !== weekday)) {
-    moment.setDate(moment.getDate() + 1);
-  }
-  return moment.getTime();
+  const from = new Date(wall(floor));
+  const hour = (Number(found.hour) % 12) + (found.half?.toLowerCase() === 'p' ? 12 : 0);
+  const shown = (year: number, month: number, date: number): number =>
+    Date.UTC(year, month, date, hour, Number(found.minute ?? 0));
+  const thisYear = from.getUTCFullYear();
+  const month = MONTHS.indexOf(found.month?.toLowerCase() ?? '');
+  const weekday = DAYS.indexOf(found.day?.toLowerCase() ?? '');
+  const candidates =
+    month === -1
+      ? // Today up to the same weekday of next week.
+        Array.from({ length: 8 }, (_, days) =>
+          shown(thisYear, from.getUTCMonth(), from.getUTCDate() + days),
+        ).filter((each) => weekday === -1 || new Date(each).getUTCDay() === weekday)
+      : (found.year === undefined ? [thisYear, thisYear + 1] : [Number(found.year)])
+          .map((year) => shown(year, month, Number(found.date)))
+          // A day the month lacks would be one of the next month.
+          .filter((each) => new Date(each).getUTCMonth() === month);
+  return candidates.map((each) => whenShown(each, wall)).find((moment) => moment >= floor);
 };
 
 /** Until when `remembered` keeps its agent out of a backup chain, in milliseconds since the epoch. */
 export const heldUntil = (remembered: Remembered): number => {
   const at = Date.parse(remembered.at);
-  const reset =
-    'outOfTokens' in remembered && remembered.outOfTokens.kind === 'window'
-      ? resetAt(remembered.outOfTokens.resets, at)
-      : undefined;
-  // A reset already past as the limit was met says nothing of when it opens.
-  return reset !== undefined && reset > at ? reset : at + RETRY_MS;
+  // A reset already past as the limit was met says nothing of when it opens, and one too far off
+  // would hold the agent for as long as a misread text says.
+  const believed = (reset: number | undefined): reset is number =>
+    reset !== undefined && reset > at && reset - at <= LONGEST_MS;
+  if ('outOfTokens' in remembered && remembered.outOfTokens.kind === 'window') {
+    const { resets, resetsAt } = remembered.outOfTokens;
+    const given = resetsAt === undefined ? undefined : Date.parse(resetsAt);
+    if (believed(given)) return given;
+    const read = resetAt(resets, at);
+    if (believed(read)) return read;
+  }
+  return at + RETRY_MS;
 };
 
 interface Held {

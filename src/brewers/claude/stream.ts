@@ -12,6 +12,7 @@ import {
   ClaudeAssistant,
   ClaudeDenial,
   ClaudeEvent,
+  ClaudeRateLimit,
   ClaudeResult,
   ClaudeResultReceipt,
   ClaudeToolResult,
@@ -183,14 +184,43 @@ const TOO_LONG = /^prompt is too long/i;
  */
 const USAGE_LIMIT = /^You've hit your (weekly|Opus|Sonnet) limit · resets (\S.*)$/;
 
-const usageLimitIn = (text: string): OutOfTokens | undefined => {
+/** The names a `rate_limit_event` gives the window of each limit. */
+const WINDOWS = new Map([
+  ['weekly', ['seven_day', 'seven_day_overage_included']],
+  ['Opus', ['seven_day_opus']],
+  ['Sonnet', ['seven_day_sonnet']],
+]);
+
+/** `seconds` since the epoch as a timestamp; none for one no date can hold. */
+const momentOf = (seconds: number): string | undefined => {
+  const moment = new Date(seconds * 1000);
+  // A year past 9999 is written in a form the events do not take.
+  const year = moment.getUTCFullYear();
+  return year >= 1970 && year <= 9999 ? moment.toISOString() : undefined;
+};
+
+/** `rejected` holds the reset of each window that refused a call, by the name its event gave it. */
+const usageLimitIn = (
+  text: string,
+  rejected: ReadonlyMap<string | undefined, string>,
+): OutOfTokens | undefined => {
   const found = USAGE_LIMIT.exec(text.trim());
   if (found === null) return undefined;
   // The pattern only matches one of the three limits and a reset.
   const [, limit = '', resets = ''] = found;
   // An Opus or a Sonnet limit holds for that model family only.
   const holds = limit === 'weekly' ? {} : { models: limit.toLowerCase() };
-  return { kind: 'window', limit, resets: agentText(resets), ...holds };
+  // An event that names no window goes with the limit the text names.
+  const resetsAt = [...(WINDOWS.get(limit) ?? []), undefined]
+    .map((name) => rejected.get(name))
+    .find((each) => each !== undefined);
+  return {
+    kind: 'window',
+    limit,
+    resets: agentText(resets),
+    ...(resetsAt === undefined ? {} : { resetsAt }),
+    ...holds,
+  };
 };
 
 /**
@@ -246,6 +276,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let unresumed: string | undefined;
   let streamError: string | undefined;
   let outOfTokens: OutOfTokens | undefined;
+  const rejected = new Map<string | undefined, string>();
   let refusedKey = false;
   let refusedModel = false;
   let switchedModel: { ran: string } | undefined;
@@ -320,7 +351,10 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     const why = whyOf(result);
     outOfTurns = why === 'max_turns' || why === 'error_max_turns';
     // A window before a spend limit: a result that names both waits for the window.
-    outOfTokens = foundIn(result, usageLimitIn) ?? foundIn(result, spendLimitIn) ?? outOfTokens;
+    outOfTokens =
+      foundIn(result, (text) => usageLimitIn(text, rejected)) ??
+      foundIn(result, spendLimitIn) ??
+      outOfTokens;
     if (foundIn(result, (text) => REFUSED_KEY.test(text.trimStart()) || undefined)) {
       refusedKey = true;
     }
@@ -477,6 +511,14 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       case 'user': {
         const user = ClaudeUser.safeParse(parsed);
         if (user.success) readUser(user.data);
+        return 'go';
+      }
+      case 'rate_limit_event': {
+        const event = ClaudeRateLimit.safeParse(parsed);
+        if (!event.success) return 'go';
+        const { status, resetsAt, rateLimitType } = event.data.rate_limit_info;
+        const moment = resetsAt === undefined ? undefined : momentOf(resetsAt);
+        if (status === 'rejected' && moment !== undefined) rejected.set(rateLimitType, moment);
         return 'go';
       }
       case 'result': {

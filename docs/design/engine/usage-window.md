@@ -47,8 +47,9 @@ An agent of `models.jsonc` may name a [`backup`](../recipes/configuration.md#the
 - `claude --version` and `claude auth status` run outside any sandbox, with the 10-second deadline, and each answer is kept for a minute.
   An ask cut off at its deadline holds nothing against an agent, and none starts a model.
 - What the log holds is cleared as for doctor (above), and also ends in time.
-  A usage window's limit holds until its reset, read in the machine's time zone as the next moment that matches, or the one just past for up to an hour.
-  A spend limit, a low credit balance, a refused key and a reset of another form, or one already past when the limit was met, hold for 15 minutes; the next attempt after that tries the agent.
+  A usage window's limit holds until its reset: the moment claude's `rate_limit_event` gave for that window, recorded as `resetsAt`, or else the text, such as `3:45pm`, `Mon 12:00am`, `6pm (Europe/Paris)` or `Dec 28, 2pm (UTC)`.
+  The text is read in the time zone it names, or else the machine's, as the next moment that matches, or the one just past for up to an hour.
+  A spend limit, a low credit balance, a refused key and a reset of another form, already past when the limit was met or more than 8 days after it, hold for 15 minutes; the next attempt after that tries the agent.
 - `foedrum retry` of a batch tries an agent whose key was refused before the retry again at once, for that batch's attempts alone.
 - `step.started` records the agent the attempt ran on, with `asked` when it is another, and serve says for each agent passed over why, and when it is tried again where the log holds it.
 - When no agent of the chain can serve, no worktree is made, and the batch is Stuck on the environment with each agent's reason and until when; the attempt is recorded `unserved` and costs no try.

@@ -18,8 +18,8 @@ An agent that hits a usage limit or has its key refused stops the batch until th
   An agent without a model for the work is passed over.
 - The answer comes from `claude --version`, `claude auth status` and the limits and refused keys of the event log, and no ask starts a model.
   What claude answered is kept for a minute, and is asked outside any sandbox, which would hide the login.
-- A limit holds until its reset, read from claude's text in the machine's time zone, as the next moment that matches or one just past for up to an hour.
-  A limit with no such time, and a refused key, hold for 15 minutes, after which a real step is the try.
+- A limit holds until its reset: the moment claude's `rate_limit_event` gives for that window, or else claude's text, read in the time zone it names or the machine's, as the next moment that matches or one just past for up to an hour.
+  A limit with no such time, or one more than 8 days off, and a refused key, hold for 15 minutes, after which a real step is the try.
 - A person's `retry` of a batch tries an agent with a refused key again at once for that batch, and leaves limits as they are.
 - `step.started` records the agent the attempt ran on, and `asked` when that is not the one it asked for.
 - When no agent of the chain can serve, the attempt starts nothing and ends blocked on the environment, marked `unserved`, with each agent's reason and until when.
