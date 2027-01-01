@@ -90,7 +90,7 @@ import {
 import { askedOf, type Repositories, recipesFor } from './shelf.ts';
 import { endedText, leftOpenBy, pastBySkip, skipNamed } from './skip-past.ts';
 import { capped, link, plain, readingText, shortSha } from './status-comment.ts';
-import { briefFileLines } from './step-file-lines.ts';
+import { briefFileLines, filesHeading } from './step-file-lines.ts';
 import {
   dismissedTexts,
   leftOutOf,
@@ -835,7 +835,7 @@ const briefRest = (
       '**Risk left**',
       ...(risks.length > 0 ? risks : [left.leftOut ? NONE_NAMED : 'None recorded.']),
     ],
-    ...(ranWith.length === 0 ? [] : [['**Recipe, brewers and lenses**', ...ranWith]]),
+    ...(ranWith.length === 0 ? [] : [[filesHeading, ...ranWith]]),
   ];
   // Below the length a comment may be with room for the title (`plain` keeps it to 200
   // characters, five times as long escaped), which is left out, so a brief found by its marker

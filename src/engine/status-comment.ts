@@ -100,7 +100,7 @@ import { type Repositories, recipesFor } from './shelf.ts';
 import { stateText, type VisibilityOf } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
-import { statusFileLines } from './step-file-lines.ts';
+import { filesHeading, statusFileLines } from './step-file-lines.ts';
 import { type Remedy, remediesFor } from './stop-history.ts';
 import {
   answerFormsOf,
@@ -2040,7 +2040,7 @@ export const renderStatus = (
   const replaced = replacedLines(batch, login);
   if (replaced.length > 0) sections.push(replaced);
   const ranWith = statusFileLines(batch, githubUrl);
-  if (ranWith.length > 0) sections.push(['**Recipe, brewers and lenses**', ...ranWith]);
+  if (ranWith.length > 0) sections.push([filesHeading, ...ranWith]);
   // After the steps and before the sections that grow with the out docs, so a cut keeps it.
   const decisions = decisionLines(batch);
   if (decisions.length > 0) sections.push(decisions);

@@ -11,6 +11,9 @@ import type { RecordedFile } from './step-files.ts';
 /** Where Foedrum's own repository is, whatever the Brewery's host. */
 const GITHUB = 'https://github.com';
 
+/** The heading both comments give the files. */
+export const filesHeading = '**Recipe, brewers and lenses**';
+
 /** How much of a comment the files take, so a long list never cuts what follows them. */
 const budget = 10_000;
 /** How many attempts the line of one file names. */
