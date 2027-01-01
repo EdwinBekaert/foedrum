@@ -5,7 +5,7 @@
 import { parseArgs } from 'node:util';
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { barkeeperClass } from '../engine/barkeeper.ts';
-import type { EventStore } from '../engine/event-store.ts';
+import type { EventStore, StoredEvent } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
 import type { ClaimHost } from '../engine/issue-claims.ts';
@@ -33,6 +33,7 @@ import {
 } from '../schemas/commands.ts';
 import type { OpenFinding, Surface } from '../schemas/events.ts';
 import type { z } from '../schemas/zod.ts';
+import type { Standing } from './agent-standing.ts';
 import type { BrewerSource } from './brewer-report.ts';
 import { columns } from './columns.ts';
 import { commands, type RegisteredCommand } from './commands.ts';
@@ -76,6 +77,11 @@ export interface CliContext {
    * throws doctor's line when the files do not load.
    */
   lenses: () => LensSource;
+  /**
+   * Which agents are out over `events` and, with `waiting`, which a person must put right, for
+   * `status` and `barkeeper --json`. A context without it says nothing of the agents.
+   */
+  standing?: (events: readonly StoredEvent[], waiting: boolean) => Promise<Standing>;
   /** Who issues the command: the name its events record. */
   user: () => string;
   /** Where the command comes from: the surface its events record. */
