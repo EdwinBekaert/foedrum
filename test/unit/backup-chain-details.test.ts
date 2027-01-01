@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
 import { describe, it } from 'node:test';
+import type { AttemptPlan } from '../../src/brewers/agent.ts';
 import { claudeAgent } from '../../src/brewers/claude/agent.ts';
 import {
   ASK_KEPT_MS,
@@ -28,7 +29,7 @@ import {
 } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, OutOfTokens } from '../../src/schemas/events.ts';
 import { type Agents, backupProblems, chainOf } from '../../src/schemas/models.ts';
 import { AUTH, answered } from '../helpers/agent-checks.ts';
 import { brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
@@ -672,6 +673,99 @@ describe('a session that moves to a backup, by the claude that resumes it', () =
     const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 2).plan);
     assert.ok(args.includes('--resume'), args.join(' '));
     assert.ok(args.includes('--allow-account-switch'), args.join(' '));
+  });
+
+  const startedOn = (cellar: ReturnType<typeof backed>): string[] =>
+    cellar
+      .events()
+      .flatMap((event) =>
+        event.type === 'step.started' && event.session !== undefined ? [event.session.agent] : [],
+      );
+  /** The end of a run that met `limit` on the claude that answers 2.1.350. */
+  const limited = (
+    { plan: { call } }: Parameters<typeof succeeded>[0] & { plan: AttemptPlan },
+    outOfTokens: OutOfTokens,
+  ): AttemptEnd => ({
+    ending: { kind: 'blocked', blockerKind: 'environment', summary: 'limit', outOfTokens },
+    session: { sessionId: call.session.id, model: call.model, claudeVersion: '2.1.350' },
+  });
+
+  it('gets leave to switch the account past a start on the backup that reached no GitHub', async () => {
+    const cellar = backed();
+    cellar.order('12-1', { issue: 12 });
+
+    await cellar.serve({
+      overrides: { exec: claudeOf('2.1.350') },
+      play: (session) => {
+        if (session.ref.attempt === 1) return limited(session, { kind: 'credit' });
+        return session.ref.attempt === 2 ? { ending: unreachableOutcome() } : succeeded(session);
+      },
+      until: () => cellar.sessionsOf('12-1').length >= 3,
+    });
+
+    assert.deepEqual(startedOn(cellar), ['claude_sub', 'claude_too', 'claude_too']);
+    const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 3).plan);
+    assert.ok(args.includes('--resume'), args.join(' '));
+    assert.ok(args.includes('--allow-account-switch'), args.join(' '));
+  });
+
+  it('gets leave to switch the account on the way back to the first agent', async () => {
+    const cellar = backed();
+    let login = AUTH.loggedOut;
+    const exec: ExecProcess = (file, args, options) =>
+      claudeOf('2.1.350', login)(file, args, options);
+    cellar.order('12-1', { issue: 12 });
+
+    await cellar.serve({
+      overrides: { exec },
+      play: (session) => {
+        if (session.ref.attempt !== 1) return succeeded(session);
+        login = AUTH.loggedIn;
+        // Past the time an answer is kept.
+        cellar.advance(ASK_KEPT_MS);
+        return limited(session, { kind: 'credit' });
+      },
+      until: () => cellar.sessionsOf('12-1').length >= 2,
+    });
+
+    assert.deepEqual(startedOn(cellar), ['claude_too', 'claude_sub']);
+    const { args } = claudeAgent.runTask(cellar.session('12-1', 'brew', 2).plan);
+    assert.ok(args.includes('--resume'), args.join(' '));
+    assert.ok(args.includes('--allow-account-switch'), args.join(' '));
+  });
+
+  it('asks about an agent through the runner meant for asking, not that of the checks', async () => {
+    const cellar = backed();
+    cellar.order('12-1', { issue: 12 });
+
+    await cellar.serve({
+      overrides: { asks: claudeOf('2.1.350', AUTH.loggedOut), exec: claudeOf('2.1.350') },
+      until: () => cellar.sessionsOf('12-1').length >= 1,
+    });
+
+    assert.deepEqual(startedOn(cellar), ['claude_too']);
+  });
+
+  // The limit names Opus and the step's model is none, so only this step's own move keeps it off.
+  it('moves a step off an agent that refused it, though the limit named another model', async () => {
+    const cellar = backed();
+    cellar.order('12-1', { issue: 12 });
+
+    await cellar.serve({
+      overrides: { exec: claudeOf('2.1.350') },
+      play: (session) =>
+        session.ref.attempt === 1
+          ? limited(session, {
+              kind: 'window',
+              limit: 'weekly',
+              resets: 'Mon 12:00am',
+              models: 'opus',
+            })
+          : succeeded(session),
+      until: () => cellar.sessionsOf('12-1').length >= 2,
+    });
+
+    assert.deepEqual(startedOn(cellar), ['claude_sub', 'claude_too']);
   });
 });
 

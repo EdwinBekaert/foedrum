@@ -273,34 +273,52 @@ export function agentsJustMet(
 }
 
 /**
- * The agent that last ran the session `attempt` of `step` resumes; none when it resumes no session.
+ * The agents under whose login the session that `attempt` of `step` resumes may be; none when it
+ * resumes none. A start is recorded before claude runs, so a resume that never reached claude is
+ * left out, and one that was cut off, which may have, keeps the login before it too.
  */
-export function resumedAgent(
-  step: Step,
-  attempt: Exclude<Attempt, { phase: 'scheduled' }>,
-): string | undefined {
+function sessionLogins(step: Step, attempt: Exclude<Attempt, { phase: 'scheduled' }>): string[] {
   const id = attempt.session?.resumes;
-  if (id === undefined) return undefined;
-  return [...step.attempts.values()]
-    .flatMap((each) =>
-      each.attempt < attempt.attempt && each.phase !== 'scheduled' && each.session?.id === id
-        ? [each.session.agent]
-        : [],
-    )
-    .at(-1);
+  const logins: string[] = [];
+  if (id === undefined) return logins;
+  for (const each of [...step.attempts.values()].reverse()) {
+    if (each.attempt >= attempt.attempt || each.phase === 'scheduled') continue;
+    if (each.session?.id !== id) continue;
+    const began = each.session.resumes === undefined;
+    if (!began && !claudeStarted(each)) continue;
+    logins.push(each.session.agent);
+    // Claude reported this run, so the session was under its login then.
+    if (each.phase === 'finished' && each.claude !== undefined) break;
+  }
+  return logins;
 }
 
 /**
- * Whether the finished `attempt` of `step` could not resume the session on another agent than the
- * one it ran on: the move to that agent spends no attempt, and the next one starts fresh there.
+ * Whether resuming in `attempt` of `step` may change the session's login, and only from agents of
+ * `chain`: naming a backup consents to no other.
+ */
+export function switchesLogin(
+  step: Step,
+  attempt: Exclude<Attempt, { phase: 'scheduled' }>,
+  chain: readonly string[],
+): boolean {
+  const logins = sessionLogins(step, attempt);
+  return (
+    logins.some((login) => login !== attempt.session?.agent) &&
+    logins.every((login) => chain.includes(login))
+  );
+}
+
+/**
+ * Whether the finished `attempt` of `step` could not resume the session on another agent than one
+ * it may have run on: the move to that agent spends no attempt, and the next one starts fresh there.
  */
 export function unresumedOnAnotherAgent(
   step: Step,
   attempt: Extract<Attempt, { phase: 'finished' }>,
 ): boolean {
   if (attempt.outcome.kind !== 'failed' || attempt.outcome.lostSession !== true) return false;
-  const before = resumedAgent(step, attempt);
-  return before !== undefined && before !== attempt.session?.agent;
+  return sessionLogins(step, attempt).some((login) => login !== attempt.session?.agent);
 }
 
 // How `settleAttempt` words a missing or an invalid out doc, from the start of the reason only: a
