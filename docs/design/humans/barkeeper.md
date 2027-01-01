@@ -143,7 +143,7 @@ Its start text lists the open issues labelled `discuss first` of the Brewery and
 
 The hook and the rules are Claude Code's to apply, and no test runs a real claude.
 `onFailure` needs Claude Code 2.1.295, and an older one lets a call pass to the rules when the hook fails, so the session [does not open](#opening-it) on an older one.
-`foedrum doctor` does not check that version.
+`foedrum doctor` reports an older one too ([isolation](../platform/isolation.md), [ADR 2052a](../../adr/2052a-every-run-session-and-check-takes-the-object-of-the-agent-s-kind.md)).
 The organisation's managed settings still apply, and can widen what the session may do.
 The [status line](#its-status-line)'s input is written by hand in its tests, so its field names are not checked against a running claude.
 
