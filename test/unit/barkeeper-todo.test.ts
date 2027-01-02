@@ -204,7 +204,7 @@ describe('foedrum todo', () => {
     assert.deepEqual(eventsOf(store), []);
   });
 
-  it('refuses a 51st waiting step, and takes one again once one is done', async () => {
+  it('refuses a step at the bound of those that wait, and takes one again once one is done', async () => {
     const store = storeAt([]);
     for (let at = 0; at < 50; at++) await add(store, `hand step ${at}.`);
     const refused = await typed(store, ['todo', 'add', 'one too many']);
