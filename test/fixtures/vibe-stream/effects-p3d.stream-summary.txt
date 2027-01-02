@@ -1,0 +1,6 @@
+## p3d: prompt order and what each tool call did
+message user read_file a.txt (one tool call, never retry). Then answer with the file content or the error.
+effect file_system.read_file {"filePath": "a.txt", "offset": null, "limit": 2000} -> completed 
+message assistant hi
+## stderr
+Reading API keys from the system keyring (set them as environment variables to skip this)

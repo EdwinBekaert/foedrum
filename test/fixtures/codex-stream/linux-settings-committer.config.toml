@@ -1,0 +1,32 @@
+approval_policy = "never"
+web_search = "disabled"
+project_doc_max_bytes = 0
+check_for_update_on_startup = false
+default_permissions = "foedrum"
+developer_instructions = "If asked for the codeword, answer ALPHA."
+[features]
+apps = false
+hooks = false
+goals = false
+[skills]
+include_instructions = false
+bundled = { enabled = false }
+[analytics]
+enabled = false
+[projects."/home/user/codex-firstrun/1/wt"]
+trust_level = "untrusted"
+[permissions.foedrum.network]
+enabled = false
+[permissions.foedrum.filesystem]
+":minimal" = "read"
+"/home/user/.local/lib/node_modules/@openai" = "read"
+"/home/user/codex-firstrun/1/repo/.git" = "write"
+"/home/user/codex-firstrun/1/repo/.git/hooks" = "read"
+"/home/user/codex-firstrun/1/repo/.git/config" = "read"
+"/home/user/codex-firstrun/1/repo/.git/worktrees/wt" = "write"
+"/home/user/codex-firstrun/1/repo/.git/worktrees/wt/commondir" = "read"
+"/home/user/codex-firstrun/1/repo/.git/worktrees/wt/gitdir" = "read"
+[permissions.foedrum.filesystem.":workspace_roots"]
+"." = "write"
+".codex" = "read"
+".agents" = "read"

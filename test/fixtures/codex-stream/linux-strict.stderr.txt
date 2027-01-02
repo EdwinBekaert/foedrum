@@ -1,0 +1,5 @@
+Error loading config.toml:
+/home/user/codex-firstrun/home/foedrum-bad.config.toml:1:1: unknown configuration field `foo_bar`
+  |
+1 | foo_bar = 1
+  | ^^^^^^^

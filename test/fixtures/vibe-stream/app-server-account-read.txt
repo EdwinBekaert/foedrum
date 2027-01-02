@@ -1,0 +1,7 @@
+  <- {"jsonrpc": "<string removed>", "id": 1, "result": {"serverInfo": {"name": "<string removed>", "version": "<string removed>"}, "protocolVersion": 1, "processId": 115904, "platformCredentials": false, "cliAuthMechanism": "<string removed>", "shellCommandSyntax": "<string removed>"}}
+-> session/start
+-> account/read
+  <- {"jsonrpc": "<string removed>", "id": 3, "result": {"account": {"status": "ready", "plan": {"kind": "chat", "name": "<string removed>", "title": "<string removed>"}, "planOffer": {"kind": "upgrade_to_pro", "url": "<string removed>"}, "rateLimitAction": null, "apiKey": null, "budget": {"usagePercentage": 0.0705428, "resetAt": "<string removed>", "paygEnabled": false}, "organizationId": "<string removed>", "organizationName": "<string removed>", "workspaceId": "<string removed>", "workspaceName": "<string removed>"}}}
+  <- {"jsonrpc": "2.0", "id": 1, "result": {"serverInfo": {"name": "<removed>", "version": "3.2.10"}, "protocolVersion": 1, "processId": 116002, "platformCredentials": false, "cliAuthMechanism": "oidc", "shellCommandSyntax": "posix"}}
+-> account/read
+  <- {"jsonrpc": "2.0", "id": 2, "error": {"code": "<removed>", "message": "Start, resume, or continue a session before using this method", "data": null}}

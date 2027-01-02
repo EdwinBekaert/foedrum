@@ -1,0 +1,2 @@
+2027-01-01T16:07:46.412233Z ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\"`/bin/bash -c 'git push'` rejected: policy forbids commands starting with `git push`\")" }
+2027-01-01T16:07:48.164835Z ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\"approval required by policy, but AskForApproval is set to Never\")" }
