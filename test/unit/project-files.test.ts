@@ -439,6 +439,19 @@ describe("loadProjects: a project's step and the Brewery's agent", () => {
     const { recipes } = valid(loadOf({ model: 'strong', effort: 'larger' }));
     assert.deepEqual(recipes.find('mild', app)?.steps, ['only']);
   });
+
+  it("does not break a project over a Brewery step the Brewery's agent cannot run", () => {
+    const stout = recipe('stout', [
+      brewerStep('only', 'maltster', { model: 'extreme', effort: 'full' }),
+    ]);
+    const mild = recipe('mild', [brewerStep('only', 'maltster')]);
+    const load = loadProjects(
+      { ...house, recipes: [...house.recipes, stout] },
+      new Map([[APP, ownFiles({ recipes: [mild] })]]),
+      { unsandboxed: false, stepAgents },
+    );
+    assert.deepEqual(valid(load(app)).recipes.find('mild', app)?.steps, ['only']);
+  });
 });
 
 describe("loadProjects: what else breaks a project's load", () => {
