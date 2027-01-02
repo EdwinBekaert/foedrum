@@ -15,6 +15,7 @@ import type { Batch, State } from './fold.ts';
 import { branchPushes, knownCommits } from './pull-request.ts';
 import { foundIn, mergedOn, type PullRequestRepository } from './pull-request-actions.ts';
 import { keptText } from './review-record.ts';
+import type { ReviewSettings } from './review-session.ts';
 import { presentHead } from './review-verdict.ts';
 import { shortSha } from './status-comment.ts';
 
@@ -34,6 +35,8 @@ export interface FixRunsOptions {
   record: (key: BatchEffectKey, result: unknown) => Promise<unknown>;
   session: FixSession;
   repository: (repo: string) => FixRepository | undefined;
+  /** The settings as they are now, read as a try starts. */
+  settings?: () => ReviewSettings;
   /** The changed lines a fix may have, read at each try. */
   lines: () => number;
   /** How many sessions may run at once, read at each poll. */
@@ -65,6 +68,7 @@ export const createFixRuns = ({
   record,
   session,
   repository,
+  settings,
   lines,
   limit,
   signal,
@@ -161,6 +165,7 @@ export const createFixRuns = ({
         brewer,
         order,
         ...(refused === undefined ? {} : { refusedWhy: refused }),
+        ...(settings === undefined ? {} : { settings: settings() }),
       };
       const result = await session(request, signal);
       signal.throwIfAborted();

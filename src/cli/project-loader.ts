@@ -33,6 +33,15 @@ export function filesWanted(
   return batch.projectFiles === true || (stocktake && counts(repo)) ? { repo, commit } : undefined;
 }
 
+/** A commit whose files could not be read, and why. */
+export interface UnreadCommit {
+  commit: string;
+  why: string;
+}
+
+const saidUnread = ({ commit, why }: UnreadCommit): string =>
+  `its files at ${commit} cannot be read: ${why}`;
+
 export interface ProjectLoader {
   /**
    * Reads the files each batch of `state` that is not cancelled works with, at the commit it
@@ -49,6 +58,8 @@ export interface ProjectLoader {
   readAsked(asked: Asked): Promise<string | undefined>;
   /** Why the files of a batch are not at hand, when they are not: it waits until they are. */
   unread(state: State, batchId: string): string | undefined;
+  /** What the latest read of the files of a batch failed on, when it did. */
+  failure(batchId: string): UnreadCommit | undefined;
   /** `baseOf` that also reads the files at the base it gives, for the choice that records it. */
   pinning(
     baseOf: (repo: string, signal?: AbortSignal) => Promise<string>,
@@ -80,7 +91,7 @@ type LoaderSetup = Pick<ServeSetup, 'repositories' | 'workRoot' | 'projects'> &
 /** The loader of the setup `setup()` gives, which reads through `git`. */
 export function projectLoader(git: Git, setup: () => LoaderSetup): ProjectLoader {
   const read = projectFilesReader(git);
-  let unreadBy = new Map<string, string>();
+  let unreadBy = new Map<string, UnreadCommit>();
   const counts = (repo: string): boolean => setup().recipes?.projectFiles?.(repo) === true;
   const wantedBy = (state: State, batch: Batch) =>
     filesWanted(state, batch, setup().repositories, counts);
@@ -108,18 +119,18 @@ export function projectLoader(git: Git, setup: () => LoaderSetup): ProjectLoader
   const readOwn = async (
     { repo, commit }: { repo: string; commit: string },
     signal?: AbortSignal,
-  ): Promise<string | undefined> => {
-    const cannot = `its files at ${commit} cannot be read`;
+  ): Promise<UnreadCommit | undefined> => {
     // Nothing can be read of a repository that was removed from the settings, at any later tick.
     if (repositoryIn(setup(), repo) === undefined) {
-      return `${cannot}: ${repo} is not under repositories in foedrum.jsonc: put it back there`;
+      const why = `${repo} is not under repositories in foedrum.jsonc: put it back there`;
+      return { commit, why };
     }
     try {
       await pin(repo, commit, signal);
       return undefined;
     } catch (error) {
       signal?.throwIfAborted();
-      return `${cannot}: ${firstLineOf(messageOf(error))}`;
+      return { commit, why: firstLineOf(messageOf(error)) };
     }
   };
 
@@ -128,7 +139,7 @@ export function projectLoader(git: Git, setup: () => LoaderSetup): ProjectLoader
     state: State,
     batch: Batch,
     signal?: AbortSignal,
-  ): Promise<string | undefined> => {
+  ): Promise<UnreadCommit | undefined> => {
     const own = wantedBy(state, batch);
     return own === undefined ? undefined : readOwn(own, signal);
   };
@@ -152,11 +163,13 @@ export function projectLoader(git: Git, setup: () => LoaderSetup): ProjectLoader
     },
     readAsked: async (asked) => {
       const own = ownFilesAsked(asked, counts);
-      return own === undefined ? undefined : readOwn(own);
+      const failed = own === undefined ? undefined : await readOwn(own);
+      return failed && saidUnread(failed);
     },
+    failure: (batchId) => unreadBy.get(batchId),
     unread: (state, batchId) => {
       const known = unreadBy.get(batchId);
-      if (known !== undefined) return known;
+      if (known !== undefined) return saidUnread(known);
       // A batch that came to want files since they were last read, a stocktake that recorded its
       // commit, waits for the next read rather than run with the Brewery's.
       const batch = state.batches.get(batchId);

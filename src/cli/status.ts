@@ -66,6 +66,7 @@ import { addUsage, number } from './brewer-report.ts';
 import { columns } from './columns.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { printable } from './printable.ts';
+import { filesWanted } from './project-loader.ts';
 import { withAge } from './relative-time.ts';
 
 const waitingFor = (on: WaitCondition): string => {
@@ -334,6 +335,26 @@ const fixWait = (state: State, batch: Batch, recipes?: () => Recipes): string[] 
   const lifted = state.pauses.all === undefined ? own : '--all';
   const winding = state.windDown === undefined ? '' : ' at the next serve';
   return [`fix round waits: paused, \`foedrum continue ${lifted}\` lets it run${winding}`];
+};
+
+/**
+ * The line of a batch that waits because its repository's files could not be read. Its words are
+ * not the limit lines' `cannot be read: `, which `foedrum status` says once for a commit.
+ */
+const filesWait = (
+  state: State,
+  batch: Batch,
+  recipes?: () => Recipes,
+  repositories: Repositories = [],
+): string[] => {
+  const loaded = loadedRecipes(recipes);
+  const counts = (repo: string): boolean => loaded?.projectFiles?.(repo) === true;
+  const own = filesWanted(state, batch, repositories, counts);
+  if (own === undefined) return [];
+  const why = loaded?.unreadOwn?.(own.repo, own.commit);
+  return why === undefined
+    ? []
+    : [`waits: its files at ${own.commit} cannot be read (${oneLine(printable(why))})`];
 };
 
 /** A batch's lane, and what it is doing or waiting for there ('' when nothing). */
@@ -615,7 +636,16 @@ export const statusRow = (
       batch.id,
       orderName(state, batch),
       now,
-      [detail, ...points, ...open, ...failing, ...paused, ...by, ...total]
+      [
+        detail,
+        ...points,
+        ...open,
+        ...failing,
+        ...filesWait(state, batch, recipes, repositories),
+        ...paused,
+        ...by,
+        ...total,
+      ]
         .filter((part) => part !== '')
         .join('; '),
     ];
@@ -664,7 +694,7 @@ export const boardRow = (
  * Whether a batch is done. A batch with a failing mark is not: `foedrum status` is where that mark
  * shows when the status comment cannot carry it. One whose state cannot be read is not known to be.
  */
-const isFinished = (state: State, batch: Batch): boolean => {
+export const isFinished = (state: State, batch: Batch): boolean => {
   if (batch.failing !== undefined) return false;
   try {
     return batchState(batch, batchRows(state, batch)).kind === 'done';
