@@ -128,7 +128,8 @@ The helper is told to name the files and lines its answer rests on, and the answ
 Its model level, effort, deadline and prompt come from its brewer file: the Brewery's `brewers/helper.md`, else Foedrum's `defaults/barkeeper/helper.md`, with the level `standard` and the effort `moderate` where the file names none.
 It runs on the [Barkeeper's agent](../recipes/configuration.md), with no backup.
 At most `helperConcurrency` helpers run at once, two by default, and take no brewing slot; one more waits for a place.
-A helper that fails, passes its deadline or is stopped says so and exits 1, and the tokens of each are recorded as `helper.ran` where the Brewery has an event store.
+A helper that fails, passes its deadline or is stopped says so and exits 1.
+The tokens claude's result reports, for a failed run too, are recorded as `helper.ran` where the Brewery has an event store; a run that ends with no result records none.
 
 **Code:** `src/cli/helper-main.ts` (the run), `src/cli/helper-command.ts` (the record), `src/engine/helper-places.ts` (the places), `src/brewers/claude/command.ts` (the command line) and `src/cli/hand-steps.ts` (the hand steps).
 
