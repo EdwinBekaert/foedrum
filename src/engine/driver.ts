@@ -698,9 +698,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
   /** After `pass` went over the batches to its end: says which recovered, of those `own` has. */
   const passDone = (pass: FailurePass | 'effects', own: (batchId: string) => boolean): void => {
+    // The cleanup and the stops of runs go over a waiting batch too. Every other pass leaves out
+    // the work of it that threw, so it has not recovered there.
+    const wholeWhileWaiting = pass === 'cleanup' || pass === 'runs';
     for (const batchId of failureLines.passed(pass)) {
-      // A waiting batch's pass leaves out the work that threw, so it has not recovered.
-      if (own(batchId) && waiting?.waits(batchId) !== true) {
+      if (own(batchId) && (wholeWhileWaiting || waiting?.waits(batchId) !== true)) {
         report({ kind: 'batch_recovered', batchId, pass });
       }
     }

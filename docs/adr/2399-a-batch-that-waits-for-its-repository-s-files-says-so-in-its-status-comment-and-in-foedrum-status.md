@@ -1,6 +1,6 @@
 # 2399. A batch that waits for its repository's files says so in its status comment and in foedrum status
 
-Date: 2027-01-02 · Status: Accepted · Amends [0522](0522-a-driver-reuses-what-it-worked-out-from-a-state-it-reads-again.md) (a state read again is rendered again once the reason its batch waits for files changes) and [2269e](2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md) (a driver applies the status comment of a batch it lets be for unreadable files, and `foedrum status` says why it waits) and [0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) (a waiting batch's clean pass says no recovery)
+Date: 2027-01-02 · Status: Accepted · Amends [0522](0522-a-driver-reuses-what-it-worked-out-from-a-state-it-reads-again.md) (a state read again is rendered again once the reason its batch waits for files changes) and [2269e](2269e-a-repository-s-own-files-count-for-its-orders-at-the-commit-its-batch-records.md) (a driver applies the status comment of a batch it lets be for unreadable files, and `foedrum status` says why it waits) and [0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) (a waiting batch's clean pass says no recovery, but for the cleanup and the stops of runs)
 
 ## Context
 
@@ -18,6 +18,7 @@ No event records the wait: the failed read is kept in memory.
 - **The comment follows the reason with no event.** A rendered revision is reused for a state only while the reason is the same.
 - **An end is held back.** A batch that ended while it waits gets no new revision until a read succeeds: what its end opens is due only until the comment shows that end.
 - **Waiting is no recovery.** A waiting batch's pass leaves out the work that threw, so a clean one says no `batch_recovered`.
+  The cleanup and the stops of runs leave nothing out, so they do say it.
 - **`foedrum status` reads the files itself**, for each batch it lists that is not done, and puts the reason on that batch's row, for all batches and for one order.
   A read that fails, or settings that do not load, never fail the command.
 
