@@ -10,6 +10,7 @@ Its check step waits for the machine's sandboxed level ([1600h](1600h-nothing-ou
 The driver refuses to start a brewer on a batch of a claimed pull request where the brewers run at the permissions-only level, the level `foedrum.jsonc`'s agent says for this machine.
 The attempt ends `blocked` on the environment, and its reason says to serve it at the sandboxed level.
 Check steps are not held to this level: the check runner holds them to the machine's.
+This is a second layer in the row "A brewer reaching outside its worktree" of [who guards what](../trust-boundaries.md): the row's owner, the agent's sandbox, is not there at the permissions-only level.
 
 ## Consequences
 - An agent with a sandbox of its own still gets no check of the head on a machine below the sandboxed level.
