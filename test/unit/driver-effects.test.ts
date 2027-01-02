@@ -117,6 +117,8 @@ describe("the driver's effects pass", () => {
       store.batchLeases(now).map((lease) => lease.batchId),
       ['b2'],
     );
+    // A held batch's lease would be renewed for as long as the driver runs.
+    assert.deepStrictEqual(driver.held(), []);
   });
 
   it("applies a waiting batch's running action only once the batch no longer waits", async () => {

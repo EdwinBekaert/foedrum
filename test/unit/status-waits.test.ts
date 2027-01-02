@@ -47,45 +47,69 @@ describe('the status comment of a batch that waits for its files', () => {
   });
 });
 
-describe("foedrum status of one order whose repository's files cannot be read", () => {
-  /**
-   * `foedrum status web#12`, where `pinFiles` is `pin` and the recipes note what it failed on;
-   * `later` is recorded after the batch's first events.
-   */
-  const status = async (
-    pin: (note: () => void) => Promise<string | undefined>,
-    later: Event[] = [],
-  ) => {
-    const store = openSqliteEventStore(':memory:');
-    append(store, [
-      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12, repo: 'acme/web' } }),
-      recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', base: BASE, projectFiles: true }),
-      eventBuilders['step.scheduled']({ batchId: '12-1' }),
-      ...later,
-    ]);
-    let noted: string | undefined;
-    const recipes: ReturnType<CliContext['recipes']> = {
-      ...fakeRecipes({}),
-      projectFiles: () => true,
-      unreadOwn: () => noted,
-    };
-    const config = BreweryConfig.parse(
-      breweryConfig({ repositories: { 'acme/web': repositoryConfig({ alias: 'web' }) } }),
-    );
-    const context = storeCliContext(store, recipes, {
-      config: () => config,
-      pinFiles: () =>
-        pin(() => {
-          noted = 'no such clone';
-        }),
-    });
-    const result = await runCli(['status', 'web#12'], context);
-    store.close();
-    return result;
-  };
+/** The events of the brewing batch of `acme/web#<issue>`, which works with its files at `base`. */
+const brewing = (issue: number, base: string): Event[] => {
+  const batchId = `${issue}-1`;
+  return [
+    eventBuilders['batch.ordered']({ batchId, order: { issue, repo: 'acme/web' } }),
+    recipeChosenBy.label({ batchId, recipe: 'stout', base, projectFiles: true }),
+    eventBuilders['step.scheduled']({ batchId }),
+  ];
+};
 
+/**
+ * `foedrum <argv>` over the batch of issue 12 and then `later`, where `pinFiles` is `pin` and the
+ * recipes note the commit it failed on.
+ */
+const status = async (
+  argv: string[],
+  pin: (note: () => void) => Promise<string | undefined>,
+  later: Event[] = [],
+) => {
+  const store = openSqliteEventStore(':memory:');
+  append(store, [...brewing(12, BASE), ...later]);
+  const noted = new Map<string, string>();
+  const recipes: ReturnType<CliContext['recipes']> = {
+    ...fakeRecipes({}),
+    projectFiles: () => true,
+    unreadOwn: (_repo, commit) => noted.get(commit),
+  };
+  const config = BreweryConfig.parse(
+    breweryConfig({ repositories: { 'acme/web': repositoryConfig({ alias: 'web' }) } }),
+  );
+  const context = storeCliContext(store, recipes, {
+    config: () => config,
+    pinFiles: (state, batchId) =>
+      pin(() => {
+        noted.set(state.batches.get(batchId)?.base ?? '', 'no such clone');
+      }),
+  });
+  const result = await runCli(argv, context);
+  store.close();
+  return result;
+};
+
+describe("foedrum status of the whole Brewery, a repository's files unreadable", () => {
+  it('reads the files of each open batch, not only of the one a limit asks', async () => {
+    const other = '4'.repeat(40);
+
+    const { exitCode, stdout, stderr } = await status(
+      ['status'],
+      async (note) => {
+        note();
+        return 'unread';
+      },
+      brewing(13, other),
+    );
+
+    assert.equal(exitCode, 0, stderr);
+    assert.match(stdout, /13-1.*waits: its files at 4{40} cannot be read \(no such clone\)/);
+  });
+});
+
+describe("foedrum status of one order whose repository's files cannot be read", () => {
   it('reads the files and says on the row of its batch why it cannot', async () => {
-    const { exitCode, stdout, stderr } = await status(async (note) => {
+    const { exitCode, stdout, stderr } = await status(['status', 'web#12'], async (note) => {
       note();
       return 'unread';
     });
@@ -98,6 +122,7 @@ describe("foedrum status of one order whose repository's files cannot be read", 
     const pullRequest = 'https://github.com/acme/web/pull/1';
     let asked = 0;
     const { exitCode, stdout, stderr } = await status(
+      ['status', 'web#12'],
       async (note) => {
         asked++;
         note();
@@ -116,7 +141,7 @@ describe("foedrum status of one order whose repository's files cannot be read", 
   });
 
   it('still prints the batch when asking for its files fails', async () => {
-    const { exitCode, stdout, stderr } = await status(async () => {
+    const { exitCode, stdout, stderr } = await status(['status', 'web#12'], async () => {
       throw new Error('foedrum.jsonc does not load');
     });
 
