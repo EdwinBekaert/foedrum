@@ -12,7 +12,7 @@ describe('the repository a small fix is of', () => {
   const fix = (pullRequest: string, now: readonly string[]) => {
     const setup = workRootSetup(resolve('made-up', 'work'));
     const session = fixSessionOf({
-      setup: { ...setup, fixBrewer: () => ({ instructions: '', brewer: {} as never }) },
+      setup,
       git: async () => assert.fail('no git command'),
       platform: 'linux',
       worktrees: async () => assert.fail('no worktree'),

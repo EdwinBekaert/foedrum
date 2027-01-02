@@ -15,6 +15,7 @@ import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { shownComment } from '../helpers/shown-comment.ts';
 
 const BASE = '3'.repeat(40);
 
@@ -22,18 +23,10 @@ describe('the status comment of a batch that waits for its files', () => {
   it('follows why it waits, though no event says so', async () => {
     const state = fold([eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } })]);
     let why: string | undefined;
-    let shown = '';
+    const { comments, shown } = shownComment();
     const effects = statusEffects({
       brewery: 'acme/brewery',
-      comments: {
-        find: async () => undefined,
-        read: async () => undefined,
-        create: async (_repo, _issue, body) => {
-          shown = body;
-          return 1;
-        },
-        edit: async () => 'edited',
-      },
+      comments,
       recipes: fakeRecipes({}),
       clock: () => new Date('2026-10-15T12:00:00.000Z'),
       unread: () => (why === undefined ? undefined : { commit: BASE, why }),
@@ -42,7 +35,7 @@ describe('the status comment of a batch that waits for its files', () => {
       for (const key of effects.due(state, '12-1')) {
         await effects.target.apply(effectKey.encode(key));
       }
-      return shown;
+      return shown();
     };
 
     assert.doesNotMatch(await said(), /cannot be read/);
