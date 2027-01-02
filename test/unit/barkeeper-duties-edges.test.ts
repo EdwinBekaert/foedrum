@@ -33,6 +33,7 @@ import {
   within,
 } from '../helpers/helper-session.ts';
 import { agentsFile, CLAUDE_EFFORTS } from '../helpers/models.ts';
+import { openedOnTap } from '../helpers/open-pull-request.ts';
 import { tagged } from '../helpers/tagged.ts';
 
 const config = BreweryConfig.parse(
@@ -352,6 +353,44 @@ describe('the deadline of a helper that waits for a place', () => {
     // The line names the whole deadline: the wait and the run together.
     refused(await run, /timed out after 2 s/);
     assert.equal(helping.calls.all[0]?.timeoutMs, 1000);
+  });
+});
+
+describe('the deadline of a helper that gets what commands print', () => {
+  const PULL_REQUEST = 'https://github.com/acme/web/pull/12';
+  const slow = ['--with', 'checkout web#12'];
+
+  /** A helper with a deadline of 2 s, asked in a session where each checkout takes `ms`. */
+  const afterCheckout = async (ms: number, commands: readonly string[]) => {
+    const made = onePlace();
+    seed(made, openedOnTap('b1', 'ale', '12'.repeat(20), PULL_REQUEST));
+    const helping = helperOf(made);
+    const got: CliResult[] = [];
+    let checkouts = 0;
+    await made.open({
+      during: async (start) => {
+        made.hooks.onAdd = () => {
+          checkouts += 1;
+          helping.clock.ms += ms;
+        };
+        got.push(await helping.run([...ask, ...commands], start.env));
+      },
+    });
+    return { result: got[0] as CliResult, calls: helping.calls.all, checkouts };
+  };
+
+  it('leaves claude only the time the commands did not take', async () => {
+    const { result, calls, checkouts } = await afterCheckout(1500, slow);
+    succeeded(result);
+    assert.equal(checkouts, 1);
+    assert.equal(calls[0]?.timeoutMs, 500);
+  });
+
+  it('starts no claude and runs no further command once it has passed', async () => {
+    const { result, calls, checkouts } = await afterCheckout(2000, [...slow, ...slow]);
+    refused(result, /the helper was not started: .* took the whole 2 s/);
+    assert.equal(calls.length, 0);
+    assert.equal(checkouts, 1);
   });
 });
 

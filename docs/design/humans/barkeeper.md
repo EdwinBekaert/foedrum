@@ -108,6 +108,7 @@ It is made as the other checkouts are, with no hook run and no link leading out,
 A hand step is something only the engineer can do, such as a login or a file no brewer may write ([ADR 1211h](../../adr/1211h-the-barkeeper-keeps-hand-steps-sets-two-more-counts-and-asks-helpers.md)).
 `foedrum todo add <text>` puts one on a list in Foedrum's store, with `--issue <issue>` for the ticket it belongs to, `foedrum todo` prints the list and `foedrum todo done <number>` takes one off; [commands.md](commands.md#hand-steps) has their rules.
 The Barkeeper lists and adds with no right, and each `foedrum todo done` of its session asks the engineer in Claude Code's permission prompt, whatever right was handed over.
+A session keeps the settings it opened with, so one opened before an upgrade of Foedrum brought this rule does not ask before `foedrum todo done`: restart the open sessions after an upgrade.
 The start text and the overview hold the steps that wait, and where the Barkeeper reads them their text stands in nonce tags as data, since an earlier session may have typed it after reading text others wrote.
 
 ## Helpers
@@ -129,7 +130,7 @@ The helper is told to name the files and lines its answer rests on, and the answ
 Its model level, effort, deadline and prompt come from its brewer file: the Brewery's `brewers/helper.md`, else Foedrum's `defaults/barkeeper/helper.md`, with the level `standard` and the effort `moderate` where the file names none.
 It runs on the [Barkeeper's agent](../recipes/configuration.md), with no backup.
 At most `helperConcurrency` helpers run at once, two by default, and take no brewing slot; one more waits for a place.
-The deadline covers that wait and the run together: a helper that gets no place within it says so and exits 1, and one that waited has the rest of it to run.
+The deadline covers that wait, the `--with` commands and the run together: a helper that gets no place within it, or whose commands take the rest of it, says so and exits 1, and any other has what is left of it to run.
 A helper that fails, passes its deadline or is stopped says so and exits 1.
 The tokens claude's result reports, for a failed run too, are recorded as `helper.ran` where the Brewery has an event store; a run that ends with no result records none.
 

@@ -267,6 +267,20 @@ describe('what a helper may do', () => {
     assert.ok(!call.told.includes('planted'), call.told);
   });
 
+  it('a helper gets no variable of the session that asked', async () => {
+    const helping = helper();
+    const call = await helping.ask(ask, {
+      PATH: '/made-up/bin',
+      HOME: helping.made.home,
+      HERON: 'kept',
+      CLAUDE_CODE_CHILD_SESSION: '1',
+      CLAUDE_CODE_SESSION_ID: 'ab12',
+    });
+    assert.equal(call.env.HERON, 'kept');
+    assert.equal(call.env.CLAUDE_CODE_CHILD_SESSION, undefined);
+    assert.equal(call.env.CLAUDE_CODE_SESSION_ID, undefined);
+  });
+
   it('a discussion has no helper: regression test', async () => {
     const helping = helper();
     const result = await helping.run(ask, {

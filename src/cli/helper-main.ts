@@ -136,18 +136,20 @@ const helperBrewer = (cwd: string) => {
   return { brewer: doc.frontmatter, instructions: doc.body };
 };
 
-/** What the helper is told on its standard input. */
+/** What the helper is told on its standard input, or undefined once `leftMs` gives no more time. */
 const toldTo = async (
   question: string,
   commands: readonly string[],
   folders: readonly string[],
   read: HelperRun['read'],
-): Promise<string> => {
+  leftMs: () => number,
+): Promise<string | undefined> => {
   const outputs: { typed: string; out: string }[] = [];
   for (const command of commands) {
     const words = wordsOf(command);
     const { stdout, stderr } = await read(words);
     outputs.push({ typed: `foedrum ${words.join(' ')}`, out: `${stdout}${stderr}` });
+    if (leftMs() <= 0) return undefined;
   }
   const { tag, data } = dataTag();
   const shown = ({ typed, out }: (typeof outputs)[number]): string[] => [
@@ -240,15 +242,15 @@ export const helperFromCheckout = async (
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
-    // The deadline bounds the wait and the run together: the shell of the session that asked has a
-    // limit of its own, which two deadlines in a row would pass.
-    let leftMs = deadlineMs;
+    // The deadline bounds the wait, the `--with` commands and the run together: the shell of the
+    // session that asked has a limit of its own, which one after another would pass.
+    const endsAt = shell.now() + deadlineMs;
+    const leftMs = () => endsAt - shell.now();
     let taken = freePlace();
     while (taken === undefined) {
       await shell.sleep(PLACE_WAIT_MS);
       if (stopped.aborted) return no('the helper was stopped while it waited for another to end');
-      leftMs -= PLACE_WAIT_MS;
-      if (leftMs <= 0) {
+      if (leftMs() <= 0) {
         return no(
           `no helper place came free within ${deadlineMs / 1000} s, with at most ${limit} at once`,
         );
@@ -266,11 +268,16 @@ export const helperFromCheckout = async (
       const settingsFile = writeSettings(folder, helperSettings({ folders, agentSettings }));
       const promptFile = join(folder, 'prompt.md');
       writeFileSync(promptFile, `${instructions.trim()}\n`);
-      const stdin = await toldTo(question, commands, folders, run.read);
+      const stdin = await toldTo(question, commands, folders, run.read, leftMs);
+      if (stdin === undefined) {
+        return no(
+          `the helper was not started: its --with commands, with any wait for a place, took the whole ${deadlineMs / 1000} s`,
+        );
+      }
       const { maxTurns } = brewer;
       const args = helperArgs({ model, effort, maxTurns, settingsFile, promptFile });
       const exec = run.exec ?? execProcess;
-      const options = { cwd: work, env, stdin, timeoutMs: leftMs, signal: stopped };
+      const options = { cwd: work, env, stdin, timeoutMs: Math.max(1, leftMs()), signal: stopped };
       return helped(await exec(claude, args, options), deadlineMs);
     } finally {
       // Windows can still hold the folder of a claude that was just stopped. That must not replace

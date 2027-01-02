@@ -1,6 +1,6 @@
 // `foedrum helper` through cliFromCheckout, in the scratch Brewery of barkeeper-session.ts: a fake
 // claude that records what it was started with and answers with a captured stream, fake signals,
-// and a sleep and a deadline the test holds. No process starts.
+// and a sleep, a clock and a deadline the test holds. No process starts.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -132,6 +132,8 @@ export const helperOf = (made: BarkeeperSession, { play }: HelperOptions = {}) =
   const calls = happenings<HelperCall>();
   const sleeps = happenings<() => void>();
   const deadlines: number[] = [];
+  /** The time of the run: a sleep that ends moves it, and so may a test. */
+  const clock = { ms: 0 };
   const listeners = new Map<string, Set<() => void>>();
   const signals = {
     on(name: NodeJS.Signals, handler: () => void) {
@@ -194,7 +196,14 @@ export const helperOf = (made: BarkeeperSession, { play }: HelperOptions = {}) =
           deadlines.push(ms);
           return new AbortController().signal;
         },
-        sleep: () => new Promise<void>((wake) => sleeps.add(wake)),
+        now: () => clock.ms,
+        sleep: (ms) =>
+          new Promise<void>((wake) =>
+            sleeps.add(() => {
+              clock.ms += ms;
+              wake();
+            }),
+          ),
       },
     });
 
@@ -203,6 +212,7 @@ export const helperOf = (made: BarkeeperSession, { play }: HelperOptions = {}) =
     calls,
     sleeps,
     deadlines,
+    clock,
     signals,
     /** The one start of claude of `foedrum <argv>`, which must succeed. */
     ask: async (argv: string[], env?: NodeJS.ProcessEnv): Promise<HelperCall> => {

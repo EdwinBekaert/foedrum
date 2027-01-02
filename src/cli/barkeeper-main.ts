@@ -83,6 +83,8 @@ export interface BarkeeperShell {
   deadline: (ms: number) => AbortSignal;
   /** Resolves once `ms` have passed: a helper waits with it for one of the others to end. */
   sleep: (ms: number) => Promise<void>;
+  /** The time in milliseconds on a clock that is never set back: a helper's deadline reads it. */
+  now: () => number;
 }
 
 /** This process's terminal, signals and runners. */
@@ -96,6 +98,7 @@ export const thisShell = (): BarkeeperShell => ({
   launch: launchProcess,
   deadline: (ms) => AbortSignal.timeout(ms),
   sleep: (ms) => new Promise((resolve) => void setTimeout(resolve, ms)),
+  now: () => performance.now(),
 });
 
 export interface BarkeeperRun {
