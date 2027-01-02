@@ -17,7 +17,7 @@ import {
   scheduledAttempt,
   startedAttempt,
 } from '../helpers/commit-round-events.ts';
-import { linux, windows } from '../helpers/doctor-facts.ts';
+import { linux, macos, windows } from '../helpers/doctor-facts.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import {
   accepted,
@@ -73,6 +73,11 @@ describe('doctor on an agent with no sandbox', () => {
       },
     ]);
     assert.deepEqual(isolationOf(held, linux()).problems, []);
+  });
+
+  it('says nothing of a missing bubblewrap on macOS, whose checks run in sandbox-exec', () => {
+    assert.equal(macos.tools.bwrap, undefined);
+    assert.deepEqual(isolationOf(held, macos).problems, []);
   });
 
   it('says on native Windows that check steps run outside any sandbox', () => {

@@ -399,9 +399,10 @@ describe('capOlderTests: the lines of the list the Gauger reads (#1749)', () => 
     assert.match(lines[4] ?? '', /(^|\D)6 more(\D|$)/);
   });
 
-  it('says in the last line that a Grep finds the files left out', () => {
+  it('says in the last line that a search finds the files left out, naming no tool', () => {
     const lines = capOlderTests(paths(10), 4);
-    assert.match(lines.at(-1) ?? '', /Grep/);
+    assert.match(lines.at(-1) ?? '', /\bsearch\b.*\bfinds them\b/);
+    assert.doesNotMatch(lines.at(-1) ?? '', /\b(Grep|Glob)\b/);
   });
 
   it('counts the files left out, one more past the cap', () => {

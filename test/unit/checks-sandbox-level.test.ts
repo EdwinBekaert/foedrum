@@ -15,16 +15,20 @@ describe("the machine's sandboxed level", () => {
       macos,
       linux: linux(),
       wsl2: wsl('5.15.153.1-microsoft-standard-WSL2'),
+      // A WSL 2 kernel that says WSL2 alone.
+      wsl2Suffix: wsl('5.15.153.1-microsoft-WSL2'),
       wsl1: wsl('4.4.0-19041-Microsoft'),
       noBubblewrap: linux({ bwrap: undefined }),
       noSocat: linux({ socat: undefined }),
       windows,
+      // Another platform, with both tools.
+      freebsd: { ...linux(), platform: 'freebsd' as const },
     };
     assert.deepEqual(
       Object.entries(machines)
         .filter(([, facts]) => diagnose(facts).sandboxedMachine)
         .map(([name]) => name),
-      ['macos', 'linux', 'wsl2'],
+      ['macos', 'linux', 'wsl2', 'wsl2Suffix'],
     );
   });
 });

@@ -299,7 +299,7 @@ describe('olderTestsReader: the cap on the list (#1749)', () => {
       many.slice(0, MAX_LISTED).map(({ path }) => path),
     );
     assert.match(lines.at(-1) ?? '', /(^|\D)5 more(\D|$)/);
-    assert.match(lines.at(-1) ?? '', /Grep/);
+    assert.match(lines.at(-1) ?? '', /\bsearch\b.*\bfinds them\b/);
   });
 
   it('names every file and adds no line when the files reached are as many as the cap', async () => {

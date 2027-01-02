@@ -115,6 +115,35 @@ describe('doctor and the models of the levels in use', () => {
     const models = { claude_sub: { models: { extreme: 'claude-opus-5-5' } } };
     assert.deepEqual(billed(await doctorOn(breweryOf({ models, files }), machine().exec)), []);
   });
+
+  const fableExtreme = { claude_sub: { models: { extreme: 'fable' } } };
+  const billedLines = async (parts: BreweryParts): Promise<string[]> =>
+    (await doctorOn(breweryOf(parts), machine().exec)).lines.filter((line) =>
+      /usage credits/i.test(line),
+    );
+
+  it("gives no Fable billing note when only the Barkeeper's session runs on a Fable model", async () => {
+    const config = { barkeeper: { model: 'extreme' } };
+    assert.deepEqual(await billedLines({ config, models: fableExtreme }), []);
+  });
+
+  it('gives no Fable billing note when only the review level runs on a Fable model', async () => {
+    const config = { review: { model: 'extreme', effort: 'full' } };
+    assert.deepEqual(await billedLines({ config, models: fableExtreme }), []);
+  });
+
+  it('gives the Fable billing note when a step and the Barkeeper both run on the Fable level', async () => {
+    const files = {
+      'recipes/think.jsonc': recipeText('think', [
+        brewerStep('think', 'thinker', { model: 'extreme' }),
+      ]),
+      'brewers/thinker.md': brewerText('thinker'),
+    };
+    const config = { barkeeper: { model: 'extreme' } };
+    const said = await billedLines({ config, models: fableExtreme, files });
+    assert.equal(said.length, 1, said.join('\n'));
+    assert.match(said[0] ?? '', /^extreme runs on fable\b/);
+  });
 });
 
 describe('doctor and the backups of each step’s agent', () => {
@@ -226,6 +255,18 @@ describe('doctor and the login of the agent', () => {
     assert.ok(
       refusals.some((line) => agentNamed.test(line) && installFix.test(line)),
       refusals.join('\n'),
+    );
+  });
+
+  it('gives no line for each level of an agent that cannot serve at all, beside its problem', async () => {
+    const report = await doctorOn(breweryOf(), machine(AUTH.loggedOut).exec);
+    assert.ok(
+      report.diagnosis.problems.some(({ what }) => what.startsWith('the agent claude_sub cannot')),
+      JSON.stringify(report.diagnosis.problems),
+    );
+    assert.deepEqual(
+      report.lines.filter((line) => / cannot serve .* for now: /.test(line)),
+      [],
     );
   });
 
