@@ -111,17 +111,22 @@ export const setConcurrency = (
     : { kind: 'refused', reason: joinedLines(read.reason) };
 };
 
-/** The counts `text` names: one batch at once and no cap on checks for one that names none. */
+/** The counts a file names: one batch at once and no cap on checks for one that names none. */
+const countsOf = ({
+  concurrency = DEFAULT_CONCURRENCY,
+  checkConcurrency,
+}: BreweryConfig): Counts => ({
+  concurrency,
+  ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
+});
+
+/** `countsOf` what `text` holds. */
 export const readCounts = (
   text: string,
 ): { kind: 'read'; counts: Counts } | { kind: 'refused'; problem: string } => {
   const read = readJsonc(text, BreweryConfig);
   if (!read.valid) return { kind: 'refused', problem: joinedLines(read.reason) };
-  const { concurrency = DEFAULT_CONCURRENCY, checkConcurrency } = read.value;
-  return {
-    kind: 'read',
-    counts: { concurrency, ...(checkConcurrency === undefined ? {} : { checkConcurrency }) },
-  };
+  return { kind: 'read', counts: countsOf(read.value) };
 };
 
 const COUNTS = ['concurrency', 'checkConcurrency'] as const;
@@ -152,18 +157,8 @@ export const recordedChange = (
   if (!read.valid) return { kind: 'refused', reason: joinedLines(read.reason) };
   const edited = setConcurrency(text, change);
   if (edited.kind === 'refused') return edited;
-  const {
-    concurrency = DEFAULT_CONCURRENCY,
-    checkConcurrency,
-    openOrders = DEFAULT_OPEN_ORDERS,
-    reviewConcurrency = DEFAULT_REVIEWS,
-  } = read.value;
-  const from: Change = {
-    concurrency,
-    ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
-    openOrders,
-    reviewConcurrency,
-  };
+  const { openOrders = DEFAULT_OPEN_ORDERS, reviewConcurrency = DEFAULT_REVIEWS } = read.value;
+  const from: Change = { ...countsOf(read.value), openOrders, reviewConcurrency };
   const to = { ...from, ...change };
   // The two counts always, the limits when they are set.
   const said = RECORDED.filter(

@@ -123,7 +123,7 @@ export const said = (command: string, exitCode: number, line: string): CliResult
 });
 
 /** What of this machine a session of `run` opens on, and where it finds a program. */
-export const shellOf = (run: BarkeeperRun) => {
+export const shellOf = (run: Omit<BarkeeperRun, 'newWindow'>) => {
   const shell = { ...thisShell(), ...run.barkeeper };
   const resolve =
     run.resolve ?? ((name) => resolveExecutable(name, { env: run.env, platform: shell.platform }));
