@@ -70,14 +70,14 @@ export const HUB_SHARE = 0.1;
 
 /**
  * The lines of the Gauger's list: the first `max` of `ranked`, and when more were left out a last
- * line that says how many and that a Grep finds them.
+ * line that says how many and that a search finds them.
  */
 export const capOlderTests = (ranked: readonly string[], max: number): string[] =>
   ranked.length <= max
     ? [...ranked]
     : [
         ...ranked.slice(0, max),
-        `and ${ranked.length - max} more are not listed: a Grep for the touched files finds them`,
+        `and ${ranked.length - max} more are not listed: a search for the touched files finds them`,
       ];
 
 /**

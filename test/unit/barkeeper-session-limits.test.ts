@@ -184,6 +184,12 @@ describe("how the Barkeeper's session ends where claude does not open", () => {
       assert.match(result.stderr, reason);
     });
   }
+
+  it('exits 5 and says to run it in a terminal where there is none', async () => {
+    const result = await session().run({ tty: false });
+    assert.equal(result.exitCode, 5, result.stderr);
+    assert.match(result.stderr, /; run foedrum barkeeper in a terminal$/m);
+  });
 });
 
 describe('the line for an agent that is not defined', () => {
@@ -286,6 +292,15 @@ describe("the login and the environment of the Barkeeper's session", () => {
       NOT_CLAUDE_CODE_SAFE_MODE: 'second',
       MY_CLAUDE_CODE_SIMPLE: 'third',
     };
+    const env = barkeeperEnv(given, 'linux');
+    assert.deepEqual(
+      Object.fromEntries(Object.keys(given).map((name) => [name, env[name]])),
+      given,
+    );
+  });
+
+  it("keeps a variable whose name only starts with a mode's name", () => {
+    const given = { CLAUDE_CODE_SAFE_MODE_NOTE: 'first', CLAUDE_CODE_SIMPLE_NOTE: 'second' };
     const env = barkeeperEnv(given, 'linux');
     assert.deepEqual(
       Object.fromEntries(Object.keys(given).map((name) => [name, env[name]])),

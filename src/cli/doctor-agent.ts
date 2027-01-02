@@ -17,12 +17,16 @@ export interface AgentChecks {
   startNotes: string[];
 }
 
-/** The agent's answers for the levels in use; undefined when no program of its kind is known. */
+/**
+ * The agent's answers for the levels in use; undefined when no program of its kind is known.
+ * A level's model note goes with `stepLevels` alone: it speaks of a brewer step's headless run.
+ */
 export const agentChecks = (
   name: string,
   agent: Agent,
   inUse: readonly ModelLevel[],
   facts: DoctorFacts,
+  stepLevels: readonly ModelLevel[] = inUse,
 ): AgentChecks | undefined => {
   const program = programOf(agent.kind);
   if (program === undefined) return undefined;
@@ -66,7 +70,7 @@ export const agentChecks = (
     else lines.push(`The agent ${name} runs ${level} on ${model}, the same as ${first}`);
   }
   for (const { level, model } of levels) {
-    const note = program.modelNote?.(model);
+    const note = stepLevels.includes(level) ? program.modelNote?.(model) : undefined;
     if (note !== undefined) lines.push(`${level} runs on ${model}, which ${note}`);
   }
 

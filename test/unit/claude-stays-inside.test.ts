@@ -146,6 +146,7 @@ describe("claude's flags, tools and texts stay inside its object", () => {
         'Task',
         'Agent',
         'AskUserQuestion',
+        'Skill',
       ]),
       [],
     );
@@ -174,6 +175,8 @@ describe("claude's flags, tools and texts stay inside its object", () => {
       lacking(texts, [
         "You've hit your",
         'Credit balance is too low',
+        'Invalid API key',
+        'Prompt is too long',
         'error_max_turns',
         'claude plugin',
         'noreply@anthropic.com',

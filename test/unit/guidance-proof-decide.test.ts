@@ -316,8 +316,41 @@ describe('decide: a learning batch of one repository proves a guidance change by
     assert.ok(stuck.reason.kind === 'needs_input', JSON.stringify(stuck.reason));
     assert.match(
       stuck.reason.questions[0]?.options[0] ?? '',
-      /^1\. guidance: .*proof: no (provable source|Innkeeper attempt to compare)$/,
+      /^1\. guidance: .*proof: no Innkeeper attempt to compare$/,
     );
+  });
+});
+
+describe('decide: a list whose prove step is skipped is asked at once', () => {
+  it('records the skip, schedules no prove attempt and asks the list', () => {
+    const skipping: Context = {
+      ...context,
+      recipes: fakeRecipes({
+        learn: fakeRecipe({
+          steps: ['crop', 'prove', 'act'],
+          proposes: ['crop'],
+          proves: { prove: 'crop' },
+          skips: { prove: 'the Brewery proves nothing' },
+          pullRequests: [],
+        }),
+        'mash-in': fakeRecipe({ steps: ['innkeep'], chooses: ['innkeep'], type: 'mash' }),
+        nip: fakeRecipe({ steps: ['taste'] }),
+      }),
+    };
+    const proposals = [guidance('wide', [cite('7-1')])];
+    const decision = decide(
+      fold([...switchedBatch('7-1', 7), ...cropping()]),
+      cropEnds(proposals),
+      skipping,
+    );
+    assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
+    assert.ok(
+      decision.events.some((event) => event.type === 'step.skipped' && event.stepId === 'prove'),
+      JSON.stringify(decision.events),
+    );
+    assert.deepStrictEqual(chosenIn(decision.events), []);
+    assert.deepStrictEqual(scheduledIn(decision.events), []);
+    assert.equal(stuckIn(decision.events).length, 1);
   });
 });
 

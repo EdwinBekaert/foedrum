@@ -582,6 +582,7 @@ export const checksOfAgents = (
       agent,
       levelsInUse(levels, config, name),
       hasOwnLogin(agent.settings) ? noLogin : facts,
+      levels,
     );
     return made === undefined ? [] : [{ name, ...made }];
   });

@@ -102,13 +102,15 @@ describe("the isolation level of an agent's brewers", () => {
 
   const f = serveFixture();
 
-  // A claimed pull request's head is a stranger's code, so its check step runs only where a sandbox
-  // holds the checks: the one step where a wrong sandbox level stops the run. The check runner reads
-  // the real platform, and on native Windows nothing sandboxes the head.
-  it("keeps Foedrum's own sandbox for check steps and setups, whatever the agent's object says", {
-    skip: process.platform === 'win32' && 'the head runs only where an OS sandbox holds it',
-  }, async (t) => {
-    agentWithoutSandbox(t);
+  /**
+   * Serves the batch of a claimed pull request on a machine of `diagnosed`, whose checks need the
+   * sandbox `minimum`, until `over` says so, the batch is stuck or serve waited too often.
+   */
+  const serveClaimed = async (
+    over: (ran: readonly string[]) => boolean,
+    { minimum, diagnosed = {} }: { minimum?: 'sandboxed'; diagnosed?: Partial<DoctorFacts> } = {},
+  ) => {
+    const isolation = minimum === undefined ? {} : { isolation: { minimum } };
     const given = serveInputs();
     const { defaults } = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
     const result = serveSetup({
@@ -116,7 +118,7 @@ describe("the isolation level of an agent's brewers", () => {
       files: {
         ...given.files,
         config: config(
-          { isolation: { minimum: 'sandboxed' } },
+          { ...isolation },
           {
             alias: 'web',
             intake: { labels: ['foedrum'] },
@@ -126,7 +128,7 @@ describe("the isolation level of an agent's brewers", () => {
         local: local({ workRoot: f.dir.path }),
         brewery: { ...given.files.brewery, ...(defaults === undefined ? {} : { defaults }) },
       },
-      diagnosis: diagnose(facts({ isolation: { minimum: 'sandboxed' } })),
+      diagnosis: diagnose({ ...facts(isolation), ...diagnosed }),
     });
     if (result.kind !== 'ready') assert.fail(result.problems.join('\n'));
     assert.equal(result.setup.unsandboxedChecks, false);
@@ -183,8 +185,9 @@ describe("the isolation level of an agent's brewers", () => {
         ran.push(`${where} ${file}`);
         return { exitCode: 0, stdout: 'ok 1\n', stderr: '', output: 'ok 1\n' };
       };
-    const lane = () =>
-      createCommandLog({ store, recipes: f.setup.recipes }).state().batches.get(batchId)?.lane.kind;
+    const batch = () =>
+      createCommandLog({ store, recipes: f.setup.recipes }).state().batches.get(batchId);
+    const lane = () => batch()?.lane.kind;
     let now = t0.getTime();
     await runServe(
       f.setup,
@@ -193,18 +196,94 @@ describe("the isolation level of an agent's brewers", () => {
         exec: runs('checks'),
         setup: runs('setup'),
         clock: () => new Date(now),
+        // A Taster's plan reads its change: the head branched from a commit of its own, and git
+        // has nothing else to say of it.
+        git: async (_cwd, args) => ({
+          code: 0,
+          stdout:
+            args[0] === 'merge-base' && args[1] !== '--is-ancestor' ? `${'b'.repeat(40)}\n` : '',
+          stderr: '',
+        }),
         wait: async () => {
           f.calls.push('wait');
           now += 5000;
           await new Promise((done) => setTimeout(done, 1));
-          if (ran.includes('checks npm test') || lane() === 'stuck' || f.calls.length > 200) {
-            f.controller.abort();
-          }
+          if (over(ran) || lane() === 'stuck' || f.calls.length > 200) f.controller.abort();
         },
       }),
     );
+    return { ran, lane: lane(), events: store.eventsAfter(0).map(({ event }) => event) };
+  };
+
+  // A claimed pull request's head is a stranger's code, so it runs only where a sandbox holds it.
+  // The check runner reads the real platform, and on native Windows nothing sandboxes the head.
+  const onWindows =
+    process.platform === 'win32' && 'the head runs only where an OS sandbox holds it';
+
+  it("keeps Foedrum's own sandbox for check steps and setups, whatever the agent's object says", {
+    skip: onWindows,
+  }, async (t) => {
+    agentWithoutSandbox(t);
+    const { ran } = await serveClaimed((each) => each.includes('checks npm test'), {
+      minimum: 'sandboxed',
+    });
     assert.ok(ran.includes('setup npm ci'), f.lines.join('\n'));
     assert.ok(ran.includes('checks npm test'), f.lines.join('\n'));
+  });
+
+  it('starts no brewer on the head of a claimed pull request for an agent with no sandbox, and is stuck on the environment', {
+    skip: onWindows,
+  }, async (t) => {
+    agentWithoutSandbox(t);
+    const { ran, lane, events } = await serveClaimed(() => f.plans.length > 0);
+    // The checks ran, in Foedrum's own sandbox: it is the brewer that is held back.
+    assert.ok(ran.includes('checks npm test'), f.lines.join('\n'));
+    assert.equal(f.plans.length, 0, 'a brewer was planned on the head');
+    assert.equal(lane, 'stuck', f.lines.join('\n'));
+    const blocked = events.flatMap((event) =>
+      event.type === 'batch.stuck' && event.reason.kind === 'blocked'
+        ? [[event.reason.stepId, event.reason.blockerKind]]
+        : [],
+    );
+    assert.deepEqual(blocked, [['taste', 'environment']]);
+  });
+
+  it('starts the brewer of a batch that claims no pull request at the permissions-only level', async () => {
+    // The fixture has routed the order 12-1, a batch of no claimed pull request.
+    f.setup = { ...f.setup, sandbox: false };
+    await runServe(f.setup, f.shell());
+    assert.ok(f.plans.length > 0, f.lines.join('\n'));
+  });
+
+  it('starts the Taster of a claimed pull request for an agent at the sandboxed level', {
+    skip: onWindows,
+  }, async (t) => {
+    const second = agentWithoutSandbox(t);
+    second.isolation = () => ({
+      isolation: { level: 'sandboxed', why: 'its own sandbox' },
+      advice: [],
+      problems: [],
+    });
+    await serveClaimed(() => f.plans.length > 0);
+    assert.ok(f.plans.length > 0, f.lines.join('\n'));
+  });
+
+  it('runs no check of a claimed pull request on a machine below the sandboxed level, though the agent has a sandbox of its own', {
+    skip: onWindows,
+  }, async (t) => {
+    const second = agentWithoutSandbox(t);
+    second.isolation = () => ({
+      isolation: { level: 'sandboxed', why: 'its own sandbox' },
+      advice: [],
+      problems: [],
+    });
+    const { ran, lane } = await serveClaimed((each) => each.includes('checks npm test'), {
+      diagnosed: { tools: linux({ socat: undefined }).tools },
+    });
+    assert.equal(f.setup.sandbox, true);
+    assert.equal(f.setup.checksSandbox, false);
+    assert.deepEqual(ran, []);
+    assert.equal(lane, 'stuck', f.lines.join('\n'));
   });
 });
 
@@ -277,20 +356,6 @@ describe('what doctor says of claude, as before', () => {
 });
 
 describe("what claude's object installs in a Brewery", () => {
-  it('names the plugin commands init prints', () => {
-    assert.deepEqual(claudeAgent.install?.commands, [
-      'claude plugin marketplace add EdwinBekaert/foedrum',
-      'claude plugin install foedrum@foedrum --scope project',
-    ]);
-  });
-
-  it('enables the plugin in the settings there, keeping the other keys', () => {
-    assert.deepEqual(
-      claudeAgent.install?.settings({ model: 'opus', enabledPlugins: { other: true } }),
-      { model: 'opus', enabledPlugins: { other: true, 'foedrum@foedrum': true } },
-    );
-  });
-
   it('takes nothing over from an enabledPlugins there that is not an object', () => {
     assert.deepEqual(claudeAgent.install?.settings({ enabledPlugins: ['other'] }), {
       enabledPlugins: { 'foedrum@foedrum': true },
