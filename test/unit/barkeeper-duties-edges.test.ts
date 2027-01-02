@@ -175,6 +175,35 @@ describe('what a helper falls back to', () => {
     assert.equal(call.args[call.args.indexOf('--effort') + 1], CLAUDE_EFFORTS.moderate);
   });
 
+  it('holds claude to the turns the helper file names', async () => {
+    const made = brewery();
+    const shipped = join(import.meta.dirname, '..', '..', 'defaults', 'barkeeper', 'helper.md');
+    const own = readFileSync(shipped, 'utf8').replace(
+      '"maxAttempts": 1',
+      '"maxAttempts": 1,\n  "maxTurns": 7',
+    );
+    mkdirSync(join(made.brewery, 'brewers'), { recursive: true });
+    writeFileSync(join(made.brewery, 'brewers', 'helper.md'), own);
+    const call = await helperOf(made).ask(ask);
+    assert.equal(call.args[call.args.indexOf('--max-turns') + 1], '7');
+  });
+
+  it('says that no answer came of a result with neither a text nor an error', async () => {
+    refused(await helper({ play: () => result({}) }).run(ask), /gave no answer/);
+  });
+
+  it('starts claude with the real runner where it is given none', async () => {
+    const made = brewery();
+    // A path that holds no program, so nothing starts.
+    const missing = join(made.home, 'no-claude');
+    const got = await cliFromCheckout(ask, made.brewery, {
+      resolve: () => missing,
+      env: { HOME: made.home },
+      barkeeper: { home: made.home },
+    });
+    refused(got, /the helper failed.*no-claude/);
+  });
+
   it('gives its answer in a Brewery with no event store, and says the tokens were not kept', async () => {
     const got = succeeded(await helperOf(brewery()).run(ask));
     assert.ok(got.stdout.includes(ANSWER), got.stdout);

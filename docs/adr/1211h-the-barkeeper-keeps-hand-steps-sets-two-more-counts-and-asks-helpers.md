@@ -1,6 +1,6 @@
 # 1211h. The Barkeeper keeps hand steps, sets two more counts and asks helpers
 
-Status: accepted
+Date: 2027-01-02 · Status: Accepted
 
 ## Context
 
