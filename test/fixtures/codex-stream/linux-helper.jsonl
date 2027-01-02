@@ -1,0 +1,11 @@
+{"type":"thread.started","thread_id":"00000000-0000-7000-8000-000000000003"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll start one sub-agent and wait for its reply.","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"00000000-0000-7000-8000-000000000003","receiver_thread_ids":["00000000-0000-7000-8000-000000000004"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"00000000-0000-7000-8000-000000000003","receiver_thread_ids":["00000000-0000-7000-8000-000000000004"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"collab_tool_call","tool":"wait","sender_thread_id":"00000000-0000-7000-8000-000000000003","receiver_thread_ids":[],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.started","item":{"id":"item_3","type":"sub_agent_activity","kind":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"sub_agent_activity","kind":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"collab_tool_call","tool":"wait","sender_thread_id":"00000000-0000-7000-8000-000000000003","receiver_thread_ids":[],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"DONE","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":27804,"cached_input_tokens":26512,"cache_write_input_tokens":0,"output_tokens":87,"reasoning_output_tokens":0}}

@@ -1,0 +1,2 @@
+warning: Untrusted project-local configuration is disabled. Run `codex exec --trust` to allow project configuration and MCP servers for this and future chats in the project, including MCP commands outside the sandbox. Explicitly untrusted projects must have their trust setting updated first.
+Error: thread/resume: thread/resume failed: no rollout found for thread id 00000000-0000-7000-8000-000000000006 (code -32600)

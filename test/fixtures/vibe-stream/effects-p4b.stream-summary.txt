@@ -1,0 +1,5 @@
+## p4b: prompt order and what each tool call did
+message user Answer in one line and use no tools: list every skill name you are told about, and every text starti
+message assistant Skills: zzplug:zzskill; MARK- texts: MARK-AGENTSMD-9904, MARK-ZZSKILL-7731.
+## stderr
+Reading API keys from the system keyring (set them as environment variables to skip this)

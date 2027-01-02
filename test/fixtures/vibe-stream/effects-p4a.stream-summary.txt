@@ -1,0 +1,6 @@
+## p4a: prompt order and what each tool call did
+message user Answer in one line and use no tools: list every skill name you are told about, and every text starti
+message assistant Skill names: zzhome; MARK- texts: MARK-ZZHOME-3308.
+## stderr
+Reading API keys from the system keyring (set them as environment variables to skip this)
+Warning: /home/user/vibe-firstrun/repo is not trusted; project configuration (.vibe/, AGENTS.md) will be ignored. Re-run with --trust to trust this folder temporarily.
