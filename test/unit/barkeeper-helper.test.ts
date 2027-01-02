@@ -2,12 +2,12 @@
 // Brewery, a fake claude behind the process runner and a fake git: no process starts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { thisShell } from '../../src/cli/barkeeper-main.ts';
 import type { CliResult } from '../../src/cli/run.ts';
-import { helperPlacePath } from '../../src/engine/helper-places.ts';
+import { helperPlacePath, helpersFolder } from '../../src/engine/helper-places.ts';
 import { takeFileLock } from '../../src/platform/file-lock.ts';
 import {
   type BarkeeperSession,
@@ -143,10 +143,15 @@ describe('what a helper may do', () => {
       more.filter((folder) => !inside(folder)),
       [],
     );
-    for (const checkout of checkouts) {
+    // The shipped docs and the pull request heads are the session's too, beside the checkouts.
+    const docs = realpathSync(join(import.meta.dirname, '..', '..', 'docs'));
+    const heads = allowed.find((folder) => basename(folder) === 'heads');
+    assert.ok(allowed.includes(docs), `the session reads no shipped docs: ${allowed}`);
+    assert.ok(heads, `the session reads no heads: ${allowed}`);
+    for (const wanted of [...checkouts, docs, heads]) {
       assert.ok(
-        call.readable.some((folder) => within(checkout, folder)),
-        `${checkout} cannot be read`,
+        call.readable.some((folder) => within(wanted, folder)),
+        `${wanted} cannot be read`,
       );
     }
   });
@@ -312,6 +317,13 @@ describe('what a helper measures', () => {
     assert.equal(helping.calls.all.length, 2);
     assert.deepEqual(recorded(helping.made), events);
   });
+
+  it('a helper gets what a reading command wrote to stderr', async () => {
+    const helping = helper();
+    const call = await helping.ask([...ask, '--with', 'replay 999']);
+    const { inside } = tagged(call.told);
+    assert.match(inside, /#999 has no batch/);
+  });
 });
 
 /** A Brewery's own helper brewer file. */
@@ -476,6 +488,30 @@ describe('how many helpers run at once', () => {
     const waited = helping.sleeps.reach(1).then(() => assert.fail('it waits for a dead helper'));
     await before(Promise.race([helping.calls.reach(1), waited]), run);
     succeeded(await run);
+  });
+
+  it('a helper reads nothing a killed helper of its place left', async () => {
+    const helping = helper();
+    const left = join(helpersFolder(helping.made.workRoot), '0', 'work');
+    mkdirSync(left, { recursive: true });
+    writeFileSync(join(left, 'left.md'), 'what the killed helper left');
+    const call = await helping.ask(ask);
+    assert.deepEqual(call.held, []);
+  });
+
+  it('removes the folder of a finished helper, its settings file included', async () => {
+    const there: { file: string; existed: boolean }[] = [];
+    const helping = helper({
+      play: (call) => {
+        const file = flagValue(call.args, '--settings') ?? '';
+        there.push({ file, existed: existsSync(file) });
+        return undefined;
+      },
+    });
+    await helping.ask(ask);
+    const [{ file, existed } = { file: '', existed: false }] = there;
+    assert.ok(existed, `no settings file while the helper ran: ${file}`);
+    assert.equal(existsSync(dirname(file)), false, `${dirname(file)} is left behind`);
   });
 
   it('the real wait between helpers ends once its time has passed', async (context) => {
