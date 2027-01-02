@@ -11,6 +11,7 @@ import { setImmediate } from 'node:timers/promises';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
+import { closeOpened, wireDriver } from '../../src/cli/driver-wiring.ts';
 import { projectLoader } from '../../src/cli/project-loader.ts';
 import { runCli } from '../../src/cli/run.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
@@ -36,6 +37,7 @@ import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { behave } from '../helpers/fake-brewer-runner.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi, headOf } from '../helpers/fake-github-api.ts';
+import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { type Folder, type ProjectGit, projectGit } from '../helpers/project-git.ts';
@@ -1790,6 +1792,57 @@ describe("foedrum brew over a repository's own files", () => {
 
     assert.equal(code, 0, f.lines.join('\n'));
     assert.deepStrictEqual([...new Set(project.listed)], [`${WEB_CLONE} ${FIRST}`]);
+  });
+
+  it('writes no waiting comment of a batch its driver lets be', async () => {
+    f.setup = projectSetup(f.dir.path);
+    const issue = f.api.issue(BREWERY, 12);
+    assert.ok(issue);
+    issue.labels = ['recipe:lager'];
+    append(f.store, [
+      eventBuilders['batch.ordered']({
+        batchId: '12-1',
+        order: { issue: 12 },
+        routeBy: '2026-10-22T13:00:00.000Z',
+      }),
+      recipeChosenBy.label({
+        batchId: '12-1',
+        recipe: 'lager',
+        reason: 'label',
+        base: FIRST,
+        projectFiles: true,
+        origin: 'project',
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'draft',
+        attempt: 1,
+        deadlineAt: '2026-10-22T13:00:00.000Z',
+      }),
+    ]);
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: lager } });
+    project.lost.add(FIRST);
+    /** The status comment after a driver that goes on as `holds` says applied the effects due. */
+    const commentedBy = async (holds: boolean): Promise<string> => {
+      const shell = f.shell(behave.succeed(), { git: project.git });
+      // A lock of its own for each driver, as closing the one before released its lock.
+      const opened = { lock: fakeLock('ann') };
+      try {
+        const { driver } = await wireDriver(f.setup, shell, opened, {
+          takes: () => true,
+          holds: () => holds,
+          say: (line) => f.lines.push(line),
+          report: () => {},
+        });
+        await driver.applyEffects();
+      } finally {
+        closeOpened(opened);
+      }
+      return (f.api.comments.get(`${BREWERY}#12`) ?? []).map(({ body }) => body).join('\n');
+    };
+
+    assert.doesNotMatch(await commentedBy(false), /cannot be read/);
+    assert.match(await commentedBy(true), /cannot be read/);
   });
 
   it('says once why a batch waits when its recorded commit cannot be read, and goes on when it can be', async () => {

@@ -10,6 +10,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { statusEffects } from '../../src/engine/status-comment.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import type { Event } from '../../src/schemas/events.ts';
 import { append } from '../helpers/barkeeper.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
@@ -47,13 +48,20 @@ describe('the status comment of a batch that waits for its files', () => {
 });
 
 describe("foedrum status of one order whose repository's files cannot be read", () => {
-  /** `foedrum status web#12`, where `pinFiles` is `pin` and the recipes note what it failed on. */
-  const status = async (pin: (note: () => void) => Promise<string | undefined>) => {
+  /**
+   * `foedrum status web#12`, where `pinFiles` is `pin` and the recipes note what it failed on;
+   * `later` is recorded after the batch's first events.
+   */
+  const status = async (
+    pin: (note: () => void) => Promise<string | undefined>,
+    later: Event[] = [],
+  ) => {
     const store = openSqliteEventStore(':memory:');
     append(store, [
       eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12, repo: 'acme/web' } }),
       recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', base: BASE, projectFiles: true }),
       eventBuilders['step.scheduled']({ batchId: '12-1' }),
+      ...later,
     ]);
     let noted: string | undefined;
     const recipes: ReturnType<CliContext['recipes']> = {
@@ -84,6 +92,27 @@ describe("foedrum status of one order whose repository's files cannot be read", 
 
     assert.equal(exitCode, 0, stderr);
     assert.match(stdout, /12-1.*waits: its files at 3{40} cannot be read \(no such clone\)/);
+  });
+
+  it('reads no files of a done batch, whose row says of none that it waits', async () => {
+    const pullRequest = 'https://github.com/acme/web/pull/1';
+    let asked = 0;
+    const { exitCode, stdout, stderr } = await status(
+      async (note) => {
+        asked++;
+        note();
+        return 'unread';
+      },
+      [
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [pullRequest] }),
+        eventBuilders['pull_request.ended']({ batchId: '12-1', pullRequest, state: 'merged' }),
+      ],
+    );
+
+    assert.equal(exitCode, 0, stderr);
+    assert.match(stdout, /12-1/);
+    assert.doesNotMatch(stdout, /cannot be read/);
+    assert.equal(asked, 0);
   });
 
   it('still prints the batch when asking for its files fails', async () => {

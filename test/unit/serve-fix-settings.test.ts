@@ -44,6 +44,13 @@ describe('the repository a small fix is of', () => {
     );
   });
 
+  it('is refused when only the settings of now list it, not those serve started with', async () => {
+    await assert.rejects(
+      fix('https://github.com/acme/api/pull/1', ['acme/api']),
+      /acme\/api is no repository of this Brewery/,
+    );
+  });
+
   it('is refused when the settings no longer list it', async () => {
     await assert.rejects(
       fix('https://github.com/acme/web/pull/1', []),
