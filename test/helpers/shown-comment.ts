@@ -11,10 +11,7 @@ export const shownComment = (): { comments: StatusComments; shown: () => string 
         shown = body;
         return 1;
       },
-      edit: async (_repo, _comment, body) => {
-        shown = body;
-        return 'edited';
-      },
+      edit: async () => 'edited',
     },
     shown: () => shown,
   };
