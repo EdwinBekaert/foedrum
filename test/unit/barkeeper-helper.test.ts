@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { thisShell } from '../../src/cli/barkeeper-main.ts';
 import type { CliResult } from '../../src/cli/run.ts';
+import { helperPlacePath } from '../../src/engine/helper-places.ts';
+import { takeFileLock } from '../../src/platform/file-lock.ts';
 import {
   type BarkeeperSession,
   barkeeperSession,
@@ -285,8 +288,14 @@ describe('what a helper measures', () => {
     const { inside, outside } = tagged(call.told);
     assert.ok(inside.includes(reason), call.told);
     assert.ok(!outside.includes(reason), outside);
+    // A step waits, which a helper's command could take off with no yes of the engineer.
+    succeeded(await helping.run(['todo', 'add', 'log in by hand']));
     const events = recorded(helping.made);
     for (const command of [
+      // Commands that read in one form and change something in another.
+      'todo done 1',
+      'todo add x',
+      'barkeeper',
       'retry 12',
       'grant retry',
       'once retry 12',
@@ -428,6 +437,60 @@ describe('how many helpers run at once', () => {
 
   it('runs as many helpers at once as helperConcurrency says', { timeout: 10_000 }, async () => {
     await waitsAfter(1, { helperConcurrency: 1 });
+  });
+
+  /** The lock of place `at`, as another Foedrum process takes it; undefined while it is held. */
+  const takePlace = (made: BarkeeperSession, at: number) => {
+    const path = helperPlacePath(made.workRoot, at);
+    mkdirSync(dirname(path), { recursive: true });
+    return takeFileLock(path, 0);
+  };
+
+  it('a helper waits for a place another process holds, and holds one itself while it runs', {
+    timeout: 10_000,
+  }, async () => {
+    const helping = held();
+    const other = takePlace(helping.made, 0);
+    assert.ok(other, 'the first place could not be taken');
+    const [first] = (await running(helping, 1)) as [Promise<CliResult>];
+    assert.equal(helping.sleeps.all.length, 0);
+    assert.equal(takePlace(helping.made, 1), undefined, 'the running helper holds no place');
+    const late = helping.run(ask);
+    const tooMany = helping.calls.reach(2).then(() => assert.fail('one too many runs'));
+    await before(Promise.race([helping.sleeps.reach(1), tooMany]), first, late);
+    other.release();
+    helping.sleeps.all[0]?.();
+    await before(helping.calls.reach(2), first, late);
+    helping.release(0);
+    helping.release(1);
+    for (const result of await Promise.all([first, late])) succeeded(result);
+  });
+
+  it('takes the place a killed helper left behind', { timeout: 10_000 }, async () => {
+    const helping = helper({}, { helperConcurrency: 1 });
+    // A killed process leaves its lock file, and the operating system frees the lock.
+    const left = takePlace(helping.made, 0);
+    assert.ok(left, 'the place could not be taken');
+    left.release();
+    const run = helping.run(ask);
+    const waited = helping.sleeps.reach(1).then(() => assert.fail('it waits for a dead helper'));
+    await before(Promise.race([helping.calls.reach(1), waited]), run);
+    succeeded(await run);
+  });
+
+  it('the real wait between helpers ends once its time has passed', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    let woke = false;
+    const waiting = thisShell()
+      .sleep(1000)
+      .then(() => {
+        woke = true;
+      });
+    context.mock.timers.tick(999);
+    await new Promise((done) => setImmediate(done));
+    assert.equal(woke, false);
+    context.mock.timers.tick(1);
+    await waiting;
   });
 
   it('ends a helper stopped while it waits, and says so', { timeout: 10_000 }, async () => {

@@ -256,12 +256,13 @@ const allFour = ['concurrency', '9', '--checks', '18', '--open-orders', '7', '--
 
 /**
  * A value the schema takes for each setting that is no count, so that nothing but its name can
- * refuse it; a key added later gets 1.
+ * refuse it: a key added to the schema needs its sample here.
  */
 const VALUES: Record<string, unknown> = {
   $schema: 'https://example.test/schema.json',
   brewery: 'eve/brewery',
-  githubApi: 'https://api.example.test',
+  githubApi: 'https://example.test/api/v3',
+  helperConcurrency: 1,
   users: ['eve'],
   barkeeperDecidesReady: false,
   fixBrewers: ['nipper'],
@@ -391,6 +392,12 @@ describe('the open orders and the reviews of foedrum concurrency', () => {
     type Change = Parameters<typeof recordedChange>[1];
     const edit = (change: Record<string, unknown>) =>
       recordedChange(counted, change as unknown as Change);
+    // A value the schema refuses would be refused for itself, whatever the key's name.
+    for (const key of otherKeys()) {
+      assert.ok(Object.hasOwn(VALUES, key), `write a valid sample of ${key} in VALUES`);
+      const sample = { ...settingsOf(counted), [key]: VALUES[key] };
+      assert.ok(BreweryConfig.safeParse(sample).success, `the sample of ${key} is not valid`);
+    }
     assert.equal(edit({ concurrency: 5, openOrders: 5, reviewConcurrency: 5 }).kind, 'edited');
     // The schema is walked as it is now, so a key added later is tried here with no edit of this test.
     for (const key of [...otherKeys(), 'aKeyAddedLater']) {
