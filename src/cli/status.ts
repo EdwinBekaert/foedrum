@@ -312,6 +312,18 @@ const loadedRecipes = (recipes?: () => Recipes): Recipes | undefined => {
   }
 };
 
+/** `recipes` loaded once for the rows of one listing: each load reads the Brewery's files. */
+const loadedOnce = (recipes?: () => Recipes): (() => Recipes) | undefined => {
+  let loaded: Recipes | undefined;
+  return (
+    recipes &&
+    (() => {
+      loaded ??= recipes();
+      return loaded;
+    })
+  );
+};
+
 /**
  * `recipeHasWayBack` for the recipe of `batch`. With no recipes to ask it has, as every default
  * recipe does.
@@ -734,6 +746,7 @@ export const formatStatus = (
   const lines = [...(winding === undefined ? [] : [winding]), ...held];
   const window = lines.length === 0 ? [] : [...lines, ''];
   if (every.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
+  const loaded = loadedOnce(recipes);
   const board =
     batches.length === 0
       ? ['No open batches.']
@@ -742,7 +755,7 @@ export const formatStatus = (
           '',
           ...columns(
             batches.map((batch) =>
-              statusRow(state, batch, interactive, now, slots, recipes, repositories),
+              statusRow(state, batch, interactive, now, slots, loaded, repositories),
             ),
           ),
         ];
@@ -856,8 +869,9 @@ export const formatOrderStatus = (
   slots?: CheckSlots,
   repositories?: Repositories,
 ): string => {
+  const loaded = loadedOnce(recipes);
   const rows = batches.map((batch) =>
-    statusRow(state, batch, interactive, now, slots, recipes, repositories),
+    statusRow(state, batch, interactive, now, slots, loaded, repositories),
   );
   const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
   const { planning, brewing } = orderTokens(state, batches);

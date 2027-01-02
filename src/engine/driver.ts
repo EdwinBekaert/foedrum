@@ -822,18 +822,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (held.delete(batchId)) report({ kind: 'batch_lost', batchId, holder });
   };
 
+  const holdsOrTakes = (batchId: string): boolean => held.has(batchId) || takes(batchId);
+
   /** Whether `batchId` may be this driver's: `holds` lets it, and it holds it or takes it. */
-  const mayHold = (batchId: string): boolean =>
-    holds(batchId) && (held.has(batchId) || takes(batchId));
+  const mayHold = (batchId: string): boolean => holds(batchId) && holdsOrTakes(batchId);
 
   /**
    * Whether a throw while it visited `batchId` is this driver's to say: never of a batch it does not
-   * take or another driver holds. What cannot be said, a store's fault among it, counts
-   * as its own, so the fault is said.
+   * take or another driver holds. One `holds` lets be counts while it waits, as its comment is still
+   * this driver's to post. What cannot be said, a store's fault among it, counts as its own, so the
+   * fault is said.
    */
   const itsOwn = (batchId: string): boolean => {
     try {
-      if (!mayHold(batchId)) return false;
+      const visits = holds(batchId) || waiting?.waits(batchId) === true;
+      if (!visits || !holdsOrTakes(batchId)) return false;
       const holder = store.batchLeases(clock()).find((lease) => lease.batchId === batchId);
       return holder === undefined || holder.owner === owner;
     } catch {
@@ -861,8 +864,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /** The lease to say why `batchId` waits under, which does not hold it: a free one's lapses. */
-  const claimWaiting = (batchId: string): boolean =>
-    (held.has(batchId) || takes(batchId)) && leaseBatch(batchId);
+  const claimWaiting = (batchId: string): boolean => holdsOrTakes(batchId) && leaseBatch(batchId);
 
   /** Issues `command` with `also`'s writes; false, reported, when it is refused. */
   const issue = (command: EngineCommand, also?: (tx: EventStoreTransaction) => void): boolean => {
