@@ -1,0 +1,32 @@
+{
+  "$comment": "Recordings of Codex headless, given to our reader and to the profile builder as real output to parse. Nothing here tests that codex works. Captured for Brewery #729 on the first run. The prompt went on stdin (the last argument is -), cwd a scratch git worktree. Scrubbed: the user name in paths is user, and every thread id is a synthetic one (00000000-0000-7000-8000-<n>), the same everywhere, so linux-resume.jsonl resumes the thread of linux-run.jsonl, as windows-resume.jsonl does windows-run.jsonl. Left out: console transcripts, the account and rate-limit answers and the model list (they carry account ids and an email), and the interactive session files.",
+  "codexVersion": "0.180.0",
+  "captured": "2027-01-01",
+  "platforms": {
+    "linux": "Debian 13",
+    "windows": "Windows 11, build 26300"
+  },
+  "commonArgs": ["exec", "--json", "--strict-config", "--ignore-rules", "-C", "<worktree>", "--effort", "low"],
+  "settings": {
+    "linux-reader": "linux-settings-reader.config.toml",
+    "linux-committer": "linux-settings-committer.config.toml",
+    "linux-barkeeper": "linux-settings-barkeeper.config.toml",
+    "windows-committer": "windows-settings-committer.config.toml"
+  },
+  "cases": [
+    { "file": "linux-run.jsonl", "args": ["--profile", "<committer>", "--no-subagents", "-"], "exitCode": 0, "shows": "a file_change, a commit as command_execution, a write outside the worktree refused, tool_call items, turn.completed usage" },
+    { "file": "windows-run.jsonl", "args": ["--profile", "<committer>", "--no-subagents", "-"], "exitCode": 0, "shows": "the same on Windows, with PowerShell commands and Windows' own refusal text" },
+    { "file": "linux-resume.jsonl", "args": ["--profile", "<committer>", "resume", "<thread id>", "-"], "exitCode": 0, "shows": "the same thread_id as linux-run.jsonl; the usage counts the whole session" },
+    { "file": "windows-resume.jsonl", "args": ["--profile", "<committer>", "resume", "<thread id>", "-"], "exitCode": 0, "shows": "the same on Windows" },
+    { "file": "linux-helper.jsonl", "args": ["--profile", "<committer>", "--subagents", "-"], "exitCode": 0, "shows": "collab_tool_call items (spawn_agent, wait) and their sub-agent thread ids" },
+    { "file": "windows-helper.jsonl", "args": ["--profile", "<committer>", "--subagents", "-"], "exitCode": 0, "shows": "the same on Windows" },
+    { "file": "linux-refused-by-rule.jsonl", "stderr": "linux-refused-rule.stderr.txt", "args": ["--profile", "<committer>", "--no-subagents", "-"], "exitCode": 0, "shows": "a command a rule refuses is not in the stream, only on stderr" },
+    { "file": "linux-failed-run-unknown-model.jsonl", "args": ["-m", "gpt-9-nope", "--no-subagents", "-"], "exitCode": 1, "shows": "error then turn.failed with the model's name in the text" },
+    { "file": "windows-failed-run-unknown-model.jsonl", "args": ["-m", "gpt-9-nope", "--no-subagents", "-"], "exitCode": 1, "shows": "the same on Windows" },
+    { "file": "linux-failed-run-unknown-effort.jsonl", "args": ["--effort", "<unknown>", "--no-subagents", "-"], "exitCode": 1, "shows": "turn.failed whose message is itself JSON (invalid_enum_value)" },
+    { "file": "linux-skills-by-name.jsonl", "args": ["--profile", "<reader>", "--no-subagents", "-"], "exitCode": 0, "shows": "a $name in the prompt loads a skill although skills are left out" },
+    { "stderr": "linux-resume-noperm.stderr.txt", "args": ["resume", "<thread id>", "-"], "exitCode": 1, "shows": "a resume without the permission profile selected fails on stderr, no stream" },
+    { "stderr": "linux-resume-unknown.stderr.txt", "args": ["resume", "<unknown thread id>", "-"], "exitCode": 1, "shows": "no rollout found for the thread id" },
+    { "stderr": "linux-strict.stderr.txt", "args": ["--strict-config"], "exitCode": 1, "shows": "an unknown settings field is named with file, line and column" }
+  ]
+}
