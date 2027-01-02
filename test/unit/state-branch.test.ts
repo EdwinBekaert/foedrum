@@ -33,6 +33,9 @@ import {
   barkeeperPickedEvent,
   commandRefusedEvent,
   eventBuilders,
+  handStepAddedEvent,
+  handStepDoneEvent,
+  helperRanEvent,
   mergeAfterClearedEvent,
   mergeAfterSetEvent,
   problemDecidedEvent,
@@ -147,6 +150,16 @@ describe('logPathOf', () => {
   const notedPlaced: { 'barkeeper.noted': [Event, string] } = {
     'barkeeper.noted': [barkeeperNotedEvent(), 'events.jsonl'],
   };
+  // A hand step and a helper's run name no batch, so they are the Brewery's too.
+  const dutyPlaced: {
+    'hand_step.added': [Event, string];
+    'hand_step.done': [Event, string];
+    'helper.ran': [Event, string];
+  } = {
+    'hand_step.added': [handStepAddedEvent(), 'events.jsonl'],
+    'hand_step.done': [handStepDoneEvent(), 'events.jsonl'],
+    'helper.ran': [helperRanEvent(), 'events.jsonl'],
+  };
   // A problem's outcome and a missed review go with the batch of the pull request.
   const reviewPointPlaced: {
     'pull_request.problem_decided': [Event, string];
@@ -177,6 +190,7 @@ describe('logPathOf', () => {
   const placed: Record<Exclude<Event['type'], Unbuilt>, [Event, string]> = {
     ...waitPlaced,
     ...notedPlaced,
+    ...dutyPlaced,
     ...reviewPointPlaced,
     ...picksPlaced,
     ...attemptReadPlaced,

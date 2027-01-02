@@ -159,7 +159,7 @@ Commands:
   continue [<order>] [--all]                                                               Lift the pause of an order, or every pause with --all
   stop <order> [--why <reason>]                                                            Stop an order now: what runs of it is killed, and its batches are Stuck until retry
   wind-down                                                                                Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops
-  concurrency <count> [--checks <count>]                                                   Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc
+  concurrency <count> [--checks <count>] [--open-orders <count>] [--reviews <count>]       Set how many batches, checks and reviews run at once and how many orders stay open, in foedrum.jsonc
   order <issue>                                                                            Order an issue, or an ended one again: <alias>#<n> of a target repository, #<n> of the Brewery
   pr <pull-request> [--head <sha>]                                                         Claim an open pull request of a target repository and order it: <alias>#<n>, only at --head <sha> when given
   brew <issue> [--as <name>] [--take] [--new-window]                                       Brew an issue's batch here until it is on tap, Stuck or needs input
@@ -182,6 +182,8 @@ Commands:
   barkeeper [--json] [--new-window]                                                        Open the Barkeeper's session; with --json give the overview
   discuss <issue> [--new-window]                                                           Open a session that talks one ticket through with you
   note [<text>]                                                                            Keep a note of the Barkeeper's, or without a text print the newest 30
+  todo [<action>] [<value>] [--issue <issue>]                                              List the hand steps that wait on you, add one, or take one off with done <number>
+  helper <question> [--in <path>]... [--with <command>]...                                 Answer one question in a session of its own that only reads and searches
   not-now [<issue>]                                                                        Record a not now to a suggested talk, or without an issue print those that hold
   talk <action> [<text>] [--title <title>]                                                 Read, comment on, rewrite or close the talk about a discussion's ticket
   ticket <action> [<issue>] [<value>] [--title <title>] [--part <n>] [--milestone <name>]  Read, list, rewrite or size any ticket, or put it in a milestone
