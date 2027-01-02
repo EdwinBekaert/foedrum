@@ -4,6 +4,7 @@ import type { RepositoryChecks } from '../checks/gravity.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { Batch, State } from '../engine/fold.ts';
+import type { Readers } from '../engine/learning-changes.ts';
 import type { OpenPullRequest } from '../engine/open-pull-requests-input.ts';
 import type { Approval, OrderCheck } from '../engine/order-changes.ts';
 import type { OrderPartText } from '../engine/order-secrets.ts';
@@ -106,6 +107,8 @@ export interface AttemptPlansOptions {
    * (`foedrum.jsonc`); without it, the list offers every proposal.
    */
   lessonRepeats?: number;
+  /** Who reads a learning list's question; without it, the list quotes no lesson. */
+  readers?: Readers;
   /**
    * The changed lines a plan aims each sub-order at (`planning.subOrderLines`), for a brewer that
    * asks for it (`from: "sub-order-lines"`) and for the lenses that review a plan.

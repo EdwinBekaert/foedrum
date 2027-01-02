@@ -29,14 +29,26 @@ export interface TargetRepository {
   files: BaseFiles | undefined;
 }
 
-/** Who reads the pull requests a plan opens. */
+/** Who reads what a learning list and its pull requests quote. */
 export interface Readers {
   visibility: VisibilityOf;
-  /** The Brewery's `owner/name`, which the change of `brewery` goes to. */
+  /** The Brewery's `owner/name`, which the list and the change of `brewery` go to. */
   brewery: string;
   /** The Brewery's repositories and itself, which a text is read for. */
   named: readonly string[];
 }
+
+/** What a text posted in `to`, a repository or `brewery`, may quote of a lesson. */
+export const mayQuoteIn =
+  (readers: Readers | undefined, to: string): MayQuote =>
+  (from, text) => {
+    if (readers === undefined) return false;
+    const { visibility, brewery, named } = readers;
+    const at = to === BREWERY ? brewery : to;
+    // The lesson is about `from`'s code, so its text counts as naming it.
+    const own = sameRepo(from, at) || mayName(visibility, at, from);
+    return own && mayHold(visibility, at, named, text);
+  };
 
 export interface PlanInput {
   /** The proposals of the answered question, in its order. */
@@ -129,18 +141,6 @@ export const planLearningChanges = ({
 }: PlanInput): LearningChanges => {
   const pending = new Map<string, Pending>();
   const leftOut: LearningChanges['leftOut'] = [];
-
-  /** What the pull request of the change to `to` may quote of a lesson. */
-  const mayQuoteIn =
-    (to: string): MayQuote =>
-    (from, text) => {
-      if (readers === undefined) return false;
-      const { visibility, brewery, named } = readers;
-      const at = to === BREWERY ? brewery : to;
-      // The lesson is about `from`'s code, so its text counts as naming it.
-      const own = sameRepo(from, at) || mayName(visibility, at, from);
-      return own && mayHold(visibility, at, named, text);
-    };
 
   // A case-insensitive file system holds one file for two spellings, so a base is read that way.
   /** The path `base` holds the file of `path` by, in whatever case; undefined when it holds none. */
@@ -329,9 +329,12 @@ export const planLearningChanges = ({
     change.entries.push(
       [
         `- ${placed.line}: ${unlinked(quoted(withoutLeaks(lesson.text)))}`,
-        ...evidenceOfSources(state, sources, ruleExcepted(lesson), mayQuoteIn(placed.repo)).map(
-          (line) => `  - ${unlinked(withoutLeaks(line))}`,
-        ),
+        ...evidenceOfSources(
+          state,
+          sources,
+          ruleExcepted(lesson),
+          mayQuoteIn(readers, placed.repo),
+        ).map((line) => `  - ${unlinked(withoutLeaks(line))}`),
       ].join('\n'),
     );
   }

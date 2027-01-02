@@ -109,7 +109,7 @@ export const lessonName = ({ batch, lesson }: LessonCite): string => `${batch} l
 export type MayQuote = (from: string, text: string) => boolean;
 
 /** What stands for the problem and reason of a lesson its readers may not see. */
-const NOT_QUOTED = '[left out: this pull request may not name what it is about]';
+const NOT_QUOTED = '[left out: not all who read this may see what it is about]';
 
 /**
  * What a person said in the lesson a proposal cites; none when the store holds no such lesson. The
@@ -613,12 +613,13 @@ export const withProofMarks = (
  * It keeps each proposal's id, sources and what it is written with as its `lessons`, each rule's id
  * and recipe as its `rules`, and says which proposals the check left out (`refused`) on its last
  * line. Given the `state` of the store, each option goes on to quote the evidence of its first
- * sources, on the same line.
+ * sources, on the same line, a lesson's only as `mayQuote` allows.
  */
 export const learningQuestion = (
   proposals: readonly Proposed[],
   refused: ProposalCheck['refused'] = [],
   state?: State,
+  mayQuote?: MayQuote,
 ): Question => ({
   q: 'Which proposals do you accept?',
   options: [
@@ -631,7 +632,7 @@ export const learningQuestion = (
         ...('rules' in proposal ? [`rules: ${proposal.rules.join(', ')}`] : []),
         ...(state === undefined
           ? []
-          : evidenceOfSources(state, sourcesOf(proposal), ruleExcepted(proposal))),
+          : evidenceOfSources(state, sourcesOf(proposal), ruleExcepted(proposal), mayQuote)),
       ].join(' ');
     }),
     NONE,
@@ -670,6 +671,8 @@ export interface ProposalCheck {
   kept: readonly Proposed[];
   refused: readonly { id: string; why: string }[];
   store?: State;
+  /** What the list's readers may be quoted of a lesson; without it, everything. */
+  mayQuote?: MayQuote;
 }
 
 /** A cite as one text, the same for what cites the same attempt or lesson. */
