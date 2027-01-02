@@ -48,18 +48,13 @@ export const overviewSteps = (state: State) => {
 
 /** `overview` as the Barkeeper's session reads it: each step's text as data. */
 export const stepsAsData = <T extends { handSteps?: { text: string }[] }>(overview: T): T => {
+  if (overview.handSteps === undefined) return overview;
   const { data } = dataTag();
-  return {
-    ...overview,
-    ...(overview.handSteps === undefined
-      ? {}
-      : {
-          handSteps: overview.handSteps.map((step) => ({
-            ...step,
-            text: data('foedrum todo', step.text),
-          })),
-        }),
-  };
+  const handSteps = overview.handSteps.map((step) => ({
+    ...step,
+    text: data('foedrum todo', step.text),
+  }));
+  return { ...overview, handSteps };
 };
 
 const list = (context: CliContext): Promise<CliResult> =>
@@ -99,19 +94,24 @@ export const runTodo = async (
     return failed('todo', '--issue goes with foedrum todo add');
   }
   if (action === undefined) return list(context);
+  const record = (
+    change: { done: number } | { text: string; issue: OrderRef | undefined },
+    said: string,
+  ): Promise<CliResult> =>
+    writeBrewery('todo', context, async (log) => {
+      const by = context.user();
+      const decision = log.issue(
+        { kind: 'todo', ...change, by, via: context.surface },
+        context.now(),
+      );
+      if (decision.kind === 'refused') return failed('todo', decision.reason);
+      return done(said);
+    });
   if (action === 'done') {
     if (!/^[1-9]\d*$/.test(value)) {
       return failed('todo', "give the step's number: foedrum todo done <number>");
     }
-    return writeBrewery('todo', context, async (log) => {
-      const by = context.user();
-      const decision = log.issue(
-        { kind: 'todo', done: Number(value), by, via: context.surface },
-        context.now(),
-      );
-      if (decision.kind === 'refused') return failed('todo', decision.reason);
-      return done(`hand step ${value} is done\n`);
-    });
+    return record({ done: Number(value) }, `hand step ${value} is done\n`);
   }
   const refusal = stepRefusal(value);
   if (refusal !== undefined) return failed('todo', refusal);
@@ -122,13 +122,5 @@ export const runTodo = async (
     if (named !== undefined && 'refused' in named) return failed('todo', named.refused);
     of = { issue: issue.issue, ...(named === undefined ? {} : { repo: named.repo }) };
   }
-  return writeBrewery('todo', context, async (log) => {
-    const by = context.user();
-    const decision = log.issue(
-      { kind: 'todo', text: value, issue: of, by, via: context.surface },
-      context.now(),
-    );
-    if (decision.kind === 'refused') return failed('todo', decision.reason);
-    return done('added to the hand steps, which foedrum todo lists\n');
-  });
+  return record({ text: value, issue: of }, 'added to the hand steps, which foedrum todo lists\n');
 };

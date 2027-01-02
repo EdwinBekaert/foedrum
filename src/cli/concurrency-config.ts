@@ -154,10 +154,10 @@ export const recordedChange = (
   if (edited.kind === 'refused') return edited;
   const {
     concurrency = DEFAULT_CONCURRENCY,
+    checkConcurrency,
     openOrders = DEFAULT_OPEN_ORDERS,
     reviewConcurrency = DEFAULT_REVIEWS,
   } = read.value;
-  const { checkConcurrency } = read.value;
   const from: Change = {
     concurrency,
     ...(checkConcurrency === undefined ? {} : { checkConcurrency }),

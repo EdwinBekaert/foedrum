@@ -1,5 +1,6 @@
 // What the `claude` of a helper printed with `--output-format json`: one result.
 
+import { parseJson } from '../../formats/json.ts';
 import { ClaudeResult, ClaudeResultReceipt } from '../../schemas/claude-stream.ts';
 import type { Usage } from '../../schemas/events.ts';
 import { sessionUsage } from './stream.ts';
@@ -13,17 +14,9 @@ export interface HelperResult {
   usage?: Usage;
 }
 
-const json = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 /** The result `stdout` holds; undefined when it holds none. */
 export const helperResult = (stdout: string): HelperResult | undefined => {
-  const result = ClaudeResult.safeParse(json(stdout));
+  const result = ClaudeResult.safeParse(parseJson(stdout));
   if (!result.success) return undefined;
   const { is_error, errors, result: said } = result.data;
   const { modelUsage } = ClaudeResultReceipt.parse(result.data);
