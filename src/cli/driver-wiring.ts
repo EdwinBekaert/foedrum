@@ -1227,6 +1227,8 @@ export const wireDriver = async (
     clock,
     say,
   });
+  /** What the caller's `holds` says of a batch; with none, every batch is held. */
+  const callerHolds = (batchId: string): boolean => holds?.(batchId) ?? true;
   const inner = await openDriver({
     store,
     backups,
@@ -1260,10 +1262,10 @@ export const wireDriver = async (
       // Asked while the driver opens, before there is one to read the state from: the files of the
       // batches are read by then.
       (driver === undefined || projects.unread(driver.state(), batchId) === undefined) &&
-      (holds?.(batchId) ?? true),
+      callerHolds(batchId),
     // It still says in its status comment why it waits.
     waiting: {
-      waits: (batchId) => projects.failure(batchId) !== undefined && (holds?.(batchId) ?? true),
+      waits: (batchId) => projects.failure(batchId) !== undefined && callerHolds(batchId),
       effects: {
         due: (state, batchId) => {
           const { status } = built.current();
