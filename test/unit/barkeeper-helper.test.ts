@@ -267,18 +267,29 @@ describe('what a helper may do', () => {
     assert.ok(!call.told.includes('planted'), call.told);
   });
 
-  it('a helper gets no variable of the session that asked', async () => {
+  it('a helper gets what claude needs to start and no other variable of who asked', async () => {
     const helping = helper();
-    const call = await helping.ask(ask, {
+    const needed = {
       PATH: '/made-up/bin',
       HOME: helping.made.home,
-      HERON: 'kept',
+      CLAUDE_CONFIG_DIR: join(helping.made.home, 'claude-config'),
+    };
+    const call = await helping.ask(ask, {
+      ...needed,
+      HERON: 'made-up',
+      VOYAGE_API_KEY: 'made-up',
+      HERON_TOKEN: 'made-up',
+      CLAUDECODE: '1',
+      CLAUDE_CODE_MESSAGING_TOKEN: 'made-up',
       CLAUDE_CODE_CHILD_SESSION: '1',
       CLAUDE_CODE_SESSION_ID: 'ab12',
     });
-    assert.equal(call.env.HERON, 'kept');
-    assert.equal(call.env.CLAUDE_CODE_CHILD_SESSION, undefined);
-    assert.equal(call.env.CLAUDE_CODE_SESSION_ID, undefined);
+    assert.deepEqual(call.env, {
+      ...needed,
+      FOEDRUM_SURFACE: 'barkeeper',
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    });
   });
 
   it('a discussion has no helper: regression test', async () => {

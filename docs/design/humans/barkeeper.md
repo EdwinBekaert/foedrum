@@ -122,6 +122,7 @@ Inside a session those are the Brewery's checkout, the shipped docs and the sess
 Each `--in` names a folder among them, and the helper then reads the named folders and no other: a path that leads out, through a link or `..`, is refused before claude starts.
 No `CLAUDE.md`, auto memory, skill, agent, plugin, hook or settings file of the engineer, the Brewery or a checkout loads.
 Its working folder is empty, and its settings file, which may hold the agent's login, lies outside what it may read.
+Of the engineer's environment its claude gets only what a brewer's does, what a process needs to start and where claude keeps its login, so no key or token exported there reaches it; an agent's login in `models.jsonc` still does, through the settings file.
 
 `--with` gives it what a command prints, as data in nonce tags: Foedrum runs the command as the Barkeeper's, and takes only one the [Barkeeper's table](commands.md#the-barkeeper) reads as reading, without `--watch` or `--new-window`, and `barkeeper` only with `--json`.
 Each output is cut after its first 100,000 characters, and the helper is told so.

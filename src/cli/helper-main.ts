@@ -14,6 +14,7 @@ import { barkeeperEnv, helperSettings, SHIPPED_DOCS } from '../brewers/barkeeper
 import { helperArgs } from '../brewers/claude/command.ts';
 import { helperResult } from '../brewers/claude/helper-result.ts';
 import { barkeeperClass } from '../engine/barkeeper.ts';
+import { brewerBaseEnv } from '../engine/brewer-env.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery } from '../engine/brewery-files.ts';
 import { helperPlacePath, helpersFolder } from '../engine/helper-places.ts';
 import { type FileLock, takeFileLock } from '../platform/file-lock.ts';
@@ -37,7 +38,6 @@ import {
   shellOf,
   writeSettings,
 } from './barkeeper-main.ts';
-import { outsideSession } from './brew-main.ts';
 import { done, failed } from './command-parts.ts';
 import { heldAsData } from './hand-steps.ts';
 import { printable } from './printable.ts';
@@ -226,7 +226,8 @@ export const helperFromCheckout = async (
     model: brewer.model ?? 'standard',
     effort: brewer.effort ?? 'moderate',
   });
-  const env = barkeeperEnv(outsideSession(run.env, shell.platform), shell.platform);
+  // A brewer's base, not the engineer's environment: a helper reads text others wrote.
+  const env = barkeeperEnv(brewerBaseEnv(run.env, shell.platform), shell.platform);
   const deadlineMs = durationMs(brewer.deadline);
 
   const limit = config.helperConcurrency ?? DEFAULT_HELPERS;
