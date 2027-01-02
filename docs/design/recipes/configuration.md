@@ -248,7 +248,7 @@ A Brewery turns off a recipe, brewer or lens, its own or one of Foedrum's [defau
   Serve says so, and takes over the rest of the same save, but for a schedule of a repository it does not serve yet, which waits for that restart.
   A repository taken out goes on with the last good settings it had until that restart.
 - A session of [`foedrum review`](../humans/commands.md#the-verdict-and-the-review) takes the `review` key, the `agent`, its `models.jsonc`, and the repository's `setup` and `tools` in force as it starts, and keeps them until it ends; `reviewConcurrency` follows the file too ([ADR 2400b](../../adr/2400b-a-review-session-takes-the-agent-setup-and-tools-in-force-as-it-starts.md)).
-- The session of a [small fix](../humans/commands.md#a-small-fix) is built from the settings serve started with, so a changed brewer file or recipe level, `agent`, `models.jsonc`, or `setup`, `tools` or checks of a repository reaches fixes only after a restart, again with no line that asks for one.
+- Each try of a [small fix](../humans/commands.md#a-small-fix) takes the `agent`, its `models.jsonc`, and the repository's `setup` and `tools` in force as it starts, and keeps them until it ends; the fix's brewer file, level and effort and the repository's `testChanged` line stay as serve started with them, so a change of one reaches fixes only after a restart, with no line that asks for one ([ADR 2399b](../../adr/2399b-a-small-fix-takes-the-agent-setup-and-tools-in-force-as-a-try-starts.md)).
 - On native Windows, a check step, `setup` or `afterRules` that a change adds is said to run outside an OS sandbox, as at the start (`outsideSandboxLines`, `src/cli/serve-lines.ts`).
 
 `foedrum brew` and `foedrum resume` read the Brewery's files at their start.
