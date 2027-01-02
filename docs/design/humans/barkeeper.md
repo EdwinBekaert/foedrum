@@ -123,11 +123,13 @@ No `CLAUDE.md`, auto memory, skill, agent, plugin, hook or settings file of the 
 Its working folder is empty, and its settings file, which may hold the agent's login, lies outside what it may read.
 
 `--with` gives it what a command prints, as data in nonce tags: Foedrum runs the command as the Barkeeper's, and takes only one the [Barkeeper's table](commands.md#the-barkeeper) reads as reading, without `--watch` or `--new-window`, and `barkeeper` only with `--json`.
-The helper is told to name the files and lines its answer rests on, and the answer reaches the session in nonce tags as data, since the helper read text of issues and repositories.
+Each output is cut after its first 100,000 characters, and the helper is told so.
+The helper is told to name the files and lines its answer rests on, and the answer reaches the session in nonce tags as data, since the helper read text of issues and repositories; what a failed run said is tagged the same way.
 
 Its model level, effort, deadline and prompt come from its brewer file: the Brewery's `brewers/helper.md`, else Foedrum's `defaults/barkeeper/helper.md`, with the level `standard` and the effort `moderate` where the file names none.
 It runs on the [Barkeeper's agent](../recipes/configuration.md), with no backup.
 At most `helperConcurrency` helpers run at once, two by default, and take no brewing slot; one more waits for a place.
+The deadline covers that wait and the run together: a helper that gets no place within it says so and exits 1, and one that waited has the rest of it to run.
 A helper that fails, passes its deadline or is stopped says so and exits 1.
 The tokens claude's result reports, for a failed run too, are recorded as `helper.ran` where the Brewery has an event store; a run that ends with no result records none.
 

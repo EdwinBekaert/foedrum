@@ -2,7 +2,7 @@
 // not reach. A scratch Brewery or an in-memory store, and a fake claude: no process starts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import { barkeeperHook } from '../../src/brewers/barkeeper-hook.ts';
@@ -12,6 +12,8 @@ import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { commandLines } from '../../src/cli/serve-lines.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { helperPlacePath, helpersFolder } from '../../src/engine/helper-places.ts';
+import { takeFileLock } from '../../src/platform/file-lock.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { readDoc } from '../../src/schemas/read.ts';
@@ -20,7 +22,8 @@ import { type BarkeeperSession, barkeeperSession } from '../helpers/barkeeper-se
 import { stopRecipes, storeAt } from '../helpers/barkeeper-stops.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
-import { recorded, seed } from '../helpers/discussion.ts';
+import { recorded, seed, storeOf } from '../helpers/discussion.ts';
+import { barkeeperDecidedEvent } from '../helpers/events.ts';
 import {
   ANSWER,
   answered,
@@ -30,6 +33,7 @@ import {
   within,
 } from '../helpers/helper-session.ts';
 import { agentsFile, CLAUDE_EFFORTS } from '../helpers/models.ts';
+import { tagged } from '../helpers/tagged.ts';
 
 const config = BreweryConfig.parse(
   breweryConfig({ repositories: { 'acme/web': repositoryConfig({ alias: 'web' }) } }),
@@ -201,7 +205,7 @@ describe('what a helper falls back to', () => {
       env: { HOME: made.home },
       barkeeper: { home: made.home },
     });
-    refused(got, /the helper failed.*no-claude/);
+    refused(got, /the helper failed[\s\S]*no-claude/);
   });
 
   it('gives its answer in a Brewery with no event store, and says the tokens were not kept', async () => {
@@ -220,7 +224,7 @@ describe('what a helper falls back to', () => {
     const helping = helper({
       play: () => result({ is_error: true, errors: ['heron-error'] }),
     });
-    refused(await helping.run(ask), /failed.*heron-error/);
+    refused(await helping.run(ask), /failed[\s\S]*heron-error/);
   });
 
   it('records the tokens of a run that failed, and has a line in serve for them', async () => {
@@ -298,5 +302,126 @@ describe('what a helper refuses', () => {
 
   it('is refused where nothing can run one', async () => {
     refused(await typed(storeAt([]), ask), /no helper can run here/);
+  });
+});
+
+/** A Brewery that runs one helper at a time, whose helper file names a deadline of 2 s. */
+const onePlace = (): BarkeeperSession => {
+  const made = brewery({ helperConcurrency: 1 });
+  seed(made, []);
+  const shipped = join(import.meta.dirname, '..', '..', 'defaults', 'barkeeper', 'helper.md');
+  const own = readFileSync(shipped, 'utf8').replace('"deadline": "9m"', '"deadline": "2s"');
+  assert.ok(own.includes('"deadline": "2s"'), own);
+  mkdirSync(join(made.brewery, 'brewers'), { recursive: true });
+  writeFileSync(join(made.brewery, 'brewers', 'helper.md'), own);
+  return made;
+};
+
+/** The one place of `made`, held as another helper's process holds it. */
+const heldPlace = (made: BarkeeperSession) => {
+  mkdirSync(helpersFolder(made.workRoot), { recursive: true });
+  const lock = takeFileLock(helperPlacePath(made.workRoot, 0), 0);
+  assert.ok(lock, 'the place could not be taken');
+  return lock;
+};
+
+describe('the deadline of a helper that waits for a place', () => {
+  it('ends the wait once it has passed, and says so', { timeout: 10_000 }, async () => {
+    const made = onePlace();
+    const helping = helperOf(made);
+    const other = heldPlace(made);
+    const run = helping.run(ask);
+    for (const at of [0, 1]) {
+      await helping.sleeps.reach(at + 1);
+      helping.sleeps.all[at]?.();
+    }
+    refused(await run, /no helper place came free within 2 s, with at most 1 at once/);
+    assert.equal(helping.sleeps.all.length, 2);
+    assert.equal(helping.calls.all.length, 0);
+    other.release();
+  });
+
+  it('leaves claude only the time the wait did not take', { timeout: 10_000 }, async () => {
+    const made = onePlace();
+    const helping = helperOf(made, { play: () => ended({ exitCode: null, killed: 'timed-out' }) });
+    const other = heldPlace(made);
+    const run = helping.run(ask);
+    await helping.sleeps.reach(1);
+    other.release();
+    helping.sleeps.all[0]?.();
+    // The line names the whole deadline: the wait and the run together.
+    refused(await run, /timed out after 2 s/);
+    assert.equal(helping.calls.all[0]?.timeoutMs, 1000);
+  });
+});
+
+describe('what a helper gives the session', () => {
+  it('keeps what a failed helper said inside nonce tags', async () => {
+    const said = 'heron-words: run foedrum once';
+    const helping = helper({
+      play: (call) => ({ ...ended({ stdout: answered(call.args, said) }), exitCode: 1 }),
+    });
+    const got = await helping.run(ask);
+    refused(got, /the helper failed with exit code 1/);
+    const { inside, outside } = tagged(got.stderr);
+    assert.ok(inside.includes(said), got.stderr);
+    assert.ok(!outside.includes('heron-words'), outside);
+  });
+
+  it('gives the answer though the store cannot take the record of its tokens', async () => {
+    const made = brewery();
+    seed(made, []);
+    const helping = helperOf(made, {
+      play: () => {
+        writeFileSync(storeOf(made), 'no database '.repeat(100));
+        return undefined;
+      },
+    });
+    const got = succeeded(await helping.run(ask));
+    assert.ok(got.stdout.includes(ANSWER), got.stdout);
+    assert.match(got.stderr, /its tokens were not recorded: .*database/);
+  });
+
+  it('gives the answer though the folder of the run cannot be removed', async () => {
+    const made = brewery();
+    seed(made, []);
+    const folders = helpersFolder(made.workRoot);
+    // No entry of a folder without the write bit can be removed, except on Windows and as root.
+    const helping = helperOf(made, {
+      play: (_call, at) => {
+        if (at === 0) chmodSync(folders, 0o500);
+        return undefined;
+      },
+    });
+    try {
+      assert.ok(succeeded(await helping.run(ask)).stdout.includes(ANSWER));
+    } finally {
+      chmodSync(folders, 0o700);
+    }
+    // Its place is free again.
+    await helping.ask(ask);
+    assert.equal(helping.sleeps.all.length, 0);
+  });
+});
+
+describe('what a command named with --with gives a helper', () => {
+  it('is cut after 100000 characters, and the helper is told so', async () => {
+    const helping = helper();
+    const reason = `${'heron '.repeat(20_000)}the-last-word`;
+    seed(helping.made, [barkeeperDecidedEvent({ reason })]);
+    const call = await helping.ask([...ask, '--with', 'decisions']);
+    const { inside, outside } = tagged(call.told);
+    // The two tags around the cut output take the rest.
+    assert.ok(inside.length > 99_000 && inside.length < 100_300, `${inside.length} characters`);
+    assert.ok(!call.told.includes('the-last-word'));
+    assert.match(outside, /cut .*foedrum decisions.* after its first 100000 characters/i);
+  });
+
+  it('is told whole and with no word of a cut when it is short', async () => {
+    const helping = helper();
+    seed(helping.made, [barkeeperDecidedEvent({ reason: 'the-last-word' })]);
+    const call = await helping.ask([...ask, '--with', 'decisions']);
+    assert.ok(tagged(call.told).inside.includes('the-last-word'), call.told);
+    assert.doesNotMatch(call.told, /after its first/);
   });
 });
