@@ -244,6 +244,8 @@ export interface Recipes {
    * recipes are read from no repository.
    */
   projectFiles?(repo: string): boolean;
+  /** Why the latest read of the own files of `repo` at `commit` failed, when it did. */
+  unreadOwn?(repo: string, commit: string): string | undefined;
   /**
    * What keeps the files `asked` names from loading for a new order; undefined when they load, or
    * were not read.

@@ -603,6 +603,45 @@ describe('gatherDoctorFacts: the Brewery config', () => {
     assert.equal('models' in facts, false);
   });
 
+  /** The claude commands doctor asks for its login, where models.jsonc reads as `models` does. */
+  const loginsAsked = async (models: () => string | undefined) => {
+    const claude = '/home/brewer/.local/bin/claude';
+    const loggedIn = { exitCode: 0, stdout: '', stderr: '', output: '' };
+    const { calls, shell } = fakeShell({
+      onPath: {},
+      answers: { [`${claude} auth status`]: loggedIn },
+    });
+    const agents = JSON.stringify({ claude_sub: { kind: 'claude', models: {}, efforts: {} } });
+    await gatherDoctorFacts({
+      ...shell,
+      readFile: (path) => {
+        if (path === join('/work/brewery', 'foedrum.jsonc')) return '{ "repositories": {} }';
+        return path === join('/work/brewery', 'models.jsonc') ? models() : undefined;
+      },
+      readBrewery: () => ({
+        recipes: [],
+        brewers: [],
+        defaults: {
+          recipes: [],
+          brewers: [],
+          models: { path: 'defaults/models.jsonc', text: agents },
+        },
+      }),
+    });
+    return calls.filter(({ file, args }) => file === claude && args[0] === 'auth');
+  };
+
+  it('asks claude auth status where there is no models.jsonc', async () => {
+    assert.equal((await loginsAsked(() => undefined)).length, 1);
+  });
+
+  it('asks no claude auth status where models.jsonc cannot be read, as it may hold a login of the agent', async () => {
+    const asked = await loginsAsked(() => {
+      throw new Error('EACCES: permission denied, open');
+    });
+    assert.deepEqual(asked, []);
+  });
+
   it('passes on the brewer attempts the shell read from the event log (ADR 0419)', async () => {
     const { shell } = fakeShell();
     const tasting = {

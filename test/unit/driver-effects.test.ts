@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { releaseBatch } from '../../src/engine/batch-leases.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import {
@@ -87,6 +88,86 @@ describe("the driver's effects pass", () => {
     drivers.push(driver);
     return driver;
   };
+
+  it('leaves a waiting batch it does not take unleased, with nothing applied', async () => {
+    for (const batchId of ['b1', 'b2']) {
+      store.withTransaction((tx) => releaseBatch(tx, batchId, 'cellar'));
+    }
+    const applied: string[] = [];
+    const target = {
+      find: async () => undefined,
+      apply: async (effect: string) => {
+        applied.push(effect);
+        return null;
+      },
+    };
+    const driver = await open({
+      takes: (batchId) => batchId === 'b2',
+      holds: () => false,
+      // A waiting batch gets these in place of the driver's own effects, which here are none.
+      effects: { due: () => [], target },
+      waiting: {
+        waits: () => true,
+        effects: { due: (_state, batchId) => [{ batchId, effect: 'said' }], target },
+      },
+    });
+    await driver.applyEffects();
+    assert.deepStrictEqual(applied, [key('b2', 'said')]);
+    assert.deepStrictEqual(
+      store.batchLeases(now).map((lease) => lease.batchId),
+      ['b2'],
+    );
+    // A held batch's lease would be renewed for as long as the driver runs.
+    assert.deepStrictEqual(driver.held(), []);
+  });
+
+  it("applies a waiting batch's running action only once the batch no longer waits", async () => {
+    const actionRecipes = fakeRecipes({
+      pint: fakeRecipe({ steps: ['plan', 'implement'] }),
+      ale: fakeRecipe({ steps: ['open'], actions: { open: 'openPullRequest' }, pullRequests: [] }),
+    });
+    log = createCommandLog({ store, recipes: actionRecipes });
+    const ref = { batchId: 'b3', stepId: 'open', attempt: 1 };
+    for (const command of [
+      { kind: 'order', batchId: 'b3', order: { issue: 3 } },
+      { kind: 'route', batchId: 'b3', recipe: 'ale', reason: 'label', source: 'label' },
+      {
+        kind: 'record',
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      },
+    ] as const) {
+      assert.equal(log.issue(command, now).kind, 'accepted', JSON.stringify(command));
+    }
+    const applied: string[] = [];
+    const target = {
+      find: async () => undefined,
+      apply: async (effect: string) => {
+        applied.push(effect);
+        return null;
+      },
+    };
+    let waits = true;
+    const driver = await open({
+      recipes: actionRecipes,
+      waiting: {
+        waits: (batchId) => waits && batchId === 'b3',
+        effects: { due: (_state, batchId) => [{ batchId, effect: 'said' }], target },
+      },
+      actions: {
+        due: () => [{ batchId: 'b3', effect: 'push' }],
+        target,
+        ending: () => ({
+          kind: 'succeeded',
+          output: { pullRequest: 'https://github.com/acme/api/pull/12' },
+        }),
+      },
+    });
+    await driver.applyEffects();
+    assert.deepStrictEqual(applied, [key('b3', 'said')]);
+    waits = false;
+    await driver.applyEffects();
+    assert.deepStrictEqual(applied, [key('b3', 'said'), key('b3', 'push')]);
+  });
 
   it('renews every lease it holds before each effect (regression test)', async () => {
     // What is left of each batch's lease as each effect is applied, which then takes a minute.

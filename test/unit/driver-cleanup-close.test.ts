@@ -210,6 +210,36 @@ describe('openDriver: the cleanup beside the tick at a stop, a lease and a failu
       );
     });
 
+    it('says the batch recovered once it is cleaned while it waits for its files', async () => {
+      const { wrapped, arm } = faulty();
+      let waits = false;
+      order('b1');
+      const driver = await open(fakeWorktrees(), {
+        store: wrapped,
+        holds: () => !waits,
+        waiting: {
+          waits: () => waits,
+          effects: {
+            due: () => [],
+            target: { find: async () => undefined, apply: async () => null },
+          },
+        },
+      });
+      cancel('b1');
+      arm();
+      await driver.drive();
+      await driver.cleaning();
+      assert.deepStrictEqual(failedBatches(), ['b1']);
+      waits = true;
+      await driver.drive();
+      await driver.cleaning();
+      assert.deepStrictEqual(cleanedBatches(), ['b1']);
+      assert.deepStrictEqual(
+        notices.filter((notice) => notice.kind === 'batch_recovered'),
+        [{ kind: 'batch_recovered', batchId: 'b1', pass: 'cleanup' }],
+      );
+    });
+
     it('says nothing of a batch another driver holds', async () => {
       const { wrapped, arm, reads } = faulty();
       order('b1');

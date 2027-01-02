@@ -772,6 +772,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
               const own = repositoryIn(live.setup(), repo);
               return pushing === undefined ? undefined : { ...pushing, testMap: own?.testMap };
             },
+            settings: () => live.setup(),
             lines: () => live.setup().fixLines ?? DEFAULT_FIX_LINES,
             limit: () => atOnce() - (reviewing?.sessions() ?? 0),
             signal: runs,

@@ -6,7 +6,7 @@ import type { FailingPass } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { CommandLog } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
-import type { Doing, DriverActions, DriverEffects, DriverNotice } from './driver.ts';
+import type { Doing, DriverActions, DriverEffects, DriverNotice, DriverOptions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
 import { AwaitsEvaluation, EvaluationOver, isWaitKey } from './evaluate-effects.ts';
@@ -30,6 +30,11 @@ export interface EffectsPassOptions {
   actionOf: (state: State, ref: AttemptRef) => RecipeAction | undefined;
   /** Whether the driver holds `batchId` now: it renews the lease it holds, or takes a free one. */
   claim: (batchId: string) => boolean;
+  /**
+   * The batches that wait, each with its effects in place of `effects` and `actions`, applied
+   * under the lease its `claim` takes.
+   */
+  waiting?: NonNullable<DriverOptions['waiting']> & { claim: (batchId: string) => boolean };
   /** Renews the driver's leases. */
   heartbeat: () => void;
   /** Whether a throw while it visited `batchId` is this driver's to say. */
@@ -77,6 +82,7 @@ export const createEffectsPass = (options: EffectsPassOptions) => {
     attemptOf,
     actionOf,
     claim,
+    waiting,
     heartbeat,
     itsOwn,
     awaitsTakeover,
@@ -116,7 +122,10 @@ export const createEffectsPass = (options: EffectsPassOptions) => {
     batchId: string,
     // Takes a source that could not be read, whose others' effects are then due.
     unread?: (error: UnreadSources) => void,
+    // The only effects of a batch that waits.
+    only?: DriverEffects,
   ): { key: EffectKey; target: EffectTarget }[] => {
+    const source = only ?? effects;
     const read = (source: DriverEffects): readonly EffectKey[] => {
       try {
         return source.due(state, batchId);
@@ -127,10 +136,8 @@ export const createEffectsPass = (options: EffectsPassOptions) => {
       }
     };
     const due = [
-      ...(effects === undefined
-        ? []
-        : read(effects).map((key) => ({ key, target: effects.target }))),
-      ...(actions === undefined
+      ...(source === undefined ? [] : read(source).map((key) => ({ key, target: source.target }))),
+      ...(actions === undefined || only !== undefined
         ? []
         : runningActions(state, batchId).flatMap((ref) =>
             actions.due(state, ref).map((key) => ({ key, target: actions.target })),
@@ -228,12 +235,19 @@ export const createEffectsPass = (options: EffectsPassOptions) => {
     // A source that could not be read: the others' effects are applied, and the pass fails at its
     // end, before anything reads "nothing pending" as all done.
     const latest: { unread?: UnreadSources; read?: PendingRead } = {};
+    // A batch that waits only says so: no other effect of it, no action, deadline or record.
+    const said = waiting?.waits(batchId) === true ? waiting : undefined;
     for (;;) {
       delete latest.unread;
       const state = log.state();
-      const found = pending(state, batchId, (error) => {
-        latest.unread = error;
-      });
+      const found = pending(
+        state,
+        batchId,
+        (error) => {
+          latest.unread = error;
+        },
+        said?.effects,
+      );
       latest.read = { state, found };
       const wait = evaluationWaits.get(batchId);
       if (wait !== undefined && !found.some(({ key }) => effectKey.encode(key) === wait.key)) {
@@ -246,7 +260,7 @@ export const createEffectsPass = (options: EffectsPassOptions) => {
       const { key, target } = next;
       tried.add(effectKey.encode(key));
       heartbeat();
-      if (!claim(batchId) || awaitsTakeover(batchId)) return true;
+      if (!(said?.claim ?? claim)(batchId) || awaitsTakeover(batchId)) return true;
       doing({ kind: 'effect', key });
       try {
         await withinDeadline(key, (signal) => applyEffect(ledger, key, target, signal));
@@ -273,6 +287,7 @@ export const createEffectsPass = (options: EffectsPassOptions) => {
       }
     }
     if (latest.unread !== undefined) throw latest.unread;
+    if (said !== undefined) return true;
     finishActions(batchId);
     recordAfter(batchId, latest.read);
     return true;

@@ -241,6 +241,11 @@ export interface DriverOptions {
    */
   holds?: (batchId: string) => boolean;
   /**
+   * The batches `holds` lets be that still say why they wait: `effects` are applied for each under
+   * its lease, and nothing else of it is.
+   */
+  waiting?: { waits: (batchId: string) => boolean; effects: DriverEffects };
+  /**
    * Reads what a batch's attempt works with that its state records only as the attempt is gated, a
    * stocktake's commit; asked before each start, after which `holds` may say the batch waits.
    * Nothing by default.
@@ -561,6 +566,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     sessionId = () => randomUUID(),
     drivesOn = () => true,
     holds = () => true,
+    waiting,
     reading,
     checkConcurrency,
     takesCheckSlot = () => false,
@@ -692,8 +698,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
   /** After `pass` went over the batches to its end: says which recovered, of those `own` has. */
   const passDone = (pass: FailurePass | 'effects', own: (batchId: string) => boolean): void => {
+    // The cleanup and the stops of runs go over a waiting batch too. Every other pass leaves out
+    // the work of it that threw, so it has not recovered there.
+    const wholeWhileWaiting = pass === 'cleanup' || pass === 'runs';
     for (const batchId of failureLines.passed(pass)) {
-      if (own(batchId)) report({ kind: 'batch_recovered', batchId, pass });
+      if (own(batchId) && (wholeWhileWaiting || waiting?.waits(batchId) !== true)) {
+        report({ kind: 'batch_recovered', batchId, pass });
+      }
     }
   };
 
@@ -816,18 +827,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (held.delete(batchId)) report({ kind: 'batch_lost', batchId, holder });
   };
 
+  const holdsOrTakes = (batchId: string): boolean => held.has(batchId) || takes(batchId);
+
   /** Whether `batchId` may be this driver's: `holds` lets it, and it holds it or takes it. */
-  const mayHold = (batchId: string): boolean =>
-    holds(batchId) && (held.has(batchId) || takes(batchId));
+  const mayHold = (batchId: string): boolean => holds(batchId) && holdsOrTakes(batchId);
 
   /**
    * Whether a throw while it visited `batchId` is this driver's to say: never of a batch it does not
-   * take or another driver holds. What cannot be said, a store's fault among it, counts
-   * as its own, so the fault is said.
+   * take or another driver holds. One `holds` lets be counts while it waits, as its comment is still
+   * this driver's to post. What cannot be said, a store's fault among it, counts as its own, so the
+   * fault is said.
    */
   const itsOwn = (batchId: string): boolean => {
     try {
-      if (!mayHold(batchId)) return false;
+      const visits = holds(batchId) || waiting?.waits(batchId) === true;
+      if (!visits || !holdsOrTakes(batchId)) return false;
       const holder = store.batchLeases(clock()).find((lease) => lease.batchId === batchId);
       return holder === undefined || holder.owner === owner;
     } catch {
@@ -835,9 +849,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
   };
 
-  /** Whether the driver holds `batchId` now: it renews the lease it holds, or takes a free one. */
-  const claim = (batchId: string): boolean => {
-    if (!mayHold(batchId)) return false;
+  /** Renews or takes the lease of `batchId`; false when another driver has it. */
+  const leaseBatch = (batchId: string): boolean => {
     const hold = store.withTransaction((tx) =>
       holdBatch(tx, { batchId, owner, now: clock(), leaseMs }),
     );
@@ -845,9 +858,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       lose(batchId, hold.lease);
       return false;
     }
+    return true;
+  };
+
+  /** Whether the driver holds `batchId` now: it renews the lease it holds, or takes a free one. */
+  const claim = (batchId: string): boolean => {
+    if (!mayHold(batchId) || !leaseBatch(batchId)) return false;
     held.add(batchId);
     return true;
   };
+
+  /** The lease to say why `batchId` waits under, which does not hold it: a free one's lapses. */
+  const claimWaiting = (batchId: string): boolean => holdsOrTakes(batchId) && leaseBatch(batchId);
 
   /** Issues `command` with `also`'s writes; false, reported, when it is refused. */
   const issue = (command: EngineCommand, also?: (tx: EventStoreTransaction) => void): boolean => {
@@ -1356,6 +1378,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     attemptOf,
     actionOf: (state, ref) => actionOf(state, recipes, ref, options.repositories),
     claim,
+    ...(waiting === undefined ? {} : { waiting: { ...waiting, claim: claimWaiting } }),
     heartbeat,
     itsOwn,
     awaitsTakeover,

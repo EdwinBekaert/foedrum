@@ -245,6 +245,7 @@ import {
   describeLane,
   formatOrderStatus,
   formatStatus,
+  isFinished,
   orderBatches,
   uncappedLine,
 } from './status.ts';
@@ -1436,6 +1437,18 @@ const asWaitingNow = async (state: State, context: CliContext): Promise<State> =
   return { ...state, effects };
 };
 
+/** Reads the files of each open batch of `batches`, so its row can say why they cannot be read. */
+const readOpenFiles = async (
+  state: State,
+  batches: Iterable<Batch>,
+  { pinFiles }: CliContext,
+): Promise<void> => {
+  for (const batch of batches) {
+    // Settings that do not load fail no status: the row then says nothing of the files.
+    if (!isFinished(state, batch)) await pinFiles?.(state, batch.id).catch(() => {});
+  }
+};
+
 /**
  * What `foedrum status <order>` prints: the order's batches and its sub-orders', and what its
  * planning and its brewing took.
@@ -1456,6 +1469,7 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
       if (batches.length === 0) return none;
       const owners = interactiveOwners(store, context);
       const slots = breweryCheckSlots(context, { state, leased: leasedBatches(store, context) });
+      await readOpenFiles(state, batches, context);
       return done(
         formatOrderStatus(
           await asWaitingNow(state, context),
@@ -2007,6 +2021,7 @@ export const commands: readonly RegisteredCommand[] = [
             await behindOrNothing(context.behind),
             ...(await scheduleLinesOrNothing(context.schedules, state)),
           ].filter((line) => line !== undefined);
+          await readOpenFiles(state, state.batches.values(), context);
           const text = formatStatus(
             await asWaitingNow(state, context),
             kept,
