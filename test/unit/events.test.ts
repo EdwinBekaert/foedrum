@@ -26,6 +26,9 @@ import {
   barkeeperNotedEvent,
   barkeeperPickedEvent,
   eventBuilders,
+  handStepAddedEvent,
+  handStepDoneEvent,
+  helperRanEvent,
   mergeAfterClearedEvent,
   mergeAfterSetEvent,
   problemDecidedEvent,
@@ -139,6 +142,13 @@ const notedValid = {
   'barkeeper.noted': barkeeperNotedEvent({ text: 'ask about the v1 endpoint' }),
 };
 
+// A hand step, its end and a helper's run, spread in the same way.
+const dutyValid = {
+  'hand_step.added': handStepAddedEvent({ number: 2, issue: { issue: 7, repo: 'acme/web' } }),
+  'hand_step.done': handStepDoneEvent({ number: 2 }),
+  'helper.ran': helperRanEvent(),
+};
+
 // A problem's outcome and a missed review, spread in the same way.
 const reviewPointValid: {
   'pull_request.problem_decided': Event;
@@ -175,6 +185,7 @@ const valid: Record<Exclude<Event['type'], Unbuilt>, Event> = {
   ...decidedValid,
   ...pickValid,
   ...notedValid,
+  ...dutyValid,
   ...reviewPointValid,
   'batch.ordered': eventBuilders['batch.ordered']({
     batchId: 'b2',

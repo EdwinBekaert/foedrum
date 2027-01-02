@@ -7,6 +7,8 @@ import {
   BrewerAllowedTool,
   BrewerDeniedTool,
   Duration,
+  Effort,
+  ModelLevel,
   neverGiven,
   RelativePath,
 } from './primitives.ts';
@@ -180,6 +182,9 @@ const shared = {
   // `maxTurns` is the only turn limit.
   stall: z.strictObject({ minutes: Count }).optional(),
   maxAttempts: Count,
+  // The helper's alone: a recipe's step names them for every other brewer.
+  model: ModelLevel.optional(),
+  effort: Effort.optional(),
   // What a retry after a failure does; an answer resumes the session that asked either way.
   retryMode: z.enum(['resume', 'fresh']).default('fresh'),
   maxDenials: Count.optional(),
@@ -221,6 +226,14 @@ export const BrewerFrontmatter = z
         code: 'custom',
         message: 'requiresCommits needs a brewer that produces commits',
         path: ['guards'],
+      });
+    }
+    for (const key of ['model', 'effort'] as const) {
+      if (brewer[key] === undefined || brewer.name === 'helper') continue;
+      ctx.addIssue({
+        code: 'custom',
+        message: `${key} is read of the brewer helper alone: a recipe's step names it for "${brewer.name}"`,
+        path: [key],
       });
     }
     brewer.tools.allow.forEach((rule, index) => {

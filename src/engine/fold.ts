@@ -1397,6 +1397,8 @@ export interface State {
   mapHistory?: ReadonlyMap<string, SystemMapEntry>;
   /** The stops that were resolved, in the order the log holds their resolutions, with the recipe their batch brewed then; absent before the first. */
   resolved?: readonly { batchId: string; order: number; recipe?: string }[];
+  /** The hand steps that wait on the engineer, by number; absent before the first. */
+  handSteps?: HandSteps;
   /** The rights the Barkeeper holds, by kind; absent before the first. */
   rights?: ReadonlyMap<string, Right>;
   /** By `orderKey`, the changes `talk rewrite` or `ticket rewrite` made; absent before one. */
@@ -1411,6 +1413,14 @@ export interface State {
   orderStands?: ReadonlyMap<string, readonly Stand[]>;
   /** Who continued every order, after which the Barkeeper pauses none at once; absent before. */
   continuedAll?: string;
+}
+
+export type HandStep = Extract<Event, { type: 'hand_step.added' }>;
+
+export interface HandSteps {
+  /** How many were ever added, so the next gets a number none had. */
+  added: number;
+  waiting: ReadonlyMap<number, HandStep>;
 }
 
 /** A decision of a person that the Barkeeper may not undo, as `standingTable` says of its row. */
@@ -2661,7 +2671,18 @@ function apply(state: State, event: Event): State {
     case 'barkeeper.decided':
     case 'barkeeper.compared':
     case 'barkeeper.noted':
+    case 'helper.ran':
       return state;
+    case 'hand_step.added': {
+      const waiting = put(state.handSteps?.waiting ?? new Map(), event.number, event);
+      return { ...state, handSteps: { added: event.number, waiting } };
+    }
+    case 'hand_step.done': {
+      const { added, waiting } = state.handSteps as HandSteps;
+      const left = new Map(waiting);
+      left.delete(event.number);
+      return { ...state, handSteps: { added, waiting: left } };
+    }
     case 'barkeeper.picked': {
       const { batchId, kind, command, answer, reason } = event;
       return updateBatch(state, batchId, (batch) => ({

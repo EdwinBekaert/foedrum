@@ -324,6 +324,57 @@ describe('the pages of foedrum once', () => {
   });
 });
 
+describe('the pages of the hand steps, the four counts and the helpers', () => {
+  const holds = (path: readonly string[], words: readonly RegExp[]): void => {
+    const found = blocks(read(...path)).some((block) => words.every((word) => word.test(block)));
+    assert.ok(found, `${path.join('/')} holds no block with ${words.join(' and ')}`);
+  };
+  const commands = ['docs', 'design', 'humans', 'commands.md'];
+  const barkeeper = ['docs', 'design', 'humans', 'barkeeper.md'];
+  const security = ['docs', 'design', 'security.md'];
+
+  it('commands.md names foedrum todo and foedrum helper', () => {
+    holds(commands, [/foedrum todo\b/]);
+    holds(commands, [/foedrum helper\b/]);
+  });
+
+  it('commands.md says in the row of settings that it covers all four counts', () => {
+    const row = read(...commands)
+      .split('\n')
+      .filter((line) => line.startsWith('| `settings` |'))
+      .join('\n');
+    assert.match(row, /open.?orders/i);
+    assert.match(row, /review/i);
+  });
+
+  it("the Barkeeper's page says what lists the hand steps and what a helper may read", () => {
+    holds(barkeeper, [/foedrum todo\b/]);
+    holds(barkeeper, [/helper/i, /models\.jsonc|denied/i]);
+  });
+
+  it('configuration.md names helperConcurrency', () => {
+    holds(['docs', 'design', 'recipes', 'configuration.md'], [/helperConcurrency/]);
+  });
+
+  it('security.md says which counts settings covers, and what a helper cannot do', () => {
+    holds(security, [/`settings`/, /openOrders|open-orders/, /reviewConcurrency|--reviews/]);
+    holds(security, [/helper/i, /\bweb\b/i, /\bshell\b|\bedit\b|\bcommand/i]);
+  });
+
+  it('trust-boundaries.md names the text that reaches a helper', () => {
+    holds(['docs', 'trust-boundaries.md'], [/foedrum helper\b/]);
+  });
+
+  it('one ADR numbered 1211h, titled with its number, records why', () => {
+    const found = readdirSync(join(root, 'docs', 'adr')).filter((name) =>
+      name.startsWith('1211h-'),
+    );
+    assert.equal(found.length, 1, `docs/adr/ holds ${found.length} records numbered 1211h`);
+    const text = read('docs', 'adr', found[0] ?? '');
+    assert.match(text.split('\n')[0] ?? '', /^# 1211h\. \S/);
+  });
+});
+
 describe('the pages of the kinds settings and nipper', () => {
   const commands = () => read('docs', 'design', 'humans', 'commands.md');
   const security = () => read('docs', 'design', 'security.md');

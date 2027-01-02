@@ -59,6 +59,10 @@ export const batchOf = (event: Event): string | undefined => {
     case 'barkeeper.compared':
     // A note names no batch: a later session reads it.
     case 'barkeeper.noted':
+    // Nor does a hand step or a helper's use.
+    case 'hand_step.added':
+    case 'hand_step.done':
+    case 'helper.ran':
     // What it ends may be a rank or a continue, which name no batch either.
     case 'order.ended':
       return undefined;

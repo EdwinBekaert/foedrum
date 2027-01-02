@@ -412,6 +412,12 @@ const commandLine = (
       );
     case 'barkeeper.noted':
       return `the Barkeeper's note${after(plain(event.text))}${who(event)}`;
+    case 'hand_step.added':
+      return `hand step ${event.number} added${after(plain(event.text))}${who(event)}`;
+    case 'hand_step.done':
+      return `hand step ${event.number} done${who(event)}`;
+    case 'helper.ran':
+      return `a helper ran${who(event)}`;
     case 'barkeeper.picked':
       return ofBatch(
         event.batchId,

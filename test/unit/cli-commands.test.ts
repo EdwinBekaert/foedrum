@@ -345,6 +345,7 @@ describe('foedrum: commands that change state', () => {
       'merge-after': ['merge-after', 'api#13', 'api#12'],
       // The Barkeeper's alone.
       note: ['note', 'ask about the cache'],
+      todo: ['todo', 'add', 'log the agent in'],
     };
     // group, file, label and close write the issues of a fake GitHub; send-back reads the alias of
     // its repository and needs the recipe that takes a note back.
@@ -506,7 +507,9 @@ describe('foedrum: commands that change state', () => {
     // batch, and on a finished attempt it appends nothing.
     // not-now and talk read GitHub and, for talk, a discussion's environment: their own tests
     // run them on a real store. ticket and milestone read GitHub too, and are run the same way.
+    // helper starts claude, and its own tests run it.
     const elsewhere = [
+      'helper',
       'brew',
       'mash',
       'lauter',
@@ -519,7 +522,7 @@ describe('foedrum: commands that change state', () => {
     const names = commands
       .filter((command) => command.changesState && !elsewhere.includes(command.name))
       .map(({ name }) => name);
-    assert.deepStrictEqual(names, Object.keys(lines));
+    assert.deepStrictEqual(names.toSorted(), Object.keys(lines).toSorted());
     for (const name of names) {
       opened = { readOnly: [], writable: [] };
       const overrides = name === 'concurrency' ? barkeeper : overridesOf[name];

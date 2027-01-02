@@ -14,6 +14,7 @@ import { NEEDS_REFINEMENT } from '../engine/plan-issues.ts';
 import { messageOf } from '../platform/errors.ts';
 import { RightKind } from '../schemas/events.ts';
 import type { Standing } from './agent-standing.ts';
+import { overviewSteps } from './hand-steps.ts';
 import type { CliContext } from './run.ts';
 
 /** Where the held tickets are read: the Brewery's settings and its issues on GitHub. */
@@ -139,6 +140,7 @@ export const overviewOf = (
     ...(unread.length === 0 ? {} : { heldUnread: unread.join('; ') }),
     ...(agents === undefined || agents.out.length === 0 ? {} : { agentsOut: agents.out }),
     ...(agents?.unread === undefined ? {} : { agentsUnread: agents.unread }),
+    ...overviewSteps(state),
     decided: decided.slice(0, MOST_DECIDED).map(({ order, command, answer, reason, by, at }) => ({
       order: order === 'all' ? order : orderSaid(state, order),
       command,
