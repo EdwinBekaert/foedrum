@@ -80,6 +80,8 @@ export interface BarkeeperShell {
   launch: LaunchProcess;
   /** A signal that aborts once `ms` have passed. */
   deadline: (ms: number) => AbortSignal;
+  /** Resolves once `ms` have passed: a helper waits with it for one of the others to end. */
+  sleep: (ms: number) => Promise<void>;
 }
 
 /** This process's terminal, signals and runners. */
@@ -92,6 +94,9 @@ export const thisShell = (): BarkeeperShell => ({
   say: (line) => void process.stderr.write(`${line}\n`),
   launch: launchProcess,
   deadline: (ms) => AbortSignal.timeout(ms),
+  sleep: () => {
+    throw new Error('not implemented');
+  },
 });
 
 export interface BarkeeperRun {
