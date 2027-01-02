@@ -248,6 +248,13 @@ describe("the isolation level of an agent's brewers", () => {
     assert.deepEqual(blocked, [['taste', 'environment']]);
   });
 
+  it('starts the brewer of a batch that claims no pull request at the permissions-only level', async () => {
+    // The fixture has routed the order 12-1, a batch of no claimed pull request.
+    f.setup = { ...f.setup, sandbox: false };
+    await runServe(f.setup, f.shell());
+    assert.ok(f.plans.length > 0, f.lines.join('\n'));
+  });
+
   it('starts the Taster of a claimed pull request for an agent at the sandboxed level', {
     skip: onWindows,
   }, async (t) => {

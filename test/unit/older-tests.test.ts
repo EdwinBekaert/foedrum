@@ -401,7 +401,7 @@ describe('capOlderTests: the lines of the list the Gauger reads (#1749)', () => 
 
   it('says in the last line that a search finds the files left out, naming no tool', () => {
     const lines = capOlderTests(paths(10), 4);
-    assert.match(lines.at(-1) ?? '', /\bsearch\b.*\bfinds them\b/);
+    assert.match(lines.at(-1) ?? '', /\bsearch\b.*\btouched files\b.*\bfinds them\b/);
     assert.doesNotMatch(lines.at(-1) ?? '', /\b(Grep|Glob)\b/);
   });
 
