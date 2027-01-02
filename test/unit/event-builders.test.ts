@@ -127,6 +127,29 @@ const notedOverrides = {
     at: '2031-01-02T03:04:05.000Z',
   },
 };
+// The overrides of a hand step and of a helper's run, spread in the same way.
+const dutyOverrides = {
+  'hand_step.added': {
+    number: 4,
+    text: 'renew the certificate',
+    issue: { issue: 4242, repo: 'acme/web' },
+    by: 'grace',
+    via: 'plugin' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'hand_step.done': {
+    number: 4,
+    by: 'grace',
+    via: 'dashboard' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+  'helper.ran': {
+    usage: { inputTokens: 11, outputTokens: 22, cacheReadTokens: 33, cacheWriteTokens: 44 },
+    by: 'grace',
+    via: 'terminal' as const,
+    at: '2031-01-02T03:04:05.000Z',
+  },
+};
 // The overrides of a problem's outcome and of a missed review, spread in the same way.
 const reviewPointOverrides = {
   'pull_request.problem_decided': {
@@ -172,6 +195,7 @@ const mergeAfterOverrides = {
 const overrides: OverrideTable = {
   ...mergeAfterOverrides,
   ...notedOverrides,
+  ...dutyOverrides,
   ...reviewPointOverrides,
   ...attemptReadOverrides,
   ...attemptSessionOverrides,

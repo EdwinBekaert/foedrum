@@ -261,6 +261,49 @@ export const barkeeperNotedEvent = (
 
 const notedBuilder = { 'barkeeper.noted': barkeeperNotedEvent };
 
+/** A hand_step.added event: a step only the engineer can do by hand, as the Barkeeper lists it. */
+export const handStepAddedEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'hand_step.added'> =>
+  ({
+    type: 'hand_step.added',
+    number: 1,
+    text: "log in on the Brewery's machine",
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'hand_step.added'>;
+
+/** A hand_step.done event: the hand step of `number` was done. */
+export const handStepDoneEvent = (
+  overrides: Record<string, unknown> = {},
+): EventNamed<'hand_step.done'> =>
+  ({
+    type: 'hand_step.done',
+    number: 1,
+    ...who,
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'hand_step.done'>;
+
+/** A helper.ran event: what the session of one helper used. */
+export const helperRanEvent = (overrides: Record<string, unknown> = {}): EventNamed<'helper.ran'> =>
+  ({
+    type: 'helper.ran',
+    usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    by: 'ada',
+    via: 'barkeeper',
+    at,
+    ...overrides,
+  }) as unknown as EventNamed<'helper.ran'>;
+
+const dutyBuilders = {
+  'hand_step.added': handStepAddedEvent,
+  'hand_step.done': handStepDoneEvent,
+  'helper.ran': helperRanEvent,
+};
+
 /** A pull_request.problem_decided event: the outcome someone gave a problem of a review. */
 export const problemDecidedEvent = (
   overrides: Record<string, unknown> = {},
@@ -353,6 +396,7 @@ export const eventBuilders: EventBuilders = {
   ...decidedBuilder,
   ...pickBuilders,
   ...notedBuilder,
+  ...dutyBuilders,
   ...reviewPointBuilders,
   ...mergeAfterBuilders,
   'batch.ordered': (overrides) => ({

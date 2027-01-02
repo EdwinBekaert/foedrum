@@ -433,6 +433,14 @@ export const BreweryConfig = z
       .describe(
         'How many review sessions of `foedrum review` and fixes of `foedrum fix` may run at once; they take no brewing slot; default 2',
       ),
+    helperConcurrency: z
+      .int()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        'How many helpers of `foedrum helper` may run at once; they take no brewing slot; default 2',
+      ),
     lessonRepeats: z
       .int()
       .min(1)

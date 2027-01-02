@@ -71,6 +71,7 @@ import { createNotifier, waitingIn } from './notify.ts';
 import { printable } from './printable.ts';
 import { waitSayer } from './project-loader.ts';
 import {
+  DEFAULT_REVIEWS,
   defaultRefusal,
   repositoryIn,
   type ServeInputs,
@@ -262,9 +263,6 @@ export const INTERVAL_MS = 5000;
 
 /** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
-
-/** How many reviews run at once when `reviewConcurrency` sets no other number. */
-const DEFAULT_REVIEWS = 2;
 
 /** How often serve reads the commands a person typed, beside its loop: a few seconds at most. */
 const COMMAND_LINES_MS = 2000;

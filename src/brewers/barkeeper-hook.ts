@@ -40,6 +40,12 @@ const OTHER_SPELLING = /^foedrum ticket(?! [a-z]+(?: |$))/;
 const ACTION_NEXT =
   'foedrum ticket takes its action next, after one space and as a plain word, such as foedrum ticket read 12.';
 
+// The same for the rule that asks for `foedrum todo done`; without an action it lists.
+const OTHER_TODO = /^foedrum todo(?! *$)(?! [a-z]+(?: |$))/;
+
+const TODO_ACTION_NEXT =
+  'foedrum todo takes its action next, after one space and as a plain word, such as foedrum todo done 2.';
+
 // Claude Code cannot parse a longer command and asks for it even where a rule allows it; what auto
 // mode does then is not documented, so no such command gets that far.
 const MAX_COMMAND = 10_000;
@@ -63,6 +69,7 @@ export const barkeeperHook = async ({ input, wait }: HookIo): Promise<HookAnswer
     const { command } = ToolCall.parse(JSON.parse(call)).tool_input;
     if (!FOEDRUM_COMMAND.test(command)) return refuse(REFUSED);
     if (OTHER_SPELLING.test(command)) return refuse(ACTION_NEXT);
+    if (OTHER_TODO.test(command)) return refuse(TODO_ACTION_NEXT);
     if (command.length > MAX_COMMAND) return refuse(TOO_LONG);
     // Never an allow: the settings' allow and ask rules still decide.
     return { exitCode: 0, stdout: '', stderr: '' };

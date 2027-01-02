@@ -229,6 +229,9 @@ function rule(state: State, event: Event): string | undefined {
     case 'barkeeper.picked':
     case 'barkeeper.compared':
     case 'barkeeper.noted':
+    case 'hand_step.added':
+    case 'hand_step.done':
+    case 'helper.ran':
     // decide records it with the events that left the order over, which have the lane rules.
     case 'order.ended':
     // The fold refuses a start or an end of a review that is not there; a batch may leave its lane

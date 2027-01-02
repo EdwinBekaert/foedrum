@@ -5,6 +5,7 @@ import type { StoredEvent } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { Standing } from './agent-standing.ts';
 import { decisionLine, formatNotes, NO_DECISIONS, NO_NOTES } from './commands.ts';
+import { handStepLines, waitingHandSteps } from './hand-steps.ts';
 import {
   type HeldRead,
   MOST_DECIDED,
@@ -102,9 +103,11 @@ export const startText = (
   const anyHeld = tickets.held.length + tickets.unread.length > 0;
   const noStop = waits.length === 0 && !anyHeld && markedFailing(state).length === 0;
   const { out, waiting } = agents;
-  // An agent that waits on the engineer is no stop, and stands in a list of its own.
+  const steps = waitingHandSteps(state);
+  // An agent that waits on the engineer is no stop, and stands in a list of its own, as the hand
+  // steps do.
   const nothing =
-    waiting.length > 0
+    waiting.length > 0 || steps.length > 0
       ? []
       : ['Nothing waits on the engineer: no batch is Stuck and no ticket is held.'];
   const decided = newestDecisions(events).slice(0, MOST_DECIDED);
@@ -125,6 +128,7 @@ export const startText = (
             ),
           ),
         ]),
+    ...(steps.length === 0 ? [] : [data('foedrum todo', handStepLines(steps))]),
     ...(talks === undefined ? [] : talkSections(talks, data)),
     '### Running batches',
     listed(

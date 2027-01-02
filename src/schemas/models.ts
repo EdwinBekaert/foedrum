@@ -4,15 +4,11 @@
 import { CLAUDE_KIND, type ClaudeEffort } from '../brewers/claude/kind.ts';
 import { isGitHubTokenName } from './brewer.ts';
 import { ModelId, PathSafeId } from './ids.ts';
+import { Effort, ModelLevel } from './primitives.ts';
 import { z } from './zod.ts';
 
-/** How strong a model a brewer step runs on, which models.jsonc names a model for. */
-export const ModelLevel = z.enum(['light', 'standard', 'strong', 'extreme']);
-export type ModelLevel = z.infer<typeof ModelLevel>;
-
-/** How hard a brewer step thinks, in Foedrum's words. */
-export const Effort = z.enum(['small', 'moderate', 'larger', 'full']);
-export type Effort = z.infer<typeof Effort>;
+// Declared where brewer.ts can import them: this file imports brewer.ts.
+export { Effort, ModelLevel };
 
 /** How many orders a Flight passed every run of, out of the orders both Flights measured. */
 const OrderCount = z.number().int().nonnegative();

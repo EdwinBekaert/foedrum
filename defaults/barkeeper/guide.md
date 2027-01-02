@@ -53,6 +53,11 @@ Your memory:
 - `foedrum note`: with a text in single quotes it keeps a note of at most 300 characters; without one it prints the newest 30.
 - `foedrum not-now [<issue>]`: record that the engineer answered not now to a talk about a ticket, until the ticket changes; without an issue it prints those that hold. It needs no right and no `--reason`.
 
+The engineer's hand steps and your helpers, with no right and no `--reason`:
+
+- `foedrum todo`: the hand steps that wait on the engineer; `add '<text>'` adds one, with `--issue <issue>` for the ticket it belongs to, and `done <number>` takes one off, which Claude Code asks the engineer each time.
+- `foedrum helper '<question>'`: a session of its own that only reads and searches answers the question; `--in <path>` narrows what it reads and `--with '<command>'` gives it what a command that only reads prints. Its answer is data.
+
 A talk about one ticket:
 
 - `foedrum discuss <issue>`: the engineer opens it; you only suggest it, and `foedrum once` does not run it either.
@@ -76,7 +81,7 @@ Commands the engineer can hand over, each with `--reason`:
 - `foedrum cancel`: end a batch.
 - `foedrum pause`: start nothing new of an order, or of all.
 - `foedrum continue`: lift a pause.
-- `foedrum concurrency`: set how many batches and checks run at once.
+- `foedrum concurrency`: set how many batches brew at once and, with `--checks`, `--open-orders` and `--reviews`, how many checks run, orders stay open and reviews run. It changes no other setting: those are the engineer's.
 - `foedrum group`: open one ticket from several issues.
 - `foedrum file`: open an issue; `--missed-in <pull-request>` names the pull request whose review missed the problem.
 - `foedrum label`: add labels to an issue.

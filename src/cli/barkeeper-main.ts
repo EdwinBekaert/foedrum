@@ -11,6 +11,7 @@ import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery } from '../engine/brewery-files.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
+import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { createGitHubReads } from '../github/reads.ts';
@@ -80,6 +81,10 @@ export interface BarkeeperShell {
   launch: LaunchProcess;
   /** A signal that aborts once `ms` have passed. */
   deadline: (ms: number) => AbortSignal;
+  /** Resolves once `ms` have passed: a helper waits with it for one of the others to end. */
+  sleep: (ms: number) => Promise<void>;
+  /** The time in milliseconds on a clock that is never set back: a helper's deadline reads it. */
+  now: () => number;
 }
 
 /** This process's terminal, signals and runners. */
@@ -92,6 +97,8 @@ export const thisShell = (): BarkeeperShell => ({
   say: (line) => void process.stderr.write(`${line}\n`),
   launch: launchProcess,
   deadline: (ms) => AbortSignal.timeout(ms),
+  sleep: (ms) => new Promise((resolve) => void setTimeout(resolve, ms)),
+  now: () => performance.now(),
 });
 
 export interface BarkeeperRun {
@@ -119,7 +126,7 @@ export const said = (command: string, exitCode: number, line: string): CliResult
 });
 
 /** What of this machine a session of `run` opens on, and where it finds a program. */
-export const shellOf = (run: BarkeeperRun) => {
+export const shellOf = (run: Omit<BarkeeperRun, 'newWindow'>) => {
   const shell = { ...thisShell(), ...run.barkeeper };
   const resolve =
     run.resolve ?? ((name) => resolveExecutable(name, { env: run.env, platform: shell.platform }));
@@ -221,9 +228,16 @@ export const stoppedBeforeOpen = (command: string): CliResult =>
  * The agents and what the session asks of them, with what the asked agent gives; throws before any
  * process starts when that agent is not defined or lacks the level or the effort.
  */
-export const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
+export const modelAndEffort = (
+  cwd: string,
+  config: BreweryConfig,
+  models: string | undefined,
+  // Whose level and effort are asked, of the Barkeeper's agent.
+  asked?: Pick<BrewerOnStep, 'name' | 'model' | 'effort'>,
+) => {
   const agents = breweryAgents(cwd, models);
-  const { agent: name, brewer } = barkeeperChoice(config);
+  const { agent: name, brewer: own } = barkeeperChoice(config);
+  const brewer = asked ?? own;
   const agent = agentOf(agents, name);
   if (agent === undefined) throw new Error(undefinedAgent(agents, name));
   const model = modelOf(agent, brewer);

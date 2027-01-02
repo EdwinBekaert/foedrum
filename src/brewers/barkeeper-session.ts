@@ -115,6 +115,27 @@ export const barkeeperSettings = ({
   statusLine: { type: 'command', command: statusLineCommand() },
 });
 
+/**
+ * claude's settings file of a helper: the session's denied files, reads of `folders` beside its
+ * working folder, and no hook, as it has no shell.
+ */
+export const helperSettings = ({
+  folders,
+  agentSettings,
+}: {
+  folders: readonly string[];
+  agentSettings: SessionSettingsInput['agentSettings'];
+}) => {
+  const rules = { allow: [], ask: [], deny: barkeeperRules(false).deny };
+  const { hooks, ...settings } = sessionSettings(
+    agentSettings,
+    BARKEEPER_VARIABLES,
+    rules,
+    folders,
+  );
+  return settings;
+};
+
 // A discussion is the Barkeeper's session but for its surface, which its commands are bound by.
 const DISCUSSION = { FOEDRUM_SURFACE: 'discussion' };
 

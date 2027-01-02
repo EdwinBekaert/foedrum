@@ -42,6 +42,8 @@ const TABLE: ReadonlyMap<string, BarkeeperClass> = new Map([
     'doctor status show stuck brewers lenses handover decisions picks replay barkeeper checkout',
   ),
   ...classed('memory', 'note not-now'),
+  // Neither changes a batch. The session's own rules ask the engineer for `todo done`.
+  ...classed('memory', 'todo helper'),
   // The setting that makes it the one to decide what is ready gives these, so no right does.
   ...classed('memory', 'ready review merge-after point'),
   ...classed('kind', 'answer approve cancel concurrency continue pause recipe retry rewind skip'),
@@ -232,6 +234,9 @@ const ROWS = [
       'barkeeper.picked',
       'barkeeper.compared',
       'barkeeper.noted',
+      'hand_step.added',
+      'hand_step.done',
+      'helper.ran',
     ],
     [],
     'ran it',

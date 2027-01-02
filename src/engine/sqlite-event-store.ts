@@ -470,6 +470,9 @@ export const openSqliteEventStore = (
       case 'barkeeper.picked':
       case 'barkeeper.compared':
       case 'barkeeper.noted':
+      case 'hand_step.added':
+      case 'hand_step.done':
+      case 'helper.ran':
       case 'order.ended':
         return;
       default: {

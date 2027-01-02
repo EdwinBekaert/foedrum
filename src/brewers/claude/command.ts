@@ -124,6 +124,45 @@ const guards = (settingsFile: string, tools: readonly string[]): string[] => [
   '--safe-mode',
 ];
 
+// The model, effort and turns of a session that answers and ends, which no prompt may wait on.
+const unattendedArgs = (
+  model: string,
+  effort: ClaudeEffort,
+  maxTurns: number | undefined,
+): string[] => [
+  '--permission-mode',
+  'dontAsk',
+  '--permission-prompts',
+  'none',
+  '--model',
+  model,
+  '--effort',
+  effort,
+  ...(maxTurns === undefined ? [] : ['--max-turns', String(maxTurns)]),
+];
+
+/** The built-in tools of a helper: they read, search and find, and no more. */
+const HELPER_TOOLS = ['Read', 'Grep', 'Glob'];
+
+export interface HelperCall {
+  model: string;
+  effort: ClaudeEffort;
+  maxTurns?: number | undefined;
+  settingsFile: string;
+  /** The helper brewer's prompt. */
+  promptFile: string;
+}
+
+/** The arguments of the `claude` of a helper, which answers once and ends. */
+export const helperArgs = (call: HelperCall): string[] => [
+  '--print',
+  '--output-format',
+  'json',
+  ...unattendedArgs(call.model, call.effort, call.maxTurns),
+  ...guards(call.settingsFile, HELPER_TOOLS),
+  ...systemPromptArgs(call.promptFile),
+];
+
 /** The arguments of `claude` for one attempt. */
 export function claudeArgs(call: ClaudeCall): string[] {
   const { model, effort, maxTurns, settingsFile, tools, session } = call;
@@ -136,15 +175,7 @@ export function claudeArgs(call: ClaudeCall): string[] {
     '--verbose',
     '--output-format',
     'stream-json',
-    '--permission-mode',
-    'dontAsk',
-    '--permission-prompts',
-    'none',
-    '--model',
-    model,
-    '--effort',
-    effort,
-    ...(maxTurns === undefined ? [] : ['--max-turns', String(maxTurns)]),
+    ...unattendedArgs(model, effort, maxTurns),
     ...guards(settingsFile, tools),
     ...(session.kind === 'new' ? ['--session-id', session.id] : ['--resume', session.id]),
     ...(call.allowAccountSwitch === true ? ['--allow-account-switch'] : []),

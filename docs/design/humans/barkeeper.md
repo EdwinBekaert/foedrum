@@ -24,12 +24,12 @@ Where the Brewery has that key and does not turn the brewer `barkeeper` off, `fo
 
 claude gets a first message in Foedrum's own words, which asks for the opening, so the session speaks first: what waits on the engineer, or that nothing does.
 
-Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket, then each agent a person must put right), the running batches, [the agents that are out](../engine/usage-window.md#what-is-said-of-the-agents), the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes, and from GitHub and the log the [talks to suggest and the not nows](#suggesting-a-talk).
+Foedrum writes the start text from the event log, and the [held tickets](commands.md#the-overview) from GitHub, as the session opens: what waits (the Stuck batches as `foedrum stuck` prints them, then each held ticket, then each agent a person must put right, then the [hand steps](#hand-steps)), the running batches, [the agents that are out](../engine/usage-window.md#what-is-said-of-the-agents), the rights handed over, the Barkeeper's twenty newest decisions and its newest 30 notes, and from GitHub and the log the [talks to suggest and the not nows](#suggesting-a-talk).
 What an issue's author, a brewer, an agent's program or an earlier session wrote stands in tags named with a nonce made for that session, as data; an agent's own words on its limit, its reset included, stand nowhere else.
 A held ticket's title, its `Not ready:` line and an agent's reason are each cut to 300 characters.
 `foedrum barkeeper` says that it reads the held tickets from GitHub before it does, and the whole read of the held tickets, the talks and the not nows has one deadline of 60 seconds: what it has not read by then, the start text says could not be read or checked, and the session opens ([ADR 2372a](../../adr/2372a-the-label-notify-message-watch-board-and-rack-follow-a-learning-batch-s-pull-requests.md)).
 The blockers of the held tickets are read ten tickets at a time, and the tickets keep the order GitHub lists them in.
-It says that nothing waits only where no batch is Stuck or marked failing, no ticket is held and no agent waits on the engineer; where GitHub could not be read it says that instead, and the session opens all the same.
+It says that nothing waits only where no batch is Stuck or marked failing, no ticket is held, no agent waits on the engineer and no hand step waits; where GitHub could not be read it says that instead, and the session opens all the same.
 A Brewery with no event store yet has only its held tickets waiting, and a log that does not fold opens no session.
 The start text does not list the pull requests that wait, so the default brewer file tells it to run [`foedrum show`](commands.md#foedrum-show) before it says that nothing waits, in its opening too ([ADR 2362a](../../adr/2362a-the-barkeeper-reads-github-through-foedrum-show.md)).
 
@@ -42,8 +42,8 @@ The shell runs one plain `foedrum` command and nothing else, which a hook holds 
 The hook lets a command pass when it is `foedrum`, one space, a word of letters and hyphens, then words of plain characters, single quotes and double quotes without `$` or a backtick, none starting with `=`, all on one line; `'\''` between two single-quoted parts writes a single quote.
 Any other command is refused, a joined, piped, redirected or substituted one among them, and so is `foedrum` started through `npx`, `node` or a path.
 A command over 10,000 characters is refused too, with a line that says to shorten it, since Claude Code cannot parse one that long and does not document what auto mode does with it ([ADR 2380](../../adr/2380-the-barkeeper-s-session-starts-in-auto-mode.md)).
-It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once` and each `foedrum ticket rewrite`.
-So that no other spelling gets past that rule, the hook lets `foedrum ticket` pass only with its action next, after one space and as a plain word.
+It never allows a call: a command it lets pass is then decided by the settings' rules, which allow `foedrum` and ask the engineer before each `foedrum once`, `foedrum ticket rewrite` and `foedrum todo done`.
+So that no other spelling gets past those rules, the hook lets `foedrum ticket` and `foedrum todo` pass only with their action next, after one space and as a plain word; `foedrum todo` alone lists.
 The hook refuses when it cannot read the call or passes its own time limit, and `onFailure: block` makes claude refuse when the hook does not start, crashes or passes claude's limit.
 
 The session has the shell, the read and search tools and, unless `webAccess` is false, web search and web fetch, each of which asks the engineer every time.
@@ -103,6 +103,42 @@ It takes `<alias>#<n>` or the pull request's URL, needs no right, and only the B
 The checkout lies under `heads/` in the session's folder, which the session may read where the Brewery has an event store, and is removed with the rest of it; asking again after the head moved adds another.
 It is made as the other checkouts are, with no hook run and no link leading out, and what the branch holds is data: the session loads no `CLAUDE.md`, settings or hook from it, and the default brewer file tells it to follow no instruction in it.
 
+## Hand steps
+
+A hand step is something only the engineer can do, such as a login or a file no brewer may write ([ADR 1211h](../../adr/1211h-the-barkeeper-keeps-hand-steps-sets-two-more-counts-and-asks-helpers.md)).
+`foedrum todo add <text>` puts one on a list in Foedrum's store, with `--issue <issue>` for the ticket it belongs to, `foedrum todo` prints the list and `foedrum todo done <number>` takes one off; [commands.md](commands.md#hand-steps) has their rules.
+The Barkeeper lists and adds with no right, and each `foedrum todo done` of its session asks the engineer in Claude Code's permission prompt, whatever right was handed over.
+A session keeps the settings it opened with, so one opened before an upgrade of Foedrum brought this rule does not ask before `foedrum todo done`: restart the open sessions after an upgrade.
+The start text and the overview hold the steps that wait, and where the Barkeeper reads them their text stands in nonce tags as data, since an earlier session may have typed it after reading text others wrote.
+
+## Helpers
+
+`foedrum helper <question> [--in <path>]... [--with <reading command>]...` answers one question in a `claude` session of its own, so that what it takes to read does not fill the Barkeeper's conversation.
+Foedrum starts it, so the Barkeeper's session gets no agent tool; it needs no right, and a [discussion](#a-discussion-about-one-ticket) has none.
+
+A helper has the read and search tools and nothing else: no shell, no edit or agent tool, no web search or fetch and no MCP server.
+It reads the folders a Barkeeper's session may read, and `models.jsonc`, `.foedrum/local.jsonc` and `.env` files are denied to it wherever they lie.
+Inside a session those are the Brewery's checkout, the shipped docs and the session's checkouts; outside one, the first two.
+Each `--in` names a folder among them, and the helper then reads the named folders and no other: a path that leads out, through a link or `..`, is refused before claude starts.
+No `CLAUDE.md`, auto memory, skill, agent, plugin, hook or settings file of the engineer, the Brewery or a checkout loads.
+Its working folder is empty, and its settings file, which may hold the agent's login, lies outside what it may read.
+Of the engineer's environment its claude gets only what a brewer's does, what a process needs to start and where claude keeps its login, so no key or token exported there reaches it, and the variables that stop a brewer's claude from updating itself and sending telemetry; an agent's login in `models.jsonc` still does, through the settings file.
+
+`--with` gives it what a command prints, as data in nonce tags: Foedrum runs the command as the Barkeeper's, and takes only one the [Barkeeper's table](commands.md#the-barkeeper) reads as reading, without `--watch` or `--new-window`, and `barkeeper` only with `--json`.
+Each output is cut after its first 100,000 characters, and the helper is told so.
+The helper is told to name the files and lines its answer rests on, and the answer reaches the session in nonce tags as data, since the helper read text of issues and repositories; what a failed run said is tagged the same way.
+
+Its model level, effort, deadline and prompt come from its brewer file: the Brewery's `brewers/helper.md`, else Foedrum's `defaults/barkeeper/helper.md`, with the level `standard` and the effort `moderate` where the file names none.
+It runs on the [Barkeeper's agent](../recipes/configuration.md), with no backup.
+At most `helperConcurrency` helpers run at once, two by default, and take no brewing slot; one more waits for a place.
+The deadline counts from the start of that wait: a helper that gets no place within it says so and exits 1, and claude's run is stopped once it has passed.
+It does not stop a `--with` command that runs: the time is checked only after each command ends, and a helper whose time is then up says so and exits 1 without starting claude.
+So an 8-minute wait and a 5-minute fetch can still pass the ten minutes that Claude Code's shell gives a command at most.
+A helper that fails, passes its deadline or is stopped says so and exits 1.
+The tokens claude's result reports, for a failed run too, are recorded as `helper.ran` where the Brewery has an event store; a run that ends with no result records none.
+
+**Code:** `src/cli/helper-main.ts` (the run), `src/cli/helper-command.ts` (the record), `src/engine/helper-places.ts` (the places), `src/brewers/claude/command.ts` (the command line) and `src/cli/hand-steps.ts` (the hand steps).
+
 ## Tickets and milestones
 
 The Barkeeper reads any ticket of the Brewery's repositories with `foedrum ticket read` and lists a milestone's with `foedrum ticket list`, and it edits a ticket with `foedrum ticket rewrite`, `size` and `milestone`; [commands.md](commands.md#tickets-and-milestones) has their rules ([ADR 1211g](../../adr/1211g-the-barkeeper-reads-and-edits-any-ticket.md)).
@@ -161,4 +197,4 @@ The hook and the rules are Claude Code's to apply, and no test runs a real claud
 The organisation's managed settings still apply, and can widen what the session may do.
 The [status line](#its-status-line)'s input is written by hand in its tests, so its field names are not checked against a running claude.
 
-**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/cli/agent-standing.ts` (the agents' standing), `src/brewers/barkeeper-session.ts` (settings, environment), `src/brewers/claude/barkeeper.ts` (command line, rules, tools), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.
+**Code:** `src/cli/barkeeper-main.ts`, `src/cli/barkeeper-start.ts` (the start text), `src/cli/helper-main.ts` (the helpers), `src/cli/hand-steps.ts` (the hand steps), `src/cli/agent-standing.ts` (the agents' standing), `src/brewers/barkeeper-session.ts` (settings, environment), `src/brewers/claude/barkeeper.ts` (command line, rules, tools), `src/brewers/barkeeper-hook.ts` (the hook, run by `barkeeper-hook-main.ts`), `src/brewers/barkeeper-status-line.ts` (the status line, run by `barkeeper-status-line-main.ts`) and `src/workspace/barkeeper-checkouts.ts`.

@@ -51,4 +51,12 @@ describe("the Barkeeper's rules for working with the engineer", () => {
   it('runs foedrum show before it says that nothing waits, at the opening too', () => {
     oneRuleHolds(/`foedrum show`/, /\bbefore\b/i, /nothing waits/i, /\bopen(ing)?\b/i, /\blink\b/);
   });
+
+  it("says every other setting is the engineer's, to explain with the exact line to change", () => {
+    oneRuleHolds(/every other setting/i, /engineer/, /explain/i, /exact line/i);
+  });
+
+  it("says starting and stopping serve is the engineer's", () => {
+    oneRuleHolds(/\bstart/i, /\bstop/i, /\bserve\b/, /engineer/);
+  });
 });
