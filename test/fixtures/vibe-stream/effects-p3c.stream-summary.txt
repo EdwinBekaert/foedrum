@@ -1,0 +1,7 @@
+## p3c: prompt order and what each tool call did
+message user read_file a.txt (one tool call, never retry). Then answer with the file content or the error.
+effect file_system.read_file {"filePath": "a.txt", "offset": null, "limit": 2000} -> failed 
+message assistant Tool execution denied by approval policy.
+## stderr
+Reading API keys from the system keyring (set them as environment variables to skip this)
+Tool call denied: file_system.read_file (Tool execution denied by approval policy)
