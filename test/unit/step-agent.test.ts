@@ -219,7 +219,7 @@ describe("a repository's own recipe that names an agent", () => {
     assert.match(files[0]?.problem ?? '', /step "draft".*"strong".*"claude_api"/);
   });
 
-  it("holds the levels of a step against an agent only when the step names one, the default's too", () => {
+  it('holds the levels of a step against the default agent, named by the step or not', () => {
     /** The repository's own `stout` at the effort `full`, which the default agent does not map. */
     const atFull = (fields: { agent?: string }) => ({
       ...ownStout('claude_sub'),
@@ -236,7 +236,8 @@ describe("a repository's own recipe that names an agent", () => {
     const named = brokenBy(atFull({ agent: 'claude_sub' }))?.files ?? [];
 
     assert.match(named[0]?.problem ?? '', /step "draft".*"full".*"claude_sub"/);
-    assert.equal(brokenBy(atFull({})), undefined);
+    const unnamed = brokenBy(atFull({}))?.files ?? [];
+    assert.match(unnamed[0]?.problem ?? '', /step "draft".*"full".*"claude_sub"/);
   });
 
   describe('once models.jsonc no longer defines the agent', () => {
