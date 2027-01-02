@@ -241,6 +241,7 @@ export function projectShelf(house: Loaded, options: ProjectShelfOptions): Shelf
       return shelfAt(asked, recipe)?.recipes.turnedOff?.(name, asked);
     },
     projectFiles: counts,
+    unreadOwn: reads.failed,
     broken: (asked) => {
       const own = filesAsked(asked);
       if (own === undefined) return undefined;

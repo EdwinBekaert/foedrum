@@ -1881,8 +1881,15 @@ const leftBodyText: Record<LeftBody['left'], string> = {
   unmarked: 'its description has no Foedrum marker',
 };
 
+/** A commit whose files of a batch's repository could not be read, and why: the batch waits. */
+export interface UnreadCommit {
+  commit: string;
+  why: string;
+}
+
 /** What the status comment shows of a batch beyond the batch itself; what is left out is not shown. */
 interface StatusOptions {
+  unread?: UnreadCommit | undefined;
   isCommit?: IsCommit | undefined;
   paused?: Pause | undefined;
   sensitive?: SensitiveFiles | undefined;
@@ -1970,6 +1977,7 @@ export const renderStatus = (
     opened,
     asker,
     awaiting = new Map(),
+    unread,
   }: StatusOptions = {},
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
@@ -2008,6 +2016,11 @@ export const renderStatus = (
       ),
       ...(points.length === 0 ? [] : [...points, '']),
       ...failingLines(batch, told),
+      ...(unread === undefined
+        ? []
+        : [
+            `⏳ **Waits**: its files at ${code(unread.commit)} cannot be read: ${told(unread.why, '')}`,
+          ]),
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
@@ -2166,10 +2179,14 @@ const statusDue = (
   proofUrl?: string,
   repositories?: Repositories,
   githubUrl?: string,
+  unread?: UnreadCommit,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
   if (batch === undefined || batch.endShown === true) return undefined;
+  // What a batch's end opens is due only until its comment shows that end, and is held while the
+  // batch waits: the end is shown once the files are read.
+  if (unread !== undefined && batchEnded(batch)) return undefined;
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined) return undefined;
   const { next: revision, latest: previous } = revisions.latest(state, batchId);
@@ -2202,6 +2219,7 @@ const statusDue = (
     opened: openedPullRequest(state, batch.id),
     asker: waitsForAsker(state, batchId, repositories)?.id,
     awaiting: awaitingOf(batch, named),
+    unread,
   });
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
@@ -2229,6 +2247,8 @@ export interface StatusEffectsOptions {
   login?: string;
   /** Who can read each repository; without it, only the Brewery's own pull requests are named. */
   visibility?: VisibilityOf;
+  /** Why a batch waits for its repository's files, when it does: no event says it. */
+  unread?: (batchId: string) => UnreadCommit | undefined;
 }
 
 const minuteMs = 60_000;
@@ -2259,12 +2279,15 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   );
   // The revision each state calls for, by batch. A state is never changed, only replaced, so one
   // the driver reads again (its next pass with no new event, the record after a pass) is rendered
-  // once; the minute below reads the clock at every call.
-  const worked = new WeakMap<State, Map<string, DueRevision | undefined>>();
+  // once, until why its batch waits changes; the minute below reads the clock at every call.
+  type Worked = { why: string | undefined; due: DueRevision | undefined };
+  const worked = new WeakMap<State, Map<string, Worked>>();
   const revisionOf = (state: State, batchId: string): DueRevision | undefined => {
-    const byBatch = worked.get(state) ?? new Map<string, DueRevision | undefined>();
+    const byBatch = worked.get(state) ?? new Map<string, Worked>();
     worked.set(state, byBatch);
-    if (byBatch.has(batchId)) return byBatch.get(batchId);
+    const unread = options.unread?.(batchId);
+    const known = byBatch.get(batchId);
+    if (known !== undefined && known.why === unread?.why) return known.due;
     const batch = state.batches.get(batchId);
     const name = batch?.recipe?.name;
     const bound = recipesFor(recipes, state, batchId, options.repositories);
@@ -2284,8 +2307,9 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
             proofUrl,
             options.repositories,
             options.githubUrl,
+            unread,
           );
-    byBatch.set(batchId, due);
+    byBatch.set(batchId, { why: unread?.why, due });
     return due;
   };
   return {

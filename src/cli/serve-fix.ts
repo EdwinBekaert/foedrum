@@ -13,6 +13,7 @@ import { checksEnv, setupRunOf } from '../checks/setup.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
 import type { Ending } from '../engine/decide.ts';
 import { FIX_STEP, type FixResult, type FixSession } from '../engine/fix-session.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import type { AttemptWorktrees } from '../workspace/attempt-worktrees-git.ts';
@@ -53,12 +54,17 @@ export const fixSessionOf =
     const found = setup.fixBrewer(request.brewer);
     if (found === undefined) throw new Error(`there is no brewer file ${request.brewer}`);
     const { repo } = pullRequestOf(pullRequest);
+    // Where the repository lives is bound at start; its setup and tools and the agent are not.
     const repository = repositoryIn(setup, repo);
-    if (repository === undefined) throw new Error(`${repo} is no repository of this Brewery`);
+    const current = request.settings ?? setup;
+    const now = current.repositories.find((each) => sameRepo(each.repo, repo));
+    if (repository === undefined || now === undefined) {
+      throw new Error(`${repo} is no repository of this Brewery`);
+    }
     const { brewer, instructions } = found;
     const ref = { batchId, stepId: FIX_STEP, attempt: request.attempt ?? 1 };
     // Before the worktree: a fix no agent can serve makes none.
-    const models = await defaultAgentFor(choose, setup, (each) => each.models[brewer.model]);
+    const models = await defaultAgentFor(choose, current, (each) => each.models[brewer.model]);
     const worktree = await (await worktrees(repository)).create(ref, head);
     const clone = worktreeClonePath(setup.workRoot, repository);
     const { testChanged } = repository.checks;
@@ -76,7 +82,7 @@ export const fixSessionOf =
       worktree: worktree.path,
       inputs: [],
       models,
-      repoTools: repository.tools,
+      repoTools: now.tools,
       sandbox: setup.sandbox,
       settingsFile,
       sessionId: plannedSessionId(models.kind),
@@ -87,11 +93,11 @@ export const fixSessionOf =
     const plan: AttemptPlan = {
       ...planned,
       commits: { clone, branch: worktree.branch, baseMerges: [] },
-      ...(repository.setup === undefined
+      ...(now.setup === undefined
         ? {}
         : {
             setup: {
-              run: setupRunOf(repository.setup, platform),
+              run: setupRunOf(now.setup, platform),
               deadlineAt: new Date(Date.now() + deadlineMs).toISOString(),
               env: checksEnv(setup.brewerEnv, platform),
             },

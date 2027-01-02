@@ -12,6 +12,7 @@ import type { Agent } from '../../src/schemas/models.ts';
 import { fakeGit } from '../helpers/attempt-worktrees.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { handHead, verdictBrewery, webCliConfig, webSetup } from '../helpers/review-verdict.ts';
+import { settingsNow } from '../helpers/serve-brewery.ts';
 
 describe('foedrum review --effort where the agent cannot be told', () => {
   const w = verdictBrewery();
@@ -81,6 +82,61 @@ describe('a review whose level the agent does not have when it starts', () => {
 
   it('fails naming the levels it falls back on, where the agent has none of them', async () => {
     assert.match(await reason({ extreme: 'fable' }), /level strong or standard or light/);
+  });
+});
+
+describe('the repository a review is of', () => {
+  /**
+   * The reason a review of `pullRequest` fails for, when serve started with `acme/web` and the
+   * settings now list `now`. Its agent has no level a review runs on, so one that gets past the
+   * repository fails naming the levels.
+   */
+  const reason = async (pullRequest: string, now: readonly string[]): Promise<string> => {
+    const setup = webSetup(resolve('/work/root'));
+    const session = reviewSessionOf({
+      setup,
+      git: fakeGit(() => assert.fail('no git command')).git,
+      platform: 'linux',
+      setupExec: async () => assert.fail('no setup'),
+      exec: async () => assert.fail('no claude'),
+    });
+    const result = await session(
+      {
+        batchId: '12-1',
+        pullRequest,
+        head: handHead,
+        inputs: { issue: '', pullRequest: '', comments: [], brief: '' },
+        settings: settingsNow(setup, {
+          models: {
+            kind: 'claude',
+            models: { extreme: 'fable' },
+            efforts: { small: 'low' },
+            tasted: [],
+          },
+          repositories: now.map((repo) => ({ repo, tools: [] })),
+        }),
+      },
+      new AbortController().signal,
+    );
+    return result.kind === 'failed' ? result.reason : assert.fail(result.kind);
+  };
+
+  it('is found when the address writes it with other capitals', async () => {
+    const said = await reason('https://github.com/Acme/Web/pull/1', ['acme/web']);
+
+    assert.match(said, /level strong or standard or light/);
+  });
+
+  it('is refused when the settings no longer list it', async () => {
+    const said = await reason('https://github.com/acme/web/pull/1', []);
+
+    assert.match(said, /acme\/web is no repository of this Brewery/);
+  });
+
+  it('is refused when serve did not start with it, though the settings list it now', async () => {
+    const said = await reason('https://github.com/acme/api/pull/1', ['acme/web', 'acme/api']);
+
+    assert.match(said, /acme\/api is no repository of this Brewery/);
   });
 });
 

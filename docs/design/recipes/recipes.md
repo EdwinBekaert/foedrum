@@ -165,9 +165,10 @@ A stocktake of a Brewery with several repositories records no `projectFiles`, si
 Their driver also reads before it starts an attempt, since a stocktake records its commit only then, and each reads the files at the base a choice is to record before the choice.
 Typed at the terminal, `foedrum retry`, `skip`, `answer`, `approve`, `rewind`, `cancel`, `send-back` and `fix` read the files their batch recorded before they decide, as `foedrum recipe` does for a batch that committed and goes on; any other choice of a recipe reads them at the base as it is then.
 Any other command decides about a batch under way with the Brewery's and Foedrum's files.
-`foedrum status` decides nothing, and reads them only for its [limit lines](../intake/limits.md).
+`foedrum status` decides nothing, and reads them only for its [limit lines](../intake/limits.md) and for each batch it lists that is not done, so that batch's row can say why they cannot be read; its `--watch` board reads none ([ADR 2399](../../adr/2399-a-batch-that-waits-for-its-repository-s-files-says-so-in-its-status-comment-and-in-foedrum-status.md)).
 `foedrum resume` of a finished attempt reads the files that attempt was scheduled under, and opens nothing when they cannot be read ([drivers](../engine/drivers.md)).
-A batch whose files cannot be read waits: nothing starts, expires or is lost for it, `serve` says why in one line and reads again at its next tick, and other batches go on.
+A batch whose files cannot be read waits: nothing starts, expires or is lost for it, and other batches go on.
+`serve`, `brew` and `resume` say why in a line of their output and read again at their next tick; its status comment and `foedrum status` say why too ([ADR 2399](../../adr/2399-a-batch-that-waits-for-its-repository-s-files-says-so-in-its-status-comment-and-in-foedrum-status.md)).
 The files of a repository that is no longer under `repositories` in `foedrum.jsonc` cannot be read, and the line says to put it back there.
 It is one of the waits with no deadline [the invariants](../engine/invariants.md) list.
 An order whose files cannot be read at its choice stays unrouted.

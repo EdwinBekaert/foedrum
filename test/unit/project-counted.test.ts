@@ -78,6 +78,18 @@ describe('a commit of a repository that one batch had read', () => {
     ]);
   });
 
+  it('reads nothing for a stocktake of a repository that turned its files off, and holds it for none', async () => {
+    const setup = projectSetup(WORK_ROOT, { settings: { [WEB]: { projectFiles: false } } });
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
+    project.lost.add(FIRST);
+    const loader = projectLoader(project.git, () => setup);
+
+    await loader.readOf(state, '13-1');
+
+    assert.equal(loader.unread(state, '13-1'), undefined);
+    assert.deepStrictEqual(project.listed, []);
+  });
+
   it("names the Brewery as the origin of its recipe when asked for no batch, though a repository's was read", async () => {
     const setup = projectSetup(WORK_ROOT);
     const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });

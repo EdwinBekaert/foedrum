@@ -66,6 +66,7 @@ import { addUsage, number } from './brewer-report.ts';
 import { columns } from './columns.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { printable } from './printable.ts';
+import { filesWanted } from './project-loader.ts';
 import { withAge } from './relative-time.ts';
 
 const waitingFor = (on: WaitCondition): string => {
@@ -311,6 +312,18 @@ const loadedRecipes = (recipes?: () => Recipes): Recipes | undefined => {
   }
 };
 
+/** `recipes` loaded once for the rows of one listing: each load reads the Brewery's files. */
+const loadedOnce = (recipes?: () => Recipes): (() => Recipes) | undefined => {
+  let loaded: Recipes | undefined;
+  return (
+    recipes &&
+    (() => {
+      loaded ??= recipes();
+      return loaded;
+    })
+  );
+};
+
 /**
  * `recipeHasWayBack` for the recipe of `batch`. With no recipes to ask it has, as every default
  * recipe does.
@@ -334,6 +347,28 @@ const fixWait = (state: State, batch: Batch, recipes?: () => Recipes): string[] 
   const lifted = state.pauses.all === undefined ? own : '--all';
   const winding = state.windDown === undefined ? '' : ' at the next serve';
   return [`fix round waits: paused, \`foedrum continue ${lifted}\` lets it run${winding}`];
+};
+
+/**
+ * The line of a batch that waits because its repository's files could not be read. Its words are
+ * not the limit lines' `cannot be read: `, which `foedrum status` says once for a commit.
+ */
+const filesWait = (
+  state: State,
+  batch: Batch,
+  recipes?: () => Recipes,
+  repositories: Repositories = [],
+): string[] => {
+  // A failed read is kept by commit, which a done batch may share with an open one.
+  if (isFinished(state, batch)) return [];
+  const loaded = loadedRecipes(recipes);
+  const counts = (repo: string): boolean => loaded?.projectFiles?.(repo) === true;
+  const own = filesWanted(state, batch, repositories, counts);
+  if (own === undefined) return [];
+  const why = loaded?.unreadOwn?.(own.repo, own.commit);
+  return why === undefined
+    ? []
+    : [`waits: its files at ${own.commit} cannot be read (${oneLine(printable(why))})`];
 };
 
 /** A batch's lane, and what it is doing or waiting for there ('' when nothing). */
@@ -615,7 +650,16 @@ export const statusRow = (
       batch.id,
       orderName(state, batch),
       now,
-      [detail, ...points, ...open, ...failing, ...paused, ...by, ...total]
+      [
+        detail,
+        ...points,
+        ...open,
+        ...failing,
+        ...filesWait(state, batch, recipes, repositories),
+        ...paused,
+        ...by,
+        ...total,
+      ]
         .filter((part) => part !== '')
         .join('; '),
     ];
@@ -664,7 +708,7 @@ export const boardRow = (
  * Whether a batch is done. A batch with a failing mark is not: `foedrum status` is where that mark
  * shows when the status comment cannot carry it. One whose state cannot be read is not known to be.
  */
-const isFinished = (state: State, batch: Batch): boolean => {
+export const isFinished = (state: State, batch: Batch): boolean => {
   if (batch.failing !== undefined) return false;
   try {
     return batchState(batch, batchRows(state, batch)).kind === 'done';
@@ -704,6 +748,7 @@ export const formatStatus = (
   const lines = [...(winding === undefined ? [] : [winding]), ...held];
   const window = lines.length === 0 ? [] : [...lines, ''];
   if (every.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
+  const loaded = loadedOnce(recipes);
   const board =
     batches.length === 0
       ? ['No open batches.']
@@ -712,7 +757,7 @@ export const formatStatus = (
           '',
           ...columns(
             batches.map((batch) =>
-              statusRow(state, batch, interactive, now, slots, recipes, repositories),
+              statusRow(state, batch, interactive, now, slots, loaded, repositories),
             ),
           ),
         ];
@@ -826,8 +871,9 @@ export const formatOrderStatus = (
   slots?: CheckSlots,
   repositories?: Repositories,
 ): string => {
+  const loaded = loadedOnce(recipes);
   const rows = batches.map((batch) =>
-    statusRow(state, batch, interactive, now, slots, recipes, repositories),
+    statusRow(state, batch, interactive, now, slots, loaded, repositories),
   );
   const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
   const { planning, brewing } = orderTokens(state, batches);
