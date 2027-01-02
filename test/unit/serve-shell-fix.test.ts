@@ -16,10 +16,11 @@ import type { Ending } from '../../src/engine/decide.ts';
 import type { FixRequest } from '../../src/engine/fix-session.ts';
 import { pathInside } from '../../src/platform/paths.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { AUTH, answered as claudeSays } from '../helpers/agent-checks.ts';
 import { failed, ok, suiteFolders } from '../helpers/attempt-worktrees.ts';
-import { agentsFile } from '../helpers/models.ts';
+import { agentsFile, claudeModels } from '../helpers/models.ts';
 import { webConfig } from '../helpers/review-verdict.ts';
-import { local, serveInputs } from '../helpers/serve-brewery.ts';
+import { local, serveInputs, settingsNow } from '../helpers/serve-brewery.ts';
 import { shippedBrewer } from '../helpers/shipped-brewer.ts';
 
 const HEAD = '12'.repeat(20);
@@ -146,7 +147,12 @@ describe('serveShell: the session of a small fix', () => {
       checkout: () => undefined,
       gh: async () => ({ exitCode: 1, stdout: '', stderr: 'no GitHub here', output: '' }),
       checks: {
-        exec: async () => ({ exitCode: 0, stdout: '', stderr: '', output: '' }),
+        // A backup chain asks claude its version and login: the agent asked for is logged out.
+        exec: async (_file, args) => {
+          if (args[0] === '--version') return claudeSays(0, '2.1.350 (Claude Code)\n');
+          if (args[0] === 'auth') return AUTH.loggedOut;
+          return { exitCode: 0, stdout: '', stderr: '', output: '' };
+        },
         platform: 'linux',
         findBwrap: () => '/usr/bin/bwrap',
         realPath: (path: string) => path,
@@ -194,23 +200,32 @@ describe('serveShell: the session of a small fix', () => {
     assert.equal(limits.mayCommitNothing, true);
   });
 
-  /** The settings now: those serve started with, with `changed` on top. */
-  const now = (changed: Partial<NonNullable<FixRequest['settings']>>) => ({
-    agent: setup.agent,
-    agents: setup.agents,
-    models: setup.models,
-    repositories: setup.repositories,
-    ...changed,
-  });
-
   it('runs the brewer on the model the settings name now', async () => {
     const models = {
       ...setup.models,
       models: { ...setup.models.models, standard: 'claude-sonnet-9' },
     };
-    const { plan } = await fixed(request({ settings: now({ models }) }));
+    const { plan } = await fixed(request({ settings: settingsNow(setup, { models }) }));
 
     assert.equal(plan.call.model, 'claude-sonnet-9');
+  });
+
+  // Only a backup chain tells the agents apart: without one, the settings' own block runs.
+  it('runs the brewer on the backup of the agent the settings name now, logged out', async () => {
+    const team = { ...claudeModels({ standard: 'team-model' }), backup: 'spare' };
+    const spare = {
+      ...claudeModels({ standard: 'spare-model' }),
+      settings: { apiKeyHelper: '/home/ann/bin/spare-key-helper' },
+    };
+    const settings = settingsNow(setup, {
+      agent: 'team',
+      agents: { ...setup.agents, team, spare },
+      models: team,
+    });
+
+    const { plan } = await fixed(request({ settings }));
+
+    assert.equal(plan.call.model, 'spare-model');
   });
 
   it("gives the brewer the repository's tools as the settings list them now", async () => {
@@ -218,7 +233,7 @@ describe('serveShell: the session of a small fix', () => {
       ...each,
       tools: ['run(npm run fresh)'],
     }));
-    const { plan } = await fixed(request({ settings: now({ repositories }) }));
+    const { plan } = await fixed(request({ settings: settingsNow(setup, { repositories }) }));
 
     assert.ok(
       plan.permissions.allow.includes('run(npm run fresh)'),
@@ -231,7 +246,7 @@ describe('serveShell: the session of a small fix', () => {
       ...each,
       setup: { command: 'npm run fresh-setup', timeout: '5m' },
     }));
-    const { plan } = await fixed(request({ settings: now({ repositories }) }));
+    const { plan } = await fixed(request({ settings: settingsNow(setup, { repositories }) }));
 
     assert.match(JSON.stringify(plan.setup?.run ?? null), /npm run fresh-setup/);
   });

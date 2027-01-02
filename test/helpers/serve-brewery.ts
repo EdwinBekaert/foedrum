@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { diagnose } from '../../src/cli/doctor.ts';
 import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { buildBrewerEnv } from '../../src/engine/brewer-env.ts';
+import type { ReviewSettings } from '../../src/engine/review-session.ts';
 import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from './brewery-config.ts';
 import { testGuidance } from './brewery-files.ts';
@@ -42,6 +43,18 @@ export const models = (level = 'light') =>
 
 // Its brewer commits with no red proof before it, so it says testFirst: false, and the commits go
 // into a pull request.
+/** The settings a running serve hands a session: those of `setup`, with `changed` on top. */
+export const settingsNow = (
+  setup: ServeSetup,
+  changed: Partial<ReviewSettings> = {},
+): ReviewSettings => ({
+  agent: setup.agent,
+  agents: setup.agents,
+  models: setup.models,
+  repositories: setup.repositories,
+  ...changed,
+});
+
 export const recipe = JSON.stringify({
   name: 'stout',
   type: 'brew',

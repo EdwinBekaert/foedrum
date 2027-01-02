@@ -12,6 +12,7 @@ import type { Agent } from '../../src/schemas/models.ts';
 import { fakeGit } from '../helpers/attempt-worktrees.ts';
 import { agentsFile } from '../helpers/models.ts';
 import { handHead, verdictBrewery, webCliConfig, webSetup } from '../helpers/review-verdict.ts';
+import { settingsNow } from '../helpers/serve-brewery.ts';
 
 describe('foedrum review --effort where the agent cannot be told', () => {
   const w = verdictBrewery();
@@ -105,9 +106,7 @@ describe('the repository a review is of', () => {
         pullRequest,
         head: handHead,
         inputs: { issue: '', pullRequest: '', comments: [], brief: '' },
-        settings: {
-          agent: setup.agent,
-          agents: setup.agents,
+        settings: settingsNow(setup, {
           models: {
             kind: 'claude',
             models: { extreme: 'fable' },
@@ -115,7 +114,7 @@ describe('the repository a review is of', () => {
             tasted: [],
           },
           repositories: now.map((repo) => ({ repo, tools: [] })),
-        },
+        }),
       },
       new AbortController().signal,
     );

@@ -84,6 +84,7 @@ describe('the loader of one batch', () => {
     const loader = projectLoader(git, () => setup);
 
     await assert.rejects(loader.readFor(state(), stop.signal), { name: 'AbortError' });
+    assert.equal(setup.projects?.failed('acme/web', FIRST), undefined);
   });
 
   it('reads nothing for a cancelled batch, and says nothing of it', async () => {
