@@ -2184,6 +2184,9 @@ const statusDue = (
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
   if (batch === undefined || batch.endShown === true) return undefined;
+  // What a batch's end opens is due only until its comment shows that end, and is held while the
+  // batch waits: the end is shown once the files are read.
+  if (unread !== undefined && batchEnded(batch)) return undefined;
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined) return undefined;
   const { next: revision, latest: previous } = revisions.latest(state, batchId);

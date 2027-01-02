@@ -699,7 +699,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /** After `pass` went over the batches to its end: says which recovered, of those `own` has. */
   const passDone = (pass: FailurePass | 'effects', own: (batchId: string) => boolean): void => {
     for (const batchId of failureLines.passed(pass)) {
-      if (own(batchId)) report({ kind: 'batch_recovered', batchId, pass });
+      // A waiting batch's pass leaves out the work that threw, so it has not recovered.
+      if (own(batchId) && waiting?.waits(batchId) !== true) {
+        report({ kind: 'batch_recovered', batchId, pass });
+      }
     }
   };
 

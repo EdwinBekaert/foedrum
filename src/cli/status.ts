@@ -359,6 +359,8 @@ const filesWait = (
   recipes?: () => Recipes,
   repositories: Repositories = [],
 ): string[] => {
+  // A failed read is kept by commit, which a done batch may share with an open one.
+  if (isFinished(state, batch)) return [];
   const loaded = loadedRecipes(recipes);
   const counts = (repo: string): boolean => loaded?.projectFiles?.(repo) === true;
   const own = filesWanted(state, batch, repositories, counts);

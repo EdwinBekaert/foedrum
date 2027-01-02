@@ -140,6 +140,27 @@ describe("foedrum status of one order whose repository's files cannot be read", 
     assert.equal(asked, 0);
   });
 
+  it('says nothing of the files on a done batch that shares its commit with an open one', async () => {
+    const pullRequest = 'https://github.com/acme/web/pull/1';
+    const { exitCode, stdout, stderr } = await status(
+      ['status', '--all'],
+      async (note) => {
+        note();
+        return 'unread';
+      },
+      [
+        eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [pullRequest] }),
+        eventBuilders['pull_request.ended']({ batchId: '12-1', pullRequest, state: 'merged' }),
+        ...brewing(13, BASE),
+      ],
+    );
+
+    assert.equal(exitCode, 0, stderr);
+    assert.match(stdout, /13-1.*waits: its files at 3{40} cannot be read/);
+    assert.match(stdout, /12-1/);
+    assert.doesNotMatch(stdout, /12-1.*cannot be read/);
+  });
+
   it('still prints the batch when asking for its files fails', async () => {
     const { exitCode, stdout, stderr } = await status(['status', 'web#12'], async () => {
       throw new Error('foedrum.jsonc does not load');
