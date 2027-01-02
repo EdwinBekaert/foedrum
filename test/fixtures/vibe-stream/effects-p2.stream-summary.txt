@@ -1,0 +1,14 @@
+## p2: prompt order and what each tool call did
+message user Use tools, one call each, never retry: 1) bash: ls /home/user/vibe-firstrun 2) bash: ls -la /etc/ho
+callback completed
+effect file_system.bash {"command": "ls /home/user/vibe-firstrun"} -> failed 
+callback completed
+effect file_system.bash {"command": "ls -la /etc/hostname"} -> failed 
+callback completed
+effect file_system.read_file {"filePath": "/home/user/vibe-firstrun/outside.txt", "offset": null, "limit": 2000} -> failed 
+message assistant DONE
+## stderr
+Reading API keys from the system keyring (set them as environment variables to skip this)
+Tool call denied: file_system.bash (needs approval, which a headless run cannot give)
+Tool call denied: file_system.bash (needs approval, which a headless run cannot give)
+Tool call denied: file_system.read_file (needs approval, which a headless run cannot give)

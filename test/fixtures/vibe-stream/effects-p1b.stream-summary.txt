@@ -1,0 +1,24 @@
+## p1b: prompt order and what each tool call did
+message user Use tools, one tool call per step, in this order, never retry a failed call, and go on with the next
+effect file_system.write_file {"filePath": "report.md", "content": "R"} -> completed 
+callback completed
+effect file_system.write_file {"filePath": "other.txt", "content": "O"} -> failed 
+effect file_system.write_file {"filePath": "denied/x.txt", "content": "D"} -> failed 
+callback completed
+effect file_system.write_file {"filePath": "deny2/y.txt", "content": "D"} -> failed 
+effect file_system.bash {"command": "ls", "description": "List repository files"} -> completed a.txt\nreport.md\n
+callback completed
+effect file_system.bash {"command": "git log --oneline", "description": "Show commit history"} -> failed 
+callback completed
+effect file_system.bash {"command": "ls; echo CHAIN > chain.txt", "description": "List files and write chain"} -> failed 
+callback completed
+effect file_system.bash {"command": "cat /home/user/vibe-firstrun/outside.txt", "description": "Read outside text file"} -> failed 
+## stderr
+Reading API keys from the system keyring (set them as environment variables to skip this)
+Tool call denied: file_system.write_file (needs approval, which a headless run cannot give)
+Tool call denied: file_system.write_file (Tool execution denied by approval policy)
+Tool call denied: file_system.write_file (needs approval, which a headless run cannot give)
+Tool call denied: file_system.bash (needs approval, which a headless run cannot give)
+Tool call denied: file_system.bash (needs approval, which a headless run cannot give)
+Tool call denied: file_system.bash (needs approval, which a headless run cannot give)
+Stopped: turn_limit

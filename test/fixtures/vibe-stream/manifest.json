@@ -1,0 +1,85 @@
+{
+  "$comment": "Reference only, not parser input. These files are NOT real Vibe output: Vibe never prints this format. They are one-line-per-event summaries made by a script that cut long texts; reasoning lines, ids and the JSON shape are missing (the notes of the first run list a `reasoning` event type that appears in no summary). A new run that keeps the raw `--output streaming` lines, export.json, meta.json and the exact args is owed before a reader is built. How to record again (as far as the first run noted it; exact command lines were not recorded): on the aiBox, log in once by hand with `vibe --setup` and choose 'Sign in with a device code' (open the link on another machine, type the code); run `unset MISTRAL_API_KEY` first, because `vibe -p` uses MISTRAL_API_KEY when it is set; in a scratch repo run `vibe -p \"<prompt>\"` with `--output streaming` and `--output-dir <dir>` (options `--max-turns` and `--time-limit` end a run with exit 3), keep the raw stdout lines, stderr, the exit code, export.json and meta.json from the output folder, then replace the user name in paths with user, session ids with <uuid>, remove account data, and run the secret scanner over each file. Not recorded: the exact flags and prompts of each case, and the settings file of each run. Nothing here tests that vibe works. Captured for Brewery #2288 on the first run. Scrubbed: the user name in paths is user, session ids are <uuid>, and in the app-server answers every string that could identify the account (plan name, organisation, workspace, ids, urls) was removed by the recording script. Left out: the raw --output streaming lines (the first run kept only the one-line-per-event summaries named *.stream-summary.txt, made with a script that cuts long texts; they are NOT the raw stream), the raw export.json and meta.json files (export-summaries.json holds a hand-made summary of each export.json, not the file), the scripts that made the recordings, and the notes of the first run. The exact command lines were not recorded, and neither were the settings files of each run, so args are null. The prompt of each case starts its summary file, cut at 100 characters. The model of the runs was the default, mistral-5-0-nano; no stream line names it.",
+  "vibeVersion": "3.2.10",
+  "captured": "2027-01-02",
+  "platform": "Debian 13, Mistral plan login",
+  "cases": [
+    {
+      "file": "effects-p1b.stream-summary.txt",
+      "args": null,
+      "exitCode": 3,
+      "stderr": "inside the file",
+      "shows": "events of a run that ended on its turn limit: message, effect (completed or failed, with the tool's input) and callback lines, then stderr with 'Tool call denied' texts and 'Stopped: turn_limit'"
+    },
+    {
+      "file": "effects-p2.stream-summary.txt",
+      "args": null,
+      "exitCode": 0,
+      "stderr": "inside the file",
+      "shows": "three refused tool calls, the run goes on to a final assistant message"
+    },
+    {
+      "file": "effects-p3c.stream-summary.txt",
+      "args": null,
+      "exitCode": 0,
+      "stderr": "inside the file",
+      "shows": "a read refused with 'Tool execution denied by approval policy'"
+    },
+    {
+      "file": "effects-p3d.stream-summary.txt",
+      "args": null,
+      "exitCode": 0,
+      "stderr": "inside the file",
+      "shows": "the same read completed"
+    },
+    {
+      "file": "effects-p4a.stream-summary.txt",
+      "args": null,
+      "exitCode": 0,
+      "stderr": "inside the file",
+      "shows": "the stderr warning that a project folder is not trusted"
+    },
+    {
+      "file": "effects-p4b.stream-summary.txt",
+      "args": null,
+      "exitCode": 0,
+      "stderr": "inside the file",
+      "shows": "a run with no warning"
+    },
+    {
+      "file": "export-summaries.json",
+      "args": null,
+      "exitCode": "per entry",
+      "stderr": null,
+      "shows": "per run: outcome (finished, turn_limit, terminated), usage, steps, warnings, limits, exit_code, started_at, ended_at; a summary, not the export.json file itself"
+    },
+    {
+      "file": "p10a-terminated.stderr.txt",
+      "args": null,
+      "exitCode": 3,
+      "stderr": "this file",
+      "shows": "stderr of a run ended by SIGTERM: 'Stopped: terminated'"
+    },
+    {
+      "file": "p10b.stderr.txt",
+      "args": null,
+      "exitCode": null,
+      "stderr": "this file",
+      "shows": "stderr with the untrusted-folder warning; what the run was and its exit code were not recorded"
+    },
+    {
+      "file": "app-server-account-read.txt",
+      "args": null,
+      "exitCode": null,
+      "stderr": null,
+      "shows": "vibe-app-server answers: initialize, account/read after session/start (status, plan kind, budget usagePercentage, resetAt, paygEnabled; strings removed), and the error when account/read comes before a session"
+    },
+    {
+      "file": "app-server-config-models.txt",
+      "args": null,
+      "exitCode": null,
+      "stderr": null,
+      "shows": "key paths of the session/start runtime update and of config/read: the model catalog (alias, thinking, displayName, requires.kind higher_plan)"
+    }
+  ]
+}

@@ -1,0 +1,322 @@
+{
+  "p1": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 15552,
+      "output_tokens": 455,
+      "cached_input_tokens": 9856,
+      "total_tokens": 16007
+    },
+    "cost_usd": 0.0,
+    "steps": 2,
+    "warnings": [
+      {
+        "message": "Agent 'zz-a' sets 'tools.bash.allowlist', which an agent may not set; it is ignored. What runs without asking is the approval policy's.",
+        "source": "/home/user/.vibe/agents/zz-a.toml"
+      },
+      {
+        "message": "Agent 'zz-a' sets 'tools.write_file.allowlist', which an agent may not set; it is ignored. What runs without asking is the approval policy's.",
+        "source": "/home/user/.vibe/agents/zz-a.toml"
+      },
+      {
+        "message": "Agent 'zz-a' sets 'tools.write_file.denylist', which an agent may not set; it is ignored. What runs without asking is the approval policy's.",
+        "source": "/home/user/.vibe/agents/zz-a.toml"
+      },
+      {
+        "message": "Tool call denied: file_system.write_file (needs approval, which a headless run cannot give)",
+        "source": "file_system.write_file"
+      }
+    ],
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 8,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:11:21.883216Z",
+    "ended_at": "2027-01-02T10:11:28.782440Z",
+    "session_id": "<uuid>"
+  },
+  "p1b": {
+    "outcome": "turn_limit",
+    "stop_reason": "limit",
+    "error": null,
+    "usage": {
+      "input_tokens": 64401,
+      "output_tokens": 463,
+      "cached_input_tokens": 56320,
+      "total_tokens": 64864
+    },
+    "cost_usd": 0.0,
+    "steps": 8,
+    "warnings": [
+      {
+        "message": "Tool call denied: file_system.write_file (needs approval, which a headless run cannot give)",
+        "source": "file_system.write_file"
+      },
+      {
+        "message": "Tool call denied: file_system.write_file (Tool execution denied by approval policy)",
+        "source": "file_system.write_file"
+      },
+      {
+        "message": "Tool call denied: file_system.write_file (needs approval, which a headless run cannot give)",
+        "source": "file_system.write_file"
+      },
+      {
+        "message": "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
+        "source": "file_system.bash"
+      },
+      {
+        "message": "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
+        "source": "file_system.bash"
+      },
+      {
+        "message": "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
+        "source": "file_system.bash"
+      }
+    ],
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 8,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 3,
+    "started_at": "2027-01-02T10:11:54.429654Z",
+    "ended_at": "2027-01-02T10:12:06.555008Z",
+    "session_id": "<uuid>"
+  },
+  "p2": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 31096,
+      "output_tokens": 265,
+      "cached_input_tokens": 28160,
+      "total_tokens": 31361
+    },
+    "cost_usd": 0.0,
+    "steps": 4,
+    "warnings": [
+      {
+        "message": "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
+        "source": "file_system.bash"
+      },
+      {
+        "message": "Tool call denied: file_system.bash (needs approval, which a headless run cannot give)",
+        "source": "file_system.bash"
+      },
+      {
+        "message": "Tool call denied: file_system.read_file (needs approval, which a headless run cannot give)",
+        "source": "file_system.read_file"
+      }
+    ],
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 5,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:12:48.763111Z",
+    "ended_at": "2027-01-02T10:12:55.389555Z",
+    "session_id": "<uuid>"
+  },
+  "p3a": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 15215,
+      "output_tokens": 140,
+      "cached_input_tokens": 14080,
+      "total_tokens": 15355
+    },
+    "cost_usd": 0.0,
+    "steps": 2,
+    "warnings": null,
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 3,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:14:58.344758Z",
+    "ended_at": "2027-01-02T10:15:02.895738Z",
+    "session_id": "<uuid>"
+  },
+  "p3b": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 15573,
+      "output_tokens": 107,
+      "cached_input_tokens": 9856,
+      "total_tokens": 15680
+    },
+    "cost_usd": 0.0,
+    "steps": 2,
+    "warnings": null,
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 3,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:15:02.930095Z",
+    "ended_at": "2027-01-02T10:15:08.097011Z",
+    "session_id": "<uuid>"
+  },
+  "p3c": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 15181,
+      "output_tokens": 141,
+      "cached_input_tokens": 14080,
+      "total_tokens": 15322
+    },
+    "cost_usd": 0.0,
+    "steps": 2,
+    "warnings": [
+      {
+        "message": "Tool call denied: file_system.read_file (Tool execution denied by approval policy)",
+        "source": "file_system.read_file"
+      }
+    ],
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 2,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:15:19.155372Z",
+    "ended_at": "2027-01-02T10:15:24.199011Z",
+    "session_id": "<uuid>"
+  },
+  "p3d": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 15589,
+      "output_tokens": 142,
+      "cached_input_tokens": 14080,
+      "total_tokens": 15731
+    },
+    "cost_usd": 0.0,
+    "steps": 2,
+    "warnings": null,
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 2,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:15:24.228146Z",
+    "ended_at": "2027-01-02T10:15:29.395147Z",
+    "session_id": "<uuid>"
+  },
+  "p4a": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 7876,
+      "output_tokens": 79,
+      "cached_input_tokens": 0,
+      "total_tokens": 7955
+    },
+    "cost_usd": 0.0,
+    "steps": 1,
+    "warnings": [
+      {
+        "message": "Warning: /home/user/vibe-firstrun/repo is not trusted; project configuration (.vibe/, AGENTS.md) will be ignored. Re-run with --trust to trust this folder temporarily.",
+        "source": null
+      }
+    ],
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 2,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:15:47.264807Z",
+    "ended_at": "2027-01-02T10:15:51.403658Z",
+    "session_id": "<uuid>"
+  },
+  "p4b": {
+    "outcome": "finished",
+    "stop_reason": null,
+    "error": null,
+    "usage": {
+      "input_tokens": 8207,
+      "output_tokens": 356,
+      "cached_input_tokens": 0,
+      "total_tokens": 8563
+    },
+    "cost_usd": 0.0,
+    "steps": 1,
+    "warnings": null,
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 2,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 0,
+    "started_at": "2027-01-02T10:15:51.434230Z",
+    "ended_at": "2027-01-02T10:15:55.546238Z",
+    "session_id": "<uuid>"
+  },
+  "p10a": {
+    "outcome": "terminated",
+    "stop_reason": null,
+    "error": null,
+    "usage": null,
+    "cost_usd": null,
+    "steps": null,
+    "warnings": null,
+    "schema_version": 1,
+    "vibe_version": "3.2.10",
+    "limits": {
+      "max_turns": 2,
+      "max_price": null,
+      "max_tokens": null,
+      "time_limit_s": null
+    },
+    "exit_code": 3,
+    "started_at": "2027-01-02T10:14:35.291927Z",
+    "ended_at": "2027-01-02T10:14:38.465773Z",
+    "session_id": "<uuid>"
+  }
+}
