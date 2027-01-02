@@ -20,7 +20,12 @@ import { receiptParts } from '../../src/engine/receipt.ts';
 import type { Event, Receipt } from '../../src/schemas/events.ts';
 import type { LearningProposal } from '../../src/schemas/learning-list.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
-import { eventBuilders, proofChosenEvent, recipeChosenBy } from '../helpers/events.ts';
+import {
+  eventBuilders,
+  problemDecidedEvent,
+  proofChosenEvent,
+  recipeChosenBy,
+} from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
 import { reviewedWithLessons } from '../helpers/review-lessons.ts';
@@ -515,6 +520,30 @@ describe('learningsInput: earlier lists', () => {
       assert.match(line, /\b(left|leave)\b/i);
       assert.match(line, /person/i);
     }
+  });
+
+  it('holds no lesson given after its cut-off time', () => {
+    const state = fold(reviewedWithLessons(1, '2026-10-15T13:00:00.000Z'));
+
+    const { text } = learningsInput(state, [], Date.parse('2026-10-15T12:30:00.000Z'));
+
+    assert.doesNotMatch(text, /lesson#1/);
+  });
+
+  it('lists the lessons oldest first, also when a later word renews an earlier one', () => {
+    // The person says lesson 1 anew after lesson 2: it keeps its number and moves last.
+    const anew = problemDecidedEvent({
+      batchId: '12-1',
+      number: 1,
+      why: 'said anew',
+      always: true,
+      at: '2026-10-16T12:00:00.000Z',
+    });
+
+    const text = textOf([...reviewedWithLessons(2), anew]);
+
+    assert.ok(text.indexOf('lesson#1') > text.indexOf('lesson#2'), text);
+    assert.ok(text.indexOf('lesson#2') >= 0, text);
   });
 
   it('keeps the text of a lesson on its line', () => {

@@ -15,6 +15,7 @@ import {
 } from '../../src/engine/intake.ts';
 import type { Claimant, TargetIssue } from '../../src/engine/issue-claims.ts';
 import {
+  askingBatches,
   type Limits,
   limitLines,
   limitsOf,
@@ -1300,6 +1301,13 @@ describe('the limits of a pass (ADR 0217)', () => {
   describe('foedrum status (the issue\'s "See it")', () => {
     // Made in each test: a throw at the describe would fail the whole suite before it runs.
     const limitsNow = () => limitsOf(3, recipes);
+
+    it('has status read the files of one batch of each recipe that brews', () => {
+      brewing(12, 'nip');
+      brewing(13, 'nip');
+
+      assert.deepStrictEqual(askingBatches(log.state(), limitsNow()), ['12-1']);
+    });
 
     it('says why a second order of a recipe at its concurrency of 1 waits', async () => {
       brewing(12, 'nip');

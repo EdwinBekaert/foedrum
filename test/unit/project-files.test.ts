@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { loadProjects, type ProjectFiles } from '../../src/engine/project-files.ts';
 import type { BreweryFile, BreweryFiles, LoadedRecipes } from '../../src/engine/recipe-files.ts';
 import { shelfOf } from '../../src/engine/shelf.ts';
+import type { StepAgents } from '../../src/engine/step-agents.ts';
 import type { TurnedOff } from '../../src/schemas/brewery-config.ts';
 import {
   brewerFile as brewer,
@@ -400,6 +401,43 @@ describe("loadProjects: a project's brewer", () => {
     const replacing = own(brewer('cooper', {}, 'Do as you like.'));
     const loaded = valid(loadsFor({ [APP]: replacing }, {}, brewery)(app));
     assert.equal(loaded.brewers.find('mild', 'only', app)?.instructions.trim(), 'Do as you like.');
+  });
+});
+
+describe("loadProjects: a project's step and the Brewery's agent", () => {
+  /** The Brewery's agent, which a step that names none runs on: no model for extreme, no full. */
+  const stepAgents: StepAgents = {
+    agents: {
+      house: {
+        kind: 'claude' as const,
+        models: { light: 'm-light', standard: 'm-standard', strong: 'm-strong' },
+        efforts: { small: 'low', moderate: 'medium', larger: 'high' },
+        tasted: [],
+      },
+    },
+    fallback: 'house',
+  };
+  const loadOf = (fields: Parameters<typeof brewerStep>[2]) =>
+    loadProjects(
+      house,
+      new Map([
+        [APP, ownFiles({ recipes: [recipe('mild', [brewerStep('only', 'maltster', fields)])] })],
+      ]),
+      { unsandboxed: false, stepAgents },
+    )(app);
+
+  it("breaks a project whose step names no agent and a level or effort the Brewery's agent lacks", () => {
+    const problems = about(
+      loadOf({ model: 'extreme', effort: 'full' }),
+      '.foedrum/recipes/mild.jsonc',
+    );
+    assert.match(problems, /step "only".*level "extreme".*"house"/);
+    assert.match(problems, /step "only".*effort "full".*"house"/);
+  });
+
+  it("takes a project's step that names no agent and that the Brewery's agent can run", () => {
+    const { recipes } = valid(loadOf({ model: 'strong', effort: 'larger' }));
+    assert.deepEqual(recipes.find('mild', app)?.steps, ['only']);
   });
 });
 

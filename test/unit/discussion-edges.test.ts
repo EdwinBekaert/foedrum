@@ -16,12 +16,13 @@ import { fold } from '../../src/engine/fold.ts';
 import { orderEffects } from '../../src/engine/issue-claims.ts';
 import { issueKey } from '../../src/engine/issue-ledger.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { isSubOrder, notNows, runningBatch } from '../../src/engine/talk.ts';
+import { isSubOrder, notNowMark, notNows, runningBatch } from '../../src/engine/talk.ts';
+import { notRewrites } from '../../src/engine/talk-rewrites.ts';
 import { harmless, rewritten, targetNamed, typedText } from '../../src/engine/talk-text.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderTitle } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
-import type { TalkDesk } from '../../src/github/talk-desk.ts';
+import { githubTalkDesk, type TalkDesk } from '../../src/github/talk-desk.ts';
 import type { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { BarkeeperSession } from '../helpers/barkeeper-session.ts';
 import { stopRecipes } from '../helpers/barkeeper-stops.ts';
@@ -48,6 +49,30 @@ afterEach(removeBreweries);
 
 const MARKER = '<!-- foedrum:["9-1","plan.api.issue"] -->';
 const BROKE = { status: 502, body: { message: 'the server broke' } };
+
+describe('what a discussion reads of a ticket and its changes', () => {
+  it('marks a ticket for a not now the same in whatever order GitHub lists its labels', () => {
+    const marked = (labels: string[]) =>
+      notNowMark({ title: 'T', body: 'B', labels, comments: [] });
+
+    assert.equal(marked(['discuss first', 'bug']), marked(['bug', 'discuss first']));
+  });
+
+  it("takes another login's change at the time of an approved rewrite for no rewrite", () => {
+    const at = '2026-10-15T12:00:00.000Z';
+    const approved = notRewrites([{ what: 'body', by: GH_LOGIN, at }], 'body');
+
+    assert.equal(approved({ by: 'mallory', at }), true);
+    assert.equal(approved({ by: GH_LOGIN, at }), false);
+  });
+
+  it('takes a deleted ticket, which GitHub answers with 410, for one it does not have', async () => {
+    const { fetch } = fakeFetch([{ status: 410, body: { message: 'This issue was deleted' } }]);
+    const desk = githubTalkDesk(createGitHubClient({ exec: ghOver(fetch).exec }));
+
+    assert.equal(await desk.issue('acme/web', 7), undefined);
+  });
+});
 
 describe('the text of a discussion, form by form', () => {
   it('reads \\n as a line break and \\\\ as a backslash', () => {

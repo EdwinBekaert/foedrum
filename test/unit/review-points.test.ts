@@ -384,6 +384,23 @@ describe('the outcome of a problem a review recorded', () => {
       assert.ok(!text.includes(ROUNDING.what), text);
     });
 
+    it('names twenty left problems with no count of more', () => {
+      const twenty = Array.from({ length: 20 }, (_, at) => reviewProblem({ number: at + 1 }));
+
+      const text = message(twenty, 'not this order');
+
+      assert.match(text, /- Problem 20: /);
+      assert.doesNotMatch(text, /and \d+ more/);
+    });
+
+    it('says of a twenty-first left problem that there is one more', () => {
+      const many = Array.from({ length: 21 }, (_, at) => reviewProblem({ number: at + 1 }));
+
+      const text = message(many, 'not this order');
+
+      assert.match(text, /^- and 1 more$/m);
+    });
+
     it('the message of a great many left problems stays short, says how many more, and keeps what the reviews show', () => {
       const many = Array.from({ length: 200 }, (_, at) =>
         reviewProblem({ number: at + 1, what: `case ${at} ${'x'.repeat(900)}` }),

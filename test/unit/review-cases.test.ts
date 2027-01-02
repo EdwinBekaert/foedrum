@@ -331,6 +331,28 @@ describe('the record of a review at its edges', () => {
     assert.deepEqual(marksOf(events), refusedAlone);
   });
 
+  it("takes a problem's command with white space around it for the command that ran", () => {
+    const problem = {
+      number: 1,
+      path: 'src/price.js',
+      what: 'wrong',
+      evidence: 'seen',
+      confidence: 0.9,
+      checked: 'run' as const,
+      command: ' git status\n',
+    };
+    const record = reviewRecord({ problems: [problem] });
+    const stream = denials.map((event) => JSON.stringify(event)).join('\n');
+
+    const end = reviewEnd(reviewDone(record, [], stream), undefined, none);
+
+    assert.ok(end.kind === 'done');
+    assert.deepEqual(
+      end.problems.map(({ notShown }) => notShown),
+      [undefined],
+    );
+  });
+
   it('cuts a long text, and counts the changed files past those it keeps', () => {
     const changed = Array.from({ length: 3_002 }, (_, at) => `src/${at}.js`);
     const record = { ...readFiles(), notDone: [{ what: 'x '.repeat(900), why: 'time' }] };
