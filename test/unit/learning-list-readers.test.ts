@@ -120,6 +120,12 @@ describe("the repitch list and a lesson's readers", () => {
     assert.doesNotMatch(question, /MARK-WHAT|MARK-WHY/);
   });
 
+  it('a public Brewery is quoted both the problem and the reason of a public repository', async () => {
+    const question = await asked('public', { web: 'public' });
+
+    assert.match(question, /evidence 12-1 lesson#1:.*MARK-WHAT.*MARK-WHY/);
+  });
+
   it('a private Brewery is quoted both', async () => {
     const question = await asked('private');
 

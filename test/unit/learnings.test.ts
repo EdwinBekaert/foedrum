@@ -526,7 +526,9 @@ describe('learningsInput: earlier lists', () => {
     const state = fold(reviewedWithLessons(1, '2026-10-15T13:00:00.000Z'));
 
     const { text } = learningsInput(state, [], Date.parse('2026-10-15T12:30:00.000Z'));
+    const later = learningsInput(state, [], Date.parse('2026-10-15T13:30:00.000Z'));
 
+    assert.match(later.text, /lesson#1/);
     assert.doesNotMatch(text, /lesson#1/);
   });
 
