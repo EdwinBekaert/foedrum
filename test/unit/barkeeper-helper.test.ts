@@ -279,6 +279,7 @@ describe('what a helper may do', () => {
       HERON: 'made-up',
       VOYAGE_API_KEY: 'made-up',
       HERON_TOKEN: 'made-up',
+      DISABLE_AUTOUPDATER: '0',
       CLAUDECODE: '1',
       CLAUDE_CODE_MESSAGING_TOKEN: 'made-up',
       CLAUDE_CODE_CHILD_SESSION: '1',
@@ -289,6 +290,8 @@ describe('what a helper may do', () => {
       FOEDRUM_SURFACE: 'barkeeper',
       CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      DISABLE_AUTOUPDATER: '1',
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });
   });
 

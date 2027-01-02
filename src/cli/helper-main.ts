@@ -13,6 +13,7 @@ import { join, resolve as pathOf } from 'node:path';
 import { barkeeperEnv, helperSettings, SHIPPED_DOCS } from '../brewers/barkeeper-session.ts';
 import { helperArgs } from '../brewers/claude/command.ts';
 import { helperResult } from '../brewers/claude/helper-result.ts';
+import { CLAUDE_FORCED_ENV } from '../brewers/claude/login.ts';
 import { barkeeperClass } from '../engine/barkeeper.ts';
 import { brewerBaseEnv } from '../engine/brewer-env.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery } from '../engine/brewery-files.ts';
@@ -227,7 +228,10 @@ export const helperFromCheckout = async (
     effort: brewer.effort ?? 'moderate',
   });
   // A brewer's base, not the engineer's environment: a helper reads text others wrote.
-  const env = barkeeperEnv(brewerBaseEnv(run.env, shell.platform), shell.platform);
+  const env = {
+    ...barkeeperEnv(brewerBaseEnv(run.env, shell.platform), shell.platform),
+    ...CLAUDE_FORCED_ENV,
+  };
   const deadlineMs = durationMs(brewer.deadline);
 
   const limit = config.helperConcurrency ?? DEFAULT_HELPERS;
@@ -243,8 +247,9 @@ export const helperFromCheckout = async (
   const listening = listenWhileServing(shell.signals);
   try {
     const stopped = stopOnSignals(listening.listen);
-    // The deadline bounds the wait, the `--with` commands and the run together: the shell of the
-    // session that asked has a limit of its own, which one after another would pass.
+    // One deadline for the wait, the `--with` commands and the run, as the shell of the session that
+    // asked has a limit of its own, ten minutes at most. Nothing stops a command that runs: the time
+    // is checked once it ends, so a long wait and a slow command can still pass that limit.
     const endsAt = shell.now() + deadlineMs;
     const leftMs = () => endsAt - shell.now();
     let taken = freePlace();

@@ -122,7 +122,7 @@ Inside a session those are the Brewery's checkout, the shipped docs and the sess
 Each `--in` names a folder among them, and the helper then reads the named folders and no other: a path that leads out, through a link or `..`, is refused before claude starts.
 No `CLAUDE.md`, auto memory, skill, agent, plugin, hook or settings file of the engineer, the Brewery or a checkout loads.
 Its working folder is empty, and its settings file, which may hold the agent's login, lies outside what it may read.
-Of the engineer's environment its claude gets only what a brewer's does, what a process needs to start and where claude keeps its login, so no key or token exported there reaches it; an agent's login in `models.jsonc` still does, through the settings file.
+Of the engineer's environment its claude gets only what a brewer's does, what a process needs to start and where claude keeps its login, so no key or token exported there reaches it, and the variables that stop a brewer's claude from updating itself and sending telemetry; an agent's login in `models.jsonc` still does, through the settings file.
 
 `--with` gives it what a command prints, as data in nonce tags: Foedrum runs the command as the Barkeeper's, and takes only one the [Barkeeper's table](commands.md#the-barkeeper) reads as reading, without `--watch` or `--new-window`, and `barkeeper` only with `--json`.
 Each output is cut after its first 100,000 characters, and the helper is told so.
@@ -131,7 +131,9 @@ The helper is told to name the files and lines its answer rests on, and the answ
 Its model level, effort, deadline and prompt come from its brewer file: the Brewery's `brewers/helper.md`, else Foedrum's `defaults/barkeeper/helper.md`, with the level `standard` and the effort `moderate` where the file names none.
 It runs on the [Barkeeper's agent](../recipes/configuration.md), with no backup.
 At most `helperConcurrency` helpers run at once, two by default, and take no brewing slot; one more waits for a place.
-The deadline covers that wait, the `--with` commands and the run together: a helper that gets no place within it, or whose commands take the rest of it, says so and exits 1, and any other has what is left of it to run.
+The deadline counts from the start of that wait: a helper that gets no place within it says so and exits 1, and claude's run is stopped once it has passed.
+It does not stop a `--with` command that runs: the time is checked only after each command ends, and a helper whose time is then up says so and exits 1 without starting claude.
+So an 8-minute wait and a 5-minute fetch can still pass the ten minutes that Claude Code's shell gives a command at most.
 A helper that fails, passes its deadline or is stopped says so and exits 1.
 The tokens claude's result reports, for a failed run too, are recorded as `helper.ran` where the Brewery has an event store; a run that ends with no result records none.
 
