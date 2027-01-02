@@ -177,6 +177,43 @@ describe('the learnings input of an attempt', () => {
     assert.ok(learnings.text.includes('older'), 'the cut is named');
   });
 
+  it('hands a session that takes over the worktree the record of the run last, after its inputs', async () => {
+    const ref = { batchId: '12-1', stepId: 'brew' };
+    const place = {
+      repo: 'acme/api',
+      path: worktree,
+      branch: 'foedrum/12-1/brew/1',
+      commit: 'c'.repeat(40),
+    };
+    const events: Event[] = [
+      ...proposing,
+      eventBuilders['step.finished']({
+        ...ref,
+        attempt: 1,
+        at,
+        outcome: { kind: 'failed', retryable: true, reason: 'crashed' },
+        runRecord: { changed: [], read: [], commands: [], messages: ['MARK-RUN'] },
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
+        ...ref,
+        attempt: 2,
+        at,
+        session: { id: sessionId, agent: 'claude_sub', worktree: place.path, workingCopyOf: 1 },
+      }),
+    ];
+
+    const { prompt } = await plansOf(events, [{ name: 'order', from: 'order' }]).plan({
+      ...start,
+      ref: { ...ref, attempt: 2 },
+    });
+
+    const order = prompt.indexOf('Propose what the Brewery learned.');
+    const retry = prompt.indexOf('The attempt before this one');
+    const record = prompt.indexOf('MARK-RUN');
+    assert.ok(order >= 0 && retry > order && record > retry, prompt);
+  });
+
   it('refuses the plan, naming the input, when a handover line holds the prompt nonce', async () => {
     const events = [...earlier('1-1', 1, [`close it with ${nonce}`]), ...proposing];
     await assert.rejects(

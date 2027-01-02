@@ -25,7 +25,7 @@ import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { proposalOf } from '../helpers/learning-store.ts';
 import { fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
-import { reviewedBatch } from '../helpers/review-lessons.ts';
+import { oneReview, reviewedBatch } from '../helpers/review-lessons.ts';
 import { reviewProblem } from '../helpers/review-verdict.ts';
 
 /** A rule `id` proposed from `lessons` of batch `12-1`. */
@@ -125,6 +125,33 @@ describe('a problem sent back with a note', () => {
     assert.match(run, /\nRun: node price\.js$/);
   });
 
+  it('is said once when its number is named twice', () => {
+    const batchId = 'b1';
+    const store = openSqliteEventStore(':memory:');
+    const end = { changed: [], read: [], items: [], files: [], runs: [], notDone: [], rules: [] };
+    append(store, [
+      ...openedOnTap(batchId),
+      eventBuilders['pull_request.review_asked']({ batchId, pullRequest: fixPullRequest }),
+      eventBuilders['pull_request.review_started']({ batchId }),
+      eventBuilders['pull_request.review_ended']({
+        batchId,
+        end: { kind: 'done', ...end, problems: [reviewProblem({ number: 1 })] },
+      }),
+    ]);
+    const log = createCommandLog({ store, recipes: sendBackRecipes() });
+    const note = { batchId, pullRequest: fixPullRequest, note: 'Mend it.' };
+    const who = { by: 'ada', via: 'terminal' as const };
+
+    const decision = log.issue(
+      { kind: 'send-back', ...note, ...who, points: [1, 1] },
+      new Date('2026-10-16T09:00:00.000Z'),
+    );
+
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const kept = log.state().batches.get(batchId)?.reviewsKept?.[fixPullRequest];
+    assert.equal(kept?.[0]?.comments.length, 1);
+  });
+
   it("has no GitHub comment id, while a comment of a GitHub review's has its own", () => {
     const comment = { path: 'src/price.js', line: 8, body: 'Count in cents' };
 
@@ -186,6 +213,96 @@ describe('the read for the pull requests reviews missed', () => {
 
     const from = '2026-10-02T00:00:04.000Z';
     assert.deepEqual(asked, [`${since} 1`, `${from} 1`, `${from} 2`]);
+  });
+
+  it('starts the page number again once the time moves on past a full second', async () => {
+    const second = () => '2026-10-02T00:00:05Z';
+
+    const { asked } = await reading([
+      page(1, second),
+      page(11, second),
+      page(21, () => '2026-10-03T00:00:00Z'),
+      last,
+    ]);
+
+    assert.equal(asked.at(-1), '2026-10-02T23:59:59.000Z 1');
+  });
+
+  it('reads ten pages of a repository at most in one pass', async () => {
+    const full = Array.from({ length: 11 }, (_, at) =>
+      page(at * 10 + 1, () => `2026-10-${String(at + 2).padStart(2, '0')}T00:00:00Z`),
+    );
+
+    const { asked } = await reading([...full, last]);
+
+    assert.equal(asked.length, 10);
+  });
+
+  const created = '2026-10-15T12:00:00.000Z';
+  const pullOf = (number: number) => `https://github.com/acme/web/pull/${number}`;
+  /**
+   * The issues one pass records as misses, and from when it asks, where the reviews of web#1 and
+   * web#2 ended at `created` and an hour later and `found` was read of the Brewery's issues.
+   */
+  const recording = async (found: { number: number; author?: string; created?: string }[]) => {
+    const store = openSqliteEventStore(':memory:');
+    const reviews = [
+      ...oneReview([], { pullRequest: pullOf(1) }),
+      ...oneReview([], { review: 2, pullRequest: pullOf(2) }),
+    ];
+    let ended = 0;
+    append(store, [
+      ...reviewedBatch([]).slice(0, 2),
+      ...reviews.map((event) =>
+        event.type === 'pull_request.review_ended'
+          ? { ...event, at: ended++ === 0 ? created : '2026-10-15T13:00:00.000Z' }
+          : event,
+      ),
+    ]);
+    const log = createCommandLog({ store, recipes: sendBackRecipes() });
+    const since: string[] = [];
+    await recordMisses(
+      {
+        log,
+        reader: {
+          updated: async (_repo, from) => {
+            since.push(from);
+            return found.map((issue) => ({
+              author: 'ann',
+              created: '2026-10-16T00:00:00.000Z',
+              updated: '2026-10-16T00:00:00.000Z',
+              body: 'Missed in acme/web#1',
+              ...issue,
+            }));
+          },
+        },
+        repos: ['acme/brewery'],
+        users: ['ann'],
+        cursors: new Map(),
+        clock: () => new Date('2026-10-17T00:00:00.000Z'),
+        failed: (what) => assert.fail(what),
+      },
+      new AbortController().signal,
+    );
+    const misses = log.state().batches.get('12-1')?.misses ?? [];
+    return { since, missed: misses.map(({ issue }) => issue) };
+  };
+
+  it('reads first from when the oldest review finished', async () => {
+    assert.deepEqual((await recording([])).since, [created]);
+  });
+
+  it('takes an issue for a miss only when it was opened after the review finished', async () => {
+    const { missed } = await recording([
+      { number: 40, created },
+      { number: 41, created: '2026-10-15T12:00:00.001Z' },
+    ]);
+
+    assert.deepEqual(missed, [41]);
+  });
+
+  it('counts a miss of someone in users whose login GitHub writes in another case', async () => {
+    assert.deepEqual((await recording([{ number: 40, author: 'Ann' }])).missed, [40]);
   });
 
   it('goes back 90 days at most for a first read, however old the first review is', async () => {

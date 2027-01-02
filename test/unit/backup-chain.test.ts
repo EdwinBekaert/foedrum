@@ -356,7 +356,7 @@ describe('a step and its agent’s backup chain', () => {
     assert.doesNotMatch(printed, /GitHub cannot be reached/);
   });
 
-  it('a refused key moves on to the backup and waits on the engineer', async () => {
+  it('a refused key moves on to the backup, and serve says the key was refused', async () => {
     const c = cellarWith();
 
     await c.brew(12, (session, agent) =>

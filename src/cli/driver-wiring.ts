@@ -58,6 +58,7 @@ import {
   type BaseFiles,
   type LearningChanges,
   planLearningChanges,
+  type Readers,
 } from '../engine/learning-changes.ts';
 import {
   type LearningBases,
@@ -85,7 +86,7 @@ import type { Asked, Recipes } from '../engine/recipes.ts';
 import { ownRepoOf, repositoryOf } from '../engine/repository-of.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { askedOf, recipesFor } from '../engine/shelf.ts';
-import { siblingEffects, type VisibilityOf } from '../engine/sibling-pull-requests.ts';
+import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
@@ -246,7 +247,7 @@ export const learningPlan = (
   destinations: LearningDestinations,
   clock: () => Date,
   say: (line: string) => void,
-  visibility?: VisibilityOf,
+  readers?: Readers,
 ) => {
   const { brewery, repositories, files } = destinations;
   const planned = new Map<string, LearningChanges>();
@@ -290,14 +291,7 @@ export const learningPlan = (
         houseYeast: repositoryIn(setup, destination.repo)?.houseYeast ?? 'repo',
         files: held?.get(destination),
       })),
-      readers:
-        visibility === undefined
-          ? undefined
-          : {
-              visibility,
-              brewery: setup.brewery,
-              named: [...setup.repositories.map(({ repo }) => repo), setup.brewery],
-            },
+      readers,
     });
     planned.set(key, changes);
     read.delete(key);
@@ -678,6 +672,8 @@ export const wireDriver = async (
       visibility: visibilities,
     });
     const named = [...repositories.map(({ repo }) => repo), setup.brewery];
+    // Who reads a learning list's question and its pull requests.
+    const readers: Readers = { visibility: visibilities.of, brewery: setup.brewery, named };
     // The message of each verdict, which names a repository only where its readers may know it.
     const verdicts = verdictEffects({
       host: { find: comments.find, create: comments.create },
@@ -835,7 +831,7 @@ export const wireDriver = async (
             // As a setup runs: the brewers' environment, without a token variable.
             env: checksEnv(setup.brewerEnv, process.platform),
             now: clock,
-            ...learningPlan(setup, learning, clock, say, visibilities.of),
+            ...learningPlan(setup, learning, clock, say, readers),
           });
     // The writeReport action: the comment always, and the findings file where the shell has the
     // Brewery's clone to commit it in.
@@ -927,6 +923,7 @@ export const wireDriver = async (
       sandbox: setup.sandbox,
       // A learning list offers the proposals this many batches cite.
       lessonRepeats: setup.lessonRepeats,
+      readers,
       subOrderLines: setup.subOrderLines,
       subOrderMostLines: setup.subOrderMostLines,
       workRoot: setup.workRoot,

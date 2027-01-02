@@ -13,6 +13,7 @@ import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergeResults, mergeRouteOf, startMergeOf } from '../engine/base-merge.ts';
 import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { attemptRecipeOf, type Batch, brewerRefOf, proofOf, roundRouteOf } from '../engine/fold.ts';
+import { mayQuoteIn } from '../engine/learning-changes.ts';
 import { checkLayers, checkProposals, type ProposalCheck } from '../engine/learning-list.ts';
 import { type BaseRule, lessonFactsOf, recordedSources } from '../engine/learnings.ts';
 import { SHELL_WORDS } from '../engine/outside-paths.ts';
@@ -47,6 +48,7 @@ import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
 import type { AttemptReads, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { Proposed } from '../schemas/learning-list.ts';
+import { BREWERY } from '../schemas/lesson.ts';
 import { chainOf, type ModelLevel } from '../schemas/models.ts';
 import { GAUGE, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
 import { ORDER_SCHEMAS, PILOT_PANEL } from '../schemas/pilot-panel.ts';
@@ -242,7 +244,13 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         lessonFactsOf(now),
         lessonRepeats,
       );
-      return { kept: counted.kept, refused: [...layered.refused, ...counted.refused], store: now };
+      return {
+        kept: counted.kept,
+        refused: [...layered.refused, ...counted.refused],
+        store: now,
+        // The list's question goes to the Brewery issue's status comment.
+        mayQuote: mayQuoteIn(options.readers, BREWERY),
+      };
     };
 
   const cloneReads = createCloneReads(options);

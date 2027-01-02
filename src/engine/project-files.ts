@@ -40,7 +40,7 @@ export interface ProjectSettings {
   running?: boolean;
   /** The name of the brewer that cleans claimed issues: a project's file of it must give a cleaned text. */
   sanitizer?: string | undefined;
-  /** The agents of models.jsonc: a step of a project's recipe that names one must fit it. */
+  /** The agents of models.jsonc: a step of a project's recipe must fit the one it runs on. */
   stepAgents?: StepAgents | undefined;
 }
 
@@ -182,7 +182,7 @@ const unfitSanitizer = (
       : [],
   );
 
-/** What keeps the agents the steps of a project's recipes name from running them. */
+/** What keeps the agents the steps of a project's recipes run on from running them. */
 const unfitAgents = (
   { catalog }: Loaded,
   ownPaths: ReadonlySet<string>,
@@ -191,7 +191,7 @@ const unfitAgents = (
   stepAgents === undefined
     ? []
     : catalog.stepLevels
-        .filter(({ path, agent }) => ownPaths.has(path) && agent !== undefined)
+        .filter(({ path }) => ownPaths.has(path))
         .flatMap((step) => stepAgentProblems(step, stepAgents));
 
 /** The recipes whose batches are held: a project's own, and those naming a brewer or lens of one. */

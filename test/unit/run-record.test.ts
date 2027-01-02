@@ -116,6 +116,36 @@ describe('runRecorder', () => {
   });
 });
 
+describe('what the record keeps and hands over', () => {
+  it('lists a file changed twice once, so a repeat pushes no other file out', () => {
+    const recorded = runRecorder();
+    recorded.file('changed', 'a.ts');
+    recorded.file('changed', 'b.ts');
+    recorded.file('changed', 'a.ts');
+
+    assert.deepStrictEqual(recorded.record()?.changed, ['b.ts', 'a.ts']);
+  });
+
+  it('keeps no control character of a text, such as a terminal escape', () => {
+    const recorded = runRecorder();
+    recorded.message('it \u001b[31mfailed\u0007 again');
+
+    assert.deepStrictEqual(recorded.record()?.messages, ['it [31mfailed again']);
+  });
+
+  it('hands over no heading for a list with no entries', () => {
+    const record = { changed: [], read: [], commands: [], messages: ['done'] };
+
+    assert.equal(runRecordInput('brew', record).text, 'Its last messages, oldest first:\n- done');
+  });
+
+  it('hands over a command with no answer as one with no answer', () => {
+    const record = { changed: [], read: [], commands: [{ command: 'npm test' }], messages: [] };
+
+    assert.match(runRecordInput('brew', record).text, /^- no answer: npm test$/m);
+  });
+});
+
 describe('the records of runs that followed one another', () => {
   const record = (word: string) => ({
     changed: [`${word}.ts`],

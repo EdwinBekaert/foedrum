@@ -162,6 +162,44 @@ describe('the four commands of a discussion', () => {
     assert.equal(issueOf(made, 'acme/brewery', 12).title, 'Keep the queue in sqlite');
   });
 
+  it('a title of 256 characters, which GitHub takes, is taken', async () => {
+    const made = withTicket();
+    const title = 'q'.repeat(256);
+    await talked(made, 'rewrite', 'Use sqlite.', '--title', title);
+    assert.equal(issueOf(made, 'acme/brewery', 12).title, title);
+  });
+
+  it('a title typed with \\n is written on one line', async () => {
+    const made = withTicket();
+    await talked(made, 'rewrite', 'Use sqlite.', '--title', 'Keep the\\nqueue');
+    assert.equal(issueOf(made, 'acme/brewery', 12).title, 'Keep the queue');
+  });
+
+  it('a rewritten title keeps the mention and the reference the ticket had', async () => {
+    const made = withTicket({ body: 'Ask @octocat about #3.' });
+    await talked(made, 'rewrite', 'Use sqlite.', '--title', 'Ask @octocat about #3');
+    assert.equal(issueOf(made, 'acme/brewery', 12).title, 'Ask @octocat about #3');
+  });
+
+  it("a target ticket's rewrite keeps a first line that names a repository", async () => {
+    const made = withTicket();
+    await discussing(made, 'web#7', async (talk) => {
+      ok(await talk('read'));
+      ok(await talk('rewrite', 'acme/api\\nNew text.'));
+    });
+    assert.equal(issueOf(made, 'acme/web', 7).body, 'acme/api\nNew text.');
+  });
+
+  it('a discussion of a target ticket checks out no repository its first line names', async () => {
+    const made = talkBrewery({
+      targets: { 'acme/web': [ticket(7, { body: 'acme/api\nWhich store?' })] },
+    });
+    const start = await discussing(made, 'web#7');
+    const repos = start.checkouts.map(({ repo }) => repo);
+    assert.ok(repos.includes('acme/web'), repos.join(', '));
+    assert.ok(!repos.includes('acme/api'), repos.join(', '));
+  });
+
   for (const [what, change] of [
     ['text', { body: 'Someone else wrote this.' }],
     ['title', { title: 'Another title' }],
@@ -541,6 +579,12 @@ describe('the four commands of a discussion', () => {
     ]);
     await talked(made, 'done');
     assert.deepEqual(issueOf(made, 'acme/brewery', 12).labels, ['bug', 'needs-refinement']);
+  });
+
+  it('done takes off discuss first as GitHub spells it, in other capitals', async () => {
+    const made = withTicket({ labels: ['bug', 'Discuss First'] });
+    await talked(made, 'done');
+    assert.deepEqual(issueOf(made, 'acme/brewery', 12).labels, ['bug']);
   });
 
   it('done asks before it takes needs-refinement off a sub-order', async () => {
