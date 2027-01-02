@@ -523,6 +523,37 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       assert.deepStrictEqual(stops, [plan('b1'), plan('b1')]);
     });
 
+    it('a run whose stop threw is said to have recovered once stopped while its batch waits for its files', async () => {
+      let waits = false;
+      const { runner, stops } = handRunner(() => !waits);
+      order('b1');
+      const driver = await open({
+        runner,
+        holds: () => !waits,
+        waiting: {
+          waits: () => waits,
+          effects: {
+            due: () => [],
+            target: { find: async () => undefined, apply: async () => null },
+          },
+        },
+      });
+      await driver.drive();
+      assert.equal(
+        intake.issue({ kind: 'cancel', batchId: 'b1', by: 'ada', via: 'terminal' }, now).kind,
+        'accepted',
+      );
+      await driver.tick();
+      assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'runs' }]);
+      waits = true;
+      await driver.tick();
+      assert.deepStrictEqual(stops, [plan('b1'), plan('b1')]);
+      assert.deepStrictEqual(
+        notices.filter((notice) => notice.kind === 'batch_recovered'),
+        [{ kind: 'batch_recovered', batchId: 'b1', pass: 'runs' }],
+      );
+    });
+
     it('a close whose first stop throws stops the other runs and lets the lock go', async () => {
       const { runner, stops } = handRunner(({ batchId }) => batchId === 'b1');
       order('b1');
