@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import type { FixRequest } from '../../src/engine/fix-session.ts';
 import { append, BARKEEPER, REASON } from '../helpers/barkeeper.ts';
 import { eventBuilders } from '../helpers/events.ts';
+import { fakeSettings } from '../helpers/fake-settings.ts';
 import { FIX, fixBrewery, SECOND_FIX, WHAT } from '../helpers/fix-fixture.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
 
@@ -100,6 +101,30 @@ describe('a small fix of a pull request', () => {
     assert.equal(fix.asked.length, 1);
     assert.match(await show(), /the model was overloaded/);
     ok(await order());
+  });
+
+  it("hands a fix ordered while serve runs the repository's tools as foedrum.jsonc has them now", async () => {
+    await w.serve();
+    const watched = fakeSettings(w.f.setup.files);
+    const config = JSON.parse(w.f.setup.files.config ?? '');
+    config.repositories['acme/web'].tools = ['run(npm run fresh)'];
+
+    let tick = 0;
+    await w.serve(
+      { ...shell(), settings: watched.settings },
+      {
+        each: async () => {
+          tick++;
+          if (tick === 1) watched.write({ config: JSON.stringify(config) });
+          // Well past the quiet time the files are read after.
+          if (tick === 5) ok(await order());
+        },
+      },
+    );
+
+    const asked = fix.asked[0]?.settings?.repositories.find(({ repo }) => repo === 'acme/web');
+    assert.equal(fix.asked.length, 1, w.f.lines.join('\n'));
+    assert.deepEqual(asked?.tools, ['run(npm run fresh)']);
   });
 
   it('a fix that serve was stopped in is not started again', async () => {

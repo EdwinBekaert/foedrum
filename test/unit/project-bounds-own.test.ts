@@ -275,6 +275,9 @@ describe('namesOutside', () => {
 
   it('finds a path that leads out after the comma that follows a closed brace group', () =>
     assert.equal(namesOutside('run(lint --paths={src,test},../notes.md)'), true));
+
+  it('finds a path that leads out after a comma that follows a brace with no partner', () =>
+    assert.equal(namesOutside('run(cat {x,/etc/passwd)'), true));
 });
 
 describe("the length of a project brewer's allow rule", () => {

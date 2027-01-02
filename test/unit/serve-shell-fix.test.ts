@@ -194,6 +194,48 @@ describe('serveShell: the session of a small fix', () => {
     assert.equal(limits.mayCommitNothing, true);
   });
 
+  /** The settings now: those serve started with, with `changed` on top. */
+  const now = (changed: Partial<NonNullable<FixRequest['settings']>>) => ({
+    agent: setup.agent,
+    agents: setup.agents,
+    models: setup.models,
+    repositories: setup.repositories,
+    ...changed,
+  });
+
+  it('runs the brewer on the model the settings name now', async () => {
+    const models = {
+      ...setup.models,
+      models: { ...setup.models.models, standard: 'claude-sonnet-9' },
+    };
+    const { plan } = await fixed(request({ settings: now({ models }) }));
+
+    assert.equal(plan.call.model, 'claude-sonnet-9');
+  });
+
+  it("gives the brewer the repository's tools as the settings list them now", async () => {
+    const repositories = setup.repositories.map((each) => ({
+      ...each,
+      tools: ['run(npm run fresh)'],
+    }));
+    const { plan } = await fixed(request({ settings: now({ repositories }) }));
+
+    assert.ok(
+      plan.permissions.allow.includes('run(npm run fresh)'),
+      JSON.stringify(plan.permissions.allow),
+    );
+  });
+
+  it("runs the repository's setup as the settings name it now before the brewer", async () => {
+    const repositories = setup.repositories.map((each) => ({
+      ...each,
+      setup: { command: 'npm run fresh-setup', timeout: '5m' },
+    }));
+    const { plan } = await fixed(request({ settings: now({ repositories }) }));
+
+    assert.match(JSON.stringify(plan.setup?.run ?? null), /npm run fresh-setup/);
+  });
+
   it('gives the worktree of a second try a branch of its own', async () => {
     const { calls } = await fixed(request({ attempt: 2 }));
 

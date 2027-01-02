@@ -4,8 +4,10 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { projectLoader } from '../../src/cli/project-loader.ts';
+import { projectLoader, waitSayer } from '../../src/cli/project-loader.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { askedOf } from '../../src/engine/shelf.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { projectGit } from '../helpers/project-git.ts';
 import { FIRST, projectSetup, projectStout, WEB_CLONE } from '../helpers/project-serve.ts';
@@ -55,5 +57,75 @@ describe('the loader of one batch', () => {
     project.lost.delete(FIRST);
     await loader.readOf(state(), '12-1');
     assert.equal(loader.unread(state(), '12-1'), undefined);
+  });
+
+  it('gives the first line alone of an error of several lines as why the files cannot be read', async () => {
+    const setup = projectSetup(WORK_ROOT);
+    const git: Git = async () => {
+      throw new Error('git could not start\nhint: run git fsck');
+    };
+    const loader = projectLoader(git, () => setup);
+
+    await loader.readOf(state(), '12-1');
+
+    assert.equal(
+      loader.unread(state(), '12-1'),
+      `its files at ${FIRST} cannot be read: git could not start`,
+    );
+  });
+
+  it('rejects a read that an abort stopped, rather than noting the files as unreadable', async () => {
+    const stop = new AbortController();
+    const setup = projectSetup(WORK_ROOT);
+    const git: Git = async () => {
+      stop.abort();
+      return { code: 128, stdout: '', stderr: 'fatal: stopped\n' };
+    };
+    const loader = projectLoader(git, () => setup);
+
+    await assert.rejects(loader.readFor(state(), stop.signal), { name: 'AbortError' });
+  });
+
+  it('reads nothing for a cancelled batch, and says nothing of it', async () => {
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
+    project.lost.add(FIRST);
+    const setup = projectSetup(WORK_ROOT);
+    const loader = projectLoader(project.git, () => setup);
+    const cancelled = fold([
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', base: FIRST, projectFiles: true }),
+      eventBuilders['batch.cancelled']({ batchId: '12-1' }),
+    ]);
+
+    await loader.readFor(cancelled);
+
+    assert.equal(loader.unread(cancelled, '12-1'), undefined);
+    assert.deepStrictEqual(project.listed, []);
+  });
+
+  it('keeps the files it read for the setup that reloaded settings make', async () => {
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: projectStout() } });
+    const setup = projectSetup(WORK_ROOT);
+    await projectLoader(project.git, () => setup).readOf(state(), '12-1');
+
+    const next = setup.again(setup.files);
+
+    assert.ok(next.kind === 'ready');
+    const asked = askedOf(state(), '12-1', next.setup.repositories);
+    assert.equal(next.setup.recipes.origin?.('stout', asked), 'project');
+  });
+});
+
+describe('the line that a batch waits for its files', () => {
+  it('is said again for the same reason once the batch had stopped waiting', () => {
+    const lines: string[] = [];
+    const sayWaits = waitSayer((line) => lines.push(line));
+
+    sayWaits('12-1', 'batch 12-1', 'no files');
+    sayWaits('12-1', 'batch 12-1', 'no files');
+    sayWaits('12-1', 'batch 12-1', undefined);
+    sayWaits('12-1', 'batch 12-1', 'no files');
+
+    assert.deepStrictEqual(lines, ['batch 12-1 waits: no files', 'batch 12-1 waits: no files']);
   });
 });

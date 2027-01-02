@@ -7,10 +7,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { attemptSettings } from '../../src/brewers/attempt-settings.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { projectLoader } from '../../src/cli/project-loader.ts';
+import { runCli } from '../../src/cli/run.ts';
 import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
@@ -18,18 +20,23 @@ import type { Command } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { PULL_REQUEST_RECIPE } from '../../src/engine/pull-request-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { recordedStocktake } from '../../src/engine/stocktake-record.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
+import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import { append, grantsOf } from '../helpers/barkeeper.ts';
 import { brewFixture, request } from '../helpers/brew-fixture.ts';
 import { brewerFile, brewerText, recipeFile, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { behave } from '../helpers/fake-brewer-runner.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi, headOf } from '../helpers/fake-github-api.ts';
+import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { fakeSettings } from '../helpers/fake-settings.ts';
 import { type Folder, type ProjectGit, projectGit } from '../helpers/project-git.ts';
 import {
@@ -433,16 +440,32 @@ describe("serve over a repository's own files", () => {
    * The choice a route of order `12-1` to the recipe `name` records in `setup`, over a folder of
    * `acme/web`, once the base was read as the intake reads it, with the repository's files at it.
    */
-  const choiceOf = async (own: Folder, setup = projectSetup(f.dir.path), name = 'stout') => {
+  const choiceOf = async (
+    own: Folder,
+    setup = projectSetup(f.dir.path),
+    name = 'stout',
+    // `null` for a route whose caller read no base.
+    at: string | null = FIRST,
+  ) => {
     const project = webAt({ [FIRST]: own });
-    const base = await projectLoader(project.git, () => setup).pinning(async () => FIRST)(WEB);
+    const base =
+      at === null
+        ? undefined
+        : await projectLoader(project.git, () => setup).pinning(async () => at)(WEB);
     const store = openSqliteEventStore(':memory:');
     try {
       const { recipes, repositories } = setup;
       const log = createCommandLog({ store, recipes, repositories });
       const commands: Command[] = [
         { kind: 'order', batchId: '12-1', order: { issue: 12 } },
-        { kind: 'route', batchId: '12-1', recipe: name, reason: 'label', source: 'label', base },
+        {
+          kind: 'route',
+          batchId: '12-1',
+          recipe: name,
+          reason: 'label',
+          source: 'label',
+          ...(base === undefined ? {} : { base }),
+        },
       ];
       for (const command of commands) {
         const decision = log.issue(command, t0);
@@ -462,6 +485,14 @@ describe("serve over a repository's own files", () => {
       projectFiles: true,
       origin: 'project',
     });
+  });
+
+  it("records no word on the repository's files on a choice that records no base", async () => {
+    const chosen = await choiceOf(projectStout(), projectSetup(f.dir.path), 'stout', null);
+
+    assert.equal(chosen?.recipe, 'stout');
+    assert.equal(chosen.base, undefined);
+    assert.equal(chosen.projectFiles, undefined);
   });
 
   it("records the origin of a recipe that is the Brewery's", async () => {
@@ -1092,13 +1123,11 @@ describe("serve over a repository's own files", () => {
     assert.match((said[0] ?? '').split('is not routed: ')[1] ?? '', /web-22|#22\b/);
   });
 
-  it('folds the recorded events to the same recipe and steps with no git read', async () => {
-    const project = webAt({ [FIRST]: projectStout() });
-    const cellar = ordered(project);
+  it("folds the recorded events to the recipe and steps of the project's recipe", async () => {
+    const cellar = ordered(webAt({ [FIRST]: projectStout() }));
     const folded = () => fold(cellar.events()).batches.get('12-1');
     // The recipe's last step is scheduled, so the batch holds every step it will.
     await cellar.serve({ until: () => folded()?.steps.has('open-pull-request') === true });
-    const listed = project.listed.length;
 
     const batch = folded();
 
@@ -1108,7 +1137,120 @@ describe("serve over a repository's own files", () => {
       ['draft', 'polish', 'taste', 'open-pull-request'],
     );
     assert.partialDeepStrictEqual(cellar.chosen('12-1'), { origin: 'project' });
-    assert.equal(project.listed.length, listed);
+  });
+
+  /** What the status comment of order `12-1` says now. */
+  const commented = (): string =>
+    (f.api.comments.get(`${BREWERY}#12`) ?? []).map(({ body }) => body).join('\n');
+
+  /** What `foedrum status` prints of the Cellar's store. */
+  const statusOf = async ({ setup }: Cellar): Promise<string> => {
+    const { exitCode, stdout, stderr } = await runCli(
+      ['status'],
+      storeCliContext(f.store, fakeRecipes({}), {
+        recipes: () => setup.recipes,
+        config: () => BreweryConfig.parse(JSON.parse(setup.files.config ?? '')),
+      }),
+    );
+    assert.equal(exitCode, 0, stderr);
+    return stdout;
+  };
+
+  /**
+   * A restart of serve over batch `12-1`, whose recorded commit cannot be read for its first 20
+   * ticks: what `read` gives before that, at the last of those ticks, and once the batch went on.
+   */
+  const whileUnread = async (read: (cellar: Cellar) => Promise<string> | string) => {
+    const project = webAt({ [FIRST]: projectStout() });
+    const cellar = ordered(project);
+    await cellar.serve({ play: hang, until: () => cellar.sessionsOf('12-1').length > 0 });
+    const before = await read(cellar);
+    project.lost.add(FIRST);
+    let waiting: Promise<string> | string = '';
+    await cellar.serve({
+      ticks: 80,
+      onTick: (tick) => {
+        if (tick !== 20) return;
+        waiting = read(cellar);
+        project.lost.delete(FIRST);
+      },
+      until: () => cellar.sessionsOf('12-1', 'taste').length > 0,
+    });
+    assert.ok(cellar.sessionsOf('12-1', 'taste').length > 0, cellar.story());
+    return { before, waiting: await waiting, after: await read(cellar) };
+  };
+
+  it('says in the status comment that a batch waits because its files cannot be read, until they are', async () => {
+    const { before, waiting, after } = await whileUnread(commented);
+
+    assert.doesNotMatch(before, /cannot be read/);
+    assert.match(waiting, /cannot be read/);
+    assert.doesNotMatch(after, /cannot be read/);
+  });
+
+  it('says in foedrum status that a batch waits because its files cannot be read, until they are', async () => {
+    const { before, waiting, after } = await whileUnread(statusOf);
+
+    assert.match(before, /12-1/);
+    assert.doesNotMatch(before, /cannot be read/);
+    assert.match(waiting, /12-1.*cannot be read/);
+    assert.doesNotMatch(after, /cannot be read/);
+  });
+
+  it("posts no line of git's error that looks like a secret in the status comment of a waiting batch", async () => {
+    const key = ['ghp', 'a1B2'.repeat(9)].join('_');
+    const project = webAt({ [FIRST]: projectStout() });
+    const cellar = ordered(project);
+    await cellar.serve({ play: hang, until: () => cellar.sessionsOf('12-1').length > 0 });
+    const git: Git = async (cwd, args, options) =>
+      args[0] === 'ls-tree'
+        ? { code: 128, stdout: '', stderr: `fatal: bad object ${key}\n` }
+        : project.git(cwd, args, options);
+
+    await cellar.serve({ overrides: { git }, ticks: 20 });
+
+    assert.match(commented(), /cannot be read/);
+    assert.ok(!commented().includes(key), commented());
+  });
+
+  it("starts a stocktake's first attempt in the tick that records the commit its files are read at", async () => {
+    const cellar = stocktaking();
+    let started: boolean | undefined;
+
+    await cellar.serve({
+      onTick: () => {
+        const events = cellar.events();
+        if (recordedStocktake(fold(events), '12-1') === undefined) return;
+        started ??= events.some(
+          (event) => event.type === 'step.started' && event.batchId === '12-1',
+        );
+      },
+      until: () => started !== undefined,
+    });
+
+    assert.equal(started, true, cellar.story());
+  });
+
+  it("reads the running batches' files before serve's driver is open", async () => {
+    const project = webAt({ [FIRST]: projectStout() });
+    const cellar = ordered(project);
+    await cellar.serve({ play: hang, until: () => cellar.sessionsOf('12-1').length > 0 });
+    const opened = (): boolean => f.lines.some((line) => line.includes('brewing for'));
+    f.lines.length = 0;
+    let saidBeforeRead: boolean | undefined;
+    const git: Git = async (cwd, args, options) => {
+      if (args[0] === 'ls-tree' && saidBeforeRead === undefined) {
+        // Long enough for serve to get as far as it does without these files.
+        for (let turn = 0; turn < 200; turn++) await setImmediate();
+        saidBeforeRead = opened();
+      }
+      return project.git(cwd, args, options);
+    };
+
+    await cellar.serve({ overrides: { git }, ticks: 2 });
+
+    assert.ok(opened(), cellar.story());
+    assert.equal(saidBeforeRead, false);
   });
 });
 
@@ -1185,7 +1327,14 @@ describe("the commands that choose a recipe, over a repository's own files", () 
   /** `foedrum` run in the checkout, over a clone whose base on the remote is `NOW`. */
   const foedrum = async (
     argv: readonly string[],
-    { env = {}, api = fakeGitHubApi({ login: 'ann', issues: {} }), own = lager } = {},
+    {
+      env = {},
+      api = fakeGitHubApi({ login: 'ann', issues: {} }),
+      own = lager,
+      // What git says where the remote cannot be asked, and what a listing of a folder throws.
+      noRemote = undefined as string | undefined,
+      noFolder = undefined as string | undefined,
+    } = {},
   ) => {
     const project = projectGit({ [clone]: { [NOW]: own, [BEHIND]: {} } });
     const gh = ghOver(api.fetch).exec;
@@ -1197,6 +1346,10 @@ describe("the commands that choose a recipe, over a repository's own files", () 
         stderr,
         output: stdout,
       });
+      if (noFolder !== undefined && args[0] === 'ls-tree') throw new Error(noFolder);
+      if (noRemote !== undefined && (args.includes('fetch') || args.includes('ls-remote'))) {
+        return answer(128, '', noRemote);
+      }
       if (args[0] === 'ls-tree' || args[0] === 'cat-file') {
         const given = options.stdin === undefined ? {} : { stdin: options.stdin };
         const { code, stdout, stderr } = await project.git(options.cwd, args, given);
@@ -1264,6 +1417,43 @@ describe("the commands that choose a recipe, over a repository's own files", () 
     assert.notEqual(exitCode, 0);
     assert.match(stderr, /lager/);
     assert.deepStrictEqual(choices(), []);
+  });
+
+  it('says at foedrum recipe that the base cannot be read, not that the project recipe is unknown', async () => {
+    write([orderOf12]);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'lager', 'a light one'], {
+      noRemote: 'fatal: no route to the remote\n',
+    });
+
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, new RegExp(`the base of ${WEB} could not be read`));
+    assert.doesNotMatch(stderr, /no recipe lager/);
+    assert.deepStrictEqual(choices(), []);
+  });
+
+  it("chooses a Brewery's recipe for a repository that turned its files off, though its folder cannot be read", async () => {
+    writeFileSync(join(checkout.path, 'foedrum.jsonc'), config({}, { projectFiles: false }));
+    write([orderOf12]);
+
+    const { exitCode, stderr } = await foedrum(['recipe', '12', 'porter', 'a dark one'], {
+      noFolder: 'fatal: not a tree object\n',
+    });
+
+    assert.equal(exitCode, 0, stderr);
+    assert.partialDeepStrictEqual(choices().at(-1), { recipe: 'porter', projectFiles: false });
+  });
+
+  it('gives the first line alone of an error of several lines when an answer is refused for unread files', async () => {
+    write(asking('porter', NOW, 'brew'));
+
+    const { exitCode, stderr } = await foedrum(['answer', '12', 'lighter'], {
+      noFolder: 'git could not start\nhint: run git fsck',
+    });
+
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, /cannot be read: git could not start/);
+    assert.doesNotMatch(stderr, /fsck/);
   });
 
   it('lets an answer at the recipe question find a recipe only the project has', async () => {
@@ -1561,6 +1751,45 @@ describe("foedrum brew over a repository's own files", () => {
     assert.equal(code, 0, f.lines.join('\n'));
     assert.ok(f.started.includes('draft#1'), f.lines.join('\n'));
     assert.equal(f.log().state().batches.get('12-1')?.recipe?.name, 'lager');
+  });
+
+  it("reads no files of today's base for a batch already chosen at an earlier commit", async () => {
+    f.setup = projectSetup(f.dir.path);
+    const issue = f.api.issue(BREWERY, 12);
+    assert.ok(issue);
+    issue.labels = ['recipe:lager'];
+    append(f.store, [
+      eventBuilders['batch.ordered']({
+        batchId: '12-1',
+        order: { issue: 12 },
+        routeBy: '2026-10-22T13:00:00.000Z',
+      }),
+      recipeChosenBy.label({
+        batchId: '12-1',
+        recipe: 'lager',
+        reason: 'label',
+        base: FIRST,
+        projectFiles: true,
+        origin: 'project',
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'draft',
+        attempt: 1,
+        deadlineAt: '2026-10-22T13:00:00.000Z',
+      }),
+    ]);
+    const project = projectGit({ [WEB_CLONE]: { [FIRST]: lager, [LATER]: lager } });
+    const push = () => fakeBranchPush({ baseTip: async () => LATER });
+
+    const code = await runBrew(
+      f.setup,
+      f.shell(behave.succeed(), { git: project.git, push }),
+      request,
+    );
+
+    assert.equal(code, 0, f.lines.join('\n'));
+    assert.deepStrictEqual([...new Set(project.listed)], [`${WEB_CLONE} ${FIRST}`]);
   });
 
   it('says once why a batch waits when its recorded commit cannot be read, and goes on when it can be', async () => {

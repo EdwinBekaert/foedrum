@@ -243,6 +243,27 @@ describe('askedOf: the repository and commit a batch asks with', () => {
     assert.deepStrictEqual(askedOf(state, 'b1', several), {});
   });
 
+  it('asks for a stocktake attempt that recorded that no files count with no commit', () => {
+    const state = fold([
+      ordered('b1', 12, 'acme/api'),
+      recipeChosenBy.label({ recipe: 'stocktake', base: COMMIT, projectFiles: false }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(recordedKey('b1')),
+        result: {
+          repo: 'acme/api',
+          commit: 'e'.repeat(40),
+          steps: [{ step: 'brew', lens: 'diff/security' }],
+          earlier: null,
+        },
+      }),
+      eventBuilders['step.scheduled']({}),
+    ]);
+    const ran = state.batches.get('b1')?.steps.get('brew')?.attempts.get(1);
+    assert.equal(ran?.projectFiles, false);
+
+    assert.deepStrictEqual(askedWhen(state, 'b1', several, ran), { repo: 'acme/api' });
+  });
+
   it('asks for an earlier attempt without the files that were replaced when it was scheduled', () => {
     const path = '.foedrum/recipes/pale.jsonc';
     const state = fold([

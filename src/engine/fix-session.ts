@@ -2,6 +2,8 @@
 // answers with the commit it made in the repository's clone, which is not pushed
 // (docs/design/humans/commands.md).
 
+import type { ReviewSettings } from './review-session.ts';
+
 /** The step a fix's worktree and branch are named by; no recipe's step has its attempts. */
 export const FIX_STEP = 'small-fix';
 
@@ -19,6 +21,8 @@ export interface FixRequest {
   order: string;
   /** Why the change of the first try was refused, on the second. */
   refusedWhy?: string;
+  /** The settings as they are when the try starts; without them, those serve started with. */
+  settings?: ReviewSettings;
 }
 
 export type FixResult =
