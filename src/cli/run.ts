@@ -24,6 +24,7 @@ import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import {
   AS_NAME,
   type BrewCommand,
+  type HelperCommand,
   type InitCommand,
   type LauterCommand,
   type MashCommand,
@@ -31,7 +32,7 @@ import {
   RepoCommit,
   type ResumeInput,
 } from '../schemas/commands.ts';
-import type { OpenFinding, Surface } from '../schemas/events.ts';
+import type { OpenFinding, Surface, Usage } from '../schemas/events.ts';
 import type { z } from '../schemas/zod.ts';
 import type { Standing } from './agent-standing.ts';
 import type { BrewerSource } from './brewer-report.ts';
@@ -216,6 +217,11 @@ export interface CliContext {
    * a context without it opens none.
    */
   barkeeper?: (newWindow: boolean) => Promise<CliResult>;
+  /**
+   * Runs the helper of `foedrum helper`: its reply, and what its session took when that is known;
+   * a context without it runs none.
+   */
+  helper?: (input: HelperCommand) => Promise<{ reply: CliResult; usage?: Usage }>;
   /**
    * Opens a discussion about `target` in this terminal, or in a new window, for
    * `foedrum discuss`; a context without it opens none.

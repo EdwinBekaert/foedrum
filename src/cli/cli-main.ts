@@ -499,6 +499,17 @@ export const cliFromCheckout = async (
           env,
           newWindow,
         }),
+      helper: async (input) =>
+        (await import('./helper-main.ts')).helperFromCheckout(cwd, input, {
+          ...options,
+          env,
+          // A `--with` command runs as the Barkeeper's, whoever asked for the helper.
+          read: (words) =>
+            cliFromCheckout(words, cwd, {
+              ...options,
+              env: { ...env, FOEDRUM_SURFACE: 'barkeeper' },
+            }),
+        }),
       talkDesk: (config) => githubTalkDesk(ghClient(config)),
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>

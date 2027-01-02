@@ -36,8 +36,14 @@ export const barkeeperRules = (webAccess: boolean) => ({
   allow: ['Bash(foedrum *)'],
   // A rule that asks wins over one that allows. A web call names its tool alone, since a bare
   // rule asks for every one.
-  // A ticket's rewrite asks too, whatever was handed over, so the engineer sees the whole text.
-  ask: ['Bash(foedrum once *)', 'Bash(foedrum ticket rewrite *)', ...(webAccess ? WEB_TOOLS : [])],
+  // A ticket's rewrite asks too, whatever was handed over, so the engineer sees the whole text,
+  // and taking a hand step off, which only they know to be done.
+  ask: [
+    'Bash(foedrum once *)',
+    'Bash(foedrum ticket rewrite *)',
+    'Bash(foedrum todo done *)',
+    ...(webAccess ? WEB_TOOLS : []),
+  ],
   deny: [...DENIED_FILES, 'mcp__*'],
 });
 

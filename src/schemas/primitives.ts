@@ -22,6 +22,14 @@ const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
 export const durationMs = (duration: string): number =>
   Number(duration.slice(0, -1)) * UNIT_MS[duration.slice(-1) as keyof typeof UNIT_MS];
 
+/** How strong a model a brewer step runs on, which models.jsonc names a model for. */
+export const ModelLevel = z.enum(['light', 'standard', 'strong', 'extreme']);
+export type ModelLevel = z.infer<typeof ModelLevel>;
+
+/** How hard a brewer step thinks, in Foedrum's words. */
+export const Effort = z.enum(['small', 'moderate', 'larger', 'full']);
+export type Effort = z.infer<typeof Effort>;
+
 // `con` → `[cC][oO][nN]`: the generated JSON Schema keeps a pattern but not its flags.
 const anyCase = (word: string): string =>
   [...word].map((letter) => `[${letter}${letter.toUpperCase()}]`).join('');

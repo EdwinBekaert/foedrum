@@ -22,6 +22,7 @@ import {
   type HeardComments,
   MAX_REVIEW_PATH_LENGTH,
   MOST_FAILED_CHECKS,
+  MOST_HAND_STEPS,
   MOST_OPEN_FINDINGS,
   MOST_RECORDED_FINDINGS,
   MOST_REVIEW_COMMENTS,
@@ -370,6 +371,7 @@ export type RecordedEvent = Extract<
       | 'pull_request.awaited_read'
       | 'pull_request.problem_decided'
       | 'pull_request.missed'
+      | 'helper.ran'
       | 'effect.applied';
   }
 >;
@@ -691,6 +693,12 @@ export interface Note {
   via: Surface;
 }
 
+/** A hand step added to those that wait on the engineer, or `done` taking that number off. */
+export type Todo = { kind: 'todo'; by: string; via: Surface } & (
+  | { text: string; issue?: OrderRef | undefined }
+  | { done: number }
+);
+
 /** A note on a pull request the Brewery opened, which sends it back to its brewers. */
 export interface SendBack {
   kind: 'send-back';
@@ -723,6 +731,7 @@ export type Command = FromBarkeeper &
     | SendBack
     | SmallFix
     | Note
+    | Todo
     | RightChange
     | ChangeSettings
     | PauseOrContinue
@@ -1341,6 +1350,26 @@ function smallFix(draft: Draft, { batchId, pullRequest, asks, by, via }: SmallFi
   record(open.n, `answer.${open.time}`, { commit: waits, ...why });
 }
 
+function todo(draft: Draft, command: Todo): void {
+  const { by, via } = command;
+  const at = draft.after(0);
+  const { added, waiting } = draft.state.handSteps ?? { added: 0, waiting: new Map() };
+  if ('done' in command) {
+    if (!waiting.has(command.done)) throw new Refusal(`no hand step ${command.done} waits`);
+    draft.push({ type: 'hand_step.done', number: command.done, by, via, at });
+    return;
+  }
+  if (waiting.size >= MOST_HAND_STEPS) {
+    throw new Refusal(
+      `${MOST_HAND_STEPS} hand steps already wait: take one off with foedrum todo done before you add another`,
+    );
+  }
+  const { text, issue } = command;
+  const number = added + 1;
+  const named = issue === undefined ? {} : { issue };
+  draft.push({ type: 'hand_step.added', number, text, ...named, by, via, at });
+}
+
 function run(draft: Draft, command: Command): Event[] {
   switch (command.kind) {
     case 'grant':
@@ -1377,6 +1406,9 @@ function run(draft: Draft, command: Command): Event[] {
       draft.push({ type: 'barkeeper.noted', text, by, via, at: draft.after(0) });
       break;
     }
+    case 'todo':
+      todo(draft, command);
+      break;
     case 'record':
       draft.push(command.event);
       endWithPullRequest(draft, command.event);

@@ -269,6 +269,19 @@ const spendLimitIn = (text: string): OutOfTokens | undefined => {
   return { kind: 'spend', limit };
 };
 
+/** The tokens of every model in what a result says a session used. */
+export const sessionUsage = (models: NonNullable<ClaudeResultReceipt['modelUsage']>): Usage =>
+  Object.values(models).reduce(
+    (sum, used) =>
+      addUsage(sum, {
+        inputTokens: used.inputTokens,
+        outputTokens: used.outputTokens,
+        cacheReadTokens: used.cacheReadInputTokens,
+        cacheWriteTokens: used.cacheCreationInputTokens,
+      }),
+    NO_USAGE,
+  );
+
 /** A result's terminal reason, or its subtype when it has none. */
 const whyOf = (result: ClaudeResult): string => result.terminal_reason ?? result.subtype;
 
@@ -345,17 +358,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     // `usage` is the main session alone; `modelUsage` holds every model the run used, subagents
     // included, and the whole session when the run resumes one.
     if (took.modelUsage !== undefined) {
-      const session = Object.values(took.modelUsage).reduce(
-        (sum, used) =>
-          addUsage(sum, {
-            inputTokens: used.inputTokens,
-            outputTokens: used.outputTokens,
-            cacheReadTokens: used.cacheReadInputTokens,
-            cacheWriteTokens: used.cacheCreationInputTokens,
-          }),
-        NO_USAGE,
-      );
-      usage = minusUsage(session, asked.earlier ?? NO_USAGE);
+      usage = minusUsage(sessionUsage(took.modelUsage), asked.earlier ?? NO_USAGE);
     } else if (result.usage !== undefined) {
       usage = {
         inputTokens: result.usage.input_tokens,

@@ -193,7 +193,7 @@ The Barkeeper passes neither `--as` nor `--via` (one line, exit code 2).
 One table (`src/engine/barkeeper.ts`) reads each command as one of four:
 
 - **Reading**, which needs no right: `doctor`, `status`, [`show`](#foedrum-show), `stuck`, `brewers`, `lenses`, `handover`, `decisions`, `picks`, `replay`, [`checkout`](barkeeper.md#reading-a-pull-requests-branch) and `barkeeper --json`; the bare `barkeeper`, which opens a session, is refused to it.
-- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), [`not-now`](#not-now), and read the same way, [`ready` and `review`](#the-verdict-and-the-review), [`merge-after`](#merge-after) and [`point`](#the-outcome-of-a-problem), which no grant hands over.
+- **Its memory**, which needs no right either: [`note`](#the-barkeepers-notes), [`not-now`](#not-now), [`todo`](#hand-steps), [`helper`](barkeeper.md#helpers), and read the same way, [`ready` and `review`](#the-verdict-and-the-review), [`merge-after`](#merge-after) and [`point`](#the-outcome-of-a-problem), which no grant hands over.
 - **Of a kind**, which needs the right of that kind: `answer`, `approve`, `cancel`, `concurrency`, `continue`, `pause`, `recipe`, `retry`, `rewind`, `skip`, `group`, `file`, `label`, `close`, `send-back`, `fix`, `ticket` and `milestone`; of [the last two](#tickets-and-milestones), `ticket read`, `ticket list` and `ticket rewrite` need no right.
 - **Refused**, before it reads or writes anything, as is any command the table does not name: `init`, `resume`, `lauter`, `merged`, `drop`, `stop`, `wind-down`, `notify`, `order`, `pr`, `brew`, `mash`, `rank`, `takeover`, `serve`, `grant`, `revoke`, [`discuss` and `talk`](#a-discussions-commands).
 
@@ -219,7 +219,7 @@ A right holds for the whole Brewery, from the Barkeeper's next command until it 
 | `retry` | `retry`, and `answer <issue> again` at broken files |
 | `rewind` | `rewind`, to the commits below |
 | `pause` | `pause` and `continue` |
-| `settings` | `concurrency`, which writes `concurrency` and `checkConcurrency` into foedrum.jsonc |
+| `settings` | `concurrency`, which writes `concurrency`, `checkConcurrency`, the limit of open orders `openOrders` and the limit of reviews `reviewConcurrency` into foedrum.jsonc |
 | `nipper` | `recipe <issue> nip <reason>` on an issue that never had a batch, which orders it |
 | `group` | `group`, which opens one ticket from several issues |
 | `file` | `file`, which opens an issue |
@@ -248,8 +248,11 @@ Whatever was handed over, these stay the engineer's, and `foedrum grant` refuses
 
 #### What `settings` and `nipper` cover
 
-The right `settings` covers `concurrency` alone: the two counts, within what the schema of foedrum.jsonc takes.
-It gives no way to change a right or to accept a house-yeast rule, and no other setting can be changed with it.
+The right `settings` covers `concurrency` alone: its four counts, `foedrum concurrency <n> [--checks <n>] [--open-orders <n>] [--reviews <n>]`, each a whole number from 1 to 20.
+A Brewery that handed the right over for the first two has handed over all four.
+It gives no way to change a right or to accept a house-yeast rule, and no other setting can be changed with it, by any command or right of the Barkeeper: every other one is the engineer's, as is starting and stopping `foedrum serve`.
+A value the Barkeeper's model typed reaches foedrum.jsonc only as such a number under one of those four keys: the command takes nothing else, and `recordedChange` refuses any other key.
+`serve` takes each change over while it runs.
 The counts are read and written in the transaction that records them, so a write that fails records no decision, and a foedrum.jsonc whose counts cannot be read is not written.
 The Barkeeper's `concurrency` needs an event store; a person's does not, and records nothing.
 
@@ -550,6 +553,22 @@ From the terminal and the plugin it is refused with one line, with a text or wit
 A blank note, one over 300 characters and one with a secret-shaped word are refused, the last without repeating it.
 
 **Code, notes:** the `note` command (`src/cli/commands.ts`) and `newestNotes` (`src/cli/overview.ts`)
+
+### Hand steps
+
+A hand step is something only the engineer can do.
+`foedrum todo add <text> [--issue <issue>]` adds one to a list in Foedrum's store, `foedrum todo` prints the list, each step with its number, and `foedrum todo done <number>` takes one off ([ADR 1211h](../../adr/1211h-the-barkeeper-keeps-hand-steps-sets-two-more-counts-and-asks-helpers.md)).
+Both record who and when, as `hand_step.added` and `hand_step.done`, and neither changes a batch; a number is never given again.
+The terminal runs all three, and the Barkeeper lists and adds with no right and no `--reason`; its session [asks the engineer](barkeeper.md#hand-steps) before each `done`.
+A step is one line of at most 300 characters; a blank one and one that looks like it holds a secret are refused, the last without repeating it.
+At most 50 wait at once, and an add past that says so.
+
+### Helpers
+
+`foedrum helper <question> [--in <path>]... [--with <reading command>]...` has a session of its own read and answer one question: [the Barkeeper's page](barkeeper.md#helpers) has what it may read and do.
+It needs no right and no `--reason`, changes no batch and records what it used as `helper.ran`.
+
+**Code:** `src/cli/hand-steps.ts` and `src/cli/helper-command.ts`.
 
 ### Not now
 

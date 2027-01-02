@@ -1,12 +1,13 @@
-// The counts `concurrency` and `checkConcurrency` of foedrum.jsonc as text: edited in place
-// with the file's comments and layout kept, read, and followed by serve while it runs.
+// The counts of foedrum.jsonc as text: edited in place with the file's comments and layout kept.
+// `concurrency` and `checkConcurrency` are also read and followed by serve while it runs.
 
 import type { HolderCounts } from '../engine/driver-lock.ts';
+import { DEFAULT_OPEN_ORDERS } from '../engine/limits.ts';
 import { stringEnd, toJson } from '../formats/jsonc.ts';
 import { messageOf } from '../platform/errors.ts';
 import { BreweryConfig } from '../schemas/brewery-config.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { DEFAULT_CONCURRENCY, joinedLines } from './serve-config.ts';
+import { DEFAULT_CONCURRENCY, DEFAULT_REVIEWS, joinedLines } from './serve-config.ts';
 
 /** How many batches brew at once, and how many check steps run at once, none without a cap. */
 export type Counts = HolderCounts;
@@ -73,12 +74,12 @@ const members = (json: string) => {
 };
 
 /**
- * `text` with `concurrency` (and `checkConcurrency` when given) set in place, or added as a line
- * of their own at the top of the file; refused when the edited file no longer passes its schema.
+ * `text` with each count of `change` set in place, or added as a line of its own at the top of the
+ * file; refused when the edited file no longer passes its schema.
  */
 export const setConcurrency = (
   text: string,
-  change: Counts,
+  change: Change,
 ): { kind: 'edited'; text: string } | { kind: 'refused'; reason: string } => {
   let json: string;
   try {
@@ -125,25 +126,50 @@ export const readCounts = (
 
 const COUNTS = ['concurrency', 'checkConcurrency'] as const;
 
+/** What one `foedrum concurrency` sets: the counts, and the limits of open orders and reviews. */
+export type Change = Counts & { openOrders?: number; reviewConcurrency?: number };
+
+// All the right `settings` reaches: a key not named here is refused.
+const RECORDED = [...COUNTS, 'openOrders', 'reviewConcurrency'] as const;
+
 /** How one count goes from `from` to `to`, `none` for no cap on checks. */
-const moved = (key: keyof Counts, from: Counts, to: Counts): string =>
+const moved = (key: keyof Change, from: Change, to: Change): string =>
   `${key} ${from[key] ?? 'none'} -> ${to[key] ?? 'none'}`;
 
 /**
  * `setConcurrency` for a change that is recorded: with it each count as `text` had it and as it is
- * set, so both are of one read. Refused when `text` has no counts to read.
+ * set, so both are of one read. Refused when `text` has no counts to read, or for any other setting.
  */
 export const recordedChange = (
   text: string,
-  change: Counts,
+  change: Change,
 ): { kind: 'edited'; text: string; said: string[] } | { kind: 'refused'; reason: string } => {
-  const was = readCounts(text);
-  if (was.kind === 'refused') return { kind: 'refused', reason: was.problem };
+  const other = Object.keys(change).find((key) => !(RECORDED as readonly string[]).includes(key));
+  if (other !== undefined) {
+    return { kind: 'refused', reason: `${other} is the engineer's to set` };
+  }
+  const read = readJsonc(text, BreweryConfig);
+  if (!read.valid) return { kind: 'refused', reason: joinedLines(read.reason) };
   const edited = setConcurrency(text, change);
   if (edited.kind === 'refused') return edited;
-  const from = was.counts;
+  const {
+    concurrency = DEFAULT_CONCURRENCY,
+    openOrders = DEFAULT_OPEN_ORDERS,
+    reviewConcurrency = DEFAULT_REVIEWS,
+  } = read.value;
+  const { checkConcurrency } = read.value;
+  const from: Change = {
+    concurrency,
+    ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
+    openOrders,
+    reviewConcurrency,
+  };
   const to = { ...from, ...change };
-  return { ...edited, said: COUNTS.map((key) => moved(key, from, to)) };
+  // The two counts always, the limits when they are set.
+  const said = RECORDED.filter(
+    (key) => (COUNTS as readonly string[]).includes(key) || key in change,
+  );
+  return { ...edited, said: said.map((key) => moved(key, from, to)) };
 };
 
 /** How the counts read in a line: the cap on checks when there is one. */

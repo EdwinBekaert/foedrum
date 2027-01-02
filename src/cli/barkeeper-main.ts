@@ -11,6 +11,7 @@ import { barkeeperArgs, barkeeperTools } from '../brewers/claude/barkeeper.ts';
 import { FOEDRUM_DEFAULTS, loadBrewery } from '../engine/brewery-files.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
 import { emptyState, type State } from '../engine/fold.ts';
+import type { BrewerOnStep } from '../engine/recipe-files.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { createGitHubReads } from '../github/reads.ts';
@@ -94,9 +95,7 @@ export const thisShell = (): BarkeeperShell => ({
   say: (line) => void process.stderr.write(`${line}\n`),
   launch: launchProcess,
   deadline: (ms) => AbortSignal.timeout(ms),
-  sleep: () => {
-    throw new Error('not implemented');
-  },
+  sleep: (ms) => new Promise((resolve) => void setTimeout(resolve, ms)),
 });
 
 export interface BarkeeperRun {
@@ -226,9 +225,16 @@ export const stoppedBeforeOpen = (command: string): CliResult =>
  * The agents and what the session asks of them, with what the asked agent gives; throws before any
  * process starts when that agent is not defined or lacks the level or the effort.
  */
-export const modelAndEffort = (cwd: string, config: BreweryConfig, models: string | undefined) => {
+export const modelAndEffort = (
+  cwd: string,
+  config: BreweryConfig,
+  models: string | undefined,
+  // Whose level and effort are asked, of the Barkeeper's agent.
+  asked?: Pick<BrewerOnStep, 'name' | 'model' | 'effort'>,
+) => {
   const agents = breweryAgents(cwd, models);
-  const { agent: name, brewer } = barkeeperChoice(config);
+  const { agent: name, brewer: own } = barkeeperChoice(config);
+  const brewer = asked ?? own;
   const agent = agentOf(agents, name);
   if (agent === undefined) throw new Error(undefinedAgent(agents, name));
   const model = modelOf(agent, brewer);

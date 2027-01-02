@@ -124,6 +124,36 @@ const guards = (settingsFile: string, tools: readonly string[]): string[] => [
   '--safe-mode',
 ];
 
+/** The built-in tools of a helper: they read, search and find, and no more. */
+const HELPER_TOOLS = ['Read', 'Grep', 'Glob'];
+
+export interface HelperCall {
+  model: string;
+  effort: ClaudeEffort;
+  maxTurns?: number | undefined;
+  settingsFile: string;
+  /** The helper brewer's prompt. */
+  promptFile: string;
+}
+
+/** The arguments of the `claude` of a helper, which answers once and ends. */
+export const helperArgs = (call: HelperCall): string[] => [
+  '--print',
+  '--output-format',
+  'json',
+  '--permission-mode',
+  'dontAsk',
+  '--permission-prompts',
+  'none',
+  '--model',
+  call.model,
+  '--effort',
+  call.effort,
+  ...(call.maxTurns === undefined ? [] : ['--max-turns', String(call.maxTurns)]),
+  ...guards(call.settingsFile, HELPER_TOOLS),
+  ...systemPromptArgs(call.promptFile),
+];
+
 /** The arguments of `claude` for one attempt. */
 export function claudeArgs(call: ClaudeCall): string[] {
   const { model, effort, maxTurns, settingsFile, tools, session } = call;

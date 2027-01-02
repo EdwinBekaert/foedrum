@@ -141,6 +141,7 @@ import {
   GroupCommand,
   givenName,
   HandoverCommand,
+  HelperCommand,
   InitCommand,
   LabelCommand,
   LauterCommand,
@@ -177,6 +178,7 @@ import {
   TakeoverCommand,
   TalkCommand,
   TicketCommand,
+  TodoCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
 import {
@@ -210,11 +212,13 @@ import {
   repositoryOf,
   writeBrewery,
 } from './command-parts.ts';
-import { counted, recordedChange, setConcurrency } from './concurrency-config.ts';
+import { recordedChange, setConcurrency } from './concurrency-config.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { fixShown } from './fix-report.ts';
+import { runTodo, stepsAsData } from './hand-steps.ts';
+import { runHelper } from './helper-command.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import {
   formatLensModels,
@@ -2776,12 +2780,13 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'concurrency',
-    summary: 'Set how many batches brew at once, and how many checks run at once, in foedrum.jsonc',
+    summary:
+      'Set how many batches, checks and reviews run at once and how many orders stay open, in foedrum.jsonc',
     changesState: true,
     positionals: ['count'],
-    options: { checks: 'count' },
+    options: { checks: 'count', 'open-orders': 'count', reviews: 'count' },
     schema: ConcurrencyCommand,
-    handler: async ({ count, checks }, context) => {
+    handler: async ({ count, checks, 'open-orders': openOrders, reviews }, context) => {
       // Before foedrum.jsonc is read, which a pick has no use for.
       if (context.picking) {
         return failed(
@@ -2794,8 +2799,11 @@ export const commands: readonly RegisteredCommand[] = [
       const change = {
         concurrency: count,
         ...(checks === undefined ? {} : { checkConcurrency: checks }),
+        ...(openOrders === undefined ? {} : { openOrders }),
+        ...(reviews === undefined ? {} : { reviewConcurrency: reviews }),
       };
-      const said = done(`foedrum.jsonc: ${counted(change)}\n`);
+      const set = Object.entries(change).map(([key, value]) => `${key} ${value}`);
+      const said = done(`foedrum.jsonc: ${set.join(', ')}\n`);
       if (!typedByBarkeeper(context.surface)) {
         const edited = setConcurrency(configFile.read(), change);
         if (edited.kind === 'refused') {
@@ -3229,7 +3237,9 @@ export const commands: readonly RegisteredCommand[] = [
         const held = await readHeldTickets(context);
         const show = async (events: readonly StoredEvent[], state: State) => {
           const agents = await context.standing?.(events, true);
-          return done(`${JSON.stringify(overviewOf(events, state, held, agents))}\n`);
+          const overview = overviewOf(events, state, held, agents);
+          const read = typedByBarkeeper(context.surface) ? stepsAsData(overview) : overview;
+          return done(`${JSON.stringify(read)}\n`);
         };
         return readBrewery('barkeeper', context, show, () => show([], emptyState));
       }
@@ -3282,6 +3292,28 @@ export const commands: readonly RegisteredCommand[] = [
         return done('noted\n');
       });
     },
+  }),
+  define({
+    name: 'todo',
+    summary: 'List the hand steps that wait on you, add one, or take one off with done <number>',
+    changesState: true,
+    positionals: [],
+    optional: ['action', 'value'],
+    options: { issue: 'issue' },
+    terminalOnly: "The engineer's list, which the Barkeeper's session adds to",
+    schema: TodoCommand,
+    handler: async (input, context) => runTodo(input, context),
+  }),
+  define({
+    name: 'helper',
+    summary: 'Answer one question in a session of its own that only reads and searches',
+    changesState: true,
+    positionals: ['question'],
+    options: { in: 'path', with: 'command' },
+    repeated: ['in', 'with'],
+    terminalOnly: "A helper of the Barkeeper's session, which that session starts and reads",
+    schema: HelperCommand,
+    handler: async (input, context) => runHelper(input, context),
   }),
   define({
     name: 'not-now',

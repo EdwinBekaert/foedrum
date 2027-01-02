@@ -14,6 +14,7 @@ import { type IntakeRepository, intakeRepositories } from '../engine/intake.ts';
 import { DEFAULT_OPEN_ORDERS } from '../engine/limits.ts';
 import { type ProjectReads, projectReads, projectShelf } from '../engine/project-shelf.ts';
 import {
+  type BrewerOnStep,
   type BreweryFile,
   type BreweryFiles,
   defaultRecipeProblem,
@@ -332,6 +333,8 @@ const NO_DUTIES: RecipeDuties = { cleanup: [], learning: [] };
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
 export const DEFAULT_CONCURRENCY = 1;
+/** How many reviews run at once when `reviewConcurrency` sets no other number. */
+export const DEFAULT_REVIEWS = 2;
 export const DEFAULT_LESSON_REPEATS = 2;
 const DEFAULT_POLL = '60s';
 
@@ -520,7 +523,7 @@ export const barkeeperChoice = ({ agent, barkeeper }: BreweryConfig) => ({
 
 /** The model the Barkeeper's session runs on with an agent; none where it lacks the level or the effort. */
 export const barkeeperModel =
-  ({ model, effort }: ReturnType<typeof barkeeperChoice>['brewer']) =>
+  ({ model, effort }: Pick<BrewerOnStep, 'model' | 'effort'>) =>
   ({ models, efforts }: Agent): string | undefined =>
     efforts[effort] === undefined ? undefined : models[model];
 

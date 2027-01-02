@@ -167,6 +167,27 @@ export const NoteCommand = z.strictObject({
 });
 export type NoteCommand = z.infer<typeof NoteCommand>;
 
+/**
+ * `foedrum todo [add <text> | done <number>]`: the hand steps that wait on the engineer. The handler
+ * checks the text, so a refusal never repeats a secret.
+ */
+export const TodoCommand = z.strictObject({
+  command: z.literal('todo'),
+  action: z.enum(['add', 'done']).optional(),
+  value: z.string().optional(),
+  issue: IssueTarget.optional(),
+});
+export type TodoCommand = z.infer<typeof TodoCommand>;
+
+/** `foedrum helper <question>`: a session of its own that reads and answers it. */
+export const HelperCommand = z.strictObject({
+  command: z.literal('helper'),
+  question: NonEmpty,
+  in: z.array(NonEmpty).optional(),
+  with: z.array(NonEmpty).optional(),
+});
+export type HelperCommand = z.infer<typeof HelperCommand>;
+
 export const DiscussCommand = z.strictObject({
   command: z.literal('discuss'),
   issue: IssueTarget,
@@ -758,13 +779,16 @@ const Count = (key: string) =>
     .transform(Number);
 
 /**
- * `foedrum concurrency <count> [--checks <count>]`: sets `concurrency` (and `checkConcurrency`) in
- * the Brewery's foedrum.jsonc, which serve follows at its next tick.
+ * `foedrum concurrency <count> [--checks <count>] [--open-orders <count>] [--reviews <count>]`: sets
+ * `concurrency` (and `checkConcurrency`, `openOrders` and `reviewConcurrency`) in the Brewery's
+ * foedrum.jsonc, which serve follows at its next tick.
  */
 export const ConcurrencyCommand = z.strictObject({
   command: z.literal('concurrency'),
   count: Count('concurrency'),
   checks: Count('checkConcurrency').optional(),
+  'open-orders': Count('openOrders').optional(),
+  reviews: Count('reviewConcurrency').optional(),
 });
 export type ConcurrencyCommand = z.infer<typeof ConcurrencyCommand>;
 

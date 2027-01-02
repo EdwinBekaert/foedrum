@@ -170,6 +170,8 @@ export type FailedCheck = z.infer<typeof FailedCheck>;
  * Stuck on them names.
  */
 export const MOST_REVIEWS = 5;
+/** The most hand steps that wait at once: each later Barkeeper session reads the list. */
+export const MOST_HAND_STEPS = 50;
 /** The most comments a record keeps of one review, and the longest text of a body or comment. */
 export const MOST_REVIEW_COMMENTS = 30;
 export const MAX_REVIEW_TEXT_LENGTH = 4000;
@@ -1952,6 +1954,32 @@ export const Event = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('barkeeper.noted'),
     text: NonEmpty,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // A step only the engineer can do by hand, listed until a `hand_step.done` of its number. A number
+  // is never given again.
+  z.strictObject({
+    type: z.literal('hand_step.added'),
+    number: IssueNumber,
+    text: NonEmpty,
+    issue: OrderRef.exactOptional(),
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  z.strictObject({
+    type: z.literal('hand_step.done'),
+    number: IssueNumber,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
+  // What the session of one `foedrum helper` used.
+  z.strictObject({
+    type: z.literal('helper.ran'),
+    usage: Usage,
     by: NonEmpty,
     via: Surface,
     at: Timestamp,
