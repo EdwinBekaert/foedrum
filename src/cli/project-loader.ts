@@ -6,6 +6,7 @@ import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import { ownFilesAsked } from '../engine/project-shelf.ts';
 import type { Asked } from '../engine/recipes.ts';
 import { askedOf, type Repositories } from '../engine/shelf.ts';
+import type { UnreadCommit } from '../engine/status-comment.ts';
 import { recordedStocktake } from '../engine/stocktake-record.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { worktreeClonePath } from '../workspace/attempt-worktrees-git.ts';
@@ -31,12 +32,6 @@ export function filesWanted(
   // A stocktake of a Brewery with several repositories chose no files when it was routed.
   const stocktake = batch.projectFiles === undefined && recordedStocktake(state, batch.id);
   return batch.projectFiles === true || (stocktake && counts(repo)) ? { repo, commit } : undefined;
-}
-
-/** A commit whose files could not be read, and why. */
-export interface UnreadCommit {
-  commit: string;
-  why: string;
 }
 
 const saidUnread = ({ commit, why }: UnreadCommit): string =>

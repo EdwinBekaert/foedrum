@@ -6,7 +6,7 @@ import type { FailingPass } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { CommandLog } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
-import type { Doing, DriverActions, DriverEffects, DriverNotice } from './driver.ts';
+import type { Doing, DriverActions, DriverEffects, DriverNotice, DriverOptions } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './effects.ts';
 import { AwaitsEvaluation, EvaluationOver, isWaitKey } from './evaluate-effects.ts';
@@ -34,11 +34,7 @@ export interface EffectsPassOptions {
    * The batches that wait, each with its effects in place of `effects` and `actions`, applied
    * under the lease its `claim` takes.
    */
-  waiting?: {
-    waits: (batchId: string) => boolean;
-    effects: DriverEffects;
-    claim: (batchId: string) => boolean;
-  };
+  waiting?: NonNullable<DriverOptions['waiting']> & { claim: (batchId: string) => boolean };
   /** Renews the driver's leases. */
   heartbeat: () => void;
   /** Whether a throw while it visited `batchId` is this driver's to say. */

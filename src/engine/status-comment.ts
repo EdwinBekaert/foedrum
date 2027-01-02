@@ -1881,15 +1881,15 @@ const leftBodyText: Record<LeftBody['left'], string> = {
   unmarked: 'its description has no Foedrum marker',
 };
 
-/** What the status comment shows of a batch beyond the batch itself; what is left out is not shown. */
 /** A commit whose files of a batch's repository could not be read, and why: the batch waits. */
-interface Unread {
+export interface UnreadCommit {
   commit: string;
   why: string;
 }
 
+/** What the status comment shows of a batch beyond the batch itself; what is left out is not shown. */
 interface StatusOptions {
-  unread?: Unread | undefined;
+  unread?: UnreadCommit | undefined;
   isCommit?: IsCommit | undefined;
   paused?: Pause | undefined;
   sensitive?: SensitiveFiles | undefined;
@@ -2179,7 +2179,7 @@ const statusDue = (
   proofUrl?: string,
   repositories?: Repositories,
   githubUrl?: string,
-  unread?: Unread,
+  unread?: UnreadCommit,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -2245,7 +2245,7 @@ export interface StatusEffectsOptions {
   /** Who can read each repository; without it, only the Brewery's own pull requests are named. */
   visibility?: VisibilityOf;
   /** Why a batch waits for its repository's files, when it does: no event says it. */
-  unread?: (batchId: string) => Unread | undefined;
+  unread?: (batchId: string) => UnreadCommit | undefined;
 }
 
 const minuteMs = 60_000;
