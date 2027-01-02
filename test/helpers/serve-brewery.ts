@@ -41,8 +41,6 @@ export const models = (level = 'light') =>
     claude_sub: { models: { [level]: 'claude-haiku-5-5' }, efforts: { small: 'low' } },
   });
 
-// Its brewer commits with no red proof before it, so it says testFirst: false, and the commits go
-// into a pull request.
 /** The settings a running serve hands a session: those of `setup`, with `changed` on top. */
 export const settingsNow = (
   setup: ServeSetup,
@@ -55,6 +53,8 @@ export const settingsNow = (
   ...changed,
 });
 
+// Its brewer commits with no red proof before it, so it says testFirst: false, and the commits go
+// into a pull request.
 export const recipe = JSON.stringify({
   name: 'stout',
   type: 'brew',
