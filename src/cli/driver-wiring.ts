@@ -1129,22 +1129,32 @@ export const wireDriver = async (
         recipe !== undefined && setup.checks.find(recipe, stepId, askedBy(batchId)) !== undefined
       );
     };
+    const unproven = startRefusal({
+      batch: (batchId) => state().batches.get(batchId),
+      asked: askedBy,
+      redProof: (recipe, asked) => setup.checks.redProof(recipe, asked)?.id,
+      survey: (recipe, asked) => setup.checks.surveyCheck?.(recipe, asked)?.id,
+      skip: (recipe, batch, stepId, asked) =>
+        setup.recipes.find(recipe, asked)?.skip(batch, stepId),
+      repository: repositoryOfBatch,
+      keptIn: mapKeptIn,
+      breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
+      mapAt,
+    });
+    // A claimed pull request's head is a stranger's code, so a brewer reads it only in a sandbox.
+    // The check runner holds its own steps to one.
+    const unsandboxed = (ref: AttemptRef) =>
+      !setup.sandbox &&
+      !isCheck(ref) &&
+      state().batches.get(ref.batchId)?.claimedPullRequest !== undefined;
     const runner = stepRunner({
       brewer: proof.runner(brewer),
       check: checks,
       isCheck,
-      refuse: startRefusal({
-        batch: (batchId) => state().batches.get(batchId),
-        asked: askedBy,
-        redProof: (recipe, asked) => setup.checks.redProof(recipe, asked)?.id,
-        survey: (recipe, asked) => setup.checks.surveyCheck?.(recipe, asked)?.id,
-        skip: (recipe, batch, stepId, asked) =>
-          setup.recipes.find(recipe, asked)?.skip(batch, stepId),
-        repository: repositoryOfBatch,
-        keptIn: mapKeptIn,
-        breweryHasMap: (repo) => repositoryNamed(repo)?.testMap?.text !== undefined,
-        mapAt,
-      }),
+      refuse: (ref) =>
+        unsandboxed(ref)
+          ? "the head of a claimed pull request is a stranger's code and this agent's brewers run at the permissions-only level here: serve it at the sandboxed level"
+          : unproven(ref),
     });
     return {
       pushes,
